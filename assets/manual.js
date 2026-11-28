@@ -10,7 +10,7 @@
    │  change, and bump the "Updated" date in MANUAL_META. See CLAUDE.md.  │
    └─────────────────────────────────────────────────────────────────────┘
    =========================================================================== */
-const MANUAL_META={updated:'28 November 2026 — The 📷 Add picture button is no longer on each stoma in Stomas & surgery. A case summary’s treatment on discharge fills 💊 Treatment in red.'};
+const MANUAL_META={updated:'28 November 2026 — Data Analysis now shows only its Registry view; Overview, Stoma types and Reasons for stoma formation were removed. The 📷 Add picture button is no longer on each stoma.'};
 
 /* ---- small picture helpers (crisp, printable, in-HTML) ------------------- */
 const MAN_TABS=[
