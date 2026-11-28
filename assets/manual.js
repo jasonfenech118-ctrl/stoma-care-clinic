@@ -10,7 +10,7 @@
    │  change, and bump the "Updated" date in MANUAL_META. See CLAUDE.md.  │
    └─────────────────────────────────────────────────────────────────────┘
    =========================================================================== */
-const MANUAL_META={updated:'28 November 2026 — Data Analysis now shows only its Registry view; Overview, Stoma types and Reasons for stoma formation were removed. The 📷 Add picture button is no longer on each stoma.'};
+const MANUAL_META={updated:'28 November 2026 — Reports & Charts was removed from Audit & Reports, and Data Analysis now shows only its Registry view. The 📷 Add picture button is no longer on each stoma.'};
 
 /* ---- small picture helpers (crisp, printable, in-HTML) ------------------- */
 const MAN_TABS=[
@@ -690,12 +690,11 @@ const MANUAL_SECTIONS=[
 ]},
 
 {id:'audit',title:'Audit & Reports',icon:'📊',color:'#dc2626',blurb:'The numbers: charts, annual report, map, audits, DNTU policy.',pages:[
-  {id:'reports',title:'Reports, Charts & Annual Report',keywords:'reports charts annual report metrics numbers statistics compare formation reversals month closure dates report year cohort deaths gozo sitings admissions totals',html:`
+  {id:'reports',title:'Annual Report & Data Analysis',keywords:'reports charts annual report metrics numbers statistics compare formation reversals month closure dates report year cohort deaths gozo sitings admissions totals',html:`
     ${manMap('audit')}
     <ul class="man-ul">
-      <li>${manBtn('📊 Reports & Charts','#e3e8f1','#1a2e4a')} — headline charts (follow-up due months, booked vs available, and more).</li>
       <li>${manBtn('📄 Annual Report','#e2eefb','#155e9c')} — the yearly figures: stoma formations &amp; reversals by month, discharges, deaths. Tap a number to see the exact patients behind it.</li>
-      <li>${manBtn('📈 Data Analysis','#efe7fb','#5b3aa8')} — deeper breakdowns.</li>
+      <li>${manBtn('📈 Data Analysis','#efe7fb','#5b3aa8')} — the Registry view of the whole register.</li>
     </ul>
     ${manNote('tip','ℹ️','The <b>Reversals</b> tile under <b>Sitings &amp; surgery</b> counts stomas formed during the selected report year and reversed during the selected period. For example, a stoma formed in July and reversed in September counts in September. The tile, comparison chart and patient list use the same dates. The <b>Stoma formation and reversals by month</b> table also includes reversals of stomas formed in earlier years, so it can have a larger total.')}
     ${manNote('tip','ℹ️','The <b>Deaths</b> and <b>Discharged to Gozo</b> tiles use patients operated on during the selected <b>year</b>, then count the death or discharge in the selected <b>month</b>. Surgery can have taken place earlier in that year. <b>Stoma Performed</b> uses the recorded surgery date; older sitings without that date use the siting date. The patient list identifies that fallback.')}
