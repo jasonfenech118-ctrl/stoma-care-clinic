@@ -1,4 +1,4 @@
-/* Missing sex — one patient after another (Update Register, Jason only).
+/* Missing sex — one patient after another (sub-tab beside Update Register, Jason only).
    Lists every patient whose sex is empty; tap Male or Female (or press M / F)
    and it is saved at once and the next patient shows. Skip leaves one for
    later; Back returns to the one before. Each save is in the audit trail. */
@@ -8,10 +8,11 @@
   const db=()=>root.SB||(typeof SB!=='undefined'?SB:null);
   let st={list:[],i:0,done:0,busy:false};
   const isJason=u=>/jason\.?fenech/i.test(String(u&&u.email||''));
-  // Show the card on Update Register for Jason only.
+  // Its sub-tab beside Update Register shows for Jason only.
   async function showCard(){
-    const card=root.document.getElementById('sexfill-card');if(!card)return;
-    try{const{data}=await db().auth.getUser();card.hidden=!isJason(data&&data.user);}catch(e){card.hidden=true;}
+    let ok=false;try{const{data}=await db().auth.getUser();ok=isJason(data&&data.user);}catch(e){}
+    if(ok===api.allowed)return;api.allowed=ok;
+    try{if(root.renderSubTabs&&root.currentTabName)root.renderSubTabs(root.currentTabName());}catch(e){}
   }
   async function open(){
     const mb=root.document.getElementById('mb');if(!mb)return;
@@ -62,6 +63,6 @@
     if(e.target&&/input|textarea|select/i.test(e.target.tagName))return;
     const k=e.key.toLowerCase();if(k==='m'){e.preventDefault();set('Male');}else if(k==='f'){e.preventDefault();set('Female');}
   });
-  root.SexFill={open,set,skip,back,showCard};
+  const api={open,set,skip,back,showCard,allowed:false};root.SexFill=api;
   if(root.document.readyState!=='loading')setTimeout(showCard,0);else root.document.addEventListener('DOMContentLoaded',showCard);
 })(window);

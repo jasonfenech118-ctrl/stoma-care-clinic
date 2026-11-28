@@ -10,7 +10,7 @@
    │  change, and bump the "Updated" date in MANUAL_META. See CLAUDE.md.  │
    └─────────────────────────────────────────────────────────────────────┘
    =========================================================================== */
-const MANUAL_META={updated:'28 November 2026 — Update Register has ⚧ Missing sex (Jason only): each patient with no sex recorded in turn, saved with one tap on Male or Female. The 📷 Add picture button is no longer on each stoma.'};
+const MANUAL_META={updated:'28 November 2026 — Beside Update Register, ⚧ Missing sex (Jason only): each patient with no sex recorded in turn, saved with one tap on Male or Female. The 📷 Add picture button is no longer on each stoma.'};
 
 /* ---- small picture helpers (crisp, printable, in-HTML) ------------------- */
 const MAN_TABS=[
