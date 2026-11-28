@@ -3,6 +3,7 @@ window.UpdateRegister=(()=>{
   let timer,request=0,saving=false,flow=null;
   function open(){
     clearTimeout(timer);request++;flow=null;
+    try{window.SexFill&&SexFill.showCard();}catch(e){}
     const input=document.getElementById('ur-search');
     if(input){input.value='';input.focus({preventScroll:true});}
     const host=document.getElementById('ur-results');
