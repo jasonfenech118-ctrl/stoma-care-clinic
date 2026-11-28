@@ -20,20 +20,21 @@
 <link rel="stylesheet" href="assets/holistic-summary.css?v=2026.11.28-922"/>
 <script src="assets/leave-hours.js?v=2026.10.29-661"></script>
 <script src="assets/daily-attendance.js?v=2026.11.26-857"></script>
-<link rel="stylesheet" href="assets/manual.css?v=2026.11.28-927"/>
+<link rel="stylesheet" href="assets/manual.css?v=2026.11.28-928"/>
 <link rel="stylesheet" href="assets/account.css?v=2026.11.01-691">
 <script src="assets/app-access.js?v=2026.10.18-579"></script>
 <script src="assets/update-register.js?v=2026.11.26-875"></script>
 <script src="assets/account.js?v=2026.11.12-779"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.11.21-834"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.11.28-927"></script>
+<script src="assets/manual.js?v=2026.11.28-928"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.10.10-504"/>
 <script src="assets/audit-restore.js?v=2026.10.10-504"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.11.26-895"/>
 <script src="assets/episode-codes.js?v=2026.11.26-895"></script>
 <script defer src="assets/clinical-history.js?v=2026.11.28-927"></script>
 <script defer src="assets/holistic-summary.js?v=2026.11.28-922"></script>
+<script defer src="assets/csv-backfill.js?v=2026.11.28-928"></script>
 <script defer src="assets/poyc16.js?v=2026.11.28-926"></script>
 <script defer src="assets/patient-communications.js?v=2026.11.26-895"></script>
 <link rel="stylesheet" href="assets/patient-images.css?v=2026.11.26-891"/>
@@ -3381,6 +3382,9 @@ tr.siting-dup-row td{background:#fffbeb;}
         <input id="ur-search" type="search" autocomplete="off" placeholder="Enter ID number, first name or surname" oninput="UpdateRegister.search()" style="display:block;width:100%;padding:12px;margin:10px 0;border:1px solid var(--border);border-radius:8px;box-sizing:border-box;">
         <div id="ur-results" aria-live="polite">Enter at least two characters of an ID number, first name or surname.</div>
       </div>
+      <div class="card" style="margin-top:12px;"><strong>📥 Fill missing details from an older export</strong>
+        <p class="report-note" style="margin:6px 0 10px;">Choose the old register export (Patients.csv): empty sex, surgery date, locality, stoma type, assigned nurse and appliances are filled in. Nothing already recorded is changed, and the file stays on this computer.</p>
+        <button class="btn-add" onclick="CsvBackfill.open()">📥 Choose the export…</button></div>
     </section>
     <!-- ADD PATIENT -->
     <div class="page" id="page-add-patient">
@@ -4136,7 +4140,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.11.28-927';
+const APP_BUILD='2026.11.28-928';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -21082,7 +21086,11 @@ function applianceTimelineByStomaType(){
       });
     });
   });
-  (clrState.rows||[]).filter(r=>r.kind==='appliance').forEach(r=>add('__unassigned__',r.title,'appliance',r.record_date,r.is_current?null:r.record_date,!!r.is_current,'inpatient'));
+  // A single appliance record (e.g. filled in from the old register): its title
+  // holds the appliances, its detail the accessories.
+  (clrState.rows||[]).filter(r=>r.kind==='appliance').forEach(r=>{
+    parseNameList(r.title).forEach(n=>add('__unassigned__',n,'appliance',r.record_date,r.is_current?null:r.record_date,!!r.is_current,'inpatient'));
+    parseNameList(r.detail).forEach(n=>add('__unassigned__',n,'accessory',r.record_date,r.is_current?null:r.record_date,!!r.is_current,'inpatient'));});
   (clrState.appts||[]).filter(a=>a.status==='attended').forEach(v=>{
     const d=v.appt_date||null;
     let rows=v.stoma_appliances; if(typeof rows==='string'){try{rows=JSON.parse(rows);}catch(_){rows=null;}}
@@ -21253,7 +21261,7 @@ function stomaApplianceHistory(pat,records=[],appointments=[]){
       date:row.changed_on||ep.record_date||null,time:row.changed_at||ep.updated_at||ep.created_at||'',source:'inpatient',
       ward:row.ward||(ep.is_current&&!ep.discharge_date?pat?.inpatient_ward||'':''),
       by:row.changed_by||'',ref:recCode(ep),episode_id:ep.id})));
-  (records||[]).filter(r=>r.kind==='appliance').forEach(r=>push({appliances:r.title},{
+  (records||[]).filter(r=>r.kind==='appliance').forEach(r=>push({appliances:r.title,accessories:r.detail||''},{
     date:r.record_date||null,time:r.created_at||'',source:'inpatient',ward:'',by:'',ref:''}));
   (appointments||[]).filter(a=>a.status==='attended').forEach(a=>{
     let rows=a.stoma_appliances;
