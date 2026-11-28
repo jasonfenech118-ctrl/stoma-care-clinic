@@ -10,7 +10,7 @@
    │  change, and bump the "Updated" date in MANUAL_META. See CLAUDE.md.  │
    └─────────────────────────────────────────────────────────────────────┘
    =========================================================================== */
-const MANUAL_META={updated:'28 November 2026 — Update Register can fill missing sex, surgery date, locality, stoma type, assigned nurse and appliances from the old Patients.csv export, changing nothing already recorded. A case summary’s treatment on discharge fills 💊 Treatment in red.'};
+const MANUAL_META={updated:'28 November 2026 — A case summary’s treatment on discharge fills 💊 Treatment in red, with what changed since the discharge before. 📋 Schedule 5 fills the official POYC 16 form, alone or with the Schedule 5 page.'};
 
 /* ---- small picture helpers (crisp, printable, in-HTML) ------------------- */
 const MAN_TABS=[
@@ -791,7 +791,6 @@ const MANUAL_SECTIONS=[
         ['🔄','Patient record keeps your place on live updates','When another nurse saves a change, the open patient record refreshes in the background but keeps the sections and dropdowns you had open (e.g. Stomas & surgery, Current / Closed) and your scroll position.','Registry › Patient record'],
         ['📷','Pictures linked to where they belong','A picture added with 📷 on an episode, encounter, follow-up visit, correspondence or stoma is shrunk, saved privately and linked there. The 📷 Images button appears on the profile only once a picture exists, and each picture’s source label jumps straight back to it.','Patient profile › 📷 buttons · 📷 Images'],
         ['🧵','Clinical rationale written for you','The Holistic summary tells the patient’s course as a story in date order, one event per line — admissions, operations and their reasons, imaging, bloods, nursing reviews, appliance changes, teaching, clinic visits, the siting, letters and medicine changes.','Patient profile › Holistic summary'],
-        ['📥','Fill missing details from an old export','Update Register › Choose the export: the old Patients.csv fills only empty sex, surgery date, locality, stoma type, assigned nurse and (where none is recorded) appliance and accessories, matched by ID card. You see the changes first; the file never leaves the computer.','Update Register'],
         ['📄','POYC 16 form filled in','The 📋 Schedule 5 window fills the official POYC Schedule V request form from the record (the condition is left for the doctor) and remembers each doctor’s registration number on this device.','Patient profile › 📋 Schedule 5'],
         ['⚠️','Watch-points from team rules','The Holistic summary lists prompts from fixed team rules — e.g. a new ileostomy with a low eGFR: watch output and hydration — each with the record that set it off. Never a diagnosis.','Patient profile › Holistic summary'],
         ['📅','Since the last clinic visit','Everything recorded since the patient was last seen in clinic is gathered at the top of the Holistic summary, ready for the next visit.','Patient profile › Holistic summary'],
