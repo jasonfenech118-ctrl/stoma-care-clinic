@@ -10,7 +10,7 @@
    │  change, and bump the "Updated" date in MANUAL_META. See CLAUDE.md.  │
    └─────────────────────────────────────────────────────────────────────┘
    =========================================================================== */
-const MANUAL_META={updated:'28 November 2026 — A case summary’s treatment on discharge fills 💊 Treatment in red, with what changed since the discharge before. 📋 Schedule 5 fills the official POYC 16 form, alone or with the Schedule 5 page.'};
+const MANUAL_META={updated:'28 November 2026 — The 📷 Add picture button is no longer on each stoma in Stomas & surgery. A case summary’s treatment on discharge fills 💊 Treatment in red.'};
 
 /* ---- small picture helpers (crisp, printable, in-HTML) ------------------- */
 const MAN_TABS=[
@@ -97,8 +97,8 @@ const MANUAL_SECTIONS=[
   `},{id:'images',title:'Pictures (📷 Images)',keywords:'images pictures photos photo camera gallery wound stoma skin upload add picture attach episode encounter inpatient follow-up visit correspondence email stoma id link shortcut delete caption download',html:`
     ${manWhen('You want to keep a picture (e.g. a wound, peristomal skin or a stoma) with the patient, linked to the admission, encounter, visit, correspondence or stoma it belongs to.')}
     ${manSteps([
-      `Press <b>📷 Add picture</b> where the picture belongs: on an <b>inpatient episode or encounter</b>, a <b>follow-up visit</b> or a <b>correspondence</b> row in <b>Appointments &amp; episodes</b>, on a correspondence issue, or on a <b>stoma</b> in <b>Stomas &amp; surgery</b>.`,
-      `Press <b>📷 Take or choose pictures</b> (a phone offers the camera or gallery), pick one or more, check the <b>date taken</b> (the visit’s own date; today for a stoma photo), add a caption if useful, then <b>Save</b>. Pictures are shrunk before saving.`,
+      `Press <b>📷 Add picture</b> where the picture belongs: on an <b>inpatient episode or encounter</b>, a <b>follow-up visit</b> or a <b>correspondence</b> row in <b>Appointments &amp; episodes</b>, on a correspondence issue.`,
+      `Press <b>📷 Take or choose pictures</b> (a phone offers the camera or gallery), pick one or more, check the <b>date taken</b> (the visit’s own date), add a caption if useful, then <b>Save</b>. Pictures are shrunk before saving.`,
       `Once the patient has a picture, a purple <b>📷 Images · n</b> button appears with the patient’s action buttons — it is hidden until then. The place it was added to shows <b>🖼 n pictures</b> to see just its pictures.`,
       `In the Images window, tap a picture to see it large (Previous / Next, ✏️ Caption, ⬇ Download, 🗑 Delete). Tap its purple <b>source</b> label to go straight there: the stoma opens, an encounter opens its note, and a visit or correspondence opens Appointments &amp; episodes at that row.`
     ])}
