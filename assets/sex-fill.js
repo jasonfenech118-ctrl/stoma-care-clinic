@@ -7,6 +7,8 @@
   const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const db=()=>root.SB||(typeof SB!=='undefined'?SB:null);
   let st={list:[],i:0,done:0,busy:false};
+  // A to Z by the name as shown (first name, then surname), letter by letter: Aa…, Ab…, Ac….
+  const nameOf=p=>[p.first_name,p.surname].map(x=>String(x||'').trim()).filter(Boolean).join(' ').replace(/\s+/g,' ');
   const isJason=u=>/jason\.?fenech/i.test(String(u&&u.email||''));
   // Its sub-tab beside Update Register shows for Jason only.
   async function showCard(){
@@ -21,7 +23,7 @@
     try{
       const r=await root.fetchAllRows(()=>db().from('patients').select('id,id_card,first_name,surname,date_of_birth,sex').order('id'));
       if(r.error)throw r.error;
-      st={list:(r.rows||[]).filter(p=>!String(p.sex||'').trim()).sort((a,b)=>String(a.surname||'').localeCompare(String(b.surname||''))||String(a.first_name||'').localeCompare(String(b.first_name||''))),i:0,done:0,busy:false};
+      st={list:(r.rows||[]).filter(p=>!String(p.sex||'').trim()).sort((a,b)=>nameOf(a).localeCompare(nameOf(b),'en',{sensitivity:'base'})),i:0,done:0,busy:false};
       draw();
     }catch(e){mb.innerHTML='<h2>⚧ Missing sex</h2><div class="registry-lookup-note error">Could not load the patients: '+esc(e&&e.message||e)+'</div><div class="mact"><button class="btn-cancel" onclick="closeModal()">Close</button></div>';}
   }
