@@ -10,7 +10,7 @@
    │  change, and bump the "Updated" date in MANUAL_META. See CLAUDE.md.  │
    └─────────────────────────────────────────────────────────────────────┘
    =========================================================================== */
-const MANUAL_META={updated:'28 November 2026 — Reports & Charts was removed from Audit & Reports, and Data Analysis now shows only its Registry view. The 📷 Add picture button is no longer on each stoma.'};
+const MANUAL_META={updated:'29 November 2026 — The app now reuses lists read in the last 2 minutes and no longer re-reads the whole screen each time you return to it, to use less Supabase data. Saves and other nurses’ changes still show at once.'};
 
 /* ---- small picture helpers (crisp, printable, in-HTML) ------------------- */
 const MAN_TABS=[
@@ -761,6 +761,7 @@ const MANUAL_SECTIONS=[
     <p class="man-lede">These run without anyone pressing a special button. Each card says where you will see it.</p>
     <div class="man-auto-grid">
       ${[
+        ['📶','Less data used','The same list read twice within 2 minutes is reused instead of downloaded again; any save, or a change made by another nurse, refreshes it straight away. Returning to the app re-reads the screen only if you were away over 15 minutes or the live connection dropped.','Every page'],
         ['📨','Discharge letter column marks itself Done','When a discharge letter is saved for an inpatient, the handover’s Discharge letter button turns Done (dated) by itself. A letter already saved during the current admission marks it Done when the handover opens.','Handover'],
         ['🖨️','Printing Press date and officer','The Printing Press order is dated today and its Officer I/c is the signed-in nurse, filled in automatically each time the tab is opened.','Orders › Printing Press'],
         ['🧾','ESRF date and signature','The ESRF form is dated today and signed with the signed-in nurse’s name automatically each time it is opened.','ESRF'],
