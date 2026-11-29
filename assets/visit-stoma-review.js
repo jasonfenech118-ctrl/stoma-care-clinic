@@ -543,7 +543,7 @@
       '<label>Font size <select data-vsr="font"'+ref+' aria-label="Font size">'+[12,14,16,18,20,24].map(n=>'<option'+(n===s.notes_font_size?' selected':'')+'>'+n+'</option>').join('')+'</select></label>'+
       ['bold','italic','underline','undo','redo','bullets','numbered','complications','proofread'].map(k=>{
         const L={bold:'<b>B</b>',italic:'<i>I</i>',underline:'<u>U</u>',undo:'↶ Undo',redo:'↷ Redo',bullets:'• Bullets',numbered:'1. Numbered list',complications:'⚠ Complication bible',proofread:'✓ Proofread'};
-        const T={bold:'Bold',italic:'Italic',underline:'Underline',proofread:'Check spelling, grammar & wording (offline — suggestions keep the meaning)'};
+        const T={bold:'Bold',italic:'Italic',underline:'Underline',proofread:'Check spelling, grammar & wording (offline — nothing leaves the app). Right-click an underlined word for quick fixes.'};
         return '<button type="button" data-vsr-command="'+k+'"'+(T[k]?' title="'+T[k]+'" aria-label="'+T[k]+'"':'')+ref+'>'+L[k]+'</button>';
       }).join('')+
       '<label>Colour <select data-vsr="textcolour"'+ref+' aria-label="Text colour"><option value="">— colour —</option>'+Object.keys(NOTE_COLOURS).map(c=>'<option value="'+c+'">'+c.charAt(0).toUpperCase()+c.slice(1)+'</option>').join('')+'</select></label>'+'</div>'+
@@ -646,7 +646,7 @@
       (all.length?'<div class="jenc-signature">Signature will be recorded automatically'+(draft.signer?': '+esc(draft.signer):'')+'</div>':'');
     refreshHighlights();
     // Live spelling / grammar underlining as the nurse types (where supported).
-    if(window.Proofread&&Proofread.live)host.querySelectorAll('.vsr-rich[data-vsr="notes"]').forEach(ed=>Proofread.live(ed));
+    if(window.Proofread&&Proofread.live)host.querySelectorAll('.vsr-rich[data-vsr="notes"]').forEach(ed=>Proofread.live(ed,{button:ed.closest('.jenc-stoma-col')?.querySelector('[data-vsr-command="proofread"]')}));
   }
   function find(el){return draft?.stomas.find(s=>s.uid===el.dataset.uid);}
   // "Healthy skin" stands alone; ticking any finding clears it.
