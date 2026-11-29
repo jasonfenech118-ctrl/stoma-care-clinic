@@ -107,7 +107,6 @@ perineal
 perineum
 peristomal
 parastomal
-paristomal
 mucocutaneous
 mucocutaneously
 mucosa

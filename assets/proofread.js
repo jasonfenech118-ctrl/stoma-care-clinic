@@ -74,6 +74,26 @@
     adviced:'advised',advized:'advised',assesed:'assessed',reveiwed:'reviewed',dischared:'discharged',oclock:"o'clock"
   };
 
+  // Short forms typed without the apostrophe, and words run together.
+  Object.assign(MISSPELL,{
+    dont:"don't",doesnt:"doesn't",didnt:"didn't",cant:"can't",isnt:"isn't",wasnt:"wasn't",arent:"aren't",werent:"weren't",
+    hasnt:"hasn't",havent:"haven't",hadnt:"hadn't",shouldnt:"shouldn't",couldnt:"couldn't",wouldnt:"wouldn't",ive:"I've",
+    theyre:"they're",thats:"that's",whats:"what's",wouldve:"would've",couldve:"could've",shouldve:"should've",
+    incase:'in case',infact:'in fact',aswell:'as well',atleast:'at least',inspite:'in spite',eventhough:'even though',
+    alittle:'a little',abit:'a bit',everytime:'every time',infront:'in front',upto:'up to',ontop:'on top',thankyou:'thank you',
+    noone:'no one',eachother:'each other',incharge:'in charge',inorder:'in order',
+    operitive:'operative',operiteve:'operative',opperative:'operative',postoperitive:'postoperative',
+    stomma:'stoma',colostomey:'colostomy',ileostomey:'ileostomy',
+    recomended:'recommended',reccomended:'recommended',adviced:'advised',advized:'advised',
+    occassionally:'occasionally',occasionaly:'occasionally',ocasionally:'occasionally',
+    excelent:'excellent',sucessfully:'successfully',succesfully:'successfully',immediatly:'immediately',
+    tommorrow:'tomorrow',tomorow:'tomorrow',yesturday:'yesterday',yesteday:'yesterday',
+    discused:'discussed',explaned:'explained',explaind:'explained',informd:'informed',
+    procedue:'procedure',proceedure:'procedure',medicaiton:'medication',medicaton:'medication',
+    appoinment:'appointment',appointmnet:'appointment',apointment:'appointment',
+    bleding:'bleeding',swolen:'swollen',painfull:'painful',carefull:'careful',succesful:'successful',
+    independantly:'independently',independendly:'independently'
+  });
   // ---- Wordy phrases -> concise, meaning-preserving replacements --------------
   const PHRASES=[
     [/\bin order to\b/gi,'to','Simpler wording'],
@@ -179,6 +199,8 @@
     // 7) lower-case word starting a new sentence ("seen. the patient")
     const capRe=/\b([a-z]{3,})\.(\s+)([a-z])([a-z]{2,})/g;
     while((m=capRe.exec(text))){
+      // abbreviations that end in a full stop (etc. approx. hrs.) do not end the sentence
+      if(/^(etc|approx|incl|vs|dept|esp|fig|nos|ref|wks|hrs|mins|yrs|mths|tabs|caps|amps|sec|secs|max|min|resp|appt|appts|cont|freq|req|reqd)$/.test(m[1]))continue;
       const s=m.index+m[1].length+1+m[2].length;
       issues.push({start:s,end:s+1,original:m[3],suggestion:m[3].toUpperCase(),message:'Start the sentence with a capital',type:'grammar'});
     }
@@ -206,6 +228,7 @@
     });
     // 10b) clinical-note grammar (agreement, tenses, articles, apostrophes …)
     clinicalGrammar(text).forEach(function(i){issues.push(i);});
+    clinicalGrammar2(text).forEach(function(i){issues.push(i);});
     // 11) clarity — advisory notes on unclear sentences and the whole paragraph.
     clarity(text).forEach(function(i){issues.push(i);});
     // de-duplicate exact overlaps, keep earliest, sort by position
@@ -441,6 +464,348 @@
       const subjText=subj==='patient'?'patient':subj;
       push(se.start,se.start+km[0].length,'The '+subjText+' '+aux+' '+w,'Optional: write it as a full sentence (“The '+subjText+' '+aux+' '+wl+' …”).','style');
     });
+    return out;
+  }
+
+  // ---- More grammar: the wider set ----------------------------------------------
+  // Agreement, articles, prepositions, verb patterns, tenses with time words,
+  // look-alike words, double negatives and medication-safety notation. Same
+  // principle as above: a rule fires only on a clear pattern.
+  const VERB3={agree:'agrees',know:'knows',understand:'understands',want:'wants',need:'needs',live:'lives',prefer:'prefers',feel:'feels',
+    seem:'seems',belong:'belongs',depend:'depends',remember:'remembers',forget:'forgets',believe:'believes',think:'thinks',refuse:'refuses',
+    accept:'accepts',require:'requires',deny:'denies',use:'uses',wear:'wears',empty:'empties',change:'changes',attend:'attends',eat:'eats',
+    drink:'drinks',sleep:'sleeps',walk:'walks',smoke:'smokes',apply:'applies',cut:'cuts',clean:'cleans',replace:'replaces',manage:'manages',
+    cope:'copes',go:'goes',come:'comes',take:'takes',get:'gets',keep:'keeps',try:'tries',say:'says',complain:'complains',leak:'leaks',
+    bleed:'bleeds',hurt:'hurts',work:'works',look:'looks',struggle:'struggles',worry:'worries',care:'cares',help:'helps',
+    order:'orders',call:'calls',phone:'phones',visit:'visits',stay:'stays',report:'reports',mention:'mentions',state:'states',drive:'drives'};
+  const VERB3_BACK={};Object.keys(VERB3).forEach(function(k){VERB3_BACK[VERB3[k]]=k;});
+  // "the bag is use daily" → "is used" ("is empty / clean / fit / cut" are fine as they are)
+  const PASSIVE_OF={use:'used',wear:'worn',change:'changed',apply:'applied',replace:'replaced',order:'ordered',supply:'supplied',measure:'measured'};
+  const SAME_PAST=new Set(['cut','hurt','put','let','set','cost','hit','shut','spread']);
+  const NOUNISH3=new Set(['changes','visits','calls','orders','reports','looks','works','cares','helps','states','leaks','drives','needs','uses','bleeds','phones','stays','mentions']);
+  const STATIVE=['agree','know','understand','want','need','live','prefer','feel','seem','belong','depend','remember','forget','believe','refuse','accept','require','deny'];
+  const PERSON=new Set('he she patient wife husband daughter son carer nurse mother father partner man woman lady gentleman who'.split(' '));
+  const PART_PAST={seen:'saw',been:'was',done:'did',gone:'went',come:'came',taken:'took',given:'gave',had:'had',eaten:'ate',drunk:'drank',worn:'wore',
+    written:'wrote',spoken:'spoke',told:'told',taught:'taught',brought:'brought',bought:'bought',felt:'felt',kept:'kept',left:'left',made:'made',
+    sent:'sent',slept:'slept',found:'found',said:'said',cut:'cut',put:'put'};
+  const ING={change:'changing',empty:'emptying',use:'using',apply:'applying',remove:'removing',cut:'cutting',clean:'cleaning',eat:'eating',
+    drink:'drinking',wear:'wearing',take:'taking',go:'going',come:'coming',see:'seeing',do:'doing',make:'making',have:'having',irrigate:'irrigating',
+    measure:'measuring',order:'ordering',contact:'contacting',call:'calling',attend:'attending',start:'starting',stop:'stopping',meet:'meeting',hear:'hearing',
+    walk:'walking',smoke:'smoking',lift:'lifting',shower:'showering',bathe:'bathing',swim:'swimming',drive:'driving',work:'working',sleep:'sleeping'};
+  const BASE_FROM_ING={};Object.keys(ING).forEach(function(k){BASE_FROM_ING[ING[k]]=k;});Object.keys(ING_BASE).forEach(function(k){BASE_FROM_ING[k]=ING_BASE[k];});
+  const PLURAL_NOUNS='bags|pouches|appliances|flanges|baseplates|stomas|patients|nurses|problems|issues|episodes|stools|leaks|changes|wipes|sprays|seals|rings|belts|sachets|symptoms|granulomas|ulcers|blisters|lesions|areas|days|weeks|months|years|hours|times|supplies|questions|concerns|sutures|clips|staples|signs|tablets|capsules|doses|visits|appointments|results|options|products|accessories';
+  const SING_NOUNS='bag|pouch|appliance|flange|baseplate|stoma|patient|nurse|problem|issue|episode|stool|leak|change|wipe|spray|seal|ring|belt|sachet|symptom|granuloma|ulcer|blister|lesion|area|day|week|month|year|hour|time|question|concern|suture|clip|staple|sign|tablet|capsule|dose|visit|appointment|result|option|product|accessory|side|reason|kidney|ureter';
+  const UNCOUNT='leakage|bleeding|pain|output|discharge|redness|swelling|erythema|excoriation|irritation|evidence|improvement|advice|information|equipment|blood|pus|slough|odour|smell|faeces|urine|mucus|flatus|wind|skin|progress|fluid|water|food|weight|stock|paste|powder';
+  // countable things in notes that need "a/an/the" in a full sentence
+  const COUNT_NOUN='stoma|colostomy|ileostomy|urostomy|appliance|bag|pouch|flange|baseplate|wafer|seal|ring|belt|garment|template|prescription|referral|appointment|leaflet|booklet|sample|swab|dressing|wound|granuloma|hernia|prolapse|abscess|fistula|ulcer|rash|blister|leak|rod|bridge|catheter|stent|drain|cannula|plan|letter|card|kit|mirror|pump|cap|plug|filter|follow-up|phone call|stoma bag|night bag|leg bag|hernia belt|support belt|support garment|convex appliance|seal ring';
+  const NOUN_ADJ='new|convex|flat|soft|deep|light|firm|small|large|big|high-output|two-piece|one-piece|drainable|closed|urostomy|mouldable|moldable|pre-cut|precut|cut-to-fit|transparent|opaque|night|leg|hernia|support|barrier|stoma|silicone|hydrocolloid|mini|midi|maxi|further|repeat|telephone|routine|urgent|written|second|larger|smaller|different|suitable';
+  const COMPOUND_SKIP=new Set('care education supplies products management services service nurse nurses team clinic history'.split(' '));
+  const VERB_A='has|have|had|got|uses|use|used|using|wears|wear|wearing|wore|order|ordered|ordering|need|needs|needed|requires|required|require|developed|develops|develop|noted|noticed|booked|book|fitted|supplied|prescribed|recommended|suggested|tried|trialled|trialed|given|gave|offered|sent|received|bought|showed|shown|found|applied|apply|applying|arranged|requested|request|made|make';
+  const VERB_THE='changed|change|changes|changing|emptied|empty|empties|emptying|removed|remove|removing|cleaned|clean|cleaning|checked|check|checking|measured|measure|measuring|replaced|replace|replacing|reviewed|review|reviewing|assessed|assess|assessing|examined|examine|inspected|inspect|resited|refashioned|cut';
+  const LOC_PREP='around|near|under|above|below|beside|behind|inside|into|onto|over|from|on|in';
+  const LOC_NOUN='stoma|bag|appliance|pouch|flange|baseplate|wafer|wound|abdomen|umbilicus|incision|scar|rod|bridge|stoma site';
+
+  // A note line with no subject ("Changed appliance and emptied bag.", "Review
+  // stoma in 2 weeks.") is accepted shorthand: its missing "a/the" is only a tip.
+  const TELE_START=new RegExp('^(?:'+VERB_A+'|'+VERB_THE+'|seen|noted|plan|for|to|then|also|and)$','i');
+  function noteStyle(text,idx){
+    const before=text.slice(0,idx);
+    const cut=Math.max(before.lastIndexOf('.'),before.lastIndexOf('!'),before.lastIndexOf('?'),before.lastIndexOf('\n'),before.lastIndexOf(':'),before.lastIndexOf(';'))+1;
+    const first=(/^\s*[\u2022\-*\d.)]*\s*([A-Za-z']+)/.exec(text.slice(cut))||[])[1]||'';
+    return TELE_START.test(first)||/ed$/i.test(first);
+  }
+  function clinicalGrammar2(text){
+    const out=[];let m;
+    const push=function(start,end,sug,message,type){
+      const list=Array.isArray(sug)?sug:[sug];
+      out.push({start:start,end:end,original:text.slice(start,end),suggestion:list[0],suggestions:list,message:message,type:type||'grammar'});
+    };
+    const capFirst=function(orig,s){return /^[A-Z]/.test(orig)?s.charAt(0).toUpperCase()+s.slice(1):s;};
+    const rule=function(re,fn,msg,type){
+      const r=new RegExp(re.source,re.flags.indexOf('g')<0?re.flags+'g':re.flags);
+      while((m=r.exec(text))){
+        const res=fn(m);
+        if(res){const st=m.index+(res.offset||0),len=res.len!=null?res.len:m[0].length;
+          push(st,st+len,Array.isArray(res.sug)?res.sug.map(function(x){return capFirst(text.slice(st,st+len),x);}):capFirst(text.slice(st,st+len),res.sug),res.msg||msg,res.type||type);}
+        if(r.lastIndex===m.index)r.lastIndex++;
+      }
+    };
+    const word=function(s){return String(s||'').toLowerCase();};
+
+    // 1) "there is 2 granulomas" → are; "there are no leakage" → is
+    rule(new RegExp('\\bthere\\s+(is|was)\\s+(?:\\d*[02-9]|\\d{2,}|two|three|four|five|six|seven|eight|nine|ten|several|many|few|multiple|numerous|some)\\s+(?:\\w+\\s+)?('+PLURAL_NOUNS+')\\b','gi'),function(m){
+      const fix=word(m[1])==='is'?'are':'were';return {offset:6,len:m[1].length,sug:fix,msg:'More than one follows, so use “there '+fix+'”.'};});
+    rule(/\bthere\s+(is|was)\s+(?:no\s+)?(?=(?:stools|leaks|problems|issues|episodes|concerns|granulomas|ulcers|blisters|lesions|signs|symptoms|questions)\b)/gi,function(m){
+      const fix=word(m[1])==='is'?'are':'were';return {offset:6,len:m[1].length,sug:fix,msg:'More than one follows, so use “there '+fix+'”.'};});
+    rule(new RegExp('\\bthere\\s+(are|were)\\s+(?:no\\s+|some\\s+|much\\s+|little\\s+|a\\s+lot\\s+of\\s+)?('+UNCOUNT+')\\b(?!\\s+(?:folds|creases|tags|changes|samples|bags|levels|problems|issues))','gi'),function(m){
+      const fix=word(m[1])==='are'?'is':'was';
+      return {offset:6,len:m[1].length,sug:fix,msg:'“'+word(m[2])+'” is counted as one thing, so use “there '+fix+'”.'};
+    });
+    rule(/\bthere\s+(are|were)\s+(?=(?:a|an|one)\s+(?!lot\b|few\b|number\b|couple\b))/gi,function(m){
+      const fix=word(m[1])==='are'?'is':'was';
+      return {offset:6,len:m[1].length,sug:fix,msg:'One thing follows, so use “there '+fix+'”.'};
+    });
+    // 2) "he is agree / she is live alone" → agrees / lives; "bag is use daily" → is used
+    rule(new RegExp('\\b(is|are|am)\\s+(not\\s+)?('+STATIVE.concat(Object.keys(PASSIVE_OF)).join('|')+')\\b(?!\\s+of\\b)','gi'),function(m){
+      const pw=prevWords(text,m.index,1)[0]||'';
+      if(/^(there|what|this|that|which|it's|here)$/.test(pw)&&STATIVE.indexOf(word(m[3]))>=0)return null;
+      const v=word(m[3]),aux=word(m[1]);
+      const animate=PERSON.has(pw)||/^(i|we|they|you)$/.test(pw);
+      if(PASSIVE_OF[v]&&!animate){const vs=m[0].length-m[3].length;return {offset:vs,len:m[3].length,sug:PASSIVE_OF[v],msg:'It is done to it: “'+aux+' '+PASSIVE_OF[v]+'”.'};}
+      if(m[2])return null;                                                    // "is not agree" — leave to the reader
+      if(v==='live'&&!/^\s+(alone|with|in|at|on|by|near|independently|locally|abroad|nearby)\b/i.test(text.slice(m.index+m[0].length)))return null;
+      if(!animate&&STATIVE.indexOf(v)<0)return null;
+      const fix=aux==='is'?VERB3[v]:v;
+      if(STATIVE.indexOf(v)>=0)return {sug:fix,msg:'Drop “'+aux+'”: “'+fix+'”.'};
+      return {sug:[fix,aux+' '+(ING[v]||(v.replace(/e$/,'')+'ing'))],msg:'Drop “'+aux+'” (“'+fix+'”) or use “'+aux+' '+(ING[v]||(v.replace(/e$/,'')+'ing'))+'”.'};
+    });
+    // 3) "he change the bag" → changes (not in questions: "does he change …?")
+    rule(new RegExp('\\b(he|she|it)\\s+((?:always|usually|still|now|also|often|never|sometimes|only|really|normally|regularly)\\s+)?('+Object.keys(VERB3).join('|')+')\\b','gi'),function(m){
+      const pw=prevWords(text,m.index,1)[0]||'';
+      if(/^(does|did|do|can|could|will|would|should|must|may|might|shall|let|help|make|made|helped|watched|saw|seen|that|if|whether|why|how|when|where|what)$/.test(pw))return null;
+      const after=text.slice(m.index+m[0].length);
+      if(/^\s*\?/.test(after))return null;
+      if(word(m[1])==='it'&&!/^(leak|leaks|bleed|hurt|work|look|seem|need|feel|depend|belong|come|go|stay|change|keep|get)$/.test(word(m[3])))return null;
+      const v=word(m[3]);if(VERB3[v]===v||SAME_PAST.has(v))return null;
+      const vs=m[0].length-m[3].length;
+      return {offset:vs,len:m[3].length,sug:VERB3[v],msg:'With “'+word(m[1])+'”, add “-s”: “'+word(m[1])+' '+VERB3[v]+'”.'};
+    });
+    // 3e) "Patient change the bag daily" → changes (a person at the start of a clause)
+    rule(new RegExp('\\b(?:the\\s+)?(patient|wife|husband|daughter|son|carer|mother|father|partner)\\s+((?:always|usually|still|now|also|often|never|sometimes|only|normally|regularly)\\s+)?('+Object.keys(VERB3).join('|')+')\\s+(?=[a-z])','gi'),function(m){
+      if(!clauseStart(text,m.index))return null;
+      const v=word(m[3]);if(VERB3[v]===v||SAME_PAST.has(v))return null;
+      const after=text.slice(m.index+m[0].length);
+      if(/^(to|and|or)\b/i.test(after))return null;
+      const vs=m[0].indexOf(m[3],m[1].length);
+      return {offset:vs,len:m[3].length,sug:VERB3[v],msg:'One person, so add “-s”: “'+word(m[1])+' '+VERB3[v]+'”.'};
+    });
+    // 3b) "doesn't wants / didn't changes / can uses" → base form
+    rule(new RegExp('\\b(do|does|did|don\'t|doesn\'t|didn\'t|dont|doesnt|didnt|can|can\'t|cannot|will|won\'t|should|must|could|would|might)\\s+(not\\s+)?('+Object.keys(VERB3_BACK).filter(function(k){return VERB3_BACK[k]!==k;}).join('|')+')\\b','gi'),function(m){
+      const v=word(m[3]);const vs=m[0].length-m[3].length;
+      if(/^(do|does|did|don't|doesn't|didn't|dont|doesnt|didnt)$/.test(word(m[1]))&&NOUNISH3.has(v))return null;   // "nurses do visits"
+      if(/^will$/i.test(m[1])&&prevWords(text,m.index,1)[0]==='his')return null;
+      return {offset:vs,len:m[3].length,sug:VERB3_BACK[v],msg:'After “'+word(m[1])+'”, use the plain verb “'+VERB3_BACK[v]+'”.'};
+    });
+    // 3b2) "wants talk to the nurse" → "wants to talk" (only verbs that are not also nouns)
+    rule(/\b(want|wants|wanted|need|needs|needed|refuse|refuses|refused|try|tries|tried|decide|decides|decided|agree|agrees|agreed|plan|plans|planned|hope|hopes|hoped|would like|'d like|wish|wishes|wished|forgot|forget|forgets|learn|learns|learned|learnt|seem|seems|seemed|prefer|prefers|preferred|intend|intends|intended|expect|expects|expected|promise|promised|fail|fails|failed)\s+(go|come|see|speak|talk|eat|drink|empty|attend|apply|remove|discuss|know|understand|leave|return|irrigate|cope|wear|take|get|give|buy|bring|contact|do|be|have|make|stay|sit|lie|rest|wait|ask|tell|say)\b/gi,function(m){
+      const off=m[0].length-m[2].length;return {offset:off,len:m[2].length,sug:'to '+m[2],msg:'Add “to”: “'+word(m[1])+' to '+word(m[2])+'”.'};});
+    // 3c) "can to change / must to empty" → no "to"
+    rule(/\b(can|could|must|should|will|would|may|might|shall)\s+to\s+(?=[a-z])/gi,function(m){
+      return {sug:m[1]+' ',msg:'No “to” after “'+word(m[1])+'”.'};
+    });
+    // 3d) "has change / had use / has attend" → changed / used / attended
+    rule(/\b(has|had)\s+(not\s+)?(change|use|empty|attend|contact|apply|remove|start|stop|develop|improve|reduce|settle|heal|finish|arrange|explain|discuss|inform|advise|assess|refer|admit|cancel|reschedule|resolve|worsen|notice|complain|manage|cope|learn|agree|refuse|decide|receive|ask|see|teach|tell|give|take|go|come|eat|drink|wear|do)\b(?!\s+(?:of|to)\b)/gi,function(m){
+      const v=word(m[3]);
+      const pp={change:'changed',use:'used',empty:'emptied',attend:'attended',contact:'contacted',apply:'applied',remove:'removed',start:'started',stop:'stopped',develop:'developed',improve:'improved',reduce:'reduced',increase:'increased',settle:'settled',heal:'healed',finish:'finished',complete:'completed',arrange:'arranged',explain:'explained',discuss:'discussed',inform:'informed',advise:'advised',assess:'assessed',refer:'referred',admit:'admitted',discharge:'discharged',cancel:'cancelled',reschedule:'rescheduled',resolve:'resolved',worsen:'worsened',decrease:'decreased',notice:'noticed',complain:'complained',manage:'managed',cope:'coped',learn:'learnt',agree:'agreed',refuse:'refused',decide:'decided',receive:'received',leak:'leaked',bleed:'bled',try:'tried',ask:'asked',show:'shown',see:'seen',teach:'taught',tell:'told',give:'given',take:'taken',go:'gone',come:'come',eat:'eaten',drink:'drunk',wear:'worn',do:'done'}[v];
+      if(!pp)return null;
+      const vs=m[0].length-m[3].length;
+      return {offset:vs,len:m[3].length,sug:pp,msg:'After “'+word(m[1])+'”, use “'+pp+'”.'};
+    });
+    // 4) missing "a/an": "uses convex appliance" → "uses a convex appliance"
+    rule(new RegExp('\\b('+VERB_A+')\\s+((?:(?:'+NOUN_ADJ+')\\s+){0,2})('+COUNT_NOUN+')\\b(?![\'\u2019-])','gi'),function(m){
+      const nw=nextWord(text,m.index+m[0].length);
+      if(nw&&COMPOUND_SKIP.has(word(nw.word)))return null;               // "has stoma care"
+      if(/^(follow-up)$/i.test(m[3])&&!m[2])return null;
+      if(/^\s*s\b/.test(text.slice(m.index+m[0].length)))return null;
+      const pw=prevWords(text,m.index,1)[0]||'';
+      if(DETERMINERS.has(pw)||/^(new|recently|newly|already|previously|being|been)$/.test(pw))return null;   // "the requested appliance"
+      const first=(m[2]||m[3]).trim().split(/\s+/)[0];
+      const art=vowelSound(first)?'an':'a';
+      const vs=m[1].length+1;
+      return {offset:vs,len:m[0].length-vs,sug:art+' '+m[0].slice(vs),msg:'Add “'+art+'”: “'+word(m[1])+' '+art+' '+word(m[0].slice(vs))+'”.',type:noteStyle(text,m.index)?'style':'grammar'};
+    });
+    // 4b) missing "the": "changed appliance / emptied bag / reviewed stoma"
+    rule(new RegExp('\\b('+VERB_THE+')\\s+((?:(?:'+NOUN_ADJ+')\\s+){0,2})('+COUNT_NOUN+')\\b(?![\'\u2019-])','gi'),function(m){
+      if(/^\s*s\b/.test(text.slice(m.index+m[0].length)))return null;
+      const nw=nextWord(text,m.index+m[0].length);
+      if(nw&&/^(care|education|supplies|products|management|services|service)$/i.test(nw.word))return null;
+      const pw=prevWords(text,m.index,1)[0]||'';
+      if(DETERMINERS.has(pw))return null;                                   // "an empty bag", "the changed appliance"
+      const vs=m[1].length+1;
+      return {offset:vs,len:m[0].length-vs,sug:'the '+m[0].slice(vs),msg:'Add “the”: “'+word(m[1])+' the '+word(m[0].slice(vs))+'”.',type:noteStyle(text,m.index)?'style':'grammar'};
+    });
+    // 4c) "around stoma / from bag / on stoma" → "around the stoma"
+    rule(new RegExp('\\b('+LOC_PREP+')\\s+('+LOC_NOUN+')\\b(?![\'\u2019-]|s\\b)','gi'),function(m){
+      const nw=nextWord(text,m.index+m[0].length);
+      if(nw&&/^(care|education|supplies|products|management|services|service|nurse|nurses|team|clinic|formation|surgery|reversal|siting|output)$/i.test(nw.word))return null;
+      if(/^(in|on)$/i.test(m[1])&&/^(stoma)$/i.test(m[2])&&nw&&/^(clinic|care|nurse)$/i.test(nw.word))return null;
+      const pw=prevWords(text,m.index,1)[0]||'';
+      if(/^(the|a|an|his|her|their|its|this|that)$/.test(pw))return null;
+      const vs=m[1].length+1;
+      return {offset:vs,len:m[2].length,sug:'the '+m[2],msg:'Add “the”: “'+word(m[1])+' the '+word(m[2])+'”.'};
+    });
+    // 5) prepositions and fixed phrases
+    const P=[
+      [/\badmitted\s+(in)\s+(?=hospital|the hospital|mater dei|ward|the ward)/gi,'to','You are admitted “to” hospital.'],
+      [/\b(at)\s+the\s+ward\b/gi,'on','Use “on the ward”.'],
+      [/\bmarried\s+(with)\b/gi,'to','“Married to”.'],
+      [/\bdepend(?:s|ed|ing)?\s+(from|of)\b/gi,'on','“Depends on”.'],
+      [/\binterested\s+(on|for)\b/gi,'in','“Interested in”.'],
+      [/\baccording\s+(with)\b/gi,'to','“According to”.'],
+      [/\b(?:afraid|scared|frightened)\s+(from)\b/gi,'of','“Afraid of”.'],
+      [/\bworried\s+(for)\b/gi,'about','“Worried about”.'],
+      [/\baware\s+(about)\b/gi,'of','“Aware of”.'],
+      [/\b(?:satisfied|happy|pleased|content)\s+(from)\b/gi,'with','“Happy with”.'],
+      [/\bindependent\s+(from)\b/gi,'of','“Independent of”.'],
+      [/\ballergic\s+(from|for|on|with)\b/gi,'to','“Allergic to”.'],
+      [/\bsuffer(?:s|ed|ing)?\s+(of)\b/gi,'from','“Suffering from”.'],
+      [/\bresult(?:s|ed)?\s+(to)\b(?!\s+(?:the|be)\b)/gi,'in','“Resulted in”.'],
+      [/\b(?:capable)\s+(to)\b/gi,'of','“Capable of …ing”.'],
+      [/\b(?:able|unable)\s+(of)\b/gi,'to','“Able to”.'],
+      [/\barriv(?:e|es|ed|ing)\s+(to)\s+(?=clinic|the clinic|hospital|the hospital|the ward|ward|outpatients|opd|mater|a&e|the appointment)/gi,'at','You arrive “at” a place.'],
+      [/\bgood\s+(in)\s+(?=\w+ing\b)/gi,'at','“Good at …ing”.']
+    ];
+    P.forEach(function(p){
+      rule(p[0],function(m){const g=m[1];const off=m[0].toLowerCase().lastIndexOf(g.toLowerCase());return {offset:off,len:g.length,sug:p[1],msg:p[2]};});
+    });
+    rule(/\b(in)\s+the\s+ward\b/gi,function(){return {len:2,sug:'on',msg:'In British English we say “on the ward”.',type:'style'};});
+    rule(/\b(?:went|go|goes|going|gone|came|come|comes|coming|returned|return|returns|returning|sent|send|arrived|arrive)\s+(to\s+)home\b/gi,function(m){const off=m[0].toLowerCase().lastIndexOf('to home');return {offset:off,len:7,sug:'home',msg:'No “to” before “home”: “went home”.'};});
+    rule(/\bin\s+home\b/gi,function(){return {sug:'at home',msg:'“At home”.'};});
+    rule(/\bin\s+the\s+night\b/gi,function(){return {sug:'at night',msg:'“At night” (or “during the night”).'};});
+    rule(/\bin\s+(?:the\s+)?weekends?\b/gi,function(m){return {sug:/s$/i.test(m[0])?'at weekends':'at the weekend',msg:'In British English: “at the weekend”.'};});
+    rule(/\b(in)\s+(?=(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)s?\b)/gi,function(){return {len:2,sug:'on',msg:'Days take “on”: “on Monday”.'};});
+    rule(/\b(on|at)\s+the\s+(morning|afternoon|evening)\b(?!\s+of\b)/gi,function(m){return {sug:'in the '+m[2],msg:'“In the '+word(m[2])+'”.'};});
+    rule(/\bat\s+morning\b/gi,function(){return {sug:'in the morning',msg:'“In the morning”.'};});
+    rule(/\b(in)\s+(this|the)\s+moment\b/gi,function(){return {sug:'at the moment',msg:'“At the moment”.'};});
+    rule(/\bin\s+the\s+same\s+time\b/gi,function(){return {sug:'at the same time',msg:'“At the same time”.'};});
+    rule(/\bfrom\s+(?=(?:\d+|two|three|four|five|six|seven|a\s+few|few|several)\s+(?:days|weeks|months|years|hours)\b(?!\s+(?:ago|before|after|later|to|until|till|post)))/gi,function(){return {len:4,sug:'for',msg:'For a length of time use “for”: “for 3 days”.'};});
+    rule(/\bbefore\s+((?:\d+|two|three|four|five|six|a\s+few|few|several)\s+(?:days|weeks|months|years|hours))\b(?!\s+(?:of|the|his|her|their|surgery|discharge|operation|admission|it|we|he|she|they|you|i))/gi,function(m){return {sug:m[1]+' ago',msg:'For time back from now use “ago”: “'+word(m[1])+' ago”.'};});
+    rule(/\b(\d+|two|three|four|five|six|a\s+few|few|several)\s+(weeks|days|months|years)\s+time\b/gi,function(m){return {sug:m[1]+' '+m[2]+"' time",msg:'Add an apostrophe: “'+word(m[1])+' '+word(m[2])+'\' time”.',type:'mechanics'};});
+    rule(/\b(1|one|a)\s+(week|day|month|year)\s+time\b/gi,function(m){return {sug:m[1]+' '+m[2]+"'s time",msg:'Add “’s”: “a '+word(m[2])+'\'s time”.',type:'mechanics'};});
+    rule(/\bduring\s+(\w+ing)\b/gi,function(m){if(!BASE_FROM_ING[word(m[1])])return null;return {sug:'while '+m[1],msg:'Before an “-ing” word use “while”: “while '+word(m[1])+'”.'};});
+    rule(/\b(?:cope|copes|coped|coping)\s+(up\s+)with\b/gi,function(m){const off=m[0].toLowerCase().indexOf('up ');return {offset:off,len:3,sug:'',msg:'Just “cope with”.'};});
+    rule(/\b(?:return|returns|returned|returning|revert|reverts|reverted|reply|replies|replied)\s+(back)\b/gi,function(m){const off=m[0].toLowerCase().lastIndexOf(' back');return {offset:off,len:5,sug:'',msg:'“Back” is already in the meaning — drop it.',type:'style'};});
+    rule(/\b(?:explain|explains|explained|explaining|mention|mentions|mentioned|mentioning|describe|describes|described|describing)\s+(about)\s+/gi,function(m){const off=m[0].toLowerCase().lastIndexOf('about');return {offset:off,len:6,sug:'',msg:'No “about” here: “explained the …”.'};});
+    rule(/\b(?:emphasi[sz]e|emphasi[sz]es|emphasi[sz]ed)\s+(on)\b/gi,function(m){const off=m[0].toLowerCase().lastIndexOf(' on');return {offset:off,len:3,sug:'',msg:'No “on” after “emphasise”.'};});
+    rule(/\b(?:reach|reaches|reached)\s+(to)\s+(?=the|his|her|their)/gi,function(m){const off=m[0].toLowerCase().lastIndexOf('to ');return {offset:off,len:3,sug:'',msg:'No “to” after “reach”.'};});
+    rule(/\b(?:contacted|contacting|contact|phoned|phone|phoning|rang|ring|called|call)\s+(to|with)\s+(?=him|her|them|the patient|patient|his|the gp|gp|the family|family)/gi,function(m){
+      const pw=prevWords(text,m.index,1)[0]||'';
+      if(/^(in|into|no|close|regular|direct|good|some|any|phone|telephone|further|eye|skin)$/.test(pw))return null;   // "in contact with him"
+      if(/^call/i.test(m[0])&&word(m[1])==='to')return null;                 // "called to the ward / to see"
+      const off=m[0].toLowerCase().lastIndexOf(m[1].toLowerCase()+' ');return {offset:off,len:m[1].length+1,sug:'',msg:'No “'+word(m[1])+'” here: “phoned him”.'};});
+    rule(/\b(told|asked)\s+(to)\s+(?=him|her|them|the patient|patient|his wife|her husband|the family)/gi,function(m){const off=m[1].length+1;return {offset:off,len:3,sug:'',msg:'No “to”: “'+word(m[1])+' him”.'};});
+    rule(/\b(said)\s+(?=(?:him|her|them|the patient|patient)\b)/gi,function(){return {len:4,sug:'told',msg:'“Told him” (or “said to him”).'};});
+    rule(/\b(explain|explained)\s+(me|us)\b/gi,function(m){return {sug:m[1]+' to '+m[2],msg:'“Explained to me”.'};});
+    rule(/\b(attend|attends|attended|attending)\s+(to)\s+(?=(?:the\s+)?(?:clinic|appointment|outpatients|opd|stoma clinic)\b)/gi,function(m){const off=m[1].length+1;return {offset:off,len:3,sug:'',msg:'You “attend clinic” (“attend to” means look after).'};});
+    rule(/\b(suggest|suggests|suggested|recommend|recommends|recommended|avoid|avoids|avoided|consider|considers|considered|enjoy|enjoys|enjoyed|finish|finished)\s+to\s+(change|empty|use|apply|remove|cut|clean|eat|drink|wear|take|go|irrigate|measure|order|contact|call|attend|start|stop|lift|walk|smoke|drive|shower|swim|work)\b/gi,function(m){return {sug:m[1]+' '+(ING[word(m[2])]||m[2]+'ing'),msg:'After “'+word(m[1])+'” use “-ing”: “'+word(m[1])+' '+(ING[word(m[2])]||m[2]+'ing')+'”.'};});
+    rule(/\b(make|makes|made|let|lets)\s+(him|her|them|the patient|patient|his wife|her husband)\s+(to)\s+(?=[a-z])/gi,function(m){const off=m[0].toLowerCase().lastIndexOf('to ');return {offset:off,len:3,sug:'',msg:'No “to” after “'+word(m[1])+' him”.'};});
+    rule(/\blook(?:s|ed|ing)?\s+forward\s+to\s+(see|meet|hear|speak|start|go)\b/gi,function(m){const off=m[0].length-m[1].length;return {offset:off,len:m[1].length,sug:ING[word(m[1])]||word(m[1])+'ing',msg:'“Look forward to seeing”.'};});
+    rule(/\b(before|after|without|instead of|by|for|about)\s+(change|empty|use|apply|remove|cut|clean|eat|drink|wear|take|go|come|see|do|make|have|irrigate|measure|order|contact|call|attend|start|stop|shower|lift|walk|drive)\s+(?=the|his|her|a|an|their|it|them|him|this|that)\b/gi,function(m){
+      const off=m[1].length+1;return {offset:off,len:m[2].length,sug:ING[word(m[2])],msg:'After “'+word(m[1])+'” use “-ing”: “'+word(m[1])+' '+ING[word(m[2])]+'”.'};});
+    rule(/\b(advised|told|asked|taught|shown|able|unable|trying|tried|try|want|wants|wanted|need|needs|needed|learn|learnt|learned|decided|plans|planned|started|began|continue|continues|continued|encouraged|reminded|instructed|going|went)\s+to\s+(\w+ing)\b/gi,function(m){
+      const b=BASE_FROM_ING[word(m[2])];if(!b)return null;const off=m[0].length-m[2].length;return {offset:off,len:m[2].length,sug:b,msg:'After “to” use the plain verb: “to '+b+'”.'};});
+    // 6) tense with time words
+    rule(/\b(has|have)\s+(been\s+)?(\w+ed|seen|done|gone|come|taken|given|had|eaten|worn|written|told|taught|brought|bought|felt|kept|left|made|sent|slept|found|said)\s+((?:\w+\s+){0,3}?)(yesterday|last\s+(?:night|week|month|year|monday|tuesday|wednesday|thursday|friday|saturday|sunday)|(?:\d+|two|three|four|five|a\s+few|few|several)\s+(?:days|weeks|months|years|hours)\s+ago)\b/gi,function(m){
+      if(m[2]||/\b(since|until|till|from|for)\b/i.test(m[4]))return null;
+      const pp=word(m[3]);const past=PART_PAST[pp]||(/ed$/.test(pp)?pp:null);if(!past)return null;
+      const len=m[1].length+1+m[3].length;
+      return {len:len,sug:past,msg:'With “'+word(m[5])+'”, use the simple past: “'+past+'”.'};
+    });
+    rule(/\b(is|are)\s+(\w+ing)\s+(?=since\b)/gi,function(m){if(!BASE_FROM_ING[word(m[2])]&&!/^(leaking|bleeding|complaining|having|feeling|suffering|using|wearing|taking|getting|struggling|coping|managing|waiting|staying|living)$/i.test(m[2]))return null;
+      return {len:m[1].length+1+m[2].length,sug:(word(m[1])==='is'?'has':'have')+' been '+m[2],msg:'With “since”, use “'+(word(m[1])==='is'?'has':'have')+' been '+word(m[2])+'”.'};});
+    rule(/\b(is|are)\s+(?=(?:here|in hospital|an inpatient|inpatient|admitted|on the ward|in the ward|at home|unwell|well|independent|stable|constipated|off work|on antibiotics)\s+since\b)/gi,function(m){
+      return {len:m[1].length,sug:word(m[1])==='is'?'has been':'have been',msg:'With “since”, use “has been”.'};});
+    // 7) look-alike words
+    rule(/\bstoma\s+(sight)\b/gi,function(m){return {offset:6,len:5,sug:'site',msg:'“Site” = a place; “sight” = seeing.'};});
+    rule(/\b(loosing)\b/gi,function(){return {sug:'losing',msg:'“Losing” (to lose); “loose” means not tight.'};});
+    rule(/\b(loose)\s+(?=weight|appetite|interest|confidence|blood)\b/gi,function(){return {len:5,sug:'lose',msg:'“Lose weight”; “loose” means not tight.'};});
+    rule(/\b(past)\s+(?=(?:urine|flatus|wind|stool|stools|blood|clots?|faeces|mucus)\b)/gi,function(m){
+      if(/^(the|in|over|for|during)$/.test(prevWords(text,m.index,1)[0]||''))return null;   // "in the past urine output was …"
+      return {len:4,sug:'passed',msg:'“Passed urine/flatus” (the verb); “past” is about time.'};});
+    rule(/\b(passed)\s+(?=(?:medical|surgical|history|week|month|year|few)\b)/gi,function(){return {len:6,sug:'past',msg:'“Past history / past week” (time); “passed” is the verb.'};});
+    rule(/\b(is|are|was|were|be|been|seems?|looks?|feels?|getting|got|became|become|far|way|bit|little|slightly|much)\s+(to)\s+(?=(?:much|many|high|low|big|small|tight|loose|soon|early|late|long|short|large|thick|thin|watery|frequent|hard|soft|tired|weak|painful|sore|red|deep|shallow|close|far)\b)/gi,function(m){return {offset:m[1].length+1,len:2,sug:'too',msg:'“Too” = more than wanted (“too high”).'};});
+    rule(/\b(breath)\s+(?=(?:normally|deeply|in|out|slowly|easily|well)\b)/gi,function(m){
+      if(/^(of|shortness|short|deep|a|the|his|her|bad)$/.test(prevWords(text,m.index,1)[0]||''))return null;   // "short of breath in the morning"
+      return {len:6,sug:'breathe',msg:'The verb is “breathe”; “breath” is the noun.'};});
+    rule(/\beffected\s+(?=(?:area|skin|side|site|areas|limb|leg|arm)\b)/gi,function(){return {len:8,sug:'affected',msg:'“Affected” (to affect = to act on).'};});
+    rule(/\bside\s+(affects)\b/gi,function(){return {offset:5,len:7,sug:'effects',msg:'“Side effects” (the noun is “effect”).'};});
+    rule(/\b(no|any|little|an)\s+(affect)\b/gi,function(m){return {offset:m[1].length+1,len:6,sug:'effect',msg:'The noun is “effect”.'};});
+    rule(/\bweather\s+(?=or\s+not\b)/gi,function(){return {len:7,sug:'whether',msg:'“Whether or not”; “weather” is rain and sun.'};});
+    rule(/\b(dose)\s+(?=(?:not|he|she|it|the patient|this|that)\b)/gi,function(m){
+      if(/^(the|a|this|that|his|her|their|first|second|next|evening|morning|night|daily|missed|last|each|same|new|full|half|usual|loading|single)$/.test(prevWords(text,m.index,1)[0]||''))return null;   // "the dose not given"
+      return {len:4,sug:'does',msg:'“Does” (verb); “dose” is an amount of medicine.'};});
+    rule(/\bit's\s+(own)\b/gi,function(){return {len:4,sug:'its',msg:'“Its own” (belonging to it).'};});
+    rule(/\bwho's\s+(?=(?:bag|stoma|wife|husband|appliance|daughter|son|carer|mother|father|partner|family)\b)/gi,function(){return {len:5,sug:'whose',msg:'“Whose” = belonging to whom; “who’s” = who is.'};});
+    rule(/\b(should|could|would|must|might|may)\s+(of)\b/gi,function(m){return {offset:m[1].length+1,len:2,sug:'have',msg:'“Should have” (not “should of”).'};});
+    rule(/(^|[.!?]\s+)(Were)\s+(?=(?:is|are|was|does|did|can)\b)/g,function(m){return {offset:m[1].length,len:4,sug:'Where',msg:'“Where” asks about a place.'};});
+    rule(/\b(there)\s+(?=(?:stoma|bag|appliance|skin|wife|husband|son|daughter|children|carer|family|own|home|supplies)\b)/gi,function(m){
+      if(/^(is|are|was|were|isn't|aren't|wasn't|weren't|no|any|out|in|over|from|get|got|go|went|be|been)$/.test(prevWords(text,m.index,1)[0]||''))return null;   // "Is there stoma bleeding?"
+      if(atSentenceStart(text,m.index))return null;
+      return {len:5,sug:'their',msg:'“Their” = belonging to them.'};});
+    rule(/\beveryday\b(?=\s*(?:[.,;!?]|$|and\b|or\b|but\b|at\b|in\b|for\b|from\b|since\b|until\b|with\b|before\b|after\b|he\b|she\b|they\b|the\b))/gi,function(){return {sug:'every day',msg:'“Every day” (each day); “everyday” means ordinary.'};});
+    // 8) double negatives and doubled subjects
+    rule(/\b(\w+n't|not|never)\s+(have|has|had|get|got|feel|felt|see|saw|need|needed|report|reported|use|used|want|wanted|do|did|find|found|notice|noticed|experience|experienced|take|took|eat|ate|drink|drank|say|said|tell|told)\s+(no|nothing|nobody|none|nowhere)\b/gi,function(m){
+      const map={no:'any',nothing:'anything',nobody:'anybody',none:'any',nowhere:'anywhere'};const off=m[0].length-m[3].length;
+      return {offset:off,len:m[3].length,sug:map[word(m[3])],msg:'Two negatives cancel out — use “'+map[word(m[3])]+'”.'};});
+    rule(/\b(can't|cannot|couldn't|can not)\s+(hardly|barely|scarcely)\b/gi,function(m){return {sug:(/couldn/i.test(m[1])?'could ':'can ')+m[2],msg:'“Hardly” is already negative: “can hardly”.'};});
+    rule(/\b(wife|husband|patient|daughter|son|carer|mother|father|partner|nurse|gp|doctor|surgeon|consultant)\s+(he|she|they)\s+(?=(?:is|are|was|were|has|have|had|said|says|states|stated|reported|reports|can|cannot|will|would|does|did|feels|felt|wants|wanted|helps|helped|changes|changed|lives)\b)/gi,function(m){
+      const pw=prevWords(text,m.index,3).join(' ');
+      if(/\b(told|informed|reassured|advised|explained|asked|reminded|assured|showed|warned|taught)\b/.test(pw))return null;   // "told the patient he was …"
+      const off=m[1].length+1;return {offset:off,len:m[2].length+1,sug:'',msg:'The subject is already “'+word(m[1])+'” — drop “'+word(m[2])+'”.'};});
+    rule(/\b(patient|wife|husband|daughter|son|carer|nurse|man|woman|lady|gentleman|doctor|surgeon|gp|mother|father|partner|person)(\s*,?\s+)(which)\b/gi,function(m){const off=m[1].length+m[2].length;return {offset:off,len:5,sug:'who',msg:'For people use “who”.'};});
+    // 9) quantities and determiners
+    rule(new RegExp('\\bone\\s+of\\s+(the|his|her|their|our|my)\\s+('+SING_NOUNS+')\\b(?![\'\u2019])','gi'),function(m){const off=m[0].length-m[2].length;const pl=m[2]+(/(ch|sh|s|x)$/i.test(m[2])?'es':(/y$/i.test(m[2])&&!/[aeiou]y$/i.test(m[2])?'':'s'));
+      const fix=/y$/i.test(m[2])&&!/[aeiou]y$/i.test(m[2])?m[2].slice(0,-1)+'ies':pl;return {offset:off,len:m[2].length,sug:fix,msg:'“One of the '+word(fix)+'” — use the plural.'};});
+    rule(new RegExp('\\b(this)\\s+('+PLURAL_NOUNS+')\\b','gi'),function(m){return {len:4,sug:'these',msg:'More than one: “these '+word(m[2])+'”.'};});
+    rule(new RegExp('\\b(these|those)\\s+('+SING_NOUNS+')\\b(?![\'\u2019s])','gi'),function(m){const fix=word(m[1])==='these'?'this':'that';return {len:m[1].length,sug:fix,msg:'Only one: “'+fix+' '+word(m[2])+'”.'};});
+    rule(/\bmany\s+(?=(pain|output|leakage|bleeding|discharge|redness|swelling|advice|information|equipment|excoriation|irritation|improvement|evidence|faeces|urine|mucus|flatus|wind)\b(?!\s+(?:changes|levels|samples|bags|problems|issues|episodes|leaks)))/gi,function(m){return {len:4,sug:'much',msg:'“'+word(m[1])+'” is not counted one by one: “much”.'};});
+    rule(new RegExp('\\bmuch\\s+(?=('+PLURAL_NOUNS+')\\b)','gi'),function(m){return {len:4,sug:'many',msg:'Things you count take “many”.'};});
+    rule(/\bless\s+(?=(?:bags|stools|episodes|leaks|changes|times|problems|patients|appliances|tablets|visits)\b)/gi,function(){return {len:4,sug:'fewer',msg:'Things you count take “fewer”.',type:'style'};});
+    rule(new RegExp('\\b(a|an)\\s+(stools|problems|issues|episodes|changes|leaks|wipes|sprays|seals|rings|belts|symptoms|supplies|accessories)\\b','gi'),function(m){
+      const s=word(m[2]).replace(/ies$/,'y').replace(/(ch|sh|x)es$/,'$1').replace(/s$/,'');return {sug:(vowelSound(s)?'an':'a')+' '+s,msg:'“'+word(m[1])+'” goes with one thing: “'+(vowelSound(s)?'an':'a')+' '+s+'”.'};});
+    rule(/\bboth\s+(stoma|bag|appliance|side|leg|arm|hand|kidney|ureter|nurse|patient)\b(?!['\u2019s]|\s+and\b)/gi,function(m){return {offset:5,len:m[1].length,sug:m[1]+'s',msg:'“Both” means two: “both '+word(m[1])+'s”.'};});
+    rule(/\bthe\s+(both|all)\s+(?=(?:the|his|her|stomas|bags|patients|nurses|sides)\b)/gi,function(m){return {len:4+m[1].length,sug:m[1],msg:'“'+word(m[1])+' the …” (no “the” in front).'};});
+    rule(/\bthe\s+most\s+of\b/gi,function(){return {sug:'most of',msg:'“Most of” (no “the”).'};});
+    rule(/\b(more|most)\s+(better|worse|bigger|smaller|higher|lower|softer|harder|thicker|thinner|longer|shorter|easier|larger|wider|tighter|looser|drier|wetter|best|worst|biggest|smallest|highest|lowest|easiest|largest)\b/gi,function(m){return {sug:m[2],msg:'“'+word(m[2])+'” already compares — drop “'+word(m[1])+'”.'};});
+    rule(/\benough\s+(big|small|large|long|short|tight|loose|good|clear|soft|firm|deep|wide|thick|strong|warm)\b/gi,function(m){return {sug:m[1]+' enough',msg:'“Enough” goes after: “'+word(m[1])+' enough”.'};});
+    rule(/\b(always|usually|often|never|sometimes|rarely|seldom|normally)\s+(is|are|was|were)\b/gi,function(m){const pw=prevWords(text,m.index,1)[0]||'';if(!pw||/^(and|but|as|that|which|who)$/.test(pw))return null;return {sug:m[2]+' '+m[1],msg:'Put “'+word(m[1])+'” after “'+word(m[2])+'”.'};});
+    // 10) adverbs: "changes the bag good" → well
+    rule(/\b(did|does|done|copes|coped|manages|managed|understands|understood|heals|healed|slept|sleeps|recovered|progressed|tolerated|tolerates|tolerating)\s+(very\s+)?(good)\b(?!\s+(?:food|news|care|quality|amount|job)\b)/gi,function(m){const off=m[0].length-4;return {offset:off,len:4,sug:'well',msg:'Say how something is done with “well”.'};});
+    // 11) half sentences: "Because the bag was leaking." on its own
+    splitSentences(text).forEach(function(se){
+      const fm=/^(Because|Although|Though|Whereas)\b/.exec(se.text);
+      if(!fm||/,/.test(se.text)||/\?$/.test(se.text))return;
+      const before=text.slice(0,se.start);
+      const pm=/([.!])(\s+)$/.exec(before);
+      if(pm&&se.start-pm[0].length>0){
+        const st=se.start-pm[0].length;
+        push(st,se.start+fm[1].length,' '+fm[1].toLowerCase(),'This is only half a sentence — join it to the sentence before: “… '+fm[1].toLowerCase()+' …”.');
+      }else{
+        out.push({start:se.start,end:se.start+fm[1].length,original:fm[1],message:'This is only half a sentence — add what happened, e.g. “Because the bag was leaking, it was changed.”',type:'grammar',advice:true});
+      }
+    });
+    // 12) a missing subject: "Was seen in clinic." → "The patient was seen …" (optional)
+    splitSentences(text).forEach(function(se){
+      const sm=/^(Was|Is|Has|Had)\s+(seen|reviewed|given|taught|advised|shown|referred|coping|managing|tolerating|independent|happy|well|been|admitted|discharged|informed|reassured|a|an)\b/.exec(se.text);
+      if(!sm||/\?$/.test(se.text))return;
+      push(se.start,se.start+sm[1].length,'The patient '+sm[1].toLowerCase(),'Say who: “The patient '+sm[1].toLowerCase()+' …”.','style');
+    });
+    // 12b) "Stoma is healthy." → "The stoma is healthy." (optional)
+    splitSentences(text).forEach(function(se){
+      const sm=/^(peristomal skin|mucocutaneous junction|stoma|skin|output|appliance|bag|pouch|flange|wound|site|abdomen|baseplate)\s+(is|are|was|were|has|had|looks|appears|remains|seems|needs|requires)\b/i.exec(se.text);
+      if(!sm)return;
+      push(se.start,se.start+sm[1].length,'The '+sm[1].toLowerCase(),'Optional: start with “The” — “The '+sm[1].toLowerCase()+' '+sm[2].toLowerCase()+' …”.','style');
+    });
+    // 13) capitals: days, months, "i", place names and common abbreviations
+    rule(/\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|april|june|july|august|september|october|november|december)\b/g,function(m){return {sug:m[1].charAt(0).toUpperCase()+m[1].slice(1),msg:'Days and months start with a capital letter.',type:'mechanics'};});
+    rule(/(^|[\s(])(i)(?=[\s,;:!?)]|'m|'ve|'ll|'d|$)/g,function(m){return {offset:m[1].length,len:1,sug:'I',msg:'“I” is always a capital letter.',type:'mechanics'};});
+    rule(/\b(mater dei|gozo|malta|comcare|samoc|poyc)\b/g,function(m){const fix={'mater dei':'Mater Dei',gozo:'Gozo',malta:'Malta',comcare:'Comcare',samoc:'SAMOC',poyc:'POYC'}[m[1]];return {sug:fix,msg:'Names start with a capital letter.',type:'mechanics'};});
+    rule(/\b(gp|mri|ecg|nbm|tpn|ogd|ercp|crp|fbc|mdt|opd|a&e|icu|itu|hdu)\b/g,function(m){return {sug:m[1].toUpperCase(),msg:'Abbreviations like “'+m[1].toUpperCase()+'” are written in capitals.',type:'mechanics'};});
+    // 14) punctuation
+    rule(/([,;:!?])\1+/g,function(m){return {sug:m[1],msg:'One “'+m[1]+'” is enough.',type:'mechanics'};});
+    rule(/(?<![.])\.\.(?!\.)/g,function(){return {sug:'.',msg:'One full stop is enough (or “…” for a pause).',type:'mechanics'};});
+    rule(/,\.|\.,/g,function(){return {sug:'.',msg:'Use one mark here.',type:'mechanics'};});
+    rule(/\(\s+/g,function(){return {sug:'(',msg:'No space after “(”.',type:'mechanics'};});
+    rule(/\s+\)/g,function(){return {sug:')',msg:'No space before “)”.',type:'mechanics'};});
+    rule(/\)(?=[A-Za-z])/g,function(){return {sug:') ',msg:'Add a space after “)”.',type:'mechanics'};});
+    rule(/\b(e\.g|i\.e)(?!\.)\b/gi,function(m){return {sug:m[1]+'.',msg:'Write “'+word(m[1])+'.” with a full stop at the end.',type:'mechanics'};});
+    rule(/\b(etc)(?![.\w])/gi,function(m){return {sug:m[1]+'.',msg:'Write “etc.” with a full stop.',type:'mechanics'};});
+    // 15) medication-safety notation (write-out rules used in hospitals)
+    rule(/\b(\d+)\s?(u)\b(?![./])/g,function(m){return {offset:m[1].length,len:m[0].length-m[1].length,sug:' units',msg:'Write “units” in full — “u” can be misread as 0.',type:'mechanics'};});
+    rule(/\b(\d+)\.0\s?(mg|mcg|g|ml|mL|units?|micrograms?)\b/g,function(m){return {sug:m[1]+' '+m[2],msg:'No trailing “.0” — “1.0 mg” can be misread as 10 mg.',type:'mechanics'};});
+    rule(/(^|[\s(])\.(\d+)\s?(mg|mcg|g|ml|mL)\b/g,function(m){return {offset:m[1].length,len:m[0].length-m[1].length,sug:'0.'+m[2]+' '+m[3],msg:'Put a 0 before the point: “0.'+m[2]+' '+m[3]+'”.',type:'mechanics'};});
+    rule(/\b(\d+(?:\.\d+)?)(mg|mcg|ml|mL|g|kg|mmol|units)\b/g,function(m){if(/^\d+(?:\.\d+)?$/.test(m[1])&&m[2]==='g'&&/\d{2,}/.test(m[1])===false)return null;return {sug:m[1]+' '+m[2],msg:'Leave a space between the number and the unit: “'+m[1]+' '+m[2]+'”.',type:'style'};});
+    rule(/\b(\d+)\s?cc\b/g,function(m){return {sug:m[1]+' mL',msg:'Write “mL” instead of “cc”.',type:'mechanics'};});
     return out;
   }
 
@@ -796,10 +1161,10 @@
   // Put the rewrite into the note, changing only the words that differ (so bold,
   // colour and the rest of the note are kept).
   function useSentence(editor,start,original,next){
-    const text=buildModel(editor).text;
+    const text=textOf(editor);
     if(text.slice(start,start+original.length)!==original){const k=text.indexOf(original);if(k<0)return false;start=k;}
     const hs=hunks(original,next);
-    for(let x=hs.length-1;x>=0;x--){const h=hs[x];applyFix(editor,start+h.start,start+h.end,h.repl);}
+    for(let x=hs.length-1;x>=0;x--){const h=hs[x];fixIn(editor,start+h.start,start+h.end,h.repl);}
     return true;
   }
   function rewriteMarkup(a,b){
@@ -817,7 +1182,7 @@
   }
   function runDeep(ed){
     if(!ed.isConnected&&!(panel&&panel._editor===ed))return;
-    const text=buildModel(ed).text;
+    const text=textOf(ed);
     if(ed._pfDeep&&ed._pfDeep.text===text)return;
     if(ed._pfBusy===text)return;
     ed._pfBusy=text;
@@ -917,14 +1282,14 @@
   function scheduleRender(){clearTimeout(renderTimer);renderTimer=setTimeout(function(){if(panel&&panel.style.display!=='none')render();},60);}
   function render(){
     const editor=panel._editor;if(!editor)return;
-    const model=buildModel(editor);
-    const issues=issuesFor(editor,model.text);
+    const text=textOf(editor);
+    const issues=issuesFor(editor,text);
     scheduleDeep(editor,0);
     panel._issues=issues;
-    const sg=sentenceGroups(model.text,issues);
+    const sg=sentenceGroups(text,issues);
     panel._groups=sg.groups;
     const safeCount=issues.filter(isSure).length;
-    const note=engineNote(editor,model.text);
+    const note=engineNote(editor,text);
     const toFix=sg.groups.filter(function(g){return g.issues.some(function(i){return i.type!=='style'&&i.type!=='clarity';});}).length;
     let rows='';
     if(!issues.length){
@@ -986,7 +1351,7 @@
   }
   // Re-find an issue in the current text (it may have moved slightly) and fix it.
   function applyAt(editor,issue,repl){
-    const text=buildModel(editor).text;
+    const text=textOf(editor);
     let s=issue.start;
     if(text.slice(s,s+issue.original.length)!==issue.original){
       let best=-1;const from=Math.max(0,issue.start-40);
@@ -994,7 +1359,7 @@
       while(k>=0&&k<=issue.start+40){if(best<0||Math.abs(k-issue.start)<Math.abs(best-issue.start))best=k;k=text.indexOf(issue.original,k+1);}
       if(best<0)return false;s=best;
     }
-    return applyFix(editor,s,s+issue.original.length,repl);
+    return fixIn(editor,s,s+issue.original.length,repl);
   }
 
   // delegated clicks on the panel
@@ -1040,9 +1405,9 @@
   function applyAllSafe(){
     const editor=panel._editor;if(!editor)return;let guard=0;
     while(guard++<800){
-      const issues=check(buildModel(editor).text).filter(function(i){return SAFE.has(i.type)&&!i.advice&&!ignored.has(sig(i));});
+      const issues=check(textOf(editor)).filter(function(i){return SAFE.has(i.type)&&!i.advice&&!ignored.has(sig(i));});
       let did=false;
-      for(let k=0;k<issues.length;k++){const it=issues[k];if(applyFix(editor,it.start,it.end,it.suggestion)){did=true;break;}}
+      for(let k=0;k<issues.length;k++){const it=issues[k];if(fixIn(editor,it.start,it.end,it.suggestion)){did=true;break;}}
       if(!did)break;
     }
     render();
@@ -1063,7 +1428,19 @@
       +'::highlight(pf-grammar){text-decoration:#d97706 wavy underline;text-decoration-skip-ink:none;}'
       +'::highlight(pf-mechanics){text-decoration:#2563eb wavy underline;text-decoration-skip-ink:none;}'
       +'.pf-badge{display:inline-block;margin-left:6px;min-width:18px;padding:0 5px;border-radius:9px;font-size:11px;font-weight:800;line-height:18px;text-align:center;color:#fff;background:#dc2626;vertical-align:middle;}'
-      +'.pf-badge.pf-ok{background:#16a34a;}.pf-badge.pf-wait{background:#94a3b8;}';
+      +'.pf-badge.pf-ok{background:#16a34a;}.pf-badge.pf-wait{background:#94a3b8;}'
+      +'.pf-mirror .pf-u{text-decoration-line:underline;text-decoration-style:wavy;text-decoration-skip-ink:none;}'
+      +'.pf-mirror .pf-u-spelling{text-decoration-color:#dc2626;}.pf-mirror .pf-u-grammar{text-decoration-color:#d97706;}.pf-mirror .pf-u-mechanics{text-decoration-color:#2563eb;}'
+      +'.pf-bar{margin:6px 0 4px;padding:7px 10px;border:1px solid #e2e8f0;border-left:3px solid #0d7377;border-radius:8px;background:#f8fafc;font-size:12.5px;line-height:1.45;color:#0f172a;max-height:260px;overflow:auto;text-align:left;font-weight:400;}'
+      +'.pf-bar-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;color:#334155;}.pf-bar-head.pf-ok{color:#15803d;font-weight:600;}'
+      +'.pf-bar .pf-sp{flex:1;}.pf-bar-item{padding:6px 0 3px;border-top:1px solid #e9eef5;margin-top:6px;}'
+      +'.pf-bar-sent{font-size:13px;color:#0f172a;}.pf-bar-row{display:flex;gap:8px;align-items:baseline;margin-top:3px;flex-wrap:wrap;}'
+      +'.pf-bar-why{color:#64748b;font-size:12px;}.pf-bar-more{color:#64748b;font-size:12px;margin-top:4px;}'
+      +'.pf-bar .pf-go{border:none;background:#0d7377;color:#fff;font-weight:700;font-size:12px;border-radius:6px;padding:3px 10px;cursor:pointer;}'
+      +'.pf-bar .pf-link{border:none;background:none;color:#0f766e;font-weight:700;font-size:12px;cursor:pointer;padding:0 2px;text-decoration:underline;}'
+      +'.pf-bar .pf-auto{color:#64748b;font-weight:600;}'
+      +'.pf-toast{margin-top:5px;padding:4px 8px;background:#ecfdf5;border-radius:6px;color:#065f46;font-size:12px;}'
+      +'@media print{.pf-bar,.pf-mirror,.pf-menu,.pf-panel{display:none!important;}}';
     document.head.appendChild(st);
   }
   function ensureHighlights(){
@@ -1086,17 +1463,28 @@
   // Use our own checker instead of the browser's (which flags "stoma", "peristomal"…)
   // once ours is running; the browser's stays on as the fallback.
   function syncNativeSpellcheck(ed){
-    if(Engine.state()==='ready'&&supportsHighlight())ed.setAttribute('spellcheck','false');
+    if(Engine.state()==='ready'&&(isTA(ed)||supportsHighlight()))ed.setAttribute('spellcheck','false');
     else if(ed.dataset.pfSpell)ed.setAttribute('spellcheck',ed.dataset.pfSpell);
   }
   function paint(){
     const live=ensureHighlights();
     const byType={spelling:[],grammar:[],mechanics:[]};
     Array.from(liveEditors).forEach(function(ed){
-      if(!ed.isConnected){liveEditors.delete(ed);return;}
+      if(!ed.isConnected){liveEditors.delete(ed);if(ed._pfBar)ed._pfBar.remove();if(ed._pfMirror)ed._pfMirror.remove();return;}
+      if(isTA(ed)){
+        const tt=textOf(ed);
+        const tis=issuesFor(ed,tt);
+        ed._pfIssues={text:tt,issues:tis};
+        renderMirror(ed,tis);
+        updateBadge(ed,tis);
+        renderBar(ed,tt,tis);
+        if(!ed._pfDeep||ed._pfDeep.text!==tt)scheduleDeep(ed);
+        return;
+      }
       const model=buildModel(ed);
       const issues=issuesFor(ed,model.text);
       ed._pfIssues={text:model.text,issues:issues};
+      renderBar(ed,model.text,issues);
       if(live)issues.forEach(function(i){
         if(!byType[i.type])return;                       // skip wording etc.
         const a=model.map[i.start],b=model.map[i.end-1];
@@ -1117,12 +1505,13 @@
     if(!editor.dataset.pfLive){
       editor.dataset.pfLive='1';
       if(!editor.dataset.pfSpell)editor.dataset.pfSpell=editor.getAttribute('spellcheck')||'true';
+      editor.addEventListener('input',onAutoInput);
       editor.addEventListener('input',refreshLive);
       editor.addEventListener('blur',refreshLive);
       editor.addEventListener('contextmenu',onContextMenu);
       liveEditors.add(editor);
     }
-    if(editor.isContentEditable||editor.getAttribute('contenteditable')==='true')Engine.start();
+    if(isTA(editor)||editor.isContentEditable||editor.getAttribute('contenteditable')==='true')Engine.start();
     syncNativeSpellcheck(editor);
     paint();
   }
@@ -1152,10 +1541,15 @@
   }
   function onContextMenu(e){
     const ed=e.currentTarget;
-    const pos=caretAt(e.clientX,e.clientY);if(!pos)return;
-    const model=buildModel(ed);
-    const idx=offsetOf(model,pos.node,pos.off);if(idx<0)return;
-    const issues=(ed._pfIssues&&ed._pfIssues.text===model.text?ed._pfIssues.issues:issuesFor(ed,model.text))
+    let idx=-1,text='';
+    if(isTA(ed)){text=textOf(ed);idx=taOffsetAt(ed,e.clientX,e.clientY);}
+    else{
+      const pos=caretAt(e.clientX,e.clientY);if(!pos)return;
+      const model=buildModel(ed);text=model.text;
+      idx=offsetOf(model,pos.node,pos.off);
+    }
+    if(idx<0)return;
+    const issues=(ed._pfIssues&&ed._pfIssues.text===text?ed._pfIssues.issues:issuesFor(ed,text))
       .filter(function(i){return LIVE_TYPES.indexOf(i.type)>=0&&!i.paragraph&&idx>=i.start&&idx<=i.end;});
     if(!issues.length)return;
     issues.sort(function(a,b){return (a.end-a.start)-(b.end-b.start);});
@@ -1187,7 +1581,7 @@
     place();
     menu._ed=ed;menu._issue=i;
     // The whole sentence, rewritten with every sure fix — offered under the word fixes.
-    const here=splitSentences(buildModel(ed).text).find(function(x){return i.start>=x.start&&i.start<x.end;});
+    const here=splitSentences(textOf(ed)).find(function(x){return i.start>=x.start&&i.start<x.end;});
     if(here)requestRewrite(here.text,function(r){
       if(!menu||menu._issue!==i||!r||r.text===here.text)return;
       const box=menu.querySelector('.pf-menu-sent');if(!box)return;
@@ -1212,6 +1606,252 @@
   window.addEventListener('scroll',function(){closeMenu();},true);
   window.addEventListener('resize',function(){closeMenu();});
 
+  // ---- Plain text boxes (<textarea>) --------------------------------------------
+  // A textarea's text is not in the page, so its underlines are drawn on a see-
+  // through copy laid exactly over it (the "mirror"); fixes go through
+  // setRangeText so the caret stays where it was.
+  function isTA(ed){return !!ed&&ed.tagName==='TEXTAREA';}
+  function textOf(ed){return isTA(ed)?String(ed.value||''):buildModel(ed).text;}
+  function fixIn(ed,start,end,repl){
+    if(!isTA(ed))return applyFix(ed,start,end,repl);
+    const v=String(ed.value||'');
+    if(start<0||end>v.length||end<start)return false;
+    try{ed.setRangeText(repl,start,end,'preserve');}catch(_){ed.value=v.slice(0,start)+repl+v.slice(end);}
+    ed.dispatchEvent(new Event('input',{bubbles:true}));
+    ed.dispatchEvent(new Event('change',{bubbles:true}));
+    return true;
+  }
+  const taEditors=new Set();let mirrorTimer=null,mirrorRaf=0;
+  function mirrorFor(ta){
+    let m=ta._pfMirror;
+    if(m&&m.isConnected)return m;
+    m=document.createElement('div');m.className='pf-mirror';m.setAttribute('aria-hidden','true');
+    m.style.cssText='position:fixed;pointer-events:none;color:transparent;background:transparent;white-space:pre-wrap;overflow-wrap:break-word;overflow:hidden;box-sizing:border-box;margin:0;border:0;display:none;';
+    document.body.appendChild(m);ta._pfMirror=m;
+    if(!ta._pfScrollBound){ta._pfScrollBound=true;ta.addEventListener('scroll',function(){placeMirror(ta);});}
+    taEditors.add(ta);
+    if(!mirrorTimer)mirrorTimer=setInterval(function(){
+      taEditors.forEach(function(t){if(!t.isConnected){if(t._pfMirror)t._pfMirror.remove();taEditors.delete(t);return;}placeMirror(t);});
+      if(!taEditors.size){clearInterval(mirrorTimer);mirrorTimer=null;}
+    },400);
+    return m;
+  }
+  function placeAllMirrors(){if(mirrorRaf)return;mirrorRaf=requestAnimationFrame(function(){mirrorRaf=0;taEditors.forEach(placeMirror);});}
+  window.addEventListener('scroll',placeAllMirrors,true);
+  window.addEventListener('resize',placeAllMirrors);
+  function zIndexFor(el){let z=0;for(let p=el;p&&p!==document.body;p=p.parentElement){const s=getComputedStyle(p);const v=parseInt(s.zIndex,10);if(!isNaN(v)&&s.position!=='static')z=Math.max(z,v);}return z+1;}
+  function placeMirror(ta){
+    const m=ta._pfMirror;if(!m)return;
+    const r=ta.getBoundingClientRect();
+    const cs=getComputedStyle(ta);
+    if(!ta.isConnected||!r.width||!r.height||cs.visibility==='hidden'||cs.display==='none'){m.style.display='none';return;}
+    const bl=parseFloat(cs.borderLeftWidth)||0,bt=parseFloat(cs.borderTopWidth)||0;
+    const left=r.left+bl,top=r.top+bt,w=ta.clientWidth,h=ta.clientHeight;
+    // clip to the scrolling boxes around the textarea, so lines never show outside them
+    let cl=0,ct=0,cr=window.innerWidth,cb=window.innerHeight;
+    for(let p=ta.parentElement;p&&p!==document.body&&p!==document.documentElement;p=p.parentElement){
+      const s=getComputedStyle(p);
+      if(/(auto|scroll|hidden|clip)/.test(s.overflow+' '+s.overflowX+' '+s.overflowY)){const pr=p.getBoundingClientRect();cl=Math.max(cl,pr.left);ct=Math.max(ct,pr.top);cr=Math.min(cr,pr.right);cb=Math.min(cb,pr.bottom);}
+    }
+    const s=m.style;
+    s.display='block';s.left=left+'px';s.top=top+'px';s.width=w+'px';s.height=h+'px';
+    s.padding=cs.paddingTop+' '+cs.paddingRight+' '+cs.paddingBottom+' '+cs.paddingLeft;
+    s.font=cs.font;s.letterSpacing=cs.letterSpacing;s.wordSpacing=cs.wordSpacing;s.lineHeight=cs.lineHeight;
+    s.textAlign=cs.textAlign;s.textIndent=cs.textIndent;s.textTransform=cs.textTransform;s.tabSize=cs.tabSize;s.direction=cs.direction;
+    s.zIndex=String(zIndexFor(ta));
+    s.clipPath='inset('+Math.max(0,ct-top)+'px '+Math.max(0,left+w-cr)+'px '+Math.max(0,top+h-cb)+'px '+Math.max(0,cl-left)+'px)';
+    m.scrollTop=ta.scrollTop;m.scrollLeft=ta.scrollLeft;
+  }
+  function renderMirror(ta,issues){
+    const m=mirrorFor(ta),t=String(ta.value||'');
+    const spans=issues.filter(function(i){return LIVE_TYPES.indexOf(i.type)>=0&&!i.paragraph&&i.end>i.start;})
+      .sort(function(a,b){return a.start-b.start||(b.end-b.start)-(a.end-a.start);});
+    let html='',pos=0;
+    spans.forEach(function(sp){if(sp.start<pos)return;html+=esc(t.slice(pos,sp.start))+'<span class="pf-u pf-u-'+sp.type+'">'+esc(t.slice(sp.start,sp.end))+'</span>';pos=sp.end;});
+    html+=esc(t.slice(pos))+'​';
+    if(m._html!==html){m.innerHTML=html;m._html=html;}
+    placeMirror(ta);
+  }
+  // Which character of the textarea is under the mouse (via the mirror).
+  function taOffsetAt(ta,x,y){
+    const m=ta._pfMirror;if(!m||m.style.display==='none')return -1;
+    const prev=m.style.pointerEvents;m.style.pointerEvents='auto';
+    let pos=null;try{pos=caretAt(x,y);}catch(_){}finally{m.style.pointerEvents=prev||'none';}
+    if(!pos||!m.contains(pos.node))return -1;
+    let off=0;const w=document.createTreeWalker(m,NodeFilter.SHOW_TEXT);let n;
+    while((n=w.nextNode())){if(n===pos.node)return off+pos.off;off+=n.nodeValue.length;}
+    return -1;
+  }
+
+  // ---- Automatic suggestions under each text box ---------------------------------
+  // As you type, a strip under the box lists every sentence with a mistake, its
+  // corrected version (changes in green), why, and a one-click "Use". Nothing is
+  // changed until a button is pressed.
+  const BAR_MAX=4;
+  function barFor(ed){
+    let bar=ed._pfBar;
+    if(bar&&bar.isConnected)return bar;
+    bar=document.createElement('div');
+    bar.className='pf-bar';
+    bar.setAttribute('role','region');bar.setAttribute('aria-label','Spelling and grammar suggestions');
+    let anchor=ed;const parent=ed.parentElement;
+    if(parent){try{const ps=getComputedStyle(parent);if((/flex/.test(ps.display)&&!/column/.test(ps.flexDirection))||/grid/.test(ps.display))anchor=parent;}catch(_){}}
+    anchor.insertAdjacentElement('afterend',bar);
+    bar.addEventListener('mousedown',function(e){if(e.target.closest&&e.target.closest('button'))e.preventDefault();});   // keep the caret in the note
+    bar.addEventListener('click',function(e){onBarClick(ed,e);});
+    bar._ed=ed;ed._pfBar=bar;
+    return bar;
+  }
+  function scheduleBar(ed){
+    clearTimeout(ed._pfBarT);
+    ed._pfBarT=setTimeout(function(){
+      if(!ed.isConnected)return;
+      const text=textOf(ed);
+      const issues=ed._pfIssues&&ed._pfIssues.text===text?ed._pfIssues.issues:issuesFor(ed,text);
+      renderBar(ed,text,issues);
+    },120);
+  }
+  function renderBar(ed,text,issues){
+    if(ed._pfNoBar)return;
+    const bar=barFor(ed);
+    const sg=sentenceGroups(text,issues);
+    const fixGroups=sg.groups.filter(function(g){return g.issues.some(function(i){return LIVE_TYPES.indexOf(i.type)>=0;});});
+    const optional=sg.groups.length-fixGroups.length;
+    const st=Engine.state(),loading=st==='idle'||st==='loading';
+    const words=(text.match(/\S+/g)||[]).length;
+    ed._pfBarGroups=fixGroups;
+    const toast=ed._pfToast&&Date.now()-ed._pfToast.at<8000?ed._pfToast:null;
+    const autoBtn='<button type="button" class="pf-link pf-auto" data-pf-bar-auto="1" title="Fix sure typos (e.g. pateint, dont, teh) as you type">Auto-fix typos: '+(autoOn()?'on':'off')+'</button>';
+    const toastHtml=toast?'<div class="pf-toast">Auto-corrected “'+esc(toast.from)+'” → “'+esc(toast.to)+'” <button type="button" class="pf-link" data-pf-bar-undo="1">Undo</button></div>':'';
+    let html='';
+    if(!fixGroups.length){
+      if(words<3&&!toast){bar.style.display='none';bar._html='';return;}
+      html='<div class="pf-bar-head pf-ok"><span>✓ No spelling or grammar mistakes'+(loading?' so far (loading the full checker…)':'')+'</span>'
+        +(optional?'<button type="button" class="pf-link" data-pf-bar-open="1">'+optional+' optional wording tip'+(optional===1?'':'s')+'</button>':'')
+        +'<span class="pf-sp"></span>'+autoBtn+'</div>'+toastHtml;
+    }else{
+      const collapsed=!!ed._pfBarCollapsed;
+      let usable=0;
+      const items=fixGroups.slice(0,BAR_MAX).map(function(g,gi){
+        const rw=getRewrite(g.s.text);
+        if(!rw)requestRewrite(g.s.text,function(){scheduleBar(ed);});
+        const why=g.issues.filter(function(i){return LIVE_TYPES.indexOf(i.type)>=0;}).map(function(i){return i.message;}).filter(Boolean);
+        const whyTxt=esc(why.slice(0,3).join(' · '))+(why.length>3?' …':'');
+        if(rw&&rw.text!==g.s.text){
+          usable++;
+          return '<div class="pf-bar-item"><div class="pf-bar-sent">'+rewriteMarkup(g.s.text,rw.text)+'</div>'
+            +'<div class="pf-bar-row"><button type="button" class="pf-go" data-pf-bar-use="'+gi+'">✓ Use</button><span class="pf-bar-why">'+whyTxt+'</span></div></div>';
+        }
+        return '<div class="pf-bar-item"><div class="pf-bar-sent">'+markSentence(g.s,g.issues)+'</div>'
+          +'<div class="pf-bar-row"><span class="pf-bar-why">'+(rw?whyTxt+' — right-click the underlined word to choose.':'⏳ Working out a better sentence…')+'</span></div></div>';
+      }).join('');
+      html='<div class="pf-bar-head"><b>✎ '+fixGroups.length+' sentence'+(fixGroups.length===1?'':'s')+' to fix</b>'
+        +(usable>1?'<button type="button" class="pf-go" data-pf-bar-useall="1">✓ Use all</button>':'')
+        +'<button type="button" class="pf-link" data-pf-bar-open="1">Details</button>'
+        +'<button type="button" class="pf-link" data-pf-bar-toggle="1">'+(collapsed?'Show':'Hide')+'</button>'
+        +'<span class="pf-sp"></span>'+autoBtn+'</div>'+toastHtml
+        +(collapsed?'':items+(fixGroups.length>BAR_MAX?'<div class="pf-bar-more">+'+(fixGroups.length-BAR_MAX)+' more — press Details.</div>':''));
+    }
+    if(bar._html!==html){bar.innerHTML=html;bar._html=html;}
+    bar.style.display='block';
+  }
+  function onBarClick(ed,e){
+    const t=e.target.closest&&e.target.closest('button');if(!t)return;
+    e.preventDefault();
+    if(t.hasAttribute('data-pf-bar-use')){
+      const g=(ed._pfBarGroups||[])[Number(t.getAttribute('data-pf-bar-use'))];
+      const rw=g&&getRewrite(g.s.text);
+      if(g&&rw&&rw.text!==g.s.text)useSentence(ed,g.s.start,g.s.text,rw.text);
+    }else if(t.hasAttribute('data-pf-bar-useall')){
+      (ed._pfBarGroups||[]).slice(0,BAR_MAX).slice().sort(function(a,b){return b.s.start-a.s.start;}).forEach(function(g){
+        const rw=getRewrite(g.s.text);if(rw&&rw.text!==g.s.text)useSentence(ed,g.s.start,g.s.text,rw.text);
+      });
+    }else if(t.hasAttribute('data-pf-bar-open')){open(ed);return;}
+    else if(t.hasAttribute('data-pf-bar-toggle')){ed._pfBarCollapsed=!ed._pfBarCollapsed;}
+    else if(t.hasAttribute('data-pf-bar-auto')){setAuto(!autoOn());}
+    else if(t.hasAttribute('data-pf-bar-undo')){undoAuto(ed);}
+    paint();
+    if(panel&&panel.style.display!=='none'&&panel._editor===ed)render();
+  }
+
+  // ---- Auto-fix sure typos as you type -------------------------------------------
+  // Only mistakes with one possible correction: the clinic's own typo list,
+  // short forms without the apostrophe ("dont") and a lone "i". Dictionary guesses
+  // are never applied by themselves. Each fix can be undone, and switched off.
+  const AUTO_KEY='pf:autocorrect';
+  function autoOn(){try{return localStorage.getItem(AUTO_KEY)!=='0';}catch(_){return true;}}
+  function setAuto(on){try{localStorage.setItem(AUTO_KEY,on?'1':'0');}catch(_){}}
+  const noAuto=new Set();
+  function autoFix(word){
+    const lw=word.toLowerCase();
+    if(noAuto.has(lw)||myDict.has(lw))return null;
+    if(word==='i')return 'I';
+    if(!Object.prototype.hasOwnProperty.call(MISSPELL,lw))return null;
+    const fix=MISSPELL[lw];
+    if(!fix||fix.toLowerCase()===lw)return null;
+    return keepCase(word,fix);
+  }
+  function onAutoInput(e){
+    const ed=e.currentTarget;
+    if(!autoOn()||!e||e.isComposing||e.inputType!=='insertText'||!e.data||!/^[\s.,;:!?)]$/.test(e.data))return;
+    const WORD=/(^|[^A-Za-z'@\/.:\d_-])([A-Za-z']+)$/;
+    if(isTA(ed)){
+      const pos=ed.selectionStart;if(pos==null||ed.selectionEnd!==pos||pos<2)return;
+      const before=ed.value.slice(0,pos-1);
+      const m=WORD.exec(before);if(!m)return;
+      const w=m[2];if(e.data==='.'&&w.toLowerCase()==='i')return;   // "i.e."
+      const fix=autoFix(w);if(!fix)return;
+      const start=pos-1-w.length;
+      try{ed.setRangeText(fix,start,start+w.length,'preserve');}catch(_){return;}
+      ed.dispatchEvent(new Event('input',{bubbles:true}));
+      ed._pfToast={at:Date.now(),from:w,to:fix,start:start};
+    }else{
+      const sel=window.getSelection&&window.getSelection();if(!sel||!sel.rangeCount||!sel.isCollapsed)return;
+      const node=sel.anchorNode,off=sel.anchorOffset;
+      if(!node||node.nodeType!==3||!ed.contains(node)||off<2)return;
+      const before=node.nodeValue.slice(0,off-1);
+      const m=WORD.exec(before);if(!m)return;
+      if(m.index===0&&m[1]===''){                                   // the word may carry on from the text before (e.g. bold)
+        const model0=buildModel(ed);const at=offsetOf(model0,node,0);
+        if(at>0&&/[A-Za-z']/.test(model0.text.charAt(at-1)))return;
+      }
+      const w=m[2];if(e.data==='.'&&w.toLowerCase()==='i')return;
+      const fix=autoFix(w);if(!fix)return;
+      const start=off-1-w.length;
+      node.replaceData(start,w.length,fix);
+      try{const r=document.createRange();r.setStart(node,Math.min(node.nodeValue.length,start+fix.length+1));r.collapse(true);sel.removeAllRanges();sel.addRange(r);}catch(_){}
+      const at=offsetOf(buildModel(ed),node,start);
+      ed.dispatchEvent(new Event('input',{bubbles:true}));
+      ed._pfToast={at:Date.now(),from:w,to:fix,start:at};
+    }
+    scheduleBar(ed);
+    setTimeout(function(){scheduleBar(ed);},8200);                 // let the note fade
+  }
+  function undoAuto(ed){
+    const t=ed._pfToast;if(!t)return;
+    const text=textOf(ed);
+    if(t.start>=0&&text.slice(t.start,t.start+t.to.length)===t.to)fixIn(ed,t.start,t.start+t.to.length,t.from);
+    noAuto.add(t.from.toLowerCase());
+    ed._pfToast=null;
+  }
+
+  // ---- Check every free-text box automatically -----------------------------------
+  // Any note box (rich text or textarea) is checked as soon as it is clicked into.
+  // Paste boxes for outside documents are left alone; data-proofread="off" opts out.
+  const SKIP_IDS=new Set(['ch-paste','ec-paste','cf-fb']);
+  function eligible(el){
+    if(!el||el.nodeType!==1||(el.dataset&&el.dataset.pfLive))return false;
+    if(el.closest('.pf-panel,.pf-menu,.pf-bar,[data-proofread="off"]'))return false;
+    if(el.tagName==='TEXTAREA'){
+      if(el.readOnly||el.disabled)return false;
+      if(SKIP_IDS.has(el.id)||el.classList.contains('ch-paste'))return false;
+      if(el.getAttribute('spellcheck')==='false')return false;
+      return true;
+    }
+    return el.isContentEditable&&el.getAttribute('contenteditable')==='true';
+  }
+  document.addEventListener('focusin',function(e){const el=e.target;if(eligible(el))live(el);},true);
+
   // Async full check (rules + engine) — used by tests and other screens.
   async function lintText(text){
     text=String(text||'');
@@ -1220,6 +1860,6 @@
     return merge(check(text),eng);
   }
 
-  window.Proofread={check:check,lint:lintText,rewrite:function(t){return rewriteSentence(String(t||''),Engine.state()==='ready');},open:open,close:close,live:live,refreshLive:refreshLive,rebuildHighlights:rebuildHighlights,
+  window.Proofread={autoCorrect:function(on){if(on!=null)setAuto(!!on);return autoOn();},check:check,lint:lintText,rewrite:function(t){return rewriteSentence(String(t||''),Engine.state()==='ready');},open:open,close:close,live:live,refreshLive:refreshLive,rebuildHighlights:rebuildHighlights,
     addWords:function(list){Engine.addWords(list);},engineState:function(){return Engine.state();},startEngine:function(){return Engine.start();}};
 })();

@@ -16,7 +16,10 @@ const ENGINE_FILE = '../vendor/harper/harper_wasm_bg.wasm.gz?v=3.2.0';
 // lists without Oxford commas…) — or are already covered by our own clarity tips.
 const OFF = ['LongSentences', 'SpelledNumbers', 'ExpandTimeShorthands', 'BoringWords', 'FillerWords',
   'Hedging', 'AvoidContractions', 'OxfordComma', 'NoOxfordComma', 'UseTitleCase', 'NumericRangeEnDash',
-  'Dashes', 'AvoidCurses'];
+  'Dashes', 'AvoidCurses',
+  // guesses that misfire on correct notes ("has many stools", "the dose not given");
+  // the clinic rules cover these mistakes with safer checks
+  'MissingPreposition', 'DoesOrDose', 'MissingTo'];
 
 let linter = null;
 let starting = null;
@@ -39,7 +42,8 @@ async function start(words) {
   const url = await engineUrl();
   const l = new LocalLinter({ binary: createBinaryModuleFromUrl(url, 'full'), dialect: Dialect.British });
   await l.setup();
-  const cfg = {};
+  // "more easy" → "easier" is off by default in Harper; switch it on.
+  const cfg = { MoreAdjective: true };
   OFF.forEach(k => { cfg[k] = false; });
   try { await l.setLintConfig(cfg); } catch (e) { /* unknown rule names in a future version — keep defaults */ }
   if (words && words.length) await l.importWords(words);
