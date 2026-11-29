@@ -121,14 +121,15 @@
   function vowelSound(word){
     const w=String(word||'').toLowerCase();
     if(!w)return false;
-    if(/^(eu|ewe|one|uni|use|ubi|ur[aeiou])/.test(w))return false; // "a european", "a one", "a unit", "a urostomy"
-    if(w[0]==='u')return false;                           // most u- words sound like "yoo"
+    if(/^(eu|ewe|one|once|use|usu|ubi|uti|ur[aeiou]|uk$|ufo)/.test(w))return false; // "a european", "a one", "a usual", "a urostomy"
+    if(/^uni/.test(w))return /^un(in|im|il|ir)/.test(w);   // "a unit" but "an uninfected wound"
+    if(w[0]==='u')return true;                             // "an upcoming", "an ulcer", "an urgent"
     if(w[0]==='h')return H_EXC.test(w);
     return 'aeio'.indexOf(w[0])>=0;                       // a,e,i,o (not u, handled above)
   }
   function keepCase(src,repl){return /^[A-Z]/.test(src)?repl.charAt(0).toUpperCase()+repl.slice(1):repl;}
   // Valid consonant-only tokens that must never be flagged as non-words.
-  const NOVOWEL_OK=new Set(['mmhg','nbm','tds','qds','prn','dvt','cxr','ecg','fbc','gcs','cvs','bnp','mcug','ppi','nsaid','tpn']);
+  const NOVOWEL_OK=new Set(['mmhg','nbm','tds','qds','prn','dvt','cxr','ecg','fbc','gcs','cvs','bnp','mcug','ppi','nsaid','tpn','ctrl','cmd','pkts','mths','bpm','rpm','hrly','mrs','mrsa','xlsx','docx','pptx','html','http','https','xml','json']);
   // A high-precision guess that a word is a typo / non-word (never a real word):
   // 4+ letters with no vowel at all (e.g. "dgsg"), or the same letter 3× in a row.
   // Acronyms (all caps / internal caps), words with an apostrophe, and the known
@@ -160,11 +161,10 @@
       }
     }
     // 1b) "post operative" is one word ("postoperative"); "post op" takes a hyphen
-    const hyp=/\b(post|pre)[\s-]+(op|operative|operatively)\b/gi;
+    const hyp=/\b(post|pre)\s+(op|operative|operatively)\b/gi;
     while((m=hyp.exec(text))){
       const op=m[2].toLowerCase()==='op',sug=op?m[1]+'-'+m[2]:m[1]+m[2].toLowerCase();
-      if(sug===m[0])continue;
-      issues.push({start:m.index,end:m.index+m[0].length,original:m[0],suggestion:sug,message:op?'Write “'+sug+'” with a hyphen.':'Write “'+sug.toLowerCase()+'” as one word.',type:'spelling'});
+      issues.push({start:m.index,end:m.index+m[0].length,original:m[0],suggestion:sug,suggestions:op?[sug]:[sug,m[1]+'-'+m[2].toLowerCase()],message:op?'Write “'+sug+'” with a hyphen.':'Write “'+sug.toLowerCase()+'” (or “'+m[1].toLowerCase()+'-'+m[2].toLowerCase()+'”).',type:'spelling'});
     }
     // 1c) "3 o clock" -> "3 o'clock"
     const ock=/\bo\s+clock\b/gi;
@@ -212,6 +212,8 @@
     while((m=art.exec(text))){
       const a=m[1],w=m[2];
       if(/^[A-Z]{2,}$/.test(w))continue;                 // "a MRI" etc — leave acronyms
+      if(a==='A'&&!atSentenceStart(text,m.index))continue;   // the letter A (A–Z), not the article
+      if(/[–\-\/→]\s*$/.test(text.slice(Math.max(0,m.index-2),m.index)))continue;
       const isAn=a.toLowerCase()==='an',vs=vowelSound(w);
       if(isAn&&!vs){const sug=keepCase(a,'a');issues.push({start:m.index,end:m.index+a.length,original:a,suggestion:sug,message:'“'+a+' '+w+'” → “'+sug+' '+w+'”',type:'grammar'});}
       else if(!isAn&&vs){const sug=keepCase(a,'an');issues.push({start:m.index,end:m.index+a.length,original:a,suggestion:sug,message:'“'+a+' '+w+'” → “'+sug+' '+w+'”',type:'grammar'});}
@@ -229,6 +231,7 @@
     // 10b) clinical-note grammar (agreement, tenses, articles, apostrophes …)
     clinicalGrammar(text).forEach(function(i){issues.push(i);});
     clinicalGrammar2(text).forEach(function(i){issues.push(i);});
+    textbookGrammar(text).forEach(function(i){issues.push(i);});
     // 11) clarity — advisory notes on unclear sentences and the whole paragraph.
     clarity(text).forEach(function(i){issues.push(i);});
     // de-duplicate exact overlaps, keep earliest, sort by position
@@ -294,8 +297,8 @@
     removing:'remove',cutting:'cut',eating:'eat',drinking:'drink',walking:'walk',wearing:'wear',doing:'do',going:'go',coming:'come',
     taking:'take',giving:'give',caring:'care',looking:'look',cleaning:'clean',measuring:'measure',irrigating:'irrigate',fitting:'fit',
     ordering:'order',contacting:'contact',calling:'call',moving:'move',mobilising:'mobilise',mobilizing:'mobilize',understanding:'understand'};
-  const PT_ADJUNCT=new Set('care education safety consent record records note notes information leaflet leaflets choice centred centered needs experience feedback satisfaction comfort dignity privacy file files list transport booklet pack passport journey group groups support liaison details id identity confidentiality preference preferences population cohort charter advocacy day days handbook involvement held reported outcome outcomes flow'.split(' '));
-  const POSSESSED=new Set('stoma stomas skin appliance appliances bag bags pouch pouches wife husband partner daughter son sons daughters children child carer carers family relative relatives own home house abdomen wound output diet weight mobility dexterity eyesight condition mother father brother sister gp consultant medication medications history request wishes concerns bowel bowels urine supplies pharmacy niece nephew'.split(' '));
+  const PT_ADJUNCT=new Set('care education safety consent record records note notes information leaflet leaflets choice centred centered needs experience feedback satisfaction comfort dignity privacy file files list lists transport booklet pack passport journey group groups support liaison details id identity identifier confidentiality preference preferences population cohort charter advocacy day days handbook involvement held reported outcome outcomes flow name names number numbers age address phone contact demographics count letter letters label labels sticker stickers band wristband chart charts folder profile profiles row rows view search correspondence consultation communication communications survey pathway pathways complaint complaints queue queues waiting portal access account accounts'.split(' '));
+  const POSSESSED=new Set('stoma stomas skin appliance appliances bag bags pouch pouches wife husband partner daughter son sons daughters children child carer carers family relative relatives own home house abdomen wound output diet weight mobility dexterity eyesight condition mother father brother sister gp consultant medication medications request wishes concerns bowel bowels urine supplies pharmacy niece nephew'.split(' '));
   const BEFORE_PT=new Set('visit visits visited visiting see sees saw seen seeing advise advised advising educate educated educating teach taught teaching instruct instructed instructing inform informed informing reassure reassured reassuring review reviewed reviewing assess assessed assessing refer referred referring tell told telling show showed shown showing remind reminded encourage encouraged ask asked call called contact contacted phone phoned help helped assist assisted discharge discharged examine examined admit admitted meet met give gave given supply supplied provide provided for to with by from about'.split(' '));
   // Telegraphic note → full sentence (optional wording advice).
   const TELE_SUBJ='peristomal skin|mucocutaneous junction|suture line|wound site|patient|stoma|skin|output|appliance|bag|pouch|flange|wound|site|abdomen|baseplate';
@@ -306,7 +309,7 @@
 
   function clinicalGrammar(text){
     const out=[];let m;
-    const push=function(start,end,suggestion,message,type){out.push({start:start,end:end,original:text.slice(start,end),suggestion:suggestion,message:message,type:type||'grammar'});};
+    const push=function(start,end,suggestion,message,type){if(suggestion===text.slice(start,end))return;out.push({start:start,end:end,original:text.slice(start,end),suggestion:suggestion,message:message,type:type||'grammar'});};
     // A) "Patient were / stoma are / output have" → was / is / has
     const agreeRe=new RegExp('\\b('+SING_SUBJ+')\\s+(were|are|have|do|don\'t|dont)\\b','gi');
     while((m=agreeRe.exec(text))){
@@ -376,6 +379,7 @@
     const ptRe=/\b(patients?)\b(?!['’])/gi;
     while((m=ptRe.exec(text))){
       const w=m[1],st=m.index,en=st+w.length;
+      if(/^P/.test(w)&&!atSentenceStart(text,st))continue;                  // a label such as "Discharge Patient"
       if(/^[-\u2010]/.test(text.slice(en)))continue;                           // "patient-centred"
       const nw=nextWord(text,en),next=nw?nw.word.toLowerCase():'';
       if(nw&&PT_ADJUNCT.has(next))continue;                               // "patient education"
@@ -383,6 +387,8 @@
       const poss=!!nw&&POSSESSED.has(next)&&!/['\u2019]/.test(nw.word);
       if(plural&&!poss)continue;                                          // a normal plural
       const p1=prevWords(text,st,1)[0]||'';
+      if(labelWord(text,st))continue;                                      // Discharge patient (a button name)
+      if(!poss&&/^\s*(,|\bor\b|\band\b|\/)/i.test(text.slice(en)))continue;  // search by patient, nurse or field
       const start=clauseStart(text,st);
       const hasDet=!start&&DETERMINERS.has(p1);
       const needThe=!hasDet&&(start||BEFORE_PT.has(p1));
@@ -392,15 +398,17 @@
       if(poss){
         const end2=en+nw.len;
         const subj=(needThe?'':(cap?'Patient':'patient'));
+        const titleLike=cap&&!VERBISH.test(splitSentences(text).filter(function(x){return st>=x.start&&st<x.end;}).map(function(x){return x.text;})[0]||'');
+        if(titleLike){push(st,end2,(the?the+'patient':subj)+"'s "+nw.word,'Optional: “the patient\'s '+next+'”.','style');continue;}
         push(st,end2,(the?the+'patient':subj)+"'s "+nw.word,needThe?'Add “the” and an apostrophe: “the patient\'s '+next+'” (it belongs to the patient).':'Add an apostrophe: “patient\'s '+next+'” (it belongs to the patient).');
       }else{
         // "Patient was seen …" at the start of a note is accepted shorthand — offered as wording only.
-        push(st,en,the+'patient','Add “the” before “patient”'+(p1&&!start?' (“'+p1+' the patient”)':'')+'.',start?'style':'grammar');
+        push(st,en,the+'patient','Add “the” before “patient”'+(p1&&!start?' (“'+p1+' the patient”)':'')+'.',start||noteStyle(text,st)?'style':'grammar');
       }
     }
     // F3) "continue with same appliance" → "with the same"
     const sameRe=/\b(with|continue|continued|continuing|use|used|using|on|in|keep|kept|stay|stays|stayed|remain|remains|remained)\s+(same)\b/gi;
-    while((m=sameRe.exec(text))){const vs=m.index+m[0].length-m[2].length;push(vs,vs+m[2].length,'the '+m[2],'Use “the same” (for example “with the same appliance”).');}
+    while((m=sameRe.exec(text))){if(/^[A-Z]/.test(m[1])&&!atSentenceStart(text,m.index))continue;const vs=m.index+m[0].length-m[2].length;push(vs,vs+m[2].length,'the '+m[2],'Use “the same” (for example “with the same appliance”).');}
     // G) "in 3 month" → "in 3 months"; "1 months" → "1 month"
     const pluRe=/\b([2-9]|[1-9]\d+|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|several|few|many)\s+(day|week|month|year|hour|minute|time|bag|pouch|appliance|flange|visit|session|stool|episode|litre|liter)\b/gi;
     while((m=pluRe.exec(text))){
@@ -426,7 +434,7 @@
       [/\b(advised|encouraged|instructed|told|asked|reminded)\s+(use|change|empty|apply|contact|call|continue|keep|drink|eat|avoid|wear|cut|monitor|attend|come|return|increase|reduce|start|stop|take|measure|clean|check|bring|order|phone|ring)\b/gi,function(m){return m[1]+' to '+m[2];},'Add “to”: “advised to use …”.'],
       [/\b(explain(?:s|ed|ing)?)\s+(him|her|them|the patient|patient|wife|husband|carer|family|relatives)\b(?=\s+(?:how|that|the|about|what|why|when|where|which|all|everything|again)\b|\s*[.,;]|\s*$)/gi,function(m){return m[1]+' to '+(m[2].toLowerCase()==='patient'?'the patient':m[2]);},'You explain something “to” someone: “explained to him”.'],
       [/\b(equipments|feedbacks|stuffs)\b/gi,function(m){return m[1].replace(/s$/i,'');},'This word has no plural “s”.'],
-      [/\b(its)\s+(?=(?:a|an|the|very|not|been|ok|okay|fine|due|now|still|also|too|quite|slightly|getting|going|leaking|working|bleeding|improving|improved|reduced|important|difficult|likely|possible)\b|(?:healthy|pink|red|moist|good|clear|sore|painful|itchy|better|worse|bigger|smaller)\b\s*(?:[.,;!?]|and\b|but\b|today\b|now\b|$))/gi,function(m){return keepCase(m[1],"it's");},'“It’s” means “it is”; “its” means “belonging to it”.']
+      [/\b(its)\s+(?=(?:a|an|the|very|not|been|ok|okay|fine|now|still|also|too|quite|slightly|getting|going|leaking|working|bleeding|improving|improved|reduced|important|difficult|likely|possible)\b|due\s+(?:to|for|on|in|at|soon|today|tomorrow|now|back)\b|(?:healthy|pink|red|moist|good|clear|sore|painful|itchy|better|worse|bigger|smaller)\b\s*(?:[.,;!?]|and\b|but\b|today\b|now\b|$))/gi,function(m){return keepCase(m[1],"it's");},'“It’s” means “it is”; “its” means “belonging to it”.']
     ];
     hRules.forEach(function(r){
       const re=new RegExp(r[0].source,r[0].flags);
@@ -507,17 +515,28 @@
 
   // A note line with no subject ("Changed appliance and emptied bag.", "Review
   // stoma in 2 weeks.") is accepted shorthand: its missing "a/the" is only a tip.
-  const TELE_START=new RegExp('^(?:'+VERB_A+'|'+VERB_THE+'|seen|noted|plan|for|to|then|also|and)$','i');
+  const VERB_BASES_LIST=new Set('remove clean empty apply change check measure cut wash dry assemble fit attach open close seal dispose replace cover record press tick select choose pick add delete use keep'.split(' '));
+  const TELE_START=new RegExp('^(?:'+VERB_A+'|'+VERB_THE+'|seen|noted|plan|for|to|then|also|and|discharge|visit|refer|advise|educate|teach|reassure|contact|phone|call|book|arrange|continue|monitor|encourage|explain|inform|keep|press|tick|select|choose|pick|open|add|use)$','i');
   function noteStyle(text,idx){
     const before=text.slice(0,idx);
     const cut=Math.max(before.lastIndexOf('.'),before.lastIndexOf('!'),before.lastIndexOf('?'),before.lastIndexOf('\n'),before.lastIndexOf(':'),before.lastIndexOf(';'))+1;
-    const first=(/^\s*[\u2022\-*\d.)]*\s*([A-Za-z']+)/.exec(text.slice(cut))||[])[1]||'';
-    return TELE_START.test(first)||/ed$/i.test(first);
+    const first=(/^[^A-Za-z]*([A-Za-z']+)/.exec(text.slice(cut))||[])[1]||'';
+    if(TELE_START.test(first)||/ed$/i.test(first))return true;
+    // an instruction in a list: "(seen stoma, remove old bag, clean stoma …)"
+    const here=(/^([A-Za-z]+)/.exec(text.slice(idx))||[])[1]||'';
+    return /(?:[(,;\u2022]|\band|\bor)\s*$/.test(before)&&VERB_BASES_LIST.has(here.toLowerCase());
+  }
+  function labelWord(text,idx){
+    // the word just before idx starts with a capital letter in mid-sentence (a button or menu name)
+    const b=text.slice(0,idx).replace(/[ \t]+$/,'');
+    const m=/([A-Za-z]+)$/.exec(b);if(!m)return false;
+    return /^[A-Z][a-z]/.test(m[1])&&!atSentenceStart(text,b.length-m[1].length);
   }
   function clinicalGrammar2(text){
     const out=[];let m;
     const push=function(start,end,sug,message,type){
-      const list=Array.isArray(sug)?sug:[sug];
+      const list=(Array.isArray(sug)?sug:[sug]).filter(function(x){return x!==text.slice(start,end);});
+      if(!list.length)return;
       out.push({start:start,end:end,original:text.slice(start,end),suggestion:list[0],suggestions:list,message:message,type:type||'grammar'});
     };
     const capFirst=function(orig,s){return /^[A-Z]/.test(orig)?s.charAt(0).toUpperCase()+s.slice(1):s;};
@@ -567,6 +586,7 @@
       if(/^\s*\?/.test(after))return null;
       if(word(m[1])==='it'&&!/^(leak|leaks|bleed|hurt|work|look|seem|need|feel|depend|belong|come|go|stay|change|keep|get)$/.test(word(m[3])))return null;
       const v=word(m[3]);if(VERB3[v]===v||SAME_PAST.has(v))return null;
+      if(/^(need|dare)$/.test(v)&&/^\s+not\b/i.test(after))return null;
       const vs=m[0].length-m[3].length;
       return {offset:vs,len:m[3].length,sug:VERB3[v],msg:'With “'+word(m[1])+'”, add “-s”: “'+word(m[1])+' '+VERB3[v]+'”.'};
     });
@@ -597,7 +617,7 @@
     rule(/\b(has|had)\s+(not\s+)?(change|use|empty|attend|contact|apply|remove|start|stop|develop|improve|reduce|settle|heal|finish|arrange|explain|discuss|inform|advise|assess|refer|admit|cancel|reschedule|resolve|worsen|notice|complain|manage|cope|learn|agree|refuse|decide|receive|ask|see|teach|tell|give|take|go|come|eat|drink|wear|do)\b(?!\s+(?:of|to)\b)/gi,function(m){
       const v=word(m[3]);
       const pp={change:'changed',use:'used',empty:'emptied',attend:'attended',contact:'contacted',apply:'applied',remove:'removed',start:'started',stop:'stopped',develop:'developed',improve:'improved',reduce:'reduced',increase:'increased',settle:'settled',heal:'healed',finish:'finished',complete:'completed',arrange:'arranged',explain:'explained',discuss:'discussed',inform:'informed',advise:'advised',assess:'assessed',refer:'referred',admit:'admitted',discharge:'discharged',cancel:'cancelled',reschedule:'rescheduled',resolve:'resolved',worsen:'worsened',decrease:'decreased',notice:'noticed',complain:'complained',manage:'managed',cope:'coped',learn:'learnt',agree:'agreed',refuse:'refused',decide:'decided',receive:'received',leak:'leaked',bleed:'bled',try:'tried',ask:'asked',show:'shown',see:'seen',teach:'taught',tell:'told',give:'given',take:'taken',go:'gone',come:'come',eat:'eaten',drink:'drunk',wear:'worn',do:'done'}[v];
-      if(!pp)return null;
+      if(!pp||pp===v)return null;
       const vs=m[0].length-m[3].length;
       return {offset:vs,len:m[3].length,sug:pp,msg:'After “'+word(m[1])+'”, use “'+pp+'”.'};
     });
@@ -608,7 +628,7 @@
       if(/^(follow-up)$/i.test(m[3])&&!m[2])return null;
       if(/^\s*s\b/.test(text.slice(m.index+m[0].length)))return null;
       const pw=prevWords(text,m.index,1)[0]||'';
-      if(DETERMINERS.has(pw)||/^(new|recently|newly|already|previously|being|been)$/.test(pw))return null;   // "the requested appliance"
+      if(DETERMINERS.has(pw)||/^(new|recently|newly|already|previously|being|been|upcoming|recent|next|last|first|second|planned|future|past|other|earlier|later|only|single|existing|current|original|any|no|or|and|unused|unopened)$/.test(pw))return null;   // "the requested appliance"
       const first=(m[2]||m[3]).trim().split(/\s+/)[0];
       const art=vowelSound(first)?'an':'a';
       const vs=m[1].length+1;
@@ -619,8 +639,9 @@
       if(/^\s*s\b/.test(text.slice(m.index+m[0].length)))return null;
       const nw=nextWord(text,m.index+m[0].length);
       if(nw&&/^(care|education|supplies|products|management|services|service)$/i.test(nw.word))return null;
+      if(/^follow-up$/i.test(m[3]))return null;
       const pw=prevWords(text,m.index,1)[0]||'';
-      if(DETERMINERS.has(pw))return null;                                   // "an empty bag", "the changed appliance"
+      if(DETERMINERS.has(pw)||/^(or|and|newly|recently|already|new|old|previously)$/.test(pw))return null;                                   // "an empty bag", "the changed appliance"
       const vs=m[1].length+1;
       return {offset:vs,len:m[0].length-vs,sug:'the '+m[0].slice(vs),msg:'Add “the”: “'+word(m[1])+' the '+word(m[0].slice(vs))+'”.',type:noteStyle(text,m.index)?'style':'grammar'};
     });
@@ -668,8 +689,8 @@
     rule(/\bat\s+morning\b/gi,function(){return {sug:'in the morning',msg:'“In the morning”.'};});
     rule(/\b(in)\s+(this|the)\s+moment\b/gi,function(){return {sug:'at the moment',msg:'“At the moment”.'};});
     rule(/\bin\s+the\s+same\s+time\b/gi,function(){return {sug:'at the same time',msg:'“At the same time”.'};});
-    rule(/\bfrom\s+(?=(?:\d+|two|three|four|five|six|seven|a\s+few|few|several)\s+(?:days|weeks|months|years|hours)\b(?!\s+(?:ago|before|after|later|to|until|till|post)))/gi,function(){return {len:4,sug:'for',msg:'For a length of time use “for”: “for 3 days”.'};});
-    rule(/\bbefore\s+((?:\d+|two|three|four|five|six|a\s+few|few|several)\s+(?:days|weeks|months|years|hours))\b(?!\s+(?:of|the|his|her|their|surgery|discharge|operation|admission|it|we|he|she|they|you|i))/gi,function(m){return {sug:m[1]+' ago',msg:'For time back from now use “ago”: “'+word(m[1])+' ago”.'};});
+    rule(/\bfrom\s+(?=(?:\d+|two|three|four|five|six|seven|a\s+few|few|several)\s+(?:days|weeks|months|years|hours)\b(?!\s+(?:ago|before|after|later|to|until|till|post)\b))/gi,function(){return {len:4,sug:'for',msg:'For a length of time use “for”: “for 3 days”.'};});
+    rule(/\bbefore\s+((?:\d+|two|three|four|five|six|a\s+few|few|several)\s+(?:days|weeks|months|years|hours))\b(?!\s+(?:of|the|his|her|their|surgery|discharge|operation|admission|it|we|he|she|they|you|i)\b)/gi,function(m){return {sug:m[1]+' ago',msg:'For time back from now use “ago”: “'+word(m[1])+' ago”.'};});
     rule(/\b(\d+|two|three|four|five|six|a\s+few|few|several)\s+(weeks|days|months|years)\s+time\b/gi,function(m){return {sug:m[1]+' '+m[2]+"' time",msg:'Add an apostrophe: “'+word(m[1])+' '+word(m[2])+'\' time”.',type:'mechanics'};});
     rule(/\b(1|one|a)\s+(week|day|month|year)\s+time\b/gi,function(m){return {sug:m[1]+' '+m[2]+"'s time",msg:'Add “’s”: “a '+word(m[2])+'\'s time”.',type:'mechanics'};});
     rule(/\bduring\s+(\w+ing)\b/gi,function(m){if(!BASE_FROM_ING[word(m[1])])return null;return {sug:'while '+m[1],msg:'Before an “-ing” word use “while”: “while '+word(m[1])+'”.'};});
@@ -732,6 +753,8 @@
       if(/^(is|are|was|were|isn't|aren't|wasn't|weren't|no|any|out|in|over|from|get|got|go|went|be|been)$/.test(prevWords(text,m.index,1)[0]||''))return null;   // "Is there stoma bleeding?"
       if(atSentenceStart(text,m.index))return null;
       return {len:5,sug:'their',msg:'“Their” = belonging to them.'};});
+    rule(/\b(their)\s+(?=(?:going|coming|doing|not|very|still|always|never|getting|being|having|feeling|looking|waiting|planning|trying|happy|fine|ok|okay|ready|able|unable|aware|leaving|staying|keen|managing|coping|worried|concerned)\b)/gi,function(m){return {len:5,sug:"they're",msg:'“They’re” = they are; “their” = belonging to them.'};});
+    rule(/\b(they're|theyre)\s+(?=(?:bag|bags|stoma|appliance|wife|husband|son|daughter|children|carer|family|home|house|car|supplies|own|doctor|gp|nurse|appointment|skin|output|medication|medications|tablets)\b)/gi,function(m){return {len:m[1].length,sug:'their',msg:'“Their” = belonging to them; “they’re” = they are.'};});
     rule(/\beveryday\b(?=\s*(?:[.,;!?]|$|and\b|or\b|but\b|at\b|in\b|for\b|from\b|since\b|until\b|with\b|before\b|after\b|he\b|she\b|they\b|the\b))/gi,function(){return {sug:'every day',msg:'“Every day” (each day); “everyday” means ordinary.'};});
     // 8) double negatives and doubled subjects
     rule(/\b(\w+n't|not|never)\s+(have|has|had|get|got|feel|felt|see|saw|need|needed|report|reported|use|used|want|wanted|do|did|find|found|notice|noticed|experience|experienced|take|took|eat|ate|drink|drank|say|said|tell|told)\s+(no|nothing|nobody|none|nowhere)\b/gi,function(m){
@@ -740,7 +763,7 @@
     rule(/\b(can't|cannot|couldn't|can not)\s+(hardly|barely|scarcely)\b/gi,function(m){return {sug:(/couldn/i.test(m[1])?'could ':'can ')+m[2],msg:'“Hardly” is already negative: “can hardly”.'};});
     rule(/\b(wife|husband|patient|daughter|son|carer|mother|father|partner|nurse|gp|doctor|surgeon|consultant)\s+(he|she|they)\s+(?=(?:is|are|was|were|has|have|had|said|says|states|stated|reported|reports|can|cannot|will|would|does|did|feels|felt|wants|wanted|helps|helped|changes|changed|lives)\b)/gi,function(m){
       const pw=prevWords(text,m.index,3).join(' ');
-      if(/\b(told|informed|reassured|advised|explained|asked|reminded|assured|showed|warned|taught)\b/.test(pw))return null;   // "told the patient he was …"
+      if(/\b(told|informed|reassured|advised|explained|asked|reminded|assured|showed|warned|taught|whose|which|what|whichever|whatever)\b/.test(pw))return null;   // "told the patient he was …"
       const off=m[1].length+1;return {offset:off,len:m[2].length+1,sug:'',msg:'The subject is already “'+word(m[1])+'” — drop “'+word(m[2])+'”.'};});
     rule(/\b(patient|wife|husband|daughter|son|carer|nurse|man|woman|lady|gentleman|doctor|surgeon|gp|mother|father|partner|person)(\s*,?\s+)(which)\b/gi,function(m){const off=m[1].length+m[2].length;return {offset:off,len:5,sug:'who',msg:'For people use “who”.'};});
     // 9) quantities and determiners
@@ -748,7 +771,7 @@
       const fix=/y$/i.test(m[2])&&!/[aeiou]y$/i.test(m[2])?m[2].slice(0,-1)+'ies':pl;return {offset:off,len:m[2].length,sug:fix,msg:'“One of the '+word(fix)+'” — use the plural.'};});
     rule(new RegExp('\\b(this)\\s+('+PLURAL_NOUNS+')\\b','gi'),function(m){return {len:4,sug:'these',msg:'More than one: “these '+word(m[2])+'”.'};});
     rule(new RegExp('\\b(these|those)\\s+('+SING_NOUNS+')\\b(?![\'\u2019s])','gi'),function(m){const fix=word(m[1])==='these'?'this':'that';return {len:m[1].length,sug:fix,msg:'Only one: “'+fix+' '+word(m[2])+'”.'};});
-    rule(/\bmany\s+(?=(pain|output|leakage|bleeding|discharge|redness|swelling|advice|information|equipment|excoriation|irritation|improvement|evidence|faeces|urine|mucus|flatus|wind)\b(?!\s+(?:changes|levels|samples|bags|problems|issues|episodes|leaks)))/gi,function(m){return {len:4,sug:'much',msg:'“'+word(m[1])+'” is not counted one by one: “much”.'};});
+    rule(/\bmany\s+(?=(pain|output|leakage|bleeding|discharge|redness|swelling|advice|information|equipment|excoriation|irritation|improvement|evidence|faeces|urine|mucus|flatus|wind)\b(?!\s+(?:changes|levels|samples|bags|problems|issues|episodes|leaks)\b))/gi,function(m){return {len:4,sug:'much',msg:'“'+word(m[1])+'” is not counted one by one: “much”.'};});
     rule(new RegExp('\\bmuch\\s+(?=('+PLURAL_NOUNS+')\\b)','gi'),function(m){return {len:4,sug:'many',msg:'Things you count take “many”.'};});
     rule(/\bless\s+(?=(?:bags|stools|episodes|leaks|changes|times|problems|patients|appliances|tablets|visits)\b)/gi,function(){return {len:4,sug:'fewer',msg:'Things you count take “fewer”.',type:'style'};});
     rule(new RegExp('\\b(a|an)\\s+(stools|problems|issues|episodes|changes|leaks|wipes|sprays|seals|rings|belts|symptoms|supplies|accessories)\\b','gi'),function(m){
@@ -809,14 +832,357 @@
     return out;
   }
 
+  // ---- Grammar by the textbook ---------------------------------------------------
+  // The rest of a standard British grammar syllabus, driven by full verb tables:
+  // irregular verbs, tenses and agreement, be/have/do, conditionals, time clauses,
+  // pronouns, plurals, quantities, comparatives, conjunction pairs, question word
+  // order, time/place prepositions, look-alike words, British spelling.
+  const IRREG_DATA='arise arose arisen|awake awoke awoken|bear bore borne|beat beat beaten|become became become|begin began begun|bend bent bent|bind bound bound|bite bit bitten|bleed bled bled|blow blew blown|break broke broken|breed bred bred|bring brought brought|build built built|buy bought bought|catch caught caught|choose chose chosen|cling clung clung|come came come|creep crept crept|deal dealt dealt|dig dug dug|do did done|draw drew drawn|drink drank drunk|drive drove driven|eat ate eaten|fall fell fallen|feed fed fed|feel felt felt|fight fought fought|find found found|flee fled fled|fling flung flung|fly flew flown|forbid forbade forbidden|forget forgot forgotten|forgive forgave forgiven|freeze froze frozen|get got got|give gave given|go went gone|grind ground ground|grow grew grown|have had had|hear heard heard|hide hid hidden|hold held held|keep kept kept|know knew known|lay laid laid|lead led led|leave left left|lend lent lent|lie lay lain|lose lost lost|make made made|mean meant meant|meet met met|mistake mistook mistaken|overcome overcame overcome|overtake overtook overtaken|pay paid paid|ride rode ridden|ring rang rung|rise rose risen|run ran run|say said said|see saw seen|seek sought sought|sell sold sold|send sent sent|shake shook shaken|shoot shot shot|shrink shrank shrunk|sing sang sung|sink sank sunk|sit sat sat|sleep slept slept|slide slid slid|speak spoke spoken|spend spent spent|spin spun spun|spring sprang sprung|stand stood stood|steal stole stolen|stick stuck stuck|sting stung stung|stink stank stunk|strike struck struck|swear swore sworn|sweep swept swept|swim swam swum|swing swung swung|take took taken|teach taught taught|tear tore torn|tell told told|think thought thought|throw threw thrown|tread trod trodden|understand understood understood|undertake undertook undertaken|wake woke woken|wear wore worn|weep wept wept|win won won|withdraw withdrew withdrawn|wring wrung wrung|write wrote written|undergo underwent undergone|withhold withheld withheld|mislead misled misled|misunderstand misunderstood misunderstood|foresee foresaw foreseen|oversee oversaw overseen|rewrite rewrote rewritten|retake retook retaken|redo redid redone|forsake forsook forsaken|sew sewed sewn|show showed shown|swell swelled swollen';
+  const IRREG={},PAST_TO_BASE={},PP_TO_BASE={};
+  IRREG_DATA.split('|').forEach(function(t){const p=t.split(' ');IRREG[p[0]]={past:p[1],pp:p[2]};if(!PAST_TO_BASE[p[1]])PAST_TO_BASE[p[1]]=p[0];if(!PP_TO_BASE[p[2]])PP_TO_BASE[p[2]]=p[0];});
+  // verbs whose past and participle are the same as the base (left alone)
+  const SAME3=new Set('cut hit put set let shut cost hurt spread quit read bet burst cast split thrust broadcast upset'.split(' '));
+  // regular forms that are also correct (burnt/burned …) or are other words (singed, lighted)
+  const REG_OK=new Set('burned dreamed leaned leaped learned smelled spelled spilled spoiled kneeled lighted proved quitted shined speeded strived swelled winded hanged costed waked weaved sewed showed laid bended dived lied ringed leaded'.split(' '));
+  function edForm(v){
+    if(/e$/.test(v))return v+'d';
+    if(/[^aeiou]y$/.test(v))return v.slice(0,-1)+'ied';
+    if(DOUBLE.has(v)||/^[^aeiou]*[aeiou][^aeiouwxy]$/.test(v))return v+v.slice(-1)+'ed';
+    return v+'ed';
+  }
+  function ingForm(v){
+    if(/ie$/.test(v))return v.slice(0,-2)+'ying';
+    if(/[^e]e$/.test(v)&&!/(ee|ye|oe)$/.test(v))return v.slice(0,-1)+'ing';
+    if(DOUBLE.has(v)||/^[^aeiou]*[aeiou][^aeiouwxy]$/.test(v))return v+v.slice(-1)+'ing';
+    return v+'ing';
+  }
+  function thirdForm(v){
+    if(v==='have')return 'has';if(v==='do')return 'does';if(v==='go')return 'goes';if(v==='be')return 'is';
+    if(/(s|x|z|ch|sh|o)$/.test(v))return v+'es';
+    if(/[^aeiou]y$/.test(v))return v.slice(0,-1)+'ies';
+    return v+'s';
+  }
+  // British doubling: travelled, cancelled, referred …
+  const DOUBLE=new Set('travel cancel label model level signal total fuel dial quarrel marvel tunnel counsel equal refuel unravel control patrol compel propel excel expel repel rebel fulfil enrol instil distil appal commit admit omit permit submit transmit emit regret occur refer prefer transfer confer defer deter incur recur concur equip worship kidnap handicap'.split(' '));
+  const REG_DATA='accept accompany achieve add admire admit adopt advise affect afford agree aim allow alter amend analyse announce annoy answer apologise appear apply appoint appreciate approach approve argue arrange arrest arrive ask assess assist assume attach attack attempt attend attract avoid bake balance bathe behave believe belong boil book borrow bother breathe brush burn calculate call calm cancel care carry cause celebrate change charge chase chat check cheer chew clean clear climb close collapse collect comb combine comfort comment commit communicate compare compete complain complete concentrate concern confirm connect consider consist contact contain continue control convince cook cope copy correct cough count cover crash crawl create cross cry cure damage dance decide declare decrease defend delay deliver demand deny depend describe deserve design destroy detect determine develop die disagree disappear discharge discover discuss dislike divide doubt drag dress drop dry earn educate embarrass empty encourage end enjoy ensure enter escape establish estimate evaluate examine exercise exist expand expect experience explain explore express extend fail fasten fear fill finish fix flow fold follow force form gather glance greet guess guide handle happen hate heal heat help hope hug hurry identify ignore imagine impress improve include increase indicate inform inject insert insist inspect install intend interrupt introduce invite involve irritate itch jog join joke judge jump kick kill kiss knock label land last laugh learn lift like limit link listen live load locate lock look love maintain manage mark marry match measure mention miss mix monitor move name need note notice obey object observe obtain occur offer open operate order organise own pack paint park pass pause perform persuade phone pick place plan plant play please point possess post pour practise pray prefer prepare prescribe present press pretend prevent print produce promise protect provide pull pump push question raise reach realise receive recognise recommend record recover reduce refer reflect refuse regret relax release remain remember remind remove repair repeat replace reply report request require rescue resist respect respond rest retire return review rinse risk rub rush satisfy save scratch scream search seem select separate serve settle share shave shout shower sign smile smoke sneeze solve sort sound start state stay step stop store study succeed suffer suggest supply support suppose surprise surround survive suspect swallow switch talk taste tend test thank tidy touch train transfer translate travel treat trust try turn type unpack use visit vomit wait walk want warm warn wash waste watch weigh welcome whisper wipe wish wonder work worry wrap yawn administer aspirate cleanse debride drain flush immobilise infuse intubate irrigate mobilise palpate rehydrate resuscitate retract sedate sterilise suture transfuse ventilate cope tolerate';
+  const REG=REG_DATA.split(' ');
+  const VERB_BASES=new Set(REG.concat(Object.keys(IRREG)));
+  const THIRD_TO_BASE={},ING_TO_BASE={},REGPAST_TO_BASE={};
+  VERB_BASES.forEach(function(v){THIRD_TO_BASE[thirdForm(v)]=v;ING_TO_BASE[ingForm(v)]=v;if(!IRREG[v])REGPAST_TO_BASE[edForm(v)]=v;});
+  // past simple → participle where they differ (took → taken)
+  const PAST_NOT_PP={};Object.keys(IRREG).forEach(function(b){const f=IRREG[b];if(f.past!==f.pp&&f.past!==b)PAST_NOT_PP[f.past]=f.pp;});
+  // participle → past simple where they differ (seen → saw)
+  const PP_NOT_PAST={};Object.keys(IRREG).forEach(function(b){const f=IRREG[b];if(f.past!==f.pp&&f.pp!==b)PP_NOT_PAST[f.pp]=f.past;});
+  // wrong regular forms of irregular verbs: bringed, teached, buyed …
+  const REGULARISED={};Object.keys(IRREG).forEach(function(b){if(SAME3.has(b))return;const w=edForm(b);if(!REG_OK.has(w)&&w!==IRREG[b].past)REGULARISED[w]=b;});
+  Object.assign(REGULARISED,{bringed:'bring',buyed:'buy',catched:'catch',teached:'teach',thinked:'think',goed:'go',eated:'eat',drinked:'drink',runned:'run',writed:'write',breaked:'break',choosed:'choose',falled:'fall',feeled:'feel',keeped:'keep',leaved:'leave',losed:'lose',meeted:'meet',payed:'pay',sayed:'say',selled:'sell',sended:'send',sitted:'sit',sleeped:'sleep',standed:'stand',swimmed:'swim',taked:'take',telled:'tell',understanded:'understand',weared:'wear',winned:'win',throwed:'throw',growed:'grow',knowed:'know',drawed:'draw',flied:'fly',forgetted:'forget',getted:'get',gived:'give',hided:'hide',holded:'hold',hurted:'hurt',layed:'lay',maked:'make',putted:'put',readed:'read',rided:'ride',ringed:'ring',rised:'rise',seeked:'seek',shaked:'shake',shooted:'shoot',shutted:'shut',sinked:'sink',spended:'spend',stealed:'steal',sticked:'stick',striked:'strike',swinged:'swing',teared:'tear',bited:'bite',blowed:'blow',builded:'build',cutted:'cut',digged:'dig',drived:'drive',feeded:'feed',fighted:'fight',finded:'find',freezed:'freeze',hitted:'hit',lended:'lend',letted:'let',meaned:'mean',speaked:'speak',spitted:'spit',splitted:'split',spreaded:'spread',stinked:'stink',sweeped:'sweep',weeped:'weep',beated:'beat',becomed:'become',begined:'begin',bleeded:'bleed',breeded:'breed',creeped:'creep',dealed:'deal',fleed:'flee',forbidded:'forbid',forgived:'forgive',grinded:'grind',overcomed:'overcome',shrinked:'shrink',slided:'slide',undergoed:'undergo',withdrawed:'withdraw',comed:'come',doed:'do',haved:'have',seed:'see',seened:'see',taken_:'take'});
+  delete REGULARISED.taken_;delete REGULARISED.seed;
+  const PRON_SUBJ='i|he|she|it|we|they|you';
+  const NOUN_PLURALS='bags|pouches|appliances|flanges|baseplates|stomas|patients|nurses|doctors|surgeons|stools|results|symptoms|signs|problems|issues|episodes|leaks|wipes|sprays|seals|rings|belts|sachets|supplies|tablets|capsules|doses|visits|appointments|options|products|accessories|edges|areas|sides|legs|arms|hands|feet|teeth|children|people|men|women|staff|days|weeks|months|years|hours|minutes|times|things|questions|concerns|changes|levels|tests|bloods|scans|drains|sutures|clips|staples|dressings|wounds|ulcers|granulomas|blisters|lesions|folds|creases|scars|kidneys|lungs|eyes|ears|nails|parents|relatives|carers|sons|daughters|friends|colleagues|instructions|leaflets|forms|letters|notes|records|reviews|plans|goals|risks|benefits|outputs|stomas';
+  const UNCOUNT2='advice|information|equipment|furniture|luggage|baggage|progress|news|feedback|research|knowledge|homework|weather|evidence|bread|traffic|accommodation|machinery|scenery|clothing|jewellery|software|hardware|money|music|rice|sand|milk|fun|health|safety|nutrition|hygiene|leakage|bleeding|diarrhoea|constipation|urine|faeces|mucus|pus|output|pain|weight|stock|paste|powder|cotton|plastic|soap|water|fluid|food|dietary advice';
+  const NATIONS='english|british|maltese|italian|french|german|spanish|arabic|european|african|american|asian|irish|scottish|welsh|chinese|indian|polish|filipino|serbian|bulgarian|romanian|ukrainian|russian|christmas|easter|ramadan|catholic|muslim|christian|jewish';
+  // American spellings → British (general words; medical ones are converted by usToUk)
+  const US_WORDS={tumor:'tumour',tumors:'tumours',labor:'labour',favor:'favour',favorite:'favourite',honor:'honour',neighbor:'neighbour',neighbors:'neighbours',humor:'humour',rumor:'rumour',vapor:'vapour',harbor:'harbour',flavor:'flavour',behavior:'behaviour',behaviors:'behaviours',odor:'odour',odors:'odours',malodor:'malodour',color:'colour',colored:'coloured',colors:'colours',center:'centre',centers:'centres',centered:'centred',theater:'theatre',liter:'litre',liters:'litres',milliliter:'millilitre',milliliters:'millilitres',fiber:'fibre',fibers:'fibres',caliber:'calibre',gray:'grey',catalog:'catalogue',analog:'analogue',defense:'defence',offense:'offence',skeptical:'sceptical',aging:'ageing',fulfill:'fulfil',enroll:'enrol',enrollment:'enrolment',skillful:'skilful',willful:'wilful',installment:'instalment',traveled:'travelled',traveling:'travelling',traveler:'traveller',canceled:'cancelled',canceling:'cancelling',labeled:'labelled',labeling:'labelling',modeled:'modelled',leveled:'levelled',signaled:'signalled',totaled:'totalled',fueled:'fuelled',counseling:'counselling',counselor:'counsellor',jewelry:'jewellery',pajamas:'pyjamas',mold:'mould',plow:'plough',artifact:'artefact',mustache:'moustache',cozy:'cosy',math:'maths',edema:'oedema',edematous:'oedematous',anemia:'anaemia',anemic:'anaemic',diarrhea:'diarrhoea',feces:'faeces',fecal:'faecal',hemorrhage:'haemorrhage',hematoma:'haematoma',esophagus:'oesophagus',esophageal:'oesophageal',estrogen:'oestrogen',pediatric:'paediatric',orthopedic:'orthopaedic',gynecology:'gynaecology',anesthesia:'anaesthesia',anesthetic:'anaesthetic',ischemia:'ischaemia',ischemic:'ischaemic',leukemia:'leukaemia',septicemia:'septicaemia',hemoglobin:'haemoglobin',cecum:'caecum',celiac:'coeliac',dyspnea:'dyspnoea',apnea:'apnoea',maneuver:'manoeuvre',aluminum:'aluminium',program:'programme',programs:'programmes',check:'check',tire:'tire',ameba:'amoeba'};
+  delete US_WORDS.check;delete US_WORDS.tire;delete US_WORDS.program;delete US_WORDS.programs;
+
+  function textbookGrammar(text){
+    const out=[];let m;
+    const push=function(start,end,sug,message,type){
+      const list=(Array.isArray(sug)?sug:[sug]).filter(function(x){return x!==text.slice(start,end);});
+      if(!list.length)return;
+      out.push({start:start,end:end,original:text.slice(start,end),suggestion:list[0],suggestions:list,message:message,type:type||'grammar'});
+    };
+    const cap=function(orig,s){return /^[A-Z]/.test(orig)&&s?s.charAt(0).toUpperCase()+s.slice(1):s;};
+    const rule=function(re,fn){
+      const r=new RegExp(re.source,re.flags.indexOf('g')<0?re.flags+'g':re.flags);
+      while((m=r.exec(text))){
+        const res=fn(m);
+        if(res){const st=m.index+(res.offset||0),len=res.len!=null?res.len:m[0].length,orig=text.slice(st,st+len);
+          push(st,st+len,Array.isArray(res.sug)?res.sug.map(function(x){return cap(orig,x);}):cap(orig,res.sug),res.msg,res.type);}
+        if(r.lastIndex===m.index)r.lastIndex++;
+      }
+    };
+    const lw=function(s){return String(s||'').toLowerCase();};
+    const prev1=function(i){return prevWords(text,i,1)[0]||'';};
+    const after=function(m){return text.slice(m.index+m[0].length);};
+
+    // 1) irregular verbs: "bringed / teached / buyed" → brought / taught / bought
+    rule(/\b([A-Za-z]+ed)\b/g,function(m){
+      const w=lw(m[1]);const b=REGULARISED[w];if(!b)return null;
+      const pw=prev1(m.index);
+      const usePP=/^(has|have|had|having|been|be|being|was|were|is|are|am|get|got|gets|getting)$/.test(pw);
+      const fix=usePP?IRREG[b].pp:IRREG[b].past;
+      return {sug:fix,msg:'“'+b+'” is irregular: '+(usePP?'participle “'+IRREG[b].pp+'”':'past “'+IRREG[b].past+'”')+'.',type:'grammar'};
+    });
+    // 2) has/have/had + past simple → participle: "has went / have took / had wrote"
+    rule(new RegExp('\\b(has|have|had|having|\'ve|\'s)\\s+(not\\s+|never\\s+|just\\s+|already\\s+|always\\s+|ever\\s+)?('+Object.keys(PAST_NOT_PP).join('|')+')\\b','gi'),function(m){
+      const v=lw(m[3]);if(v==='broke'||v==='bit')return null;
+      if(m[1]==="'s"&&!/^(went|came|took|gave|ate|wrote|spoke|drove|rode|began|swam|rang|sang|sank|drank|flew|grew|knew|threw|drew|wore|tore|chose|froze|stole|woke|hid|fell|rose|forgot|forgave|shook|mistook)$/.test(v))return null;
+      const off=m[0].length-m[3].length;return {offset:off,len:m[3].length,sug:PAST_NOT_PP[v],msg:'After “have/has/had”, use the participle “'+PAST_NOT_PP[v]+'”.'};
+    });
+    // 3) be + past simple → participle: "was took / were gave / been wrote"
+    rule(new RegExp('\\b(was|were|been|being|be|is|are|am|get|got|gets|getting)\\s+(not\\s+|never\\s+|just\\s+|already\\s+)?('+Object.keys(PAST_NOT_PP).filter(function(k){return !/^(broke|bit|shook|lay|fell|rose|came|went|ran|became)$/.test(k);}).join('|')+')\\b','gi'),function(m){
+      const v=lw(m[3]);const off=m[0].length-m[3].length;return {offset:off,len:m[3].length,sug:PAST_NOT_PP[v],msg:'For the passive use the participle: “'+lw(m[1])+' '+PAST_NOT_PP[v]+'”.'};
+    });
+    // 4) "I seen / he done / they gone" → saw / did / went (or add have)
+    rule(new RegExp('\\b('+PRON_SUBJ+')\\s+(seen|done|gone|been|taken|given|eaten|written|spoken|driven|ridden|broken|chosen|stolen|frozen|forgotten|hidden|drawn|thrown|blown|grown|known|worn|torn|begun|sung|rung|swum|sunk|drunk|flown|fallen|risen|woken|forgiven|mistaken|shaken)\\b','gi'),function(m){
+      const pw=prev1(m.index);
+      if(/^(have|has|had|having|get|got|gets|getting|let|make|made|see|saw|seen|keep|kept|leave|left|want|wanted|need|needed|like|liked|is|are|was|were|be|been|being)$/.test(pw))return null;   // "had it done", "is it known"
+      if(lw(m[2])==='known'&&/^\s+(as|by|to|for)\b/i.test(after(m)))return null;   // "… they known as"
+      const s=lw(m[1]),v=lw(m[2]);const third=/^(he|she|it)$/.test(s);
+      const past=PP_NOT_PAST[v]||(v==='been'?(third||s==='i'?'was':'were'):null);
+      const perf=(third?'has ':'have ')+v;
+      const off=m[1].length+1;
+      return {offset:off,len:m[2].length,sug:past?[past,perf]:[perf],msg:'“'+v+'” needs “have/has” (“'+s+' '+perf+'”) — or use the past “'+(past||v)+'”.'};
+    });
+    // 5) agreement with he/she/it: "he change / she go / it look" → changes / goes / looks
+    rule(new RegExp('\\b(he|she|it)\\s+((?:always|usually|still|now|also|often|never|sometimes|only|really|normally|regularly|just|then)\\s+)?('+Array.from(VERB_BASES).filter(function(v){return !SAME3.has(v)&&v!=='be'&&v!=='do'&&v!=='have';}).join('|')+')\\b','gi'),function(m){
+      const pw=prev1(m.index);
+      if(/^(does|did|do|can|could|will|would|should|must|may|might|shall|let|lets|help|helps|make|makes|made|helped|watch|watched|watches|see|sees|saw|seen|hear|heard|feel|felt|notice|noticed|have|has|had|get|got|leave|left|keep|kept|want|wanted|need|needed|that|why|how|when|where|what|to|not|lest|whom|and|or)$/.test(pw))return null;
+      if(/^\s*\?/.test(after(m)))return null;
+      const v=lw(m[3]);
+      if(PAST_TO_BASE[v]&&PAST_TO_BASE[v]!==v)return null;              // a past form, e.g. he lay down
+      if(/^(need|dare)$/.test(v)&&/^\s+not\b/i.test(after(m)))return null;   // she need not
+      const fix=thirdForm(v);if(fix===v)return null;
+      const off=m[0].length-m[3].length;return {offset:off,len:m[3].length,sug:fix,msg:'With “'+lw(m[1])+'”, the verb takes “-s”: “'+lw(m[1])+' '+fix+'”.'};
+    });
+    // 6) agreement with I/you/we/they: "they changes / we goes" → change / go
+    rule(new RegExp('\\b(i|you|we|they)\\s+((?:always|usually|still|now|also|often|never|sometimes|only|really|normally|regularly|just|then)\\s+)?('+Object.keys(THIRD_TO_BASE).join('|')+')\\b','gi'),function(m){
+      const v=lw(m[3]);const b=THIRD_TO_BASE[v];if(!b||b===v)return null;
+   // plural nouns after "they"
+      if(/^(and|or|that|whom)$/.test(prev1(m.index))&&lw(m[1])==='you')return null;
+      const off=m[0].length-m[3].length;return {offset:off,len:m[3].length,sug:b,msg:'With “'+lw(m[1])+'”, the verb has no “-s”: “'+lw(m[1])+' '+b+'”.'};
+    });
+    // 7) be / have / do with pronouns: "I is / they was / he were / we has / they does"
+    const IF_BEFORE=function(i){return /\b(if|wish|wished|as if|as though|even if|suppose|imagine|rather)\s+$/i.test(text.slice(Math.max(0,i-14),i));};
+    rule(/\b(I)\s+(is|are)\b/g,function(m){if(/^(and|or|nor)$/.test(prev1(m.index)))return null;return {offset:2,len:m[2].length,sug:'am',msg:'“I am”.'};});
+    rule(/\b(you|we|they)\s+(is|was)\b(?!\s+(?:it|he|she)\b)/gi,function(m){const fix=lw(m[2])==='is'?'are':'were';return {offset:m[1].length+1,len:m[2].length,sug:fix,msg:'“'+lw(m[1])+' '+fix+'”.'};});
+    rule(/\b(he|she|it)\s+(are|were)\b/gi,function(m){if(IF_BEFORE(m.index)||/^as\s+it$/i.test(text.slice(Math.max(0,m.index-3),m.index+2)))return null;
+      if(lw(m[1])==='it'&&/\bas\s+$/i.test(text.slice(Math.max(0,m.index-3),m.index)))return null;
+      const fix=lw(m[2])==='are'?'is':'was';return {offset:m[1].length+1,len:m[2].length,sug:fix,msg:'“'+lw(m[1])+' '+fix+'”.'};});
+    rule(/\b(I)\s+(were)\b/g,function(m){if(IF_BEFORE(m.index))return null;return {offset:2,len:4,sug:'was',msg:'“I was” (“I were” only after “if” or “wish”).'};});
+    rule(/\b(i|you|we|they)\s+(has|does|doesn't|doesnt)\b/gi,function(m){
+      if(lw(m[1])==='i'&&m[1]!=='I')return null;
+      const fix={has:'have',does:'do',"doesn't":"don't",doesnt:"don't"}[lw(m[2])];return {offset:m[1].length+1,len:m[2].length,sug:fix,msg:'“'+lw(m[1])+' '+fix+'”.'};});
+    rule(/\b(he|she|it)\s+(do|don't|dont)\b(?!\s*\?)/gi,function(m){const pw=prev1(m.index);if(/^(why|what|how|where|when|did|does|can|will|that|if)$/.test(pw))return null;
+      const fix=lw(m[2])==='do'?'does':"doesn't";return {offset:m[1].length+1,len:m[2].length,sug:fix,msg:'“'+lw(m[1])+' '+fix+'”.'};});
+    rule(/\b(does|did|doesn't|didn't|do|don't)\s+(he|she|it|the patient|patient|you|they|we|i)\s+(has|had|goes|went|wants|wanted|needs|needed|knows|knew|feels|felt|uses|used|changes|changed|empties|emptied|takes|took|gets|got|says|said|comes|came|sees|saw|eats|ate|drinks|drank)\b/gi,function(m){
+      const v=lw(m[3]);const b=THIRD_TO_BASE[v]||PAST_TO_BASE[v]||REGPAST_TO_BASE[v]||(v==='had'?'have':v==='used'?'use':null);if(!b)return null;
+      const off=m[0].length-m[3].length;return {offset:off,len:m[3].length,sug:b,msg:'After “'+lw(m[1])+'”, use the plain verb “'+b+'”.'};});
+    // 8) plural subject + singular verb: "the bags is / these results was"
+    rule(new RegExp('\\b(the|these|those|his|her|their|my|our|your|both|many|several|some|all|two|three|four|five|six|\\d+)\\s+(?:\\w+\\s+)?('+NOUN_PLURALS+')\\s+(is|was|has|does|doesn\'t)\\b','gi'),function(m){
+      const pw=lw(m[1]);const n=lw(m[2]);
+      const before1=prev1(m.index);
+      if(before1&&(PREPS.has(before1)||/^(that|which|who|whom|whose|than|as|has|have|had|see|saw|seen|shows|showed|includes|included|contains|contained|reviewed|treated|seeing|having)$/.test(before1)||/ed$/.test(before1)))return null;
+      if(/^(staff|people)$/.test(n)&&/^(the|his|her|their|my|our|your)$/.test(pw)&&n==='staff')return null;
+      if(/\bof\s+the\b/i.test(text.slice(Math.max(0,m.index-7),m.index+3)))return null;      // "one of the bags is"
+      if(/\b(one|each|every|neither|either|none)\s+of\s+$/i.test(text.slice(Math.max(0,m.index-16),m.index)))return null;
+      const v=lw(m[3]);const fix={is:'are',was:'were',has:'have',does:'do',"doesn't":"don't"}[v];
+      const off=m[0].length-m[3].length;return {offset:off,len:m[3].length,sug:fix,msg:'“'+n+'” is plural, so use “'+fix+'”.'};});
+    // 9) everyone / nobody / each + plural verb
+    rule(/\b(everyone|everybody|everything|nobody|no one|nothing|someone|somebody|something|anyone|anybody|anything|each|every one)\s+(are|were|have|do|don't)\b/gi,function(m){
+      const fix={are:'is',were:'was',have:'has',do:'does',"don't":"doesn't"}[lw(m[2])];return {offset:m[0].length-m[2].length,len:m[2].length,sug:fix,msg:'“'+lw(m[1])+'” takes a singular verb: “'+fix+'”.'};});
+    rule(/\b(people|children|police|cattle)\s+(is|was|has)\b/gi,function(m){const fix={is:'are',was:'were',has:'have'}[lw(m[2])];return {offset:m[0].length-m[2].length,len:m[2].length,sug:fix,msg:'“'+lw(m[1])+'” is plural: “'+fix+'”.'};});
+    rule(/\b(news|information|advice|equipment|furniture|progress|evidence|research|knowledge|luggage|homework)\s+(are|were|have)\b/gi,function(m){const fix={are:'is',were:'was',have:'has'}[lw(m[2])];return {offset:m[0].length-m[2].length,len:m[2].length,sug:fix,msg:'“'+lw(m[1])+'” is uncountable — singular verb: “'+fix+'”.'};});
+    rule(/\bthere's\s+(?=(?:two|three|four|five|six|several|many|\d+)\s)/gi,function(){return {len:7,sug:'there are',msg:'More than one: “there are”.'};});
+    rule(/\b(there)\s+(have|has|had)\s+(?!been\b|got\b|to\b|not\b|never\b|always\b|already\b|just\b)(?=\w)/gi,function(m){
+      const fix={have:'are',has:'is',had:'were'}[lw(m[2])];return {len:m[0].length-1,sug:'there '+fix,msg:'To say something exists, use “there '+fix+'”.'};});
+    // 10) missing "it": "Is important to …" → "It is important to …"
+    rule(/(^|[.!?]\s+)(Is|Was)\s+(?=(?:important|necessary|possible|impossible|difficult|easy|better|good|essential|advisable|recommended|normal|common|likely|unlikely|clear|unclear|hard|nice|safe|unsafe)\b)/g,function(m){return {offset:m[1].length,len:m[2].length,sug:'It '+lw(m[2]),msg:'A sentence needs a subject: “It '+lw(m[2])+' …”.'};});
+    // 11) conditionals and time clauses: "If he will come" → "If he comes"
+    rule(/\b(if|when|as soon as|once|until|unless|before|after)\s+(he|she|it|i|you|we|they|the patient|patient)\s+will\s+([a-z]+)\b/gi,function(m){
+      const conj=lw(m[1]);
+      if(conj==='if'&&lw(m[2])==='you')return null;                         // polite: if you will wait here
+      if(prevWords(text,m.index,3).some(function(w){return /^(know|knows|knew|ask|asked|asks|wonder|wondered|sure|unsure|tell|told|say|said|unclear|clear|decide|decided|check|checked|see|doubt|certain|confirm|confirmed|idea|question|depends|depend|find|found|out|whether|uncertain|inquire|enquire|enquired)$/.test(w);}))return null;   // I don't know when he will come
+      const v=lw(m[3]);if(!VERB_BASES.has(v)&&v!=='be')return null;
+      const s=lw(m[2]);const third=/^(he|she|it|the patient|patient)$/.test(s);
+      const fix=v==='be'?(third||s==='i'?(s==='i'?'am':'is'):'are'):(third?thirdForm(v):v);
+      const st=m[0].toLowerCase().lastIndexOf('will ');return {offset:st,len:m[0].length-st,sug:fix,msg:'After “'+conj+'”, use the present for the future: “'+conj+' '+s+' '+fix+'”.'};});
+    rule(/\bif\s+(he|she|it|i|you|we|they|the patient|patient)\s+would\s+have\s+/gi,function(m){const st=m[0].toLowerCase().indexOf('would have');return {offset:st,len:10,sug:'had',msg:'In the “if” part use “had”: “if '+lw(m[1])+' had …”.'};});
+    // 12) used to
+    rule(/\b(didn't|did not|did)\s+used\s+to\b/gi,function(m){const off=m[0].toLowerCase().indexOf('used');return {offset:off,len:4,sug:'use',msg:'After “did”, write “use to”.'};});
+    rule(/\b(I|he|she|we|they|you)\s+use\s+to\s+(?=[a-z])/g,function(m){return {offset:m[1].length+1,len:3,sug:'used',msg:'For a past habit: “used to”.'};});
+    // 13) modal + -ing / -ed: "can changing / should changed" → change
+    rule(/\b(can|could|will|would|should|must|might|shall|cannot|can't|won't|wouldn't|shouldn't|couldn't|mustn't)\s+(not\s+)?([a-z]+ing)\b/gi,function(m){
+      const b=ING_TO_BASE[lw(m[3])];if(!b)return null;const off=m[0].length-m[3].length;return {offset:off,len:m[3].length,sug:b,msg:'After “'+lw(m[1])+'”, use the plain verb “'+b+'”.'};});
+    rule(/\b(may)\s+(not\s+)?([a-z]+ing)\b/g,function(m){const b=ING_TO_BASE[lw(m[3])];if(!b)return null;const off=m[0].length-m[3].length;return {offset:off,len:m[3].length,sug:b,msg:'After “may”, use the plain verb “'+b+'”.'};});
+    rule(/\b(can|could|will|would|should|must|might|shall|cannot|can't|won't|wouldn't|shouldn't|couldn't|mustn't|did|didn't|does|doesn't)\s+(not\s+)?([a-z]+ed)\b/gi,function(m){
+      const v=lw(m[3]);const b=REGPAST_TO_BASE[v];if(!b)return null;if(/^(need|used|tired|interested|concerned|worried|scared|bored|pleased|surprised|excited|confused)$/.test(v))return null;
+      const off=m[0].length-m[3].length;return {offset:off,len:m[3].length,sug:b,msg:'After “'+lw(m[1])+'”, use the plain verb “'+b+'”.'};});
+    rule(new RegExp('\\b(can|could|will|would|should|must|might|shall|cannot|can\'t|won\'t|wouldn\'t|shouldn\'t|couldn\'t|did|didn\'t|does|doesn\'t)\\s+(not\\s+)?('+Object.keys(PAST_TO_BASE).filter(function(p){return PAST_TO_BASE[p]!==p&&!/^(lay|found|ground|wound|felt|left|bound|lit)$/.test(p);}).join('|')+')\\b','gi'),function(m){
+      const v=lw(m[3]);const b=PAST_TO_BASE[v];const off=m[0].length-m[3].length;return {offset:off,len:m[3].length,sug:b,msg:'After “'+lw(m[1])+'”, use the plain verb “'+b+'”.'};});
+    // 14) verb patterns: "advised him change / allowed her go" → to change / to go
+    rule(/\b(advised|advise|told|tell|asked|ask|reminded|remind|encouraged|encourage|instructed|instruct|taught|teach|wanted|want|allowed|allow|expected|expect|persuaded|persuade|warned|warn)\s+(him|her|them|me|us|the patient|patient|his wife|her husband|the family)\s+([a-z]+)\b/gi,function(m){
+      const v=lw(m[3]);if(!VERB_BASES.has(v)||/^(to|not|that|about|for|how|what|when|why|where|if|whether)$/.test(v))return null;
+      if(!/^(go|come|eat|drink|shower|bathe|swim|drive|work|lift|leave|use|change|empty|apply|call|contact|attend|return|keep|avoid|take|wear|cut|clean|measure|monitor|continue|stop|start|increase|reduce|bring|order|phone|walk|rest|sit|stand|wait|try|check|follow|record|report|inform|tell|ask|make|get|give|see|stay|carry|remove|replace|wash|dry|cover|protect|exercise|mobilise|seek)$/.test(v))return null;
+      const off=m[0].length-m[3].length;return {offset:off,len:m[3].length,sug:'to '+v,msg:'Add “to”: “'+lw(m[1])+' '+lw(m[2])+' to '+v+'”.'};});
+    rule(/\b(suggested|suggest|suggests|recommended|recommend|recommends|proposed)\s+(him|her|them|me|us)\s+to\s+/gi,function(m){
+      const pr={him:'he',her:'she',them:'they',me:'I',us:'we'}[lw(m[2])];return {len:m[0].length-1,sug:m[1]+' that '+pr,msg:'“'+lw(m[1])+' that '+pr+' …” (or “'+lw(m[1])+' using …”).'};});
+    rule(/\b(mind|minds|minded|deny|denies|denied|delay|delays|delayed|postpone|postponed|practise|practised|risk|risked|imagine|imagined|miss|missed|resist|resisted|quit)\s+to\s+([a-z]+)\b/gi,function(m){
+      const v=lw(m[2]);if(!VERB_BASES.has(v))return null;if(/^(miss|missed)$/i.test(m[1]))return null;
+      return {sug:m[1]+' '+ingForm(v),msg:'After “'+lw(m[1])+'”, use “-ing”: “'+lw(m[1])+' '+ingForm(v)+'”.'};});
+    // 15) present perfect with since: "lives here since 2019" → has lived
+    rule(/\b(he|she|it|i|we|they|you|the patient|patient)\s+(lives|live|works|work|knows|know|uses|use|wears|wear|has|have|is|are|am)\s+((?:\w+\s+){0,3}?)since\s+(?=(?:19|20)\d\d|last|yesterday|childhood|birth|january|february|march|april|may|june|july|august|september|october|november|december|monday|tuesday|wednesday|thursday|friday|saturday|sunday|then|surgery|the operation|discharge|his|her|their)/gi,function(m){
+      const s=lw(m[1]),v=lw(m[2]);const third=/^(he|she|it|the patient|patient)$/.test(s);
+      if(/^(has|have)$/.test(v))return null;
+      if(s==='it'&&v==='is')return null;                                     // It is a year since surgery
+      const base=THIRD_TO_BASE[v]||v;const aux=third?'has':'have';
+      const pp=base==='is'||base==='are'||base==='am'?'been':(IRREG[base]?IRREG[base].pp:edForm(base));
+      const off=m[1].length+1;return {offset:off,len:m[2].length,sug:aux+' '+pp,msg:'With “since”, use the present perfect: “'+s+' '+aux+' '+pp+' … since”.'};});
+    // 16) quantities: "few advice / a few information" → little; "a information"
+    rule(new RegExp('\\b(a\\s+)?few\\s+(?=('+UNCOUNT2+')\\b)','gi'),function(m){return {sug:(m[1]?'a little ':'little '),len:m[0].length,msg:'“'+lw(m[2])+'” is uncountable — use “'+(m[1]?'a little':'little')+'”.'};});
+    rule(new RegExp('\\b(a|an)\\s+('+UNCOUNT2+')\\b(?=\\s*(?:[.,;:!?)]|$)|\\s+(?:on|about|for|from|to|of|and|or|with|at|in|was|is|were|are|has|had|given|provided|received|regarding|by|that|which)\\b)','gi'),function(m){
+      const n=lw(m[2]);if(/^(pain|weight|fluid|food|water|output|bread|plastic|paste|powder|leakage|bleeding|stock)$/.test(n))return null;   // "a pain in …", "a weight of …" are fine
+      return {sug:['some '+m[2],m[2]],msg:'“'+n+'” is uncountable — no “'+lw(m[1])+'” (use “some '+n+'”).'};});
+    rule(new RegExp('\\bamount\\s+of\\s+(?=('+NOUN_PLURALS+')\\b)','gi'),function(m){return {len:6,sug:'number',msg:'Use “number of” with things you count (“number of '+lw(m[1])+'”).'};});
+    // 17) irregular plurals and possessives
+    const PLUR={childs:'children',childrens:'children\'s',mans:'men',womans:'women',mens:'men\'s',womens:'women\'s',foots:'feet',feets:'feet',tooths:'teeth',teeths:'teeth',mouses:'mice',sheeps:'sheep',datas:'data',criterias:'criteria',phenomenons:'phenomena',diagnosises:'diagnoses',analysises:'analyses',crisises:'crises',thesises:'theses',bacterias:'bacteria',vertebras:'vertebrae',stimuluses:'stimuli',nucleuses:'nuclei',informations:'information',advices:'advice',furnitures:'furniture',luggages:'luggage',knowledges:'knowledge',homeworks:'homework',equipments:'equipment',feedbacks:'feedback',hisself:'himself',theirselves:'themselves',themself:'themselves',ourself:'ourselves'};
+    rule(/\b([A-Za-z]+)\b/g,function(m){const w=lw(m[1]);if(!Object.prototype.hasOwnProperty.call(PLUR,w))return null;return {sug:PLUR[w],msg:'The correct form is “'+PLUR[w]+'”.'};});
+    rule(new RegExp('\\b([a-z]+)\'s\\s+(are|were|have)\\b','gi'),function(m){
+      const w=lw(m[1]);if(/^(it|that|there|what|he|she|who|let|here|where|how|this|one)$/.test(w))return null;
+      if(!VERB_BASES.has(w)&&!/(bag|stoma|appliance|patient|nurse|result|test|leak|symptom|sign|stool|wipe|spray|seal|ring|belt|sachet|tablet|day|week|month|year|change|visit|appointment|wound|drain|suture|clip)$/.test(w))return null;
+      return {len:m[1].length+2,sug:w+'s',msg:'Plurals take no apostrophe: “'+w+'s '+lw(m[2])+'”.'};});
+    // 18) pronouns: "me and him went", "between you and I", "contact myself"
+    rule(/(^|[.!?]\s+)(Me|Him|Her|Us|Them)\s+and\s+(I|me|him|her|he|she|us|them|my\s+\w+|his\s+\w+|her\s+\w+|the\s+\w+)\s+(?=(?:went|go|are|were|was|have|had|did|will|can|could|met|saw|came|come|agreed|decided)\b)/g,function(m){
+      const map={me:'I',him:'he',her:'she',us:'we',them:'they'};const a=map[lw(m[2])];let b=m[3];const bl=lw(b);if(map[bl])b=map[bl];
+      const first=a==='I'?b+' and I':(a.charAt(0).toUpperCase()+a.slice(1))+' and '+b;return {offset:m[1].length,len:m[0].length-m[1].length,sug:first.charAt(0).toUpperCase()+first.slice(1)+' ',msg:'As the subject use “I/he/she/we/they” (and put “I” last).'};});
+    rule(/\bbetween\s+(you|him|her|them|us)\s+and\s+(I)\b/gi,function(m){return {offset:m[0].length-1,len:1,sug:'me',msg:'After “between” use “me”: “between you and me”.'};});
+    rule(/\b(contact|call|phone|ring|tell|ask|inform|email|e-mail|see|give|send|help|told|asked|gave|sent|informed|contacted|called|phoned)\s+(myself)\b(?!\s+(?:as|that)\b)/gi,function(m){return {offset:m[1].length+1,len:6,sug:'me',msg:'Use “me” here (“myself” only refers back to “I”).'};});
+    rule(/(^|[.!?]\s+)(Myself)\s+and\s+/g,function(m){return {offset:m[1].length,len:6,sug:'I',msg:'As a subject use “I” (put it last: “… and I”).'};});
+    rule(/(^|[.!?]\s+)(Him|Her)\s+and\s+(his|her|their)\s+\w+\s+(?=(?:were|are|went|have|had|did|came|agreed|said)\b)/g,function(m){return {offset:m[1].length,len:m[2].length,sug:lw(m[2])==='him'?'He':'She',msg:'As the subject use “'+(lw(m[2])==='him'?'he':'she')+'”.'};});
+    // 19) relative clauses and question word order
+    rule(/\b(everything|something|anything|nothing|all|the\s+(?:thing|things|only\s+thing))\s+(what)\b/gi,function(m){return {offset:m[0].length-4,len:4,sug:'that',msg:'Use “that” here (“everything that …”).'};});
+    rule(/\b(know|knows|knew|tell me|told me|wonder|wondered|asked|ask|explain|explained|understand|remember|find out|show me|showed me)\s+(where|what|when|why|how|who)\s+(is|are|was|were)\s+(the|his|her|my|your|their|this|that)\s+(\w+)\b(?=\s*(?:[.,;!?]|$))/gi,function(m){
+      const st=m[0].toLowerCase().indexOf(lw(m[2])+' ');const seg=m[0].slice(st);return {offset:st,len:seg.length,sug:m[2]+' '+m[4]+' '+m[5]+' '+m[3],msg:'In a statement the verb goes after: “'+lw(m[2])+' '+lw(m[4])+' '+lw(m[5])+' '+lw(m[3])+'”.'};});
+    // 20) conjunction pairs: "Although …, but" / "Because …, so" / "neither … or"
+    rule(/\b(Although|Though|Even though|Because|As|Since)\b([^.!?,;:—]*?),\s*(but|so|yet)\s+/g,function(m){
+      if(/^(As|Since)$/.test(m[1])&&lw(m[3])!=='so')return null;
+      const st=m[0].length-m[3].length-1-(m[0].length-m[0].trimEnd().length);
+      const off=m[0].lastIndexOf(m[3]);return {offset:off,len:m[3].length+1,sug:'',msg:'“'+m[1]+'” already joins the two parts — drop “'+lw(m[3])+'”.'};});
+    rule(/\bneither\b([^.!?]*?)\bor\b/gi,function(m){if(/\bnor\b/i.test(m[1]))return null;const off=m[0].length-2;return {offset:off,len:2,sug:'nor',msg:'“Neither … nor”.'};});
+    rule(/\beither\b([^.!?]*?)\bnor\b/gi,function(m){const off=m[0].length-3;return {offset:off,len:3,sug:'or',msg:'“Either … or”.'};});
+    rule(/\bdespite\s+(?=(?:he|she|they|it|the patient|patient|we|i)\s+(?:was|is|were|are|had|has|did|does|being)\b)/gi,function(){return {len:7,sug:'although',msg:'Before a full clause use “although” (“despite” takes a noun or “-ing”).'};});
+    rule(/(^|[.!?]\s+)(After),\s+/g,function(m){return {offset:m[1].length,len:5,sug:'Afterwards',msg:'On its own at the start, use “Afterwards,”.'};});
+    // 21) comparatives
+    rule(/\b(more|most)\s+(good|bad)\b(?=\s+than\b(?!\s+harm)|\s*[.,;!?]|\s*$)/gi,function(m){const fix=lw(m[1])==='more'?(lw(m[2])==='good'?'better':'worse'):(lw(m[2])==='good'?'best':'worst');return {sug:fix,msg:'The comparative is “'+fix+'”.'};});
+    rule(/\b(gooder|goodest|badder|baddest|worser|worsest|bestest|funner|funnest)\b/gi,function(m){const fix={gooder:'better',goodest:'best',badder:'worse',baddest:'worst',worser:'worse',worsest:'worst',bestest:'best',funner:'more fun',funnest:'most fun'}[lw(m[1])];return {sug:fix,msg:'The correct form is “'+fix+'”.'};});
+    rule(/\b(the\s+)?most\s+(big|small|high|low|soft|hard|thick|thin|long|short|large|wide|tight|loose|dry|wet|red|deep|easy|happy|early|late|quick|slow|fast|old|young|new|full|clean|bright|weak|strong)\b(?!\s+(?:and|or)\b)/gi,function(m){
+      const a=lw(m[2]);const sup=a==='easy'?'easiest':a==='happy'?'happiest':a==='early'?'earliest':/e$/.test(a)?a+'st':/^(big|thin|wet|red|hot)$/.test(a)?a+a.slice(-1)+'est':/y$/.test(a)?a.slice(0,-1)+'iest':a+'est';
+      const st=m[0].toLowerCase().indexOf('most');return {offset:st,len:m[0].length-st,sug:sup,msg:'Short adjectives take “-est”: “'+sup+'”.'};});
+    rule(/\bvery\s+(better|worse|bigger|smaller|higher|lower|more|less|easier|larger|faster|slower|softer|harder|thicker|thinner)\b/gi,function(m){return {len:4,sug:'much',msg:'With a comparative use “much”: “much '+lw(m[1])+'”.'};});
+    rule(/\bas\s+(\w+)\s+than\b/gi,function(m){if(/^(well|soon|long|far|much|many|little|few|rather|other)$/i.test(m[1]))return null;const off=m[0].length-4;return {offset:off,len:4,sug:'as',msg:'“as '+lw(m[1])+' as” (or “'+lw(m[1])+'er than”).'};});
+    // 22) adverbs and word order
+    rule(/\breal\s+(?=(?:good|bad|well|quick|quickly|slow|slowly|nice|sore|painful|happy|tired|hard|easy|soon|big|small|red)\b)/gi,function(){return {len:4,sug:'really',msg:'Use the adverb “really”.'};});
+    rule(/\b(walks?|walked|moves?|moved|heals?|healed|changes?|changed|empties|emptied|works?|worked|breathes?|breathed|speaks?|spoke|eats?|ate|responded|responds?|recovered|recovers?|improved|improves?|healing|recovering|improving|progressing|progressed)\s+(very\s+)?(quick|slow|careful|easy|bad|gentle|proper|correct|regular|frequent|independent|nice|rapid|steady|gradual)\b(?!\s+\w)/gi,function(m){
+      const a=lw(m[3]);const adv=a==='easy'?'easily':a==='gentle'?'gently':a==='bad'?'badly':/le$/.test(a)?a.slice(0,-1)+'y':a+'ly';const off=m[0].length-m[3].length;
+      return {offset:off,len:m[3].length,sug:adv,msg:'To say how something is done use the adverb “'+adv+'”.'};});
+    rule(/\b(i|he|she|we|they|patient|the patient)\s+very\s+(like|likes|liked|enjoy|enjoys|enjoyed|want|wants|wanted|appreciate|appreciates|appreciated|love|loves|loved)\b/gi,function(m){const st=m[0].toLowerCase().indexOf('very');return {offset:st,len:4,sug:'really',msg:'“Very” cannot go before a verb — “really '+lw(m[2])+'” (or “… very much”).'};});
+    // 23) prepositions of time and place
+    rule(/\bin\s+(?=(?:\d{1,2}(?:[:.]\d\d)?\s*(?:o'clock|am|pm|a\.m\.|p\.m\.))\b)/gi,function(){return {len:2,sug:'at',msg:'Clock times take “at”: “at 3 pm”.'};});
+    rule(/\bon\s+(?=(?:19|20)\d\d\b(?!\s*[-/]))/gi,function(){return {len:2,sug:'in',msg:'Years take “in”: “in 2024”.'};});
+    rule(/\bin\s+(?=\d{1,2}(?:st|nd|rd|th)?\s+(?:of\s+)?(?:January|February|March|April|May|June|July|August|September|October|November|December)\b)/g,function(){return {len:2,sug:'on',msg:'Dates take “on”: “on 3 March”.'};});
+    rule(/\b(at|on)\s+(?=(?:January|February|March|April|June|July|August|September|October|November|December)\b(?!\s+\d))/g,function(m){return {len:2,sug:'in',msg:'Months take “in”: “in January”.'};});
+    rule(/\bin\s+night\b/gi,function(){return {sug:'at night',msg:'“At night”.'};});
+    rule(/\bon\s+the\s+end\s+of\b/gi,function(){return {sug:'at the end of',msg:'“At the end of”.'};});
+    rule(/\bduring\s+(?=(?:\d+|two|three|four|five|six|several|a\s+few)\s+(?:days|weeks|months|years|hours|minutes)\b)/gi,function(){return {len:6,sug:'for',msg:'For how long, use “for”: “for 3 days”.'};});
+    rule(/\b(listen|listens|listened|listening)\s+(?=(?:the|his|her|my|music|me|him|them|it|carefully\s+to)\b)/gi,function(m){if(/^\s*carefully/.test(text.slice(m.index+m[0].length)))return null;return {len:m[1].length,sug:m[1]+' to',msg:'“Listen to …”.'};});
+    rule(/\b(wait|waits|waited|waiting)\s+(?=(?:him|her|them|me|us|the patient|the doctor|the nurse|the results|the result)\b)/gi,function(m){return {len:m[1].length,sug:m[1]+' for',msg:'“Wait for …”.'};});
+    rule(/\b(enter|enters|entered|entering)\s+(in|into)\s+(?=(?:the|his|her)\s+(?:room|clinic|ward|building|house|office|theatre)\b)/gi,function(m){return {len:m[0].length,sug:m[1]+' ',msg:'“Enter the room” — no preposition.'};});
+    rule(/\b(responsible)\s+(of)\b/gi,function(){return {offset:12,len:2,sug:'for',msg:'“Responsible for”.'};});
+    rule(/\b(proud)\s+(for|on)\b/gi,function(m){return {offset:6,len:m[2].length,sug:'of',msg:'“Proud of”.'};});
+    rule(/\b(full)\s+(with)\b/gi,function(m){if(prev1(m.index)==='in')return null;return {offset:5,len:4,sug:'of',msg:'“Full of”.'};});
+    rule(/\b(similar)\s+(with)\b/gi,function(){return {offset:8,len:4,sug:'to',msg:'“Similar to”.'};});
+    rule(/\b(consist|consists|consisted)\s+(on|from)\b/gi,function(m){const off=m[0].length-m[2].length;return {offset:off,len:m[2].length,sug:'of',msg:'“Consists of”.'};});
+    // 24) look-alike words
+    rule(/\b(take|took|taken|taking|takes|turn|turned|turns|turning|switch|switched|switches|switching|peel|peeled|peels|peeling|wipe|wiped|wipes|wiping|wash|washed|log|logged|drop|dropped)\s+(of)\s+(?=(?:the|his|her|their|it|them)\b)/gi,function(m){
+      if(/^(the|a|an)$/.test(prev1(m.index)))return null;return {offset:m[1].length+1,len:2,sug:'off',msg:'“'+lw(m[1])+' off” (remove); “of” shows belonging.'};});
+    rule(/\b(come|over|in|out|from|up|down|right)\s+(hear)\b(?!\s+(?:him|her|them|it|the|a|about|from|that|me|you|us)\b)/gi,function(m){return {offset:m[1].length+1,len:4,sug:'here',msg:'“Here” = this place; “hear” = with your ears.'};});
+    rule(/\b(can|can't|cannot|could|couldn't|to|didn't|did not|doesn't|does not|will|won't)\s+(here)\b/gi,function(m){return {offset:m[0].length-4,len:4,sug:'hear',msg:'“Hear” = with your ears.'};});
+    rule(/\b(be|was|is|are|were|keep|kept|stay|stayed|remain|remained|very|so|too)\s+(quite)\s*(?=[.!?,;]|$)/gi,function(m){return {offset:m[1].length+1,len:5,sug:'quiet',msg:'“Quiet” = not noisy; “quite” = fairly.'};});
+    rule(/\b(quiet)\s+(?=(?:good|well|high|low|large|small|often|a lot|sure|different|difficult|easy|red|sore|painful|bad|big|long|short|soon|tired|anxious|happy|independent|comfortable|healthy)\b)/gi,function(){return {len:5,sug:'quite',msg:'“Quite” = fairly; “quiet” = not noisy.'};});
+    rule(/\b(has|have|had|was|were)\s+(lead)\b/gi,function(m){return {offset:m[1].length+1,len:4,sug:'led',msg:'The past of “lead” is “led”.'};});
+    rule(/\b(lays|laying)\s+(?=(?:down|flat|on\s+(?:the|his|her)\s+(?:bed|back|side|couch|floor))\b)/gi,function(m){const fix=lw(m[1])==='lays'?'lies':'lying';return {len:m[1].length,sug:fix,msg:'To rest your body is “lie” (“'+fix+' down”); “lay” needs an object.'};});
+    rule(/\bto\s+lay\s+(?=(?:down|flat)(?:\s*[.,;!?]|\s*$|\s+(?:on|in|for|with|and|after|to|because|until|while)\b))/gi,function(){return {offset:3,len:3,sug:'lie',msg:'“To lie down”.'};});
+    rule(/\b(to|will|would|should|must|can|could|please)\s+(practice)\b/gi,function(m){return {offset:m[1].length+1,len:8,sug:'practise',msg:'British verb: “practise” (“practice” is the noun).'};});
+    rule(/\b(practiced|practicing|practices)\b(?!\s+(?:of|in|are|were|is)\b)/gi,function(m){const w=lw(m[1]);if(w==='practices')return null;return {sug:w.replace('practic','practis'),msg:'British verb: “'+w.replace('practic','practis')+'”.'};});
+    rule(/\b(the|a|good|clinical|nursing|best|general|medical|private|in|common|usual|standard|safe)\s+(practise)\b/gi,function(m){return {offset:m[1].length+1,len:8,sug:'practice',msg:'British noun: “practice”.'};});
+    rule(/\b(driving|a|the|his|her|your|valid|nursing)\s+(license)\b/gi,function(m){return {offset:m[1].length+1,len:7,sug:'licence',msg:'British noun: “licence”.'};});
+    rule(/\b(received|receive|receives|gave|give|gives|given|giving|some|the|any|further|dietary|written|verbal|good|expert|medical|nursing|this|that|for|of|on|seek|sought|took|take|follow|followed|following|appropriate|general|stoma)\s+(advise)\b/gi,function(m){return {offset:m[1].length+1,len:6,sug:'advice',msg:'The noun is “advice” (“advise” is the verb).'};});
+    rule(/\b(will|would|should|must|can|could|I|we)\s+(advice)\b/g,function(m){return {offset:m[1].length+1,len:6,sug:'advise',msg:'The verb is “advise” (“advice” is the noun).'};});
+    rule(/\b(to|will|would|did|didn't|can|cannot|could|refused to|agreed to|happy to|unable to)\s+(except)\b/gi,function(m){return {offset:m[0].length-6,len:6,sug:'accept',msg:'“Accept” = agree to take; “except” = apart from.'};});
+    rule(/\b(two)\s+(much|many|late|early|soon|big|small|high|low|tight|loose)\b/gi,function(m){
+      if(!/^(much|many)$/i.test(m[2])&&!/^\s*(?:[.,;!?]|$|to\b|for\b|and\b)/i.test(text.slice(m.index+m[0].length)))return null;   // "two small granulomas"
+      return {len:3,sug:'too',msg:'“Too” = more than wanted.'};});
+    rule(/\b(too)\s+(?=(?:change|empty|use|go|come|see|eat|drink|take|make|get|give|help|call|contact|be|have|do|keep|stop|start|attend|wear|apply)\s+(?:the|a|an|his|her|their|it|them|him|me|us|to|up|out|home|back)\b)/gi,function(){return {len:3,sug:'to',msg:'Before a verb use “to”.'};});
+    rule(/\b(it|this|that|he|she|there|they|which)\s+(maybe)\s+(?=(?:due|a|an|the|related|caused|because|that|necessary|needed|required|better|worse|possible|helpful|useful|infected|ok|okay|fine)\b)/gi,function(m){return {offset:m[1].length+1,len:5,sug:'may be',msg:'Here “may be” is two words (verb); “maybe” = perhaps.'};});
+    rule(/(^|[.!?]\s+)(May be)\s+(?=(?:he|she|it|they|the|we|i)\b)/g,function(m){return {offset:m[1].length,len:6,sug:'Maybe',msg:'“Maybe” = perhaps.'};});
+    rule(/\b(bare)\s+(?=in\s+mind\b)/gi,function(){return {len:4,sug:'bear',msg:'“Bear in mind”.'};});
+    rule(/\b(a|short|coffee|tea|lunch)\s+(brake)\b/gi,function(m){return {offset:m[1].length+1,len:5,sug:'break',msg:'A pause is a “break”.'};});
+    rule(/\b(a|one|each|every)\s+(peace)\s+(?=of\b)/gi,function(m){return {offset:m[1].length+1,len:5,sug:'piece',msg:'“A piece of …”.'};});
+    rule(/\b(not|be|is|are|was|were)\s+(aloud)\s+(?=to\b)/gi,function(m){return {offset:m[1].length+1,len:5,sug:'allowed',msg:'“Allowed” = permitted.'};});
+    rule(/\b(I|we|he|she|they)\s+(wander)\s+(?=(?:if|whether|why|how|what|when)\b)/g,function(m){return {offset:m[1].length+1,len:6,sug:'wonder',msg:'“Wonder” = ask yourself; “wander” = walk about.'};});
+    rule(/\b(wondering)\s+(?=(?:around|about|off|the\s+ward|the\s+corridor|the\s+streets)\b)/gi,function(){return {len:9,sug:'wandering',msg:'“Wandering” = walking about.'};});
+    rule(/\b(borrow|borrows|borrowed)\s+(me|him|her|us|them)\b/gi,function(m){const fix={borrow:'lend',borrows:'lends',borrowed:'lent'}[lw(m[1])];return {len:m[1].length,sug:fix,msg:'You “lend” to someone; you “borrow” from someone.'};});
+    rule(/\b(he|she|they|i|we|you|patient|the patient)\s+(told)\s+(that)\s+(?=(?:he|she|it|they|the|his|her|there|i|we|you)\b)/gi,function(m){return {offset:m[1].length+1,len:4,sug:'said',msg:'“Said that …” (“told” needs a person: “told him that …”).'};});
+    rule(/\b(do|does|did|doing|done)\s+((?:a|an|the|some|many|any|his|her|this)\s+)?(mistake|mistakes|decision|decisions|appointment|appointments|effort|noise|suggestion|complaint|phone call|plans?|choice|choices|arrangement|arrangements|promise)\b/gi,function(m){
+      const fix={do:'make',does:'makes',did:'made',doing:'making',done:'made'}[lw(m[1])];return {len:m[1].length,sug:fix,msg:'We say “'+fix+' a '+lw(m[3]).replace(/s$/,'')+'”.'};});
+    rule(/\b(make|makes|made|making)\s+((?:a|an|the|some|his|her|my)\s+)?(homework|exercises?|housework|shopping|research|damage|harm|favour|dishes|washing)\b/gi,function(m){
+      const fix={make:'do',makes:'does',made:'did',making:'doing'}[lw(m[1])];return {len:m[1].length,sug:fix,msg:'We say “'+fix+' '+lw(m[3])+'”.'};});
+    rule(/\b(rise|rises|rised|rising)\s+(?=(?:the|his|her|their|your|my)\s+\w+)/gi,function(m){const fix={rise:'raise',rises:'raises',rised:'raised',rising:'raising'}[lw(m[1])];return {len:m[1].length,sug:fix,msg:'“Raise” takes an object (“raise the leg”); “rise” does not.'};});
+    rule(/\b(fell)\s+(?=(?:pain|better|worse|unwell|dizzy|tired|happy|sad|nauseous|nauseated|weak|anxious|cold|hot|sore)\b)/gi,function(){return {len:4,sug:'felt',msg:'The past of “feel” is “felt” (“fell” is from “fall”).'};});
+    // 25) questions without a question mark
+    splitSentences(text).forEach(function(se){
+      if(!/\.$/.test(se.text)||/,/.test(se.text)||/^Were\s+it\b/.test(se.text))return;   // "Should you have any questions, …" is a condition
+      if(!/^(Do|Does|Did|Is|Are|Was|Were|Can|Could|Will|Would|Should|Has|Have|Shall)\s+(he|she|it|they|you|we|I|there)\s+\w/.test(se.text))return;
+      push(se.end-1,se.end,'?','A question ends with a question mark.','mechanics');
+    });
+    // 26) unbalanced brackets in a sentence
+    splitSentences(text).forEach(function(se){
+      const o=(se.text.match(/\(/g)||[]).length,c=(se.text.match(/\)/g)||[]).length;
+      if(o>c)out.push({start:se.start,end:se.end,original:se.text,message:'A bracket “(” is not closed.',type:'mechanics',advice:true});
+      else if(c>o)out.push({start:se.start,end:se.end,original:se.text,message:'A closing bracket “)” has no opening one.',type:'mechanics',advice:true});
+    });
+    // 27) ordinals and capitals
+    rule(/\b(\d+)(th|st|nd|rd)\b/gi,function(m){const n=parseInt(m[1],10);const t=n%100;const suf=(t>=11&&t<=13)?'th':({1:'st',2:'nd',3:'rd'}[n%10]||'th');if(lw(m[2])===suf)return null;return {sug:m[1]+suf,msg:'The ending is “'+m[1]+suf+'”.',type:'mechanics'};});
+    rule(new RegExp('\\b('+NATIONS+')\\b','g'),function(m){return {sug:m[1].charAt(0).toUpperCase()+m[1].slice(1),msg:'Nationalities, languages and festivals start with a capital letter.',type:'mechanics'};});
+    // 28) British spelling
+    rule(/\b([A-Za-z][a-z]+)\b/g,function(m){
+      const w=m[1].toLowerCase();
+      if(Object.prototype.hasOwnProperty.call(US_WORDS,w))return {sug:US_WORDS[w],msg:'British spelling: “'+US_WORDS[w]+'”.',type:'spelling'};
+      if(w.length>4&&typeof accepted!=='undefined'&&accepted.size>1000){const uk=usToUk(w);if(uk!==w&&accepted.has(uk)&&!accepted.has(w)&&!/iz(e|es|ed|ing|ation|ations)$/.test(w))return {sug:uk,msg:'British spelling: “'+uk+'”.',type:'spelling'};}
+      if(/^[a-z]{3,}(ize|izes|ized|izing|ization|izations)$/.test(w)&&!/(size|sizes|sized|sizing|prize|prizes|seize|seized|seizes|seizing|capsize|baize|maize|assize|citizen)$/.test(w))return {sug:w.replace(/iz(e|es|ed|ing|ation|ations)$/,'is$1'),msg:'Optional: the usual British spelling is “'+w.replace(/iz(e|es|ed|ing|ation|ations)$/,'is$1')+'”.',type:'style'};
+      return null;
+    });
+    return out;
+  }
+
   // ---- Clarity: sentence- and paragraph-level advice (no silent rewrite) -------
+  // Sentence ends: . ! ? or a new line — but not the full stop in "e.g.", "i.e.",
+  // "etc.", "approx.", "Dr.", "No. 3", a decimal ("2.5") or an initial ("J. Borg").
+  const ABBREV=/(?:^|[\s(])(?:e\.g|i\.e|etc|approx|vs|dr|mr|mrs|ms|no|nos|st|fig|ref|wk|wks|hrs|mins|yrs|mths|tabs|caps|max|min|cont|appt|appts|est|dept|incl|resp|freq|[A-Za-z])$/i;
   function splitSentences(text){
-    const out=[];const re=/[^.!?\n]+[.!?]*/g;let m;
-    while((m=re.exec(text))){
-      const raw=m[0];const lead=raw.length-raw.replace(/^\s+/,'').length;
-      const start=m.index+lead;const content=raw.trim();
-      if(content)out.push({text:content,start:start,end:start+content.length});
+    const out=[];let start=0;const n=text.length;
+    const flush=function(end){
+      const raw=text.slice(start,end);const lead=raw.length-raw.replace(/^\s+/,'').length;
+      const content=raw.trim();if(content)out.push({text:content,start:start+lead,end:start+lead+content.length});
+    };
+    for(let i=0;i<n;i++){
+      const c=text.charAt(i);
+      if(c==='\n'){flush(i);start=i+1;continue;}
+      if(c!=='.'&&c!=='!'&&c!=='?')continue;
+      let j=i;while(j+1<n&&/[.!?]/.test(text.charAt(j+1)))j++;          // "?!", "..."
+      while(j+1<n&&/["'\u201d\u2019)\]]/.test(text.charAt(j+1)))j++;      // closing quotes and brackets
+      const next=text.charAt(j+1);
+      if(j+1<n&&!/\s/.test(next)){i=j;continue;}                            // "2.5", "e.g.x", "file.pdf"
+      if(c==='.'&&ABBREV.test(text.slice(Math.max(0,i-8),i))){
+        const after=text.slice(j+1).replace(/^[ \t]+/,'');
+        const tok=((/(\S+)$/.exec(text.slice(0,i))||[])[1]||'').replace(/^\(/,'');
+        if(!/^[A-Z]/.test(after)||/^(?:e\.g|i\.e|dr|mr|mrs|ms|prof|st|no|nos|fig|ref)$/i.test(tok))continue;   // "e.g. a ring", "Dr. Borg" carry on
+        if(/(?:^|[\s(])[A-Za-z]$/.test(text.slice(Math.max(0,i-3),i))&&/^[A-Z][a-z]/.test(after))continue;   // "J. Borg"
+      }
+      flush(j+1);start=j+1;i=j;
     }
+    flush(n);
     return out;
   }
   function clarity(text){
@@ -916,12 +1282,16 @@
       try{if(typeof staffList!=='undefined')staffList.forEach(function(s){add(s&&s.full_name);});}catch(_){}
       return out;
     }
+    // Word lists accepted on top of the engine's own dictionary: clinic words,
+    // general medical vocabulary, a large medical-terms list and the rest of the
+    // British English dictionary (SCOWL). Each file is optional.
+    const LISTS=['clinical-words.txt','medical-words.txt','medical-terms.txt','british-extra.txt'];
     async function wordList(){
+      const parts=await Promise.all(LISTS.map(function(f){
+        return fetch(new URL('spell/'+f+'?v='+ASSET_VER,ASSET_BASE).href).then(function(r){return r.ok?r.text():'';}).catch(function(){return '';});
+      }));
       let words=[];
-      try{
-        const r=await fetch(new URL('spell/clinical-words.txt?v='+ASSET_VER,ASSET_BASE).href);
-        if(r.ok)words=(await r.text()).split(/\r?\n/).map(function(s){return s.trim();}).filter(function(s){return s&&s.charAt(0)!=='#';});
-      }catch(_){}
+      parts.forEach(function(t){words=words.concat(t.split(/\r?\n/).map(function(s){return s.trim();}).filter(function(s){return s&&s.charAt(0)!=='#';}));});
       return words.concat(appWords(),myWords());
     }
     function start(){
@@ -976,6 +1346,19 @@
     return {start:start,lint:lint,addWords:addWords,state:function(){return state;}};
   })();
 
+  // American medical spellings → British ("hemorrhage" → "haemorrhage"), used to
+  // offer the British word first when the engine does not know the American one.
+  const US_UK=[
+    [/^hemat/,'haemat'],[/^hemo(?!id)/,'haemo'],[/^hemor/,'haemor'],[/^hemang/,'haemang'],[/^hemol/,'haemol'],[/^hemop/,'haemop'],[/^hemos/,'haemos'],
+    [/(hypo|hyper|an|poly|pan|micro|intra|peri|retro|endo|epi|neo|pseudo|non|post|pre|sub|para|hydro|pneumo|py|pyo|lipo|myo|hemi)hem(at|o|or|ang|ol|op|os)/,'$1haem$2'],
+    [/([^aeiou ])emia$/,'$1aemia'],[/([^aeiou ])emias$/,'$1aemias'],[/([^aeiou ])emic$/,'$1aemic'],
+    [/edem/,'oedem'],[/esophag/,'oesophag'],[/^estr(o|a|i|u)/,'oestr$1'],[/rrhea/,'rrhoea'],[/rrheic/,'rrhoeic'],[/rrhe(al)/,'rrhoe$1'],
+    [/^fec(al|es|alith|aloma)/,'faec$1'],[/^cec(um|al|ostomy|opexy)/,'caec$1'],[/celiac/,'coeliac'],[/pedia/,'paedia'],[/orthoped/,'orthopaed'],
+    [/gynec/,'gynaec'],[/anesth/,'anaesth'],[/^etiolog/,'aetiolog'],[/pnea$/,'pnoea'],[/pneic$/,'pnoeic'],[/ameb/,'amoeb'],[/maneuver/,'manoeuvre'],
+    [/aluminum/,'aluminium'],[/tumor/,'tumour'],[/^color/,'colour'],[/behavior/,'behaviour'],[/odor(?!ant)/,'odour'],[/fiber/,'fibre'],
+    [/([^aeiou])ter$/,'$1tre'],[/iz(e|es|ed|ing|ation|ations)$/,'is$1'],[/yz(e|es|ed|ing)$/,'ys$1'],[/ischem/,'ischaem'],[/leukem/,'leukaem'],[/septicem/,'septicaem']
+  ];
+  function usToUk(w){let s=String(w||'');US_UK.forEach(function(r){s=s.replace(r[0],r[1]);});return s;}
   // Harper's categories → the panel's (spelling = red, grammar = orange,
   // spacing/punctuation = blue, wording = panel only).
   const KIND_TYPE={Spelling:'spelling',Typo:'spelling',Punctuation:'mechanics',Formatting:'mechanics',
@@ -983,7 +1366,10 @@
   function engineType(kind){return KIND_TYPE[kind]||'grammar';}
   function tidyMessage(m){return String(m||'').replace(/`([^`]*)`/g,'“$1”');}
   // Spans of e-mail addresses and links — never checked.
-  function skipZones(text){const z=[];const re=/\S+@\S+|https?:\/\/\S+|www\.\S+/gi;let m;while((m=re.exec(text)))z.push([m.index,m.index+m[0].length]);return z;}
+  // Never checked: e-mail addresses, links, file paths (sql/add-x.sql), +ve / -ve
+  // results and superscript ordinals.
+  function skipZones(text){const z=[];const re=/\S+@\S+|https?:\/\/\S+|www\.\S+|[A-Za-z0-9_.-]+\/[A-Za-z0-9_\/.-]*[.-][A-Za-z0-9_\/.-]*|[+\-]ve\b|[\u02b0-\u02ff\u1d00-\u1dbf]+/gi;let m;while((m=re.exec(text)))z.push([m.index,m.index+m[0].length]);return z;}
+  const BRITISH_T=new Set('spelt learnt burnt dreamt leapt spoilt spilt smelt knelt dwelt leant misspelt unlearnt'.split(' '));
   function sentenceStart(text,i){const before=text.slice(0,i).replace(/[ \t"'\u201C\u2018(\[]+$/,'');return !before||/[.!?:\n\u2022]$/.test(before);}
   function fromEngine(text,lints){
     const zones=skipZones(text),out=[];
@@ -993,7 +1379,13 @@
       if(zones.some(function(z){return start<z[1]&&end>z[0];}))return;
       const original=text.slice(start,end);
       const type=engineType(l.kind);
+      if(/^[A-Za-z]$/.test(original)&&original!=='i')return;                  // a single letter (A–Z, "press B")
+      if(type!=='spelling'&&/^[A-Z][a-z]/.test(original)&&!sentenceStart(text,start))return;   // a button or menu name
+      if(l.kind==='Agreement'&&(BRITISH_T.has(original.toLowerCase())||PAST_TO_BASE[original.toLowerCase()]||/ed$/i.test(original)))return;   // a past form: she lent, he spelt
+      if(original.toLowerCase()==='broke'&&/\b(was|were|is|are|am|be|been|go|went|gone)\s+$/i.test(text.slice(Math.max(0,start-8),start)))return;   // "was broke" (no money)   // British past forms: he spelt, she learnt
       if(type==='spelling'){
+        const base=original.replace(/['\u2019]s$/i,'');                        // possessive of a known word: stoma's
+        if(base!==original&&(accepted.has(base.toLowerCase())||/^[a-z]+$/i.test(base)&&base.length>2&&!/['\u2019]/.test(base)&&accepted.size<1000))return;
         if(/\d/.test(original))return;                                     // 2mg, 3x
         if(/^[A-Z]{2,}$/.test(original)||/[A-Z]/.test(original.slice(1)))return;   // NBM, SenSura
         if(/^[A-Z]/.test(original)&&!sentenceStart(text,start))return;     // names / places mid-sentence
@@ -1003,6 +1395,11 @@
         return;                                                             // "Mater Dei", surnames
       }
       const seen=new Set();const suggestions=[];
+      let message=tidyMessage(l.message);
+      if(type==='spelling'&&/^[a-z]/.test(original)){
+        const uk=usToUk(original);
+        if(uk!==original&&accepted.has(uk.toLowerCase())){suggestions.push(uk);seen.add(uk);message='British spelling: “'+uk+'”.';}
+      }
       (l.suggestions||[]).forEach(function(s){
         const repl=s.kind===1?'':(s.kind===2?original+s.text:s.text);
         if(repl===original||seen.has(repl))return;seen.add(repl);suggestions.push(repl);
@@ -1012,8 +1409,10 @@
         const plain=suggestions.filter(function(s){return !/['\u2019]s$/i.test(s);});
         if(plain.length)suggestions.splice(0,suggestions.length,...plain);
       }
+      // several engine rules can flag the same words: keep one
+      if(out.some(function(o){return o.start===start&&o.end===end&&o.type===type;}))return;
       out.push({start:start,end:end,original:original,suggestion:suggestions[0],suggestions:suggestions,
-        message:tidyMessage(l.message),type:type,source:'engine',advice:!suggestions.length});
+        message:message,type:type,source:'engine',advice:!suggestions.length});
     });
     return out;
   }

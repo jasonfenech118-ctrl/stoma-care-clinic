@@ -10,7 +10,7 @@
    │  change, and bump the "Updated" date in MANUAL_META. See CLAUDE.md.  │
    └─────────────────────────────────────────────────────────────────────┘
    =========================================================================== */
-const MANUAL_META={updated:'29 November 2026 — Spelling and grammar are now checked automatically in every note box, with a strip under the box showing each faulty sentence already corrected and sure typos fixed as you type. The grammar check is much wider (agreement, articles, prepositions, tenses, look-alike words, punctuation and medicine notation).'};
+const MANUAL_META={updated:'29 November 2026 — Spelling now uses the full British English dictionary plus about 95,000 medical terms, and American spellings are marked with the British form. Grammar checking now follows a full British grammar course (tenses, irregular verbs, agreement, conditionals, prepositions, look-alike words and more) — see Help › Spelling & grammar check.'};
 
 /* ---- small picture helpers (crisp, printable, in-HTML) ------------------- */
 const MAN_TABS=[
@@ -751,15 +751,19 @@ const MANUAL_SECTIONS=[
     ${manNote('tip','📝','The lines are kept on this device until you press ↺ Clear. “Approved EF” is left blank for Logistics.')}
   `}]},
 {id:'auto',title:'⚙️ Automations — what the app does for you',icon:'⚙️',color:'#e6a817',blurb:'Everything that happens automatically, in one place.',pages:[
-  {id:'writing-check',title:'Spelling & grammar check',keywords:'spelling grammar check spellcheck proofread autocorrect auto-fix typos rewrite sentence suggestions dictionary underline red orange blue textarea notes',html:`
+  {id:'writing-check',title:'Spelling & grammar check',keywords:'spelling grammar check spellcheck proofread autocorrect auto-fix typos rewrite sentence suggestions dictionary british english medical words underline red orange blue textarea notes tenses irregular verbs prepositions',html:`
     ${manWhen('You type in any note box: the visit clinical review, the discharge email, encounter and communication notes, operation findings and other free-text boxes.')}
     ${manSteps([
-      `Type normally. Within a second, mistakes are underlined: <b>red</b> = spelling, <b>orange</b> = grammar (e.g. “Patient were seen”, “was advise to”, “visit patient”, “in 3 month”, “there is 2 granulomas”, “he is agree”, “since 3 days”), <b>blue</b> = spacing, punctuation, capitals and medicine notation (e.g. “10u” → “10 units”, “.5mg” → “0.5 mg”).`,
+      `Type normally. Within a second, mistakes are underlined: <b>red</b> = spelling, <b>orange</b> = grammar, <b>blue</b> = spacing, punctuation, capitals and medicine notation (e.g. “10u” → “10 units”, “.5mg” → “0.5 mg”).`,
       `Under the box a strip shows every sentence that needs fixing, <b>already rewritten</b> with the changes in green and the reason. Press <b>✓ Use</b> for one sentence or <b>✓ Use all</b>. <b>Hide</b> folds the strip; <b>Details</b> opens the full list with optional wording tips.`,
       `Sure typos (“pateint”, “dont”, “teh”, a lone “i”) are corrected the moment you finish the word, with <b>Undo</b>. Switch this off with <b>Auto-fix typos</b> in the strip (remembered on that computer).`,
       `<b>Right-click</b> an underlined word (press and hold on a tablet) to choose a fix, use the rewritten sentence, <b>Ignore</b> it, or <b>Add to dictionary</b>.`
     ])}
-    ${manNote('tip','🔒','It runs entirely on the computer — no note text is sent anywhere. Paste boxes for outside documents are not checked.')}
+    ${manH2('📚','What it checks')}
+    <p><b>Spelling</b> — the full British English dictionary plus about 95,000 medical terms (conditions, procedures, anatomy and medicines) and the clinic’s own stoma words. American spellings are marked with the British form (“tumor” → “tumour”, “hemorrhage” → “haemorrhage”, “edema” → “oedema”); “-ize” words get an optional “-ise” tip.</p>
+    <p><b>Grammar</b> — following a British grammar course: tenses and irregular verbs (“bringed”, “has went”, “was took”, “I seen”); agreement (“he change”, “they was”, “the bags is”, “everyone are”); <i>be / have / do</i>; conditionals and time clauses (“if he will come”); modals and verb patterns (“can to”, “advised him change”, “suggested to use”); articles and quantities (“an advice”, “few information”, “much stools”); plurals and possessives (“childs”, “bag's are”); pronouns (“me and him went”, “between you and I”); relative clauses and question order (“everything what”, “where is the clinic”); joining words (“although …, but”); comparatives and adverbs (“more better”, “healing nice”); time and place prepositions (“in Monday”, “on 2019”, “married with”); look-alike words (“quite / quiet”, “lose / loose”, “advice / advise”, “practice / practise”); punctuation, capitals and ordinals.</p>
+    ${manNote('tip','🔒','It runs entirely on the computer — no note text is sent anywhere. Paste boxes for outside documents are not checked. It is a set of tested rules, not AI: it does not understand the meaning, so read each suggestion before pressing Use.')}
+    <p style="font-size:11px;color:#64748b">Word lists: SCOWL (Kevin Atkinson et al.) and English medical terms (OpenMedSpel / MTH-Med-Spel-Chek, GNU GPL v3); spelling &amp; grammar engine: Harper (Apache-2.0).</p>
   `},
   {id:'review-underlining',title:'Complication terms in clinical reviews',keywords:'red underline complications free text automatic',html:`<p>Recognised complication words are underlined in red as you type and when saved reviews are opened. New terms saved with the Complication bible button join the shared catalogue; matching is case-insensitive and matches complete words or phrases. This marks mentions only, including negated wording, and never creates a patient complication automatically.</p>`},
   {id:'login-capture',title:'App access recording',keywords:'login audit automatic successful session 90 days',html:`<p>Opening the app with an existing session is recorded automatically; activity updates at most once a minute during use, and returning after 15 minutes of inactivity starts a new visit. Records are retained for 90 days.</p><p>Only the administrators (Jason and Jacqueline) can see the App Access Audit button and retrieve its records.</p>`},

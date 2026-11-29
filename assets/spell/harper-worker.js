@@ -19,7 +19,12 @@ const OFF = ['LongSentences', 'SpelledNumbers', 'ExpandTimeShorthands', 'BoringW
   'Dashes', 'AvoidCurses',
   // guesses that misfire on correct notes ("has many stools", "the dose not given");
   // the clinic rules cover these mistakes with safer checks
-  'MissingPreposition', 'DoesOrDose', 'MissingTo'];
+  'MissingPreposition', 'DoesOrDose', 'MissingTo',
+  // misfire on correct British prose (tested on the whole app manual): "re-open",
+  // "post-operative", "a dropdown", "a refashioning", "applies to", "Its heading",
+  // "top line", button names — the clinic rules handle these mistakes instead
+  'DisjointPrefixes', 'PhrasalVerbAsCompoundNoun', 'MassNouns', 'ToTwoToo', 'ItsContraction',
+  'CompoundNouns', 'MissingDeterminer', 'TheirToTheyre'];
 
 let linter = null;
 let starting = null;
@@ -78,7 +83,9 @@ self.onmessage = (event) => {
       } else if (msg.type === 'lint') {
         if (starting) await starting;
         if (!linter) throw new Error('not ready');
-        const lints = await linter.lint(String(msg.text || ''), { language: 'plaintext' });
+        // dedup off: with it on, a lint over a whole sentence hides the spelling
+        // mistakes inside it; overlaps are sorted out in the app instead
+        const lints = await linter.lint(String(msg.text || ''), { language: 'plaintext', dedup: false });
         const out = lints.map(plain);
         lints.forEach(l => { try { l.free(); } catch (e) {} });
         self.postMessage({ type: 'lints', id: msg.id, text: msg.text, lints: out });
