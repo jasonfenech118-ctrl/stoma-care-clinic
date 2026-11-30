@@ -4,14 +4,18 @@
    check never freezes typing and NO note text ever leaves the browser — there is
    no network call except downloading the engine file itself from this site.
 
-   Messages in:  {type:'init', words:[...]}            -> {type:'ready'} | {type:'error',message}
+   Messages in:  {type:'init', words:[...], groups}    -> {type:'ready'} | {type:'error',message}
                  {type:'words', words:[...]}           (adds accepted words)
                  {type:'lint', id, text}               -> {type:'lints', id, text, lints:[...]}
+                 {type:'correct', id, word, context}   -> {type:'correct', id, fix|null}
    Each lint: {start,end,kind,message,problem,suggestions:[{text,kind}]}
-   (kind 0 = replace, 1 = remove, 2 = insert after). */
+   (kind 0 = replace, 1 = remove, 2 = insert after).
+   'correct' is auto-correct: the one sure correction of a word the engine does
+   not know (corrector.js), or null when it is not sure. */
 import { LocalLinter, Dialect, createBinaryModuleFromUrl } from '../vendor/harper/index.js';
 
 const ENGINE_FILE = '../vendor/harper/harper_wasm_bg.wasm.gz?v=3.2.0';
+const VER = new URL(import.meta.url).search;   // same ?v= as this file, so updates arrive together
 // Rules that are noise in short clinical notes (we write "3 months", "2 hrs",
 // lists without Oxford commas…) — or are already covered by our own clarity tips.
 const OFF = ['LongSentences', 'SpelledNumbers', 'ExpandTimeShorthands', 'BoringWords', 'FillerWords',
@@ -28,6 +32,7 @@ const OFF = ['LongSentences', 'SpelledNumbers', 'ExpandTimeShorthands', 'BoringW
 
 let linter = null;
 let starting = null;
+let corrector = null;
 
 async function engineUrl() {
   const res = await fetch(new URL(ENGINE_FILE, import.meta.url));
@@ -43,7 +48,28 @@ async function engineUrl() {
   return URL.createObjectURL(new Blob([bytes], { type: 'application/wasm' }));
 }
 
-async function start(words) {
+// How unusual each word list's words are, for ranking corrections (0 = everyday).
+const LIST_RARE = { 'clinical-words.txt': 0.2, 'medical-words.txt': 0.9, 'medical-terms.txt': 1.8, 'british-extra.txt': 2.2, app: 1.0, mine: 0.5 };
+async function startCorrector(words, groups) {
+  const mod = await import('./corrector.js' + VER);
+  const c = mod.createCorrector();
+  const res = await fetch(new URL('common-words.txt' + VER, import.meta.url));
+  if (!res.ok) throw new Error('word frequencies unavailable');
+  c.addTiered(await res.text());
+  (groups || []).forEach((g) => {
+    const r = LIST_RARE[g.name] != null ? LIST_RARE[g.name] : 2.2;
+    for (let i = g.start; i < g.end && i < words.length; i++) {
+      const w = words[i];
+      if (/^[A-Z]/.test(w)) c.add(w, Math.max(r, 1.2));        // names, places and brands count as less usual
+      else c.add(w, r, g.name === 'clinical-words.txt' || g.name === 'mine');
+    }
+  });
+  corrector = c;
+}
+
+async function start(words, groups) {
+  // auto-correct is optional: if its files fail, spelling & grammar still work
+  const corr = startCorrector(words || [], groups).catch(() => { corrector = null; });
   const url = await engineUrl();
   const l = new LocalLinter({ binary: createBinaryModuleFromUrl(url, 'full'), dialect: Dialect.British });
   await l.setup();
@@ -55,6 +81,29 @@ async function start(words) {
   // Warm up once so the first real check is quick.
   try { await l.lint('Stoma reviewed in clinic today.', { language: 'plaintext' }); } catch (e) {}
   linter = l;
+  await corr;
+}
+
+// Auto-correct one word: lower-case words of 4+ letters (or a capitalised first
+// word of a sentence) that neither our lists nor the engine know, and only when
+// one correction is clearly the best. Returns the correction in lower case.
+async function correctWord(word, context) {
+  const typed = String(word || ''), w = typed.toLowerCase();
+  const capital = typed !== w;
+  if (!corrector || !linter || !/^[a-z]{4,}$/.test(w) || (capital && !/^[A-Z][a-z]+$/.test(typed)) || corrector.has(w)) return null;
+  const lints = await linter.lint(typed, { language: 'plaintext', dedup: false });   // as typed: the engine knows many names
+  let sugs = null;
+  lints.forEach((l) => {
+    const k = l.lint_kind(), sp = l.span();
+    if ((k === 'Spelling' || k === 'Typo') && sp.start === 0 && sp.end === typed.length) {
+      sugs = l.suggestions().filter((x) => x.kind() === 0).map((x) => x.get_replacement_text());
+    }
+    try { sp.free(); } catch (e) {}
+    try { l.free(); } catch (e) {}
+  });
+  if (!sugs) return null;                                  // the engine knows the word
+  const d = corrector.decide(w, sugs, { context: Array.isArray(context) ? context : [], capital });
+  return d ? d.fix : null;
 }
 
 function plain(lint) {
@@ -74,12 +123,16 @@ self.onmessage = (event) => {
   queue = queue.then(async () => {
     try {
       if (msg.type === 'init') {
-        if (!starting) starting = start(msg.words || []);
+        if (!starting) starting = start(msg.words || [], msg.groups);
         await starting;
         self.postMessage({ type: 'ready' });
       } else if (msg.type === 'words') {
         if (starting) await starting;
         if (linter && msg.words && msg.words.length) await linter.importWords(msg.words);
+        if (corrector && msg.words) msg.words.forEach((w) => corrector.add(w, LIST_RARE.mine, true));
+      } else if (msg.type === 'correct') {
+        if (starting) await starting;
+        self.postMessage({ type: 'correct', id: msg.id, word: msg.word, fix: await correctWord(msg.word, msg.context) });
       } else if (msg.type === 'lint') {
         if (starting) await starting;
         if (!linter) throw new Error('not ready');

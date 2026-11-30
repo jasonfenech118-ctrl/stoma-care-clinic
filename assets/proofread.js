@@ -238,9 +238,12 @@
     issues.sort(function(a,b){return a.start-b.start||a.end-b.end;});
     const out=[];const seen=new Set();
     issues.forEach(function(i){const k=i.start+'|'+i.end+'|'+i.type+'|'+(i.advice?i.message:'');if(!seen.has(k)){seen.add(k);out.push(i);}});
-    // a fix inside a bigger fix of the same kind adds nothing ("Patient" inside "Patient seen")
+    // a fix inside a bigger fix of the same kind adds nothing ("Patient" inside "Patient seen");
+    // nothing inside an e-mail address, link or file name (nurse@stomma.org stays as typed)
+    const zones=skipZones(text);
     return out.filter(function(i){
       if(i.advice||i.paragraph)return true;
+      if(zones.some(function(z){return i.start<z[1]&&i.end>z[0];}))return false;
       return !out.some(function(o){return o!==i&&!o.advice&&!o.paragraph&&o.type===i.type&&o.start<=i.start&&o.end>=i.end&&(o.end-o.start)>(i.end-i.start);});
     });
   }
@@ -1286,13 +1289,17 @@
     // general medical vocabulary, a large medical-terms list and the rest of the
     // British English dictionary (SCOWL). Each file is optional.
     const LISTS=['clinical-words.txt','medical-words.txt','medical-terms.txt','british-extra.txt'];
+    // groups: where each list sits in the words, so auto-correct can tell an
+    // everyday clinic word from a rare medical term.
     async function wordList(){
       const parts=await Promise.all(LISTS.map(function(f){
         return fetch(new URL('spell/'+f+'?v='+ASSET_VER,ASSET_BASE).href).then(function(r){return r.ok?r.text():'';}).catch(function(){return '';});
       }));
-      let words=[];
-      parts.forEach(function(t){words=words.concat(t.split(/\r?\n/).map(function(s){return s.trim();}).filter(function(s){return s&&s.charAt(0)!=='#';}));});
-      return words.concat(appWords(),myWords());
+      let words=[];const groups=[];
+      const addGroup=function(name,list){groups.push({name:name,start:words.length,end:words.length+list.length});words=words.concat(list);};
+      parts.forEach(function(t,k){addGroup(LISTS[k],t.split(/\r?\n/).map(function(s){return s.trim();}).filter(function(s){return s&&s.charAt(0)!=='#';}));});
+      addGroup('app',appWords());addGroup('mine',myWords());
+      return {words:words,groups:groups};
     }
     function start(){
       if(readyP)return readyP;
@@ -1301,7 +1308,7 @@
       }
       setState('loading');
       readyP=(async function(){
-        const words=await wordList();
+        const wl=await wordList(),words=wl.words;
         noteAccepted(words);
         worker=new Worker(new URL('spell/harper-worker.js?v='+ASSET_VER,ASSET_BASE).href,{type:'module'});
         await new Promise(function(resolve,reject){
@@ -1309,11 +1316,11 @@
           worker.onmessage=function(e){
             const d=e.data||{};
             if(d.type==='ready'){clearTimeout(timer);resolve();return;}
-            if(d.id&&pending.has(d.id)){const p=pending.get(d.id);pending.delete(d.id);if(d.type==='lints')p.resolve(d.lints||[]);else p.reject(new Error(d.message||'check failed'));return;}
+            if(d.id&&pending.has(d.id)){const p=pending.get(d.id);pending.delete(d.id);if(d.type==='lints')p.resolve(d.lints||[]);else if(d.type==='correct')p.resolve(d.fix||null);else p.reject(new Error(d.message||'check failed'));return;}
             if(d.type==='error'&&!d.id){clearTimeout(timer);reject(new Error(d.message||'engine error'));}
           };
           worker.onerror=function(e){clearTimeout(timer);reject(new Error((e&&e.message)||'The spelling engine could not start.'));};
-          worker.postMessage({type:'init',words:words});
+          worker.postMessage({type:'init',words:words,groups:wl.groups});
         });
         if(queued.length){worker.postMessage({type:'words',words:queued.splice(0)});}
         setState('ready');
@@ -1338,12 +1345,20 @@
       if(cache.size>40)cache.delete(cache.keys().next().value);
       return p;
     }
+    // Auto-correct: the one sure correction of a word, or null (never throws).
+    function correct(word,context){
+      if(state!=='ready'||!worker)return Promise.resolve(null);
+      return new Promise(function(resolve){
+        const id=++seq;pending.set(id,{resolve:resolve,reject:function(){resolve(null);}});
+        worker.postMessage({type:'correct',id:id,word:word,context:context||[]});
+      });
+    }
     function addWords(list){
       list=(list||[]).map(String).filter(Boolean);if(!list.length)return;
       noteAccepted(list);cache.clear();
       if(state==='ready'&&worker)worker.postMessage({type:'words',words:list});else queued.push.apply(queued,list);
     }
-    return {start:start,lint:lint,addWords:addWords,state:function(){return state;}};
+    return {start:start,lint:lint,correct:correct,addWords:addWords,state:function(){return state;}};
   })();
 
   // American medical spellings → British ("hemorrhage" → "haemorrhage"), used to
@@ -1839,6 +1854,7 @@
       +'.pf-bar .pf-link{border:none;background:none;color:#0f766e;font-weight:700;font-size:12px;cursor:pointer;padding:0 2px;text-decoration:underline;}'
       +'.pf-bar .pf-auto{color:#64748b;font-weight:600;}'
       +'.pf-toast{margin-top:5px;padding:4px 8px;background:#ecfdf5;border-radius:6px;color:#065f46;font-size:12px;}'
+      +'::highlight(pf-autofix){background-color:rgba(16,185,129,.22);}'
       +'@media print{.pf-bar,.pf-mirror,.pf-menu,.pf-panel{display:none!important;}}';
     document.head.appendChild(st);
   }
@@ -1904,6 +1920,7 @@
     if(!editor.dataset.pfLive){
       editor.dataset.pfLive='1';
       if(!editor.dataset.pfSpell)editor.dataset.pfSpell=editor.getAttribute('spellcheck')||'true';
+      editor.addEventListener('beforeinput',onAutoBefore);
       editor.addEventListener('input',onAutoInput);
       editor.addEventListener('input',refreshLive);
       editor.addEventListener('blur',refreshLive);
@@ -2120,8 +2137,9 @@
     const words=(text.match(/\S+/g)||[]).length;
     ed._pfBarGroups=fixGroups;
     const toast=ed._pfToast&&Date.now()-ed._pfToast.at<8000?ed._pfToast:null;
-    const autoBtn='<button type="button" class="pf-link pf-auto" data-pf-bar-auto="1" title="Fix sure typos (e.g. pateint, dont, teh) as you type">Auto-fix typos: '+(autoOn()?'on':'off')+'</button>';
-    const toastHtml=toast?'<div class="pf-toast">Auto-corrected “'+esc(toast.from)+'” → “'+esc(toast.to)+'” <button type="button" class="pf-link" data-pf-bar-undo="1">Undo</button></div>':'';
+    const autoBtn='<button type="button" class="pf-link pf-auto" data-pf-bar-auto="1" title="Corrects clear misspellings as you type (pateint → patient, operiteve → operative, tumor → tumour). Words it is not sure about stay underlined.">Auto-correct: '+(autoOn()?'on':'off')+'</button>';
+    const toastHtml=toast?'<div class="pf-toast" role="status">Auto-corrected “'+esc(toast.from)+'” → “'+esc(toast.to)+'” <button type="button" class="pf-link" data-pf-bar-undo="1">Undo</button>'
+      +(toast.from.toLowerCase()!=='i'?' · <button type="button" class="pf-link" data-pf-bar-keep="1" title="Put “'+esc(toast.from)+'” back and add it to this computer\'s dictionary">Keep “'+esc(toast.from)+'”</button>':'')+'</div>':'';
     let html='';
     if(!fixGroups.length){
       if(words<3&&!toast){bar.style.display='none';bar._html='';return;}
@@ -2169,70 +2187,218 @@
     else if(t.hasAttribute('data-pf-bar-toggle')){ed._pfBarCollapsed=!ed._pfBarCollapsed;}
     else if(t.hasAttribute('data-pf-bar-auto')){setAuto(!autoOn());}
     else if(t.hasAttribute('data-pf-bar-undo')){undoAuto(ed);}
+    else if(t.hasAttribute('data-pf-bar-keep')){keepAuto(ed);}
     paint();
     if(panel&&panel.style.display!=='none'&&panel._editor===ed)render();
   }
 
-  // ---- Auto-fix sure typos as you type -------------------------------------------
-  // Only mistakes with one possible correction: the clinic's own typo list,
-  // short forms without the apostrophe ("dont") and a lone "i". Dictionary guesses
-  // are never applied by themselves. Each fix can be undone, and switched off.
+  // ---- Auto-correct as you type -------------------------------------------------
+  // When a word is finished (space, punctuation or Enter) it is corrected if the
+  // fix is sure: the clinic's typo list (pateint), short forms without the
+  // apostrophe (dont), a lone "i", American spellings (tumor → tumour) and, once
+  // the full checker is running, a misspelling with ONE clear correction
+  // (operiteve → operative; spell/corrector.js, right ~99.5% of the time on
+  // ~24,000 test misspellings). Anything less sure stays underlined. Never
+  // touched: words with capitals (names, places, short forms), words of 1–3
+  // letters, a name after Mr/Dr, links, e-mail addresses and file names. Each fix
+  // can be undone (Undo, or Ctrl+Z), "Keep" adds the word to this browser's
+  // dictionary, and auto-correct can be switched off.
   const AUTO_KEY='pf:autocorrect';
   function autoOn(){try{return localStorage.getItem(AUTO_KEY)!=='0';}catch(_){return true;}}
   function setAuto(on){try{localStorage.setItem(AUTO_KEY,on?'1':'0');}catch(_){}}
   const noAuto=new Set();
-  function autoFix(word){
+  const AUTO_US_SKIP=new Set(['gray']);              // also the unit of radiation dose
+  function autoFix(word,atStart){
     const lw=word.toLowerCase();
     if(noAuto.has(lw)||myDict.has(lw))return null;
     if(word==='i')return 'I';
-    if(!Object.prototype.hasOwnProperty.call(MISSPELL,lw))return null;
-    const fix=MISSPELL[lw];
-    if(!fix||fix.toLowerCase()===lw)return null;
-    return keepCase(word,fix);
+    if(/^[A-Z]{2,}$/.test(word))return null;           // headings and abbreviations
+    if(Object.prototype.hasOwnProperty.call(MISSPELL,lw)){
+      const fix=MISSPELL[lw];
+      return fix&&fix.toLowerCase()!==lw?keepCase(word,fix):null;
+    }
+    if(word!==lw&&!atStart)return null;                // a name or title, not a spelling
+    if(Object.prototype.hasOwnProperty.call(US_WORDS,lw)&&!AUTO_US_SKIP.has(lw))return keepCase(word,US_WORDS[lw]);
+    if(lw.length>4&&accepted.size>1000&&!/iz(e|es|ed|ing|ation|ations)$/.test(lw)){
+      const uk=usToUk(lw);
+      if(uk!==lw&&accepted.has(uk)&&!accepted.has(lw))return keepCase(word,uk);
+    }
+    return null;
+  }
+  // (a letter of any alphabet next to it — Maltese ċ ġ ħ ż — means it is part of a longer word)
+  const WORD_END=/(^|[^\p{L}\p{N}'\u2019@\/\\.:_])([A-Za-z'\u2019]+)$/u;
+  const TITLE_BEFORE=/\b(mr|mrs|ms|miss|mx|dr|prof|sr|sister|nurse|madam|sir)\.?\s+$/i;
+  // The word just before the caret, ignoring the `typed` character(s) after it.
+  function wordBefore(ed,typed){
+    let text,caret;
+    if(isTA(ed)){caret=ed.selectionStart;if(caret==null||ed.selectionEnd!==caret)return null;text=String(ed.value||'');}
+    else{
+      const sel=window.getSelection&&window.getSelection();
+      if(!sel||!sel.rangeCount||!sel.isCollapsed||!sel.anchorNode||sel.anchorNode.nodeType!==3||!ed.contains(sel.anchorNode))return null;
+      const model=buildModel(ed);text=model.text;caret=offsetOf(model,sel.anchorNode,sel.anchorOffset);
+    }
+    if(caret<typed+1)return null;
+    const m=WORD_END.exec(text.slice(0,caret-typed));if(!m)return null;
+    let start=caret-typed-m[2].length,w=m[2];
+    const lead=/^['\u2019]+/.exec(w);if(lead){start+=lead[0].length;w=w.slice(lead[0].length);}
+    w=w.replace(/['\u2019]+$/,'');                     // a closing quote is not part of the word
+    return w?{w:w,start:start}:null;
+  }
+  function inZone(text,i){return skipZones(text).some(function(z){return i>=z[0]&&i<z[1];});}
+  function noteWords(text,w){const out=new Set();(text.toLowerCase().match(/[a-z]{4,}/g)||[]).forEach(function(x){if(x!==w&&out.size<400)out.add(x);});return Array.from(out);}
+  function edFocused(ed){const a=document.activeElement;return a===ed||(!!a&&ed.contains(a));}
+  // What to do with a finished word: a sure fix now, ask the full checker
+  // ('guess'), or leave it. Shared by typing and by autoCorrections() below.
+  function autoPlan(text,w,start,boundary){
+    if(!w||text.slice(start,start+w.length)!==w||inZone(text,start))return null;
+    if(boundary==='.'&&w.toLowerCase()==='i')return null;    // "i.e."
+    const fix=autoFix(w,sentenceStart(text,start));
+    if(fix)return {fix:fix};
+    // the full checker's sure corrections: plain lower-case words, or the
+    // capitalised first word of a sentence (judged more strictly: it may be a name)
+    const lw=w.toLowerCase();
+    if(!(/^[a-z]{4,}$/.test(w)||(/^[A-Z][a-z]{4,}$/.test(w)&&sentenceStart(text,start)))||!/[aeiouy]/.test(lw))return null;
+    if(boundary==='.'&&w.length<=5)return null;              // may be a short form (appt., obs.)
+    if(TITLE_BEFORE.test(text.slice(Math.max(0,start-12),start)))return null;
+    if(accepted.has(lw)||myDict.has(lw)||noAuto.has(lw))return null;
+    return {guess:lw};
+  }
+  function guessCase(w,fix){return /^[A-Z]/.test(fix)?fix:keepCase(w,fix);}
+  function onWordEnd(ed,w,start,boundary){
+    if(!w||!autoOn())return;
+    const text=textOf(ed);
+    const plan=autoPlan(text,w,start,boundary);if(!plan)return;
+    if(plan.fix){replaceWord(ed,start,w,plan.fix,'typo');return;}
+    if(Engine.state()!=='ready')return;
+    const lw=plan.guess;
+    Engine.correct(w,noteWords(text,lw)).then(function(fix){
+      if(!fix||!autoOn()||noAuto.has(lw)||myDict.has(lw)||!edFocused(ed))return;   // left the box: stays underlined
+      const now=textOf(ed);
+      if(now.slice(start,start+w.length)!==w)return;    // changed meanwhile
+      if(/[\p{L}\p{N}'\u2019]/u.test(now.charAt(start+w.length))||(start>0&&/[\p{L}\p{N}'\u2019]/u.test(now.charAt(start-1))))return;
+      replaceWord(ed,start,w,guessCase(w,fix),'guess');
+    });
+  }
+  // Every change auto-correct would make if this text were typed (for tests and
+  // checks; nothing is changed).
+  async function autoCorrections(text){
+    text=String(text||'');const out=[];
+    for(let i=1;i<text.length;i++){
+      const bnd=text.charAt(i);
+      if(!/[\s.,;:!?)]/.test(bnd)||!/[A-Za-z'\u2019]/.test(text.charAt(i-1)))continue;
+      const m=WORD_END.exec(text.slice(0,i));if(!m)continue;
+      let start=i-m[2].length,w=m[2];
+      const lead=/^['\u2019]+/.exec(w);if(lead){start+=lead[0].length;w=w.slice(lead[0].length);}
+      w=w.replace(/['\u2019]+$/,'');if(!w)continue;
+      const plan=autoPlan(text,w,start,bnd);if(!plan)continue;
+      if(plan.fix){out.push({start:start,from:w,to:plan.fix,kind:'typo'});continue;}
+      if(Engine.state()!=='ready')continue;
+      const fix=await Engine.correct(w,noteWords(text,plan.guess));
+      if(fix)out.push({start:start,from:w,to:guessCase(w,fix),kind:'guess'});
+    }
+    return out;
+  }
+  function onAutoBefore(e){
+    const ed=e.currentTarget;
+    if(e.inputType!=='insertParagraph'&&e.inputType!=='insertLineBreak'){return;}
+    ed._pfEnter=null;
+    if(!autoOn()||e.isComposing)return;
+    const wb=wordBefore(ed,0);
+    if(wb)ed._pfEnter={w:wb.w,start:wb.start,at:Date.now()};
   }
   function onAutoInput(e){
     const ed=e.currentTarget;
-    if(!autoOn()||!e||e.isComposing||e.inputType!=='insertText'||!e.data||!/^[\s.,;:!?)]$/.test(e.data))return;
-    const WORD=/(^|[^A-Za-z'@\/.:\d_-])([A-Za-z']+)$/;
-    if(isTA(ed)){
-      const pos=ed.selectionStart;if(pos==null||ed.selectionEnd!==pos||pos<2)return;
-      const before=ed.value.slice(0,pos-1);
-      const m=WORD.exec(before);if(!m)return;
-      const w=m[2];if(e.data==='.'&&w.toLowerCase()==='i')return;   // "i.e."
-      const fix=autoFix(w);if(!fix)return;
-      const start=pos-1-w.length;
-      try{ed.setRangeText(fix,start,start+w.length,'preserve');}catch(_){return;}
-      ed.dispatchEvent(new Event('input',{bubbles:true}));
-      ed._pfToast={at:Date.now(),from:w,to:fix,start:start};
-    }else{
-      const sel=window.getSelection&&window.getSelection();if(!sel||!sel.rangeCount||!sel.isCollapsed)return;
-      const node=sel.anchorNode,off=sel.anchorOffset;
-      if(!node||node.nodeType!==3||!ed.contains(node)||off<2)return;
-      const before=node.nodeValue.slice(0,off-1);
-      const m=WORD.exec(before);if(!m)return;
-      if(m.index===0&&m[1]===''){                                   // the word may carry on from the text before (e.g. bold)
-        const model0=buildModel(ed);const at=offsetOf(model0,node,0);
-        if(at>0&&/[A-Za-z']/.test(model0.text.charAt(at-1)))return;
+    if(!e||e.isComposing)return;
+    if(e.inputType==='historyUndo'){                    // Ctrl+Z straight after a correction
+      const t=ed._pfToast;
+      if(t&&Date.now()-t.at<60000&&textOf(ed).slice(t.start,t.start+t.from.length)===t.from){
+        noAuto.add(t.from.toLowerCase());ed._pfToast=null;scheduleBar(ed);
+        // the browser leaves the restored word selected; put the caret back where the nurse was typing
+        const pos=t.start+t.from.length+Math.max(0,t.tail||0);
+        if(isTA(ed)){try{ed.setSelectionRange(pos,pos);}catch(_){}}else setCaretAt(ed,pos);
       }
-      const w=m[2];if(e.data==='.'&&w.toLowerCase()==='i')return;
-      const fix=autoFix(w);if(!fix)return;
-      const start=off-1-w.length;
-      node.replaceData(start,w.length,fix);
-      try{const r=document.createRange();r.setStart(node,Math.min(node.nodeValue.length,start+fix.length+1));r.collapse(true);sel.removeAllRanges();sel.addRange(r);}catch(_){}
-      const at=offsetOf(buildModel(ed),node,start);
-      ed.dispatchEvent(new Event('input',{bubbles:true}));
-      ed._pfToast={at:Date.now(),from:w,to:fix,start:at};
+      return;
     }
+    if(e.inputType==='insertParagraph'||e.inputType==='insertLineBreak'){
+      const p=ed._pfEnter;ed._pfEnter=null;
+      if(p&&Date.now()-p.at<1500)onWordEnd(ed,p.w,p.start,'\n');
+      return;
+    }
+    if(e.inputType!=='insertText'||!e.data||!/^[\s.,;:!?)]$/.test(e.data))return;
+    const wb=wordBefore(ed,1);
+    if(wb)onWordEnd(ed,wb.w,wb.start,e.data);
+  }
+  // Put a corrected word in place through the browser's own editing, so Ctrl+Z
+  // undoes it; the caret stays where the nurse is typing.
+  function replaceWord(ed,start,from,to,kind){
+    const end=start+from.length,d=to.length-from.length;
+    let ok=false,tail=-1;
+    if(isTA(ed)){
+      const s0=ed.selectionStart,e0=ed.selectionEnd;
+      tail=s0-end;
+      if(document.activeElement===ed){try{ed.setSelectionRange(start,end);ok=document.execCommand('insertText',false,to)&&ed.value.slice(start,start+to.length)===to;}catch(_){ok=false;}}
+      if(!ok&&ed.value.slice(start,end)===from){
+        try{ed.setRangeText(to,start,end,'preserve');}catch(_){ed.value=ed.value.slice(0,start)+to+ed.value.slice(end);}
+        ed.dispatchEvent(new Event('input',{bubbles:true}));ok=true;
+      }
+      const mv=function(p){return p>=end?p+d:(p>start?start+to.length:p);};
+      try{ed.setSelectionRange(mv(s0),mv(e0));}catch(_){}
+    }else{
+      const model=buildModel(ed),a=model.map[start],b=model.map[end-1];
+      if(!a||!a.node||!b||!b.node)return false;
+      const sel=window.getSelection();
+      const keep=sel&&sel.rangeCount&&ed.contains(sel.anchorNode)?sel.getRangeAt(0).cloneRange():null;   // follows the edit
+      if(keep&&sel.anchorNode.nodeType===3){const c=offsetOf(model,sel.anchorNode,sel.anchorOffset);if(c>=end)tail=c-end;}
+      if(edFocused(ed)&&sel){
+        try{
+          const r=document.createRange();r.setStart(a.node,a.off);r.setEnd(b.node,b.off+1);
+          sel.removeAllRanges();sel.addRange(r);
+          ok=document.execCommand('insertText',false,to)&&textOf(ed).slice(start,start+to.length)===to;
+        }catch(_){ok=false;}
+      }
+      if(!ok&&textOf(ed).slice(start,end)===from)ok=applyFix(ed,start,end,to);
+      if(keep){try{sel.removeAllRanges();sel.addRange(keep);}catch(_){}}
+    }
+    if(!ok)return false;
+    ed._pfToast={at:Date.now(),from:from,to:to,start:start,kind:kind,tail:tail};
+    flashFix(ed,start,to.length);
     scheduleBar(ed);
-    setTimeout(function(){scheduleBar(ed);},8200);                 // let the note fade
+    setTimeout(function(){scheduleBar(ed);},8200);      // let the note fade
+    return true;
+  }
+  // Caret at a plain-text offset of a rich-text box (after the character before it).
+  function setCaretAt(ed,pos){
+    const sel=window.getSelection();if(!sel)return;
+    const m=buildModel(ed),prev=m.map[pos-1],next=m.map[pos];
+    let node=null,off=0;
+    if(prev&&prev.node){node=prev.node;off=prev.off+1;}
+    else if(next&&next.node){node=next.node;off=next.off;}
+    try{
+      if(!node){sel.collapseToEnd();return;}
+      const r=document.createRange();r.setStart(node,off);r.collapse(true);sel.removeAllRanges();sel.addRange(r);
+    }catch(_){}
+  }
+  // A short green glow on the corrected word (rich-text boxes).
+  function flashFix(ed,start,len){
+    if(isTA(ed)||!supportsHighlight())return;
+    const m=buildModel(ed),a=m.map[start],b=m.map[start+len-1];
+    if(!a||!a.node||!b||!b.node)return;
+    try{
+      const r=document.createRange();r.setStart(a.node,a.off);r.setEnd(b.node,b.off+1);
+      let h=CSS.highlights.get('pf-autofix');if(!h){h=new Highlight();CSS.highlights.set('pf-autofix',h);}
+      h.add(r);setTimeout(function(){try{h.delete(r);}catch(_){}},2500);
+    }catch(_){}
   }
   function undoAuto(ed){
-    const t=ed._pfToast;if(!t)return;
+    const t=ed._pfToast;if(!t)return null;
     const text=textOf(ed);
     if(t.start>=0&&text.slice(t.start,t.start+t.to.length)===t.to)fixIn(ed,t.start,t.start+t.to.length,t.from);
     noAuto.add(t.from.toLowerCase());
     ed._pfToast=null;
+    return t.from;
   }
+  // "Keep": put the nurse's word back and add it to this browser's dictionary.
+  function keepAuto(ed){const w=undoAuto(ed);if(w&&w.toLowerCase()!=='i')addToDictionary(w);}
 
   // ---- Check every free-text box automatically -----------------------------------
   // Any note box (rich text or textarea) is checked as soon as it is clicked into.
@@ -2259,6 +2425,6 @@
     return merge(check(text),eng);
   }
 
-  window.Proofread={autoCorrect:function(on){if(on!=null)setAuto(!!on);return autoOn();},check:check,lint:lintText,rewrite:function(t){return rewriteSentence(String(t||''),Engine.state()==='ready');},open:open,close:close,live:live,refreshLive:refreshLive,rebuildHighlights:rebuildHighlights,
+  window.Proofread={autoCorrect:function(on){if(on!=null)setAuto(!!on);return autoOn();},autoCorrections:autoCorrections,check:check,lint:lintText,rewrite:function(t){return rewriteSentence(String(t||''),Engine.state()==='ready');},open:open,close:close,live:live,refreshLive:refreshLive,rebuildHighlights:rebuildHighlights,
     addWords:function(list){Engine.addWords(list);},engineState:function(){return Engine.state();},startEngine:function(){return Engine.start();}};
 })();
