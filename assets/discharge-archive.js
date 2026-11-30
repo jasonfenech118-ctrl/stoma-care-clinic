@@ -68,8 +68,9 @@ async function autosaveDischargeLetter(token,source,payload){
       // Only ever your own letter (see registerDischargeLetterWindow); a blocked
       // update changes no row, so check one came back rather than assume it saved.
       const {data:upd,error}=await SB.from('patient_discharge_letters').update(fields).eq('id',session.autosave.id).eq('patient_id',session.patientId).eq('created_by',auth.user.id).select('id');
-      if(error)throw Error(error.message);
-      if(!upd||!upd.length)throw Error('this letter could not be updated — close it and open it again from the patient record');
+      const refused='the database did not allow this edit — ask Jason to run sql/discharge-letters-edit-own-only.sql in Supabase';
+      if(error)throw Error(error.code==='42501'||/permission denied|row-level security/i.test(error.message||'')?refused:error.message);
+      if(!upd||!upd.length)throw Error(refused);
       session.autosave.fingerprint=fingerprint;
     }
     // Let an open discharge wizard refresh its read-only view of this letter.

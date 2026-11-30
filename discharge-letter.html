@@ -3127,7 +3127,7 @@
   var status=document.getElementById('archive-letter-status');
   if(!token){return;}                       // standalone letter → nothing to autosave to
   if(status)status.hidden=false;
-  var timer=null,saving=false,retry=false,lastSavedFp='';
+  var timer=null,saving=false,retry=false,lastSavedFp='',failWait=0;
   var STATUS_ICON='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 4 21 9 16 9"/></svg>';
   function esc(s){ return String(s).replace(/[&<>]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c];}); }
   // state: 'saving' (spinning), 'saved' (bright green), 'warn' (amber), 'info' (white)
@@ -3153,8 +3153,13 @@
     saving=true; setStatus('Saving…','saving');
     try{
       await window.opener.autosaveDischargeLetter(token,window,p);
-      lastSavedFp=fp; setStatus('All changes saved','saved');
-    }catch(e){ setStatus('Not saved: '+(e.message||'will retry'),'warn'); retry=true; }
+      lastSavedFp=fp; failWait=0; setStatus('All changes saved','saved');
+    }catch(e){
+      // try again, waiting longer each time (2 s, 4 s … 1 min) rather than every moment
+      failWait=Math.min(60000,failWait?failWait*2:2000);
+      setStatus('Not saved: '+(e.message||'will retry'),'warn');
+      saving=false; retry=false; schedule(failWait); return;
+    }
     finally{ saving=false; if(retry){ retry=false; schedule(400); } }
   }
   function schedule(ms){ clearTimeout(timer); timer=setTimeout(saveNow, ms==null?1200:ms); }
