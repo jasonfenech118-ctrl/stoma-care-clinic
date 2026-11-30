@@ -126,7 +126,7 @@ function recordedReviewHTML(){
       '<p class="wz-cap">Write the <strong>procedure only</strong> — do <strong>not</strong> include the diagnosis / indication (e.g. “for rectal tumour”); the patient may not wish to know it, and the letter must not disclose it.'+(s.operationDate?' Operation date: '+_esc(_fmtDate(s.operationDate)):'')+'</p>'+
       '<p class="'+(s.appliance?'':'wz-record-missing')+'"><strong>Appliance &amp; accessories:</strong> '+
       _esc(s.appliance||'No current appliance recorded — update the stoma record before discharge.')+'</p>';
-    if(s.flangeDue)html+='<p><strong>Next flange change:</strong> '+_esc(_fmtDate(s.flangeDue))+'</p>';
+    if(s.flangeDue)html+='<p><strong>Next flange change (on the handover):</strong> '+_esc(_fmtDate(s.flangeDue))+' — the letter leaves a blank line to write it by hand.</p>';
     if((s.complications||[]).length)html+='<p><strong>Open complications:</strong> '+
       _esc(s.complications.map(recordedComplicationText).join('; '))+'</p>';
     var rod=recordedRodText(s.rod);

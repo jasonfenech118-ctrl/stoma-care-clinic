@@ -484,7 +484,7 @@
     <div class="sec l-plan">
       <div class="plan-h">Stoma Care Plan:</div>
       <ul class="plan-list" id="planList" contenteditable="true" spellcheck="true">
-        <li>Flange/pouch to be changed [alternate days / daily]. Next change due: [date].</li>
+        <li>Flange/pouch to be changed [alternate days / daily]. Next change due: __________________.</li>
         <li>Wash stoma and peristomal skin with tap water and pat dry.</li>
         <li>Aperture of flange/pouch to be cut to the shape and size of the stoma; adjust cutting template as needed.</li>
         <li>Bag/pouch to be emptied or changed when one-third full.</li>
@@ -515,7 +515,7 @@
 
 <!-- Client-side PDF generation for the Send to Email button -->
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
-<script src="assets/discharge-record.js?v=2026.11.30-945"></script>
+<script src="assets/discharge-record.js?v=2026.11.30-947"></script>
 <script>
   // ============================================================
   //  Stoma Discharge Letter — wizard-led appliance workflow
@@ -1205,7 +1205,7 @@
       if(selectedBase && selectedBase.sizes && selectedBase.sizes.length > 1 && !WZ.baseplateSize){
         twoTail.push("flangeSize");
       }
-      return head.concat(twoTail).concat(["bag","flangeDue","accessories"]);
+      return head.concat(twoTail).concat(["bag","accessories"]);   // next change date: written by hand on the letter
     }
     var tail = ["appliance"];
     var selectedOne = CAT.onePiece[parseInt(WZ.onePieceIdx,10)] || null;
@@ -1453,12 +1453,6 @@
       });
       return html;
     }
-    if(step === "flangeDue"){
-      var html = '<p class="wz-cap" data-req="nextChange">When is the next flange change due?'+WZ_REQ+'</p>'
-        + '<div class="wz-field"><label>Date of next change</label><input data-req="nextChange" type="date" value="'+_esc(WZ.nextChange)+'" oninput="WZ.nextChange=this.value; WZ.nextChangeLater=\'\';" onchange="WZ.nextChange=this.value; WZ.nextChangeLater=\'\';"></div>'
-        + '<button class="wz-choice'+(WZ.nextChangeLater==='yes'?' sel':'')+'" onclick="WZ.nextChangeLater=\'yes\'; WZ.nextChange=\'\'; renderWizard();">Later date<small>leave blank — the letter shows a line to write the date by hand</small></button>';
-      return html;
-    }
     if(step === "bag"){
       var base = CAT.baseplates[parseInt(WZ.baseplateIdx,10)] || null;
       var lockHollister = isHollister(base);
@@ -1669,7 +1663,6 @@
     else if(step === 'baseplate') need('baseplateIdx', 'The two-piece flange', WZ.baseplateIdx !== '');
     else if(step === 'flangeSize') need('baseplateSize', 'The flange size', !!WZ.baseplateSize);
     else if(step === 'bag') need('bagIdx', 'The bag', WZ.bagIdx !== '');
-    else if(step === 'flangeDue') need('nextChange', 'Next flange change — a date, or Later date', !!t(WZ.nextChange) || WZ.nextChangeLater === 'yes');
     else if(step === 'accessories'){
       var acc = WZ.accessories || [];
       need('accessories', 'Accessories — tick each one used, or None', acc.length > 0);
@@ -2020,7 +2013,8 @@
     var rodWhenClause = rodWhen ? (" (expected removal on " + rodWhen + ")") : "";
 
     if(system === "two"){
-      b.push(planPhrase("two.flangeChange", { date: WZ.nextChange ? _fmtDate(WZ.nextChange) : "_______________" }));
+      // Always a blank line: the nurse writes the next change date by hand on the printed letter.
+      b.push(planPhrase("two.flangeChange", { date: "__________________" }));
 
       if(type === "urostomy" || outlet === "urostomy"){
         if(WZ.urostomyStents === 'yes'){
@@ -2444,7 +2438,6 @@
     ['title_onePieceSize','Step title — Pouch size'],
     ['title_baseplate','Step title — Flange'],
     ['title_flangeSize','Step title — Flange size'],
-    ['title_flangeDue','Step title — Flange change due'],
     ['title_bag','Step title — Bag(s)'],
     ['title_accessories','Step title — Accessories']
   ];
