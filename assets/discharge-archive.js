@@ -27,10 +27,16 @@ async function dischargeDecompress(stored){
   }catch(e){return s;}
 }
 function registerDischargeLetterWindow(token,patientId,target,snapshot,existingLetterId){
-  // existingLetterId pre-aims autosave at a saved row, so editing it updates that
-  // same letter rather than inserting a new one.
+  // existingLetterId pre-aims autosave at a saved row, so editing YOUR OWN letter
+  // updates that same letter. Another nurse's letter is never passed here: edits
+  // to it are inserted as a new letter signed by you (the original stays unchanged).
   dischargeLetterWindows.set(token,{patientId:String(patientId),target,snapshot,last:null,pending:null,
     autosave:existingLetterId?{id:String(existingLetterId),fingerprint:''}:null});
+}
+// Who signs a saved letter: always the signed-in nurse (never the typed field).
+async function dischargeSignerName(auth,payload){
+  let name='';try{name=typeof getDischargeSigner==='function'?await getDischargeSigner():'';}catch(e){}
+  return String(name||payload?.author||auth?.user?.email||'').trim();
 }
 // Autosave keeps ONE row per editing session: the first change inserts the
 // letter, every later change updates that same row in place (compressed). This
@@ -49,7 +55,7 @@ async function autosaveDischargeLetter(token,source,payload){
   try{
     const {data:auth,error:authError}=await SB.auth.getUser();if(authError||!auth?.user)throw Error('Sign in to Stoma Roster again, then reopen the letter.');
     const letterHtml=await dischargeCompress(payload.html);
-    const fields={created_by_name:String(payload.author||auth.user.email||''),letter_date:String(payload.date||''),filename:String(payload.filename||'Discharge_letter'),letter_html:letterHtml,letter_text:''};
+    const fields={created_by_name:await dischargeSignerName(auth,payload),letter_date:String(payload.date||''),filename:String(payload.filename||'Discharge_letter'),letter_html:letterHtml,letter_text:''};
     if(!session.autosave){
       const id=crypto.randomUUID();
       const row={id,patient_id:session.patientId,created_by:auth.user.id,...fields,stoma_uids:session.snapshot.stomas.map(s=>s.uid).filter(Boolean)};
@@ -59,8 +65,11 @@ async function autosaveDischargeLetter(token,source,payload){
       // The handover's Discharge letter column turns Done once a letter exists.
       try{if(typeof window.markDischargeLetterDone==='function')window.markDischargeLetterDone(session.patientId);}catch(e){}
     }else{
-      const {error}=await SB.from('patient_discharge_letters').update(fields).eq('id',session.autosave.id).eq('patient_id',session.patientId);
+      // Only ever your own letter (see registerDischargeLetterWindow); a blocked
+      // update changes no row, so check one came back rather than assume it saved.
+      const {data:upd,error}=await SB.from('patient_discharge_letters').update(fields).eq('id',session.autosave.id).eq('patient_id',session.patientId).eq('created_by',auth.user.id).select('id');
       if(error)throw Error(error.message);
+      if(!upd||!upd.length)throw Error('this letter could not be updated — close it and open it again from the patient record');
       session.autosave.fingerprint=fingerprint;
     }
     // Let an open discharge wizard refresh its read-only view of this letter.
@@ -76,30 +85,41 @@ async function openDischargeLetterFor(patientId){
   closeModal();document.querySelectorAll('.main > .page.active').forEach(p=>p.classList.remove('active'));
   page.classList.add('active');page.innerHTML='<p class="report-note">Loading discharge letters…</p>';window.scrollTo(0,0);
   try{
-    const [patientResult,letters]=await Promise.all([fetchPatientById(patientId),
-      fetchAllRows(()=>SB.from('patient_discharge_letters').select('id,patient_id,created_at,created_by_name,letter_date,filename').eq('patient_id',patientId).order('created_at',{ascending:false}).order('id'))]);
+    const [patientResult,letters,me]=await Promise.all([fetchPatientById(patientId),
+      fetchAllRows(()=>SB.from('patient_discharge_letters').select('id,patient_id,created_at,created_by,created_by_name,letter_date,filename').eq('patient_id',patientId).order('created_at',{ascending:false}).order('id')),
+      SB.auth.getSession().then(r=>r?.data?.session?.user?.id||'').catch(()=>'')]);
     if(request!==dischargeArchiveRequest)return;
     if(patientResult.error||letters.error)throw Error(patientResult.error?.message||letters.error?.message);
     if(!patientResult.data)throw Error('Patient record unavailable.');
     const p=patientResult.data;
-    page.innerHTML=dischargeArchiveHTML(p,letters.rows||[]);
+    page.innerHTML=dischargeArchiveHTML(p,letters.rows||[],me);
   }catch(e){if(request===dischargeArchiveRequest)page.innerHTML='<button class="psm-back" onclick="backDischargeLetters()">Back to patient record</button><p role="alert">'+htmlSafe(e.message||'Could not load saved letters.')+'</p><button class="psm-btn" onclick="openDischargeLetterFor(\''+jsSafe(String(patientId))+'\')">Retry</button>';}
 }
-function dischargeArchiveHTML(p,letters){
+// me: the signed-in nurse's id. Your own letters are edited in place; anyone
+// else's letter is edited as a NEW letter signed by you (the original stays).
+function dischargeArchiveEditBtn(r,me){
+  const own=!!me&&String(r.created_by||'')===String(me);
+  const who=String(r.created_by_name||'the author').trim()||'the author';
+  return own?`<button type="button" class="psm-btn" title="Edit your letter — changes are saved to it" onclick="editDischargeLetterFull('${jsSafe(String(r.id))}')">✏️ Edit</button>`
+    :`<button type="button" class="psm-btn" title="${htmlSafe('Your changes are saved as a new letter signed by you; '+who+'’s letter stays unchanged')}" onclick="editDischargeLetterFull('${jsSafe(String(r.id))}')">✏️ Edit as new letter</button>`;
+}
+function dischargeArchiveHTML(p,letters,me){
   const id=jsSafe(String(p.id)),name=[p.first_name,p.surname].filter(Boolean).join(' ');
-  return `<div class="discharge-archive"><button type="button" class="psm-back" onclick="backDischargeLetters()">‹ Back to patient record</button><header class="psm-head"><div><h2>Discharge letters</h2><p>${htmlSafe(name)} · ${htmlSafe(p.id_card||'No ID recorded')}</p></div><button type="button" class="psm-btn psm-btn-primary" onclick="createPatientDischargeLetter('${id}')">Create new discharge letter</button></header><h3>Past discharge letters</h3>${letters.length?`<div class="pd-table-scroll"><table class="pd-history-table dl-archive-table" style="table-layout:auto;width:100%"><thead><tr><th style="width:170px">Letter date</th><th style="min-width:300px">Saved by</th><th style="width:200px">Saved on</th><th style="width:1%"></th></tr></thead><tbody>${letters.map(r=>`<tr><td>${htmlSafe(r.letter_date||'Not recorded')}</td><td style="min-width:300px;white-space:nowrap">${htmlSafe(r.created_by_name||'Clinic nurse')}</td><td>${htmlSafe(new Date(r.created_at).toLocaleString('en-GB',{timeZone:'Europe/Malta'}))}</td><td><div class="dl-row-actions" style="display:flex;gap:6px;flex-wrap:nowrap;justify-content:flex-end;white-space:nowrap"><button type="button" class="psm-btn" onclick="viewSavedDischargeLetter('${jsSafe(String(r.id))}')">Open letter</button><button type="button" class="psm-btn" onclick="editDischargeLetterFull('${jsSafe(String(r.id))}')">✏️ Edit</button><button type="button" class="psm-btn" style="color:#b91c1c;border-color:#fca5a5" onclick="deleteSavedDischargeLetter('${jsSafe(String(r.id))}',this)">🗑 Delete</button></div></td></tr>`).join('')}</tbody></table></div>`:'<p class="report-note">No discharge letters have been saved to this patient record yet. Create a new letter, then choose Save to patient record.</p>'}<div id="saved-discharge-letter"></div></div>`;
+  return `<div class="discharge-archive"><button type="button" class="psm-back" onclick="backDischargeLetters()">‹ Back to patient record</button><header class="psm-head"><div><h2>Discharge letters</h2><p>${htmlSafe(name)} · ${htmlSafe(p.id_card||'No ID recorded')}</p></div><button type="button" class="psm-btn psm-btn-primary" onclick="createPatientDischargeLetter('${id}')">Create new discharge letter</button></header><h3>Past discharge letters</h3>${letters.length?`<div class="pd-table-scroll"><table class="pd-history-table dl-archive-table" style="table-layout:auto;width:100%"><thead><tr><th style="width:170px">Letter date</th><th style="min-width:300px">Saved by</th><th style="width:200px">Saved on</th><th style="width:1%"></th></tr></thead><tbody>${letters.map(r=>`<tr><td>${htmlSafe(r.letter_date||'Not recorded')}</td><td style="min-width:300px;white-space:nowrap">${htmlSafe(r.created_by_name||'Clinic nurse')}</td><td>${htmlSafe(new Date(r.created_at).toLocaleString('en-GB',{timeZone:'Europe/Malta'}))}</td><td><div class="dl-row-actions" style="display:flex;gap:6px;flex-wrap:nowrap;justify-content:flex-end;white-space:nowrap"><button type="button" class="psm-btn" onclick="viewSavedDischargeLetter('${jsSafe(String(r.id))}')">Open letter</button>${dischargeArchiveEditBtn(r,me)}<button type="button" class="psm-btn" style="color:#b91c1c;border-color:#fca5a5" onclick="deleteSavedDischargeLetter('${jsSafe(String(r.id))}',this)">🗑 Delete</button></div></td></tr>`).join('')}</tbody></table></div>`:'<p class="report-note">No discharge letters have been saved to this patient record yet. Create a new letter, then choose Save to patient record.</p>'}${letters.length?'<p class="report-note" style="margin-top:8px">Each letter is signed by the nurse who saved it. Editing another nurse’s letter saves your changes as a new letter signed by you — the original stays as it was.</p>':''}<div id="saved-discharge-letter"></div></div>`;
 }
 async function viewSavedDischargeLetter(letterId){
   const ctx=dischargeArchiveContext;if(!ctx)return;
   const host=document.getElementById('saved-discharge-letter');if(!host)return;
   const request=++dischargeArchiveRequest;host.innerHTML='<p>Loading saved letter…</p>';
   try{
-    const {data,error}=await SB.from('patient_discharge_letters').select('id,patient_id,letter_html,letter_date').eq('patient_id',ctx.patientId).eq('id',letterId).single();
+    const {data,error}=await SB.from('patient_discharge_letters').select('id,patient_id,letter_html,letter_date,created_by,created_by_name').eq('patient_id',ctx.patientId).eq('id',letterId).single();
     if(request!==dischargeArchiveRequest)return;if(error||!data)throw Error(error?.message||'Letter unavailable.');
     dischargeArchiveEditId=String(data.id);
-    host.innerHTML='<h3>Saved discharge letter</h3><p class="report-note" id="saved-discharge-note">Saved copy · read only</p>'
+    let me='';try{const{data:ses}=await SB.auth.getSession();me=ses?.session?.user?.id||'';}catch(e){}
+    if(request!==dischargeArchiveRequest)return;
+    host.innerHTML='<h3>Saved discharge letter</h3><p class="report-note" id="saved-discharge-note">Saved copy · read only'+(data.created_by_name?' · signed by '+htmlSafe(data.created_by_name):'')+'</p>'
       +'<div id="saved-discharge-actions"><button class="psm-btn" type="button" onclick="printSavedDischargeLetter()">Print / save PDF</button> '
-      +'<button class="psm-btn" type="button" onclick="editDischargeLetterFull(\''+jsSafe(String(data.id))+'\')">✏️ Edit letter</button></div>';
+      +dischargeArchiveEditBtn(data,me)+'</div>';
     const frame=document.createElement('iframe');frame.id='saved-discharge-letter-frame';frame.title='Saved discharge letter';frame.setAttribute('sandbox','allow-same-origin allow-modals');frame.style.cssText='width:100%;height:85vh;background:white;border:1px solid #d1d9e2;margin-top:12px';{const raw=await dischargeDecompress(data.letter_html);frame.srcdoc=typeof dischargeLetterPrintable==='function'?dischargeLetterPrintable(raw):raw;}host.append(frame);host.scrollIntoView({behavior:'smooth',block:'start'});
   }catch(e){if(request===dischargeArchiveRequest)host.textContent='Could not open this saved letter. '+e.message;}
 }
@@ -132,9 +152,12 @@ async function editDischargeLetterFull(letterId){
   if(!target){alert('Allow pop-ups to open the discharge letter, then try again.');return;}
   try{
     target.document.title='Loading discharge letter';
-    const letterRes=await SB.from('patient_discharge_letters').select('id,letter_html').eq('patient_id',patientId).eq('id',letterId).single();
+    const letterRes=await SB.from('patient_discharge_letters').select('id,letter_html,created_by,created_by_name,letter_date,created_at').eq('patient_id',patientId).eq('id',letterId).single();
     if(letterRes.error||!letterRes.data)throw Error('Could not load the saved letter.');
     const savedHtml=await dischargeDecompress(letterRes.data.letter_html);
+    let uid='';try{const{data}=await SB.auth.getSession();uid=data?.session?.user?.id||'';}catch(e){}
+    if(!uid){try{const{data}=await SB.auth.getUser();uid=data?.user?.id||'';}catch(e){}}
+    const own=!!uid&&String(letterRes.data.created_by||'')===uid;
     const result=await fetchPatientById(patientId);
     if(result.error||!result.data)throw Error('Could not load the patient record.');
     const [episodes,appointments]=await Promise.all([
@@ -144,9 +167,12 @@ async function editDischargeLetterFull(letterId){
     if(episodes.error||appointments.error)throw Error('Could not load the current appliances.');
     const snapshot=dischargeLetterRecord(result.data,episodes.rows,appointments.rows);
     if(!snapshot.stomas.length)throw Error('No current stoma is recorded for this patient.');
+    snapshot.signer={name:await getDischargeSigner()};
+    snapshot.editing={own,authorName:String(letterRes.data.created_by_name||'').trim(),letterDate:String(letterRes.data.letter_date||'').trim(),
+      savedOn:letterRes.data.created_at?new Date(letterRes.data.created_at).toLocaleDateString('en-GB',{timeZone:'Europe/Malta'}):''};
     if(target.closed)return;
     const token=crypto.randomUUID();
-    registerDischargeLetterWindow(token,patientId,target,snapshot,String(letterId));
+    registerDischargeLetterWindow(token,patientId,target,snapshot,own?String(letterId):null);
     target.sessionStorage.setItem('stoma-discharge:'+token,JSON.stringify(snapshot));
     target.sessionStorage.setItem('stoma-discharge-saved:'+token,savedHtml);
     target.location.href=new URL('discharge-letter.html?record='+encodeURIComponent(token)+'&editLetter=1&v='+APP_BUILD,location.href).href;
@@ -170,7 +196,7 @@ async function savePatientDischargeLetter(token,source,payload){
     // Store the letter compressed; letter_text is never read back, so it is kept
     // empty to save further space (the plain-text copy is rebuilt live when emailing).
     const letterHtml=await dischargeCompress(payload.html);
-    const row={id,patient_id:session.patientId,created_by:auth.user.id,created_by_name:String(payload.author||auth.user.email||''),letter_date:String(payload.date||''),filename:String(payload.filename||'Discharge_letter'),letter_html:letterHtml,letter_text:'',stoma_uids:session.snapshot.stomas.map(s=>s.uid).filter(Boolean)};
+    const row={id,patient_id:session.patientId,created_by:auth.user.id,created_by_name:await dischargeSignerName(auth,payload),letter_date:String(payload.date||''),filename:String(payload.filename||'Discharge_letter'),letter_html:letterHtml,letter_text:'',stoma_uids:session.snapshot.stomas.map(s=>s.uid).filter(Boolean)};
     const {error}=await SB.from('patient_discharge_letters').insert(row);
     if(error&&error.code!=='23505')throw Error(error.message);
     if(error){const check=await SB.from('patient_discharge_letters').select('id,letter_html').eq('id',id).eq('patient_id',session.patientId).single();if(check.error||check.data?.letter_html!==letterHtml)throw Error('Could not verify the saved letter. Try saving again.');}

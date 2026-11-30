@@ -178,6 +178,14 @@
   }
   .fld-title{width:58px}
   .fld-name{min-width:170px}
+  /* the signature is the signed-in nurse: shown as plain text, never typed */
+  input.fld-name[readonly]{background:transparent;border-bottom-color:transparent;cursor:default;padding-left:0;margin-left:0}
+  input.fld-name[readonly]:focus{background:transparent;border-bottom-color:transparent;box-shadow:none}
+  .letter-notes{max-width:210mm;margin:12px auto 0;font-family:var(--sans);font-size:13.5px;line-height:1.45}
+  .letter-notes .ln{padding:9px 12px;border-radius:8px;margin-bottom:8px}
+  .letter-notes .ln-copy{background:#eef4ff;border:1px solid #bcd0fb;color:#1e3a8a}
+  .letter-notes .ln-info{background:#f0fdf4;border:1px solid #bbf7d0;color:#14532d}
+  .letter-notes .ln-warn{background:#fffbeb;border:1px solid #fcd34d;color:#92400e}
   .fld-salutation{min-width:190px;font-weight:400}
 
   /* editable regions on screen get the same tint */
@@ -312,7 +320,7 @@
        address and page number; the letter's margins are padding on the page. */
     @page{ size:A4; margin:0; }
     body{background:#fff;padding:0;margin:0}
-    .toolbar,.catalogue-card,.format-tools{display:none !important}
+    .toolbar,.catalogue-card,.format-tools,.letter-notes{display:none !important}
     .page{
       width:auto;min-height:auto;margin:0;padding:14mm 18mm 30mm 18mm;
       box-shadow:none;display:block;
@@ -413,6 +421,8 @@
     </div>
   </div>
 
+  <div id="letter-notes" class="letter-notes" role="status" aria-live="polite" hidden></div>
+
   <div class="page" id="letter">
 
     <!-- 1. HEADER -->
@@ -478,7 +488,7 @@
       <div class="regards">Regards,</div>
       <div class="sig-gap"></div>
       <div>
-        <input class="fld fld-name" aria-label="Nurse name" placeholder="Loading signed-in nurse…" value="">
+        <input class="fld fld-name" aria-label="Signed by the signed-in nurse" placeholder="Sign in to Stoma Roster to sign" value="" readonly>
       </div>
       <div class="clinic">Stoma Team</div>
       <div class="clinic">Stoma Care Clinic</div>
@@ -1998,25 +2008,7 @@
       li.innerHTML = t;   // bullets are built from escaped user data + intentional <strong> tags
       ul.appendChild(li);
     });
-    async function syncLoggedInSignature(){
-    var field=document.querySelector('.fld-name');
-    if(!field)return;
-    // Fill the signature from the signed-in nurse when the roster tab is reachable.
-    // Only ever SET a name — never wipe what is there (the roster tab may be closed,
-    // refreshed, or this may re-run on focus), and the nurse can type it if needed.
-    try{
-      var host=window.parent!==window?window.parent:window.opener;
-      if(host&&!host.closed&&typeof host.getDischargeSigner==='function'){
-        var name=await host.getDischargeSigner();
-        if(name)field.value=name;
-      }
-    }catch(e){}
-    field.placeholder=field.value?'':'Type the signing nurse’s name';
-  }
-  syncLoggedInSignature();
-  window.addEventListener('focus',syncLoggedInSignature);
-
-  lastAutoPlan = planText();
+    lastAutoPlan = planText();
   }
   function setApplianceSlot(text){
     var slot = document.getElementById('applianceSlot');
@@ -2060,7 +2052,7 @@
   function clearForm(){
     if(!confirm('Clear all fields and start a new letter?')) return;
     clearRecordedLetter();
-    document.querySelectorAll('input.fld').forEach(function(i){ if(i.id!=='letterDate') i.value=''; });
+    document.querySelectorAll('input.fld').forEach(function(i){ if(i.id!=='letterDate'&&!i.classList.contains('fld-name')) i.value=''; });
     document.querySelectorAll('select.fld').forEach(function(s){ s.selectedIndex = 0; });
     document.querySelector('.body').innerHTML =
       '<p>[Patient] underwent [procedure] with formation of a [colostomy / ileostomy / urostomy] on [date of operation]. He/She is under the care of [consultant].</p>' +
@@ -3043,8 +3035,8 @@
       if(dateP&&dateInput)dateInput.value=dateP.textContent.trim();
       var sal=bodyTxt?bodyTxt.previousElementSibling:null,salInput=document.querySelector('.fld-salutation');
       if(sal&&sal.classList&&sal.classList.contains('gap')&&salInput)salInput.value=sal.textContent.trim();
-      var signHead=doc.querySelector('.sign-off'),signP=signHead?signHead.nextElementSibling:null,nameInput=document.querySelector('.fld-name');
-      if(signP&&nameInput){var nm=(signP.innerHTML.split(/<br\s*\/?>/i)[0]||'').replace(/<[^>]+>/g,'').trim();if(nm)nameInput.value=nm;}
+      // The signature is NOT copied from the saved letter: whoever edits it signs it
+      // (see the signature script below).
       autosizePatientFlds();
     }catch(e){}
   }
@@ -3052,6 +3044,79 @@
   if(prefillRecordedLetter()){ if(_editingSaved)loadSavedLetterIntoForm(); else openWizard(); }
   else if(prefillFromQuery()){ wzStep=_firstUnansweredStep(); renderWizard(); document.getElementById('wizard').classList.add('open'); }
   else openWizard();
+</script>
+<script>
+/* Signature: always the signed-in nurse — filled by itself, never typed, and
+   kept when the letter is cleared. The name comes from (1) the sign-in passed
+   with the letter when it was opened from a patient record, (2) the Stoma
+   Roster tab, (3) this browser's Stoma Roster sign-in; it is checked again
+   whenever this tab is used. Editing another nurse's saved letter signs the
+   edit with YOUR name and saves it as a new letter (the original is untouched). */
+(function(){
+  var field=document.querySelector('.fld-name');
+  if(!field)return;
+  field.readOnly=true;field.setAttribute('aria-readonly','true');
+  field.title='Signed automatically with the signed-in nurse’s name — it cannot be changed here.';
+  var token=new URLSearchParams(location.search).get('record');
+  var snap=null;try{snap=token?JSON.parse(sessionStorage.getItem('stoma-discharge:'+token)||'null'):null;}catch(e){}
+  var notes=document.getElementById('letter-notes');
+  var CORE=['Jacqueline Sammut','Jason Fenech','Lorraine Stivala','Tracey Galea','Erika Psaila','Katrina Gauci'];
+  function esc(t){return String(t||'').replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+  function canonical(n){n=String(n||'').trim();return /tracey|galea|bartolo/i.test(n)?'Tracey Galea':n;}
+  function nameFromEmail(email){
+    var local=String(email||'').split('@')[0];if(!local)return '';
+    var letters=local.replace(/[^a-z]/gi,'').toLowerCase();
+    for(var i=0;i<CORE.length;i++){if(CORE[i].replace(/[^a-z]/gi,'').toLowerCase()===letters)return CORE[i];}
+    return canonical(local.replace(/\d+/g,'').replace(/[._-]+/g,' ').trim().split(/\s+/).map(function(w){return w?w.charAt(0).toUpperCase()+w.slice(1).toLowerCase():'';}).join(' '));
+  }
+  function fromStoredLogin(){
+    try{
+      for(var i=0;i<localStorage.length;i++){
+        var k=localStorage.key(i);if(!/^sb-.+-auth-token$/.test(k||''))continue;
+        var st=JSON.parse(localStorage.getItem(k)||'null'),u=st&&(st.user||(st.currentSession&&st.currentSession.user));
+        if(!u)continue;
+        var full=String((u.user_metadata&&u.user_metadata.full_name)||'').trim();
+        return (full&&full.indexOf('@')<0?canonical(full):'')||nameFromEmail(u.email);
+      }
+    }catch(e){}
+    return '';
+  }
+  function askRoster(){
+    return new Promise(function(resolve){
+      var settled=false;function done(v){if(!settled){settled=true;resolve(String(v||'').trim());}}
+      setTimeout(function(){done('');},5000);
+      try{
+        var host=window.parent!==window?window.parent:window.opener;
+        if(host&&!host.closed&&typeof host.getDischargeSigner==='function'){Promise.resolve(host.getDischargeSigner()).then(done,function(){done('');});return;}
+      }catch(e){}
+      done('');
+    });
+  }
+  function renderNotes(){
+    if(!notes)return;
+    var html='',ed=snap&&snap.editing,when=ed?(ed.letterDate||ed.savedOn||''):'';
+    if(ed&&ed.own)html+='<div class="ln ln-info">✏️ You are editing your own letter'+(when?' of '+esc(when):'')+'. Your changes are saved to it.</div>';
+    else if(ed){
+      var who=esc(ed.authorName||'another nurse');
+      html+='<div class="ln ln-copy">✏️ You are editing <b>'+who+'</b>’s letter'+(when?' of '+esc(when):'')+'. Your changes are saved as a <b>new letter signed by '+esc(field.value||'you')+'</b> — '+who+'’s letter stays exactly as it was.</div>';
+    }
+    if(!field.value)html+='<div class="ln ln-warn">⚠ Not signed yet: the signature is always the nurse signed in to Stoma Roster. Sign in there (in this browser), then come back to this tab.</div>';
+    notes.innerHTML=html;notes.hidden=!html;
+  }
+  function show(name){
+    name=canonical(name);
+    if(name&&field.value!==name){field.value=name;try{field.dispatchEvent(new Event('change',{bubbles:true}));}catch(e){}}
+    field.placeholder=field.value?'':'Sign in to Stoma Roster to sign';
+    window.dischargeSigner=field.value;
+    renderNotes();
+  }
+  function refresh(){askRoster().then(function(n){show(n||fromStoredLogin()||(snap&&snap.signer&&snap.signer.name)||'');});}
+  // Straight away (no "loading"): the sign-in passed in or kept by this browser;
+  // then the Stoma Roster tab confirms who is signed in now.
+  show((snap&&snap.signer&&snap.signer.name)||fromStoredLogin());
+  refresh();
+  window.addEventListener('focus',refresh);
+})();
 </script>
 <script>
 /* Autosave to the patient record: the letter saves on every change (debounced),
@@ -3103,7 +3168,9 @@
   });
   window.autosaveDischargeNow=saveNow;      // Download / Email / Print can force a save first
   setStatus('Changes save automatically','info');
-  schedule(1600);                           // save once shortly after the letter is first built
+  // A new letter is saved once shortly after it is first built. A saved letter
+  // opened to edit is only saved after a real change (opening it changes nothing).
+  if(!new URLSearchParams(location.search).get('editLetter'))schedule(1600);
 })();
 </script>
 </body>
