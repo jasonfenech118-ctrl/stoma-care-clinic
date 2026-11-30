@@ -3630,33 +3630,60 @@ const safeAuthStorage=(()=>{
 })();
 /* Short-lived read cache to cut Supabase egress. Several screens read the same
    table (often the whole register) within seconds of each other; identical GET
-   reads are answered from memory for up to 2 minutes. Any write (POST/PATCH/
-   DELETE, including RPCs) clears the whole cache, and a realtime "changed"
-   broadcast clears that table, so other people's edits still show at once.
+   reads are answered from memory for up to 2 minutes. Identical in-flight reads share one request. Clinical writes invalidate the
+   cache before and after the operation, and a realtime "changed" broadcast
+   clears that table. Verified read-only RPCs do not invalidate cached reads.
    Memory only — nothing is kept in browser storage. */
 const sbReadCache=(()=>{
-  const TTL=2*60*1000,MAX=150,map=new Map();
+  const TTL=2*60*1000,MAX=150,map=new Map(),pending=new Map();
+  let epoch=0;
   const tableOf=u=>{const m=String(u).match(/\/rest\/v1\/([^?\/]+)/);return m?m[1]:'';};
-  const clear=table=>{if(!table){map.clear();return;}for(const[k,v]of map)if(v.table===table)map.delete(k);};
-  const hdr=(h,n)=>{try{return (h?(h instanceof Headers?h.get(n):(h[n]||h[n.toLowerCase()])):'')||'';}catch(e){return '';}};
+  const clear=table=>{
+    epoch++;
+    if(!table){map.clear();pending.clear();return;}
+    for(const[k,v]of map)if(v.table===table)map.delete(k);
+    for(const[k,v]of pending)if(v.table===table)pending.delete(k);
+  };
+  const makeResponse=hit=>new Response(hit.body,{status:hit.status,statusText:hit.statusText,headers:hit.headers});
   async function cachedFetch(input,init){
     const url=typeof input==='string'?input:(input&&input.url)||String(input);
     const method=String((init&&init.method)||(input&&input.method)||'GET').toUpperCase();
     if(!/\/rest\/v1\//.test(url))return fetch(input,init);
-    if(method!=='GET'&&method!=='HEAD'){clear();return fetch(input,init);}
-    const h=init&&init.headers;
-    const key=method+' '+url+'|'+hdr(h,'Range')+'|'+hdr(h,'Accept')+'|'+hdr(h,'Prefer')+'|'+String(hdr(h,'Authorization')).slice(-24);
-    const hit=map.get(key);
-    if(hit&&Date.now()-hit.at<TTL)return new Response(hit.body,{status:hit.status,statusText:hit.statusText,headers:hit.headers});
-    const res=await fetch(input,init);
-    if((res.status===200||res.status===206)&&method==='GET'){
-      try{
-        const body=await res.clone().text();
-        if(map.size>=MAX)map.delete(map.keys().next().value);
-        map.set(key,{at:Date.now(),table:tableOf(url),body,status:res.status,statusText:res.statusText,headers:[...res.headers.entries()]});
-      }catch(e){}
+    if(method!=='GET'&&method!=='HEAD'){
+      // This verified STABLE RPC only reads documentation dates. The access
+      // recording RPC writes the access audit, not clinical tables.
+      if(method==='POST'&&/\/rest\/v1\/rpc\/patient_documentation_dates(?:\?|$)/.test(url))return fetch(input,init);
+      if(method==='POST'&&/\/rest\/v1\/rpc\/record_clinic_app_access(?:\?|$)/.test(url)){
+        clear('clinic_app_access');try{return await fetch(input,init);}finally{clear('clinic_app_access');}
+      }
+      clear();try{return await fetch(input,init);}finally{clear();}
     }
-    return res;
+    // Preserve independent cancellation, and avoid sharing unknown Request options.
+    if(method!=='GET'||typeof input!=='string'||(init&&init.signal))return fetch(input,init);
+    const table=tableOf(url);
+    const key=method+' '+url+'|'+JSON.stringify([...new Headers(init&&init.headers).entries()].sort());
+    const hit=map.get(key);
+    if(hit&&Date.now()-hit.at<TTL)return makeResponse(hit);
+    const existing=pending.get(key);
+    if(existing)return (await existing.promise).clone();
+    const started=epoch;
+    const entry={table,promise:null};
+    entry.promise=(async()=>{
+      const res=await fetch(input,init);
+      if(res.status===200||res.status===206){
+        try{
+          const body=await res.clone().text();
+          if(started===epoch){
+            if(map.size>=MAX)map.delete(map.keys().next().value);
+            map.set(key,{at:Date.now(),table,body,status:res.status,statusText:res.statusText,headers:[...res.headers.entries()]});
+          }
+        }catch(e){}
+      }
+      return res;
+    })();
+    pending.set(key,entry);
+    try{return (await entry.promise).clone();}
+    finally{if(pending.get(key)===entry)pending.delete(key);}
   }
   return {fetch:cachedFetch,clear};
 })();
@@ -3665,7 +3692,8 @@ const SB=supabase.createClient(
   'sb_publishable_o3y-iFcJ80dKRfrHA3mHuw_XI2qqjvS',
   {auth:{storage:safeAuthStorage,persistSession:true,autoRefreshToken:true},global:{fetch:(...a)=>sbReadCache.fetch(...a)}}
 );
-try{SB.auth.onAuthStateChange(()=>sbReadCache.clear());}catch(e){}
+let sbCacheSessionToken;
+try{SB.auth.onAuthStateChange((event,session)=>{const token=session?.access_token||null;if(event==='SIGNED_OUT'||token!==sbCacheSessionToken){sbCacheSessionToken=token;sbReadCache.clear();}});}catch(e){}
 
 let holidays={},staffList=[],rCache={};
 let curMonth=new Date();curMonth.setDate(1);
@@ -4169,7 +4197,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.11.29-941';
+const APP_BUILD='2026.11.30-942';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
