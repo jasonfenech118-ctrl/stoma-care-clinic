@@ -266,6 +266,15 @@
   .wz-check input{width:18px;height:18px;flex:none}
   .wz-check.sel{border-color:var(--blue);background:var(--fill)}
   .wz-hint{font-size:12.5px;color:#c0392b;margin:6px 0 0}
+  /* every entry is required: a red * on each, red outline + list when Next is pressed too early */
+  .wz-req{color:#c0392b;font-weight:800}
+  .wz-field input.wz-invalid,.wz-field select.wz-invalid,.wz-field textarea.wz-invalid{border-color:#c0392b !important;box-shadow:0 0 0 2px rgba(192,57,43,.15)}
+  .wz-cap.wz-invalid{color:#c0392b;font-weight:700}
+  .wz-missing{margin:12px 0 0;padding:10px 12px;border:1px solid #f5c2bc;background:#fdf1ef;border-radius:9px;color:#8f2a1f;font-family:var(--sans);font-size:13px}
+  .wz-missing ul{margin:6px 0 0;padding-left:18px}
+  .wz-record-tab .wz-tab-mark{margin-left:6px;font-weight:800}
+  .wz-record-tab .wz-tab-mark.done{color:#15803d}
+  .wz-record-tab .wz-tab-mark.todo{color:#c0392b}
   .wz-added{display:flex;flex-direction:column;gap:6px;margin:2px 0 10px}
   .wz-added-item{display:flex;justify-content:space-between;align-items:center;gap:10px;font-family:var(--sans);font-size:13.5px;background:var(--navy);border:1.5px solid var(--navy);border-radius:10px;padding:10px 13px;color:#fff;font-weight:700}
   .wz-added-item button{border:none;background:none;color:rgba(255,255,255,.7);font-weight:700;font-size:15px;cursor:pointer;line-height:1;padding:0 4px}
@@ -391,7 +400,7 @@
   <!-- Guided setup wizard (shown on load) -->
   <div id="wizard" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="wzTitle">
     <div class="modal-card wz-card">
-      <button class="modal-x" onclick="closeWizard()" aria-label="Close" title="Close without saving">&times;</button>
+      <button class="modal-x" onclick="closeWizardAsk()" aria-label="Close" title="Close without saving">&times;</button>
       <div class="wz-head">
         <div class="wz-step">Step <span id="wzNum">1</span> of <span id="wzTotal">6</span></div>
         <h2 id="wzTitle">Stoma type</h2>
@@ -506,7 +515,7 @@
 
 <!-- Client-side PDF generation for the Send to Email button -->
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
-<script src="assets/discharge-record.js?v=2026.11.01-708"></script>
+<script src="assets/discharge-record.js?v=2026.11.30-945"></script>
 <script>
   // ============================================================
   //  Stoma Discharge Letter — wizard-led appliance workflow
@@ -1130,7 +1139,7 @@
       skinRedness:"no",
       mucocutaneousSeparation:"no", mucoSepFrom:"", mucoSepTill:"", mucoSepTreatment:"", mucoSepTreatmentOther:"",
       teaching:"", teachingWith:"",
-      urostomyStents:"no", rodInSitu:"no", rodRemovalDate:"", rodRemovedDate:"", rodFromRecord:false, mucusFistula:"", mucusFistulaLocations:[],
+      urostomyStents:"", rodInSitu:"no", rodRemovalDate:"", rodRemovedDate:"", rodFromRecord:false, mucusFistula:"", mucusFistulaLocations:[],
       system:"", onePieceIdx:"", onePieceSize:"", onePieceOutlet:"",
       baseplateIdx:"", baseplateSize:"", nextChange:"", nextChangeLater:"", bagIdx:"", bagOutlet:"", bagsShowAll:false,
       accessories:[], fillerFrom:"", fillerTo:"",
@@ -1211,8 +1220,21 @@
     return wtext('title_' + step) || step;
   }
 
-  function openWizard(){ wzStep = 0; renderWizard(); document.getElementById('wizard').classList.add('open'); }
+  function openWizard(){ wzStep = 0; wzShowMissing = false; renderWizard(); document.getElementById('wizard').classList.add('open'); }
   function closeWizard(){ document.getElementById('wizard').classList.remove('open'); }
+  // As entries are filled in, their red outlines and the list update straight away.
+  (function(){
+    var body = document.getElementById('wzBody'); if(!body) return;
+    var upd = function(){ if(wzShowMissing) wzMarkMissing(); };
+    body.addEventListener('input', upd); body.addEventListener('change', upd);
+  })();
+  // The × button: the letter keeps [gaps] for anything not answered, so say so first.
+  function closeWizardAsk(){
+    var steps = stepsForWizard(), open = [];
+    steps.forEach(function(st){ wzMissing(st).forEach(function(x){ if(open.length < 6) open.push(x.label); }); });
+    if(open.length && !recordLoadError && !confirm('These required entries are still empty:\n\n• '+open.join('\n• ')+'\n\nClose anyway? The letter will show [ ] gaps for them until they are filled in.')) return;
+    closeWizard();
+  }
 
   function _opt(list, val){
     return list.map(function(x){ return '<option'+(x===val?' selected':'')+'>'+_esc(x)+'</option>'; }).join('');
@@ -1287,7 +1309,7 @@
     if(step==='recordReview')return recordedReviewHTML();
     if(step==='recordAssessment')return recordedAssessmentHTML();
     if(step === "type"){
-      return ['colostomy','ileostomy','urostomy'].map(function(t){
+      return '<p class="wz-cap" data-req="type">Choose the stoma type'+WZ_REQ+'</p>' + ['colostomy','ileostomy','urostomy'].map(function(t){
         var lab = t.charAt(0).toUpperCase()+t.slice(1);
         return '<button class="wz-choice'+(WZ.type===t?' sel':'')+'" onclick="wzPick(\'type\',\''+t+'\')">'+lab+'</button>';
       }).join('') + '<p class="wz-hint" id="wzHint" style="display:none">Please choose a stoma type to continue.</p>';
@@ -1295,52 +1317,54 @@
     if(step === "subtype"){
       var list = SUBTYPES[WZ.type] || [];
       var caption = WZ.type === 'colostomy' ? wtext('cap_subtypeColostomy') : wtext('cap_subtypeIleostomy');
-      return '<p class="wz-cap">'+caption+'</p>'
+      return '<p class="wz-cap" data-req="subtype">'+caption+WZ_REQ+'</p>'
         + list.map(function(s){
             return '<button class="wz-choice'+(WZ.subtype===s.v?' sel':'')+'" onclick="wzPick(\'subtype\',\''+s.v+'\')">'+_esc(s.label)+'</button>';
           }).join('')
         + '<p class="wz-hint" id="wzHint" style="display:none">Please choose a sub-type to continue.</p>';
     }
     if(step === "patient"){
-      return '<div class="wz-field"><label>Title</label><select onchange="WZ.title=this.value"><option value=""></option>'
+      return '<div class="wz-field"><label>Title'+WZ_REQ+'</label><select data-req="title" required aria-required="true" onchange="WZ.title=this.value"><option value=""></option>'
         + _opt(["Mr","Ms","Mrs","Sr"], WZ.title) + '</select></div>'
-        + '<div class="wz-row"><div class="wz-field"><label>First name</label><input value="'+_esc(WZ.fname)+'" oninput="WZ.fname=this.value"></div>'
-        + '<div class="wz-field"><label>Surname</label><input value="'+_esc(WZ.sname)+'" oninput="WZ.sname=this.value"></div></div>'
-        + '<div class="wz-field"><label>ID number</label><input value="'+_esc(WZ.id)+'" oninput="WZ.id=this.value"></div>';
+        + '<div class="wz-row"><div class="wz-field"><label>First name'+WZ_REQ+'</label><input data-req="fname" required aria-required="true" value="'+_esc(WZ.fname)+'" oninput="WZ.fname=this.value"></div>'
+        + '<div class="wz-field"><label>Surname'+WZ_REQ+'</label><input data-req="sname" required aria-required="true" value="'+_esc(WZ.sname)+'" oninput="WZ.sname=this.value"></div></div>'
+        + '<div class="wz-field"><label>ID number'+WZ_REQ+'</label><input data-req="id" required aria-required="true" value="'+_esc(WZ.id)+'" oninput="WZ.id=this.value"></div>';
     }
     if(step === "surgery"){
-      return '<div class="wz-field"><label>Procedure / operation</label><input value="'+_esc(WZ.procedure)+'" oninput="WZ.procedure=this.value" placeholder="e.g. anterior resection with formation of colostomy"></div>'
-        + '<div class="wz-field"><label>Date of surgery</label><input type="date" value="'+_esc(WZ.opdate)+'" oninput="WZ.opdate=this.value"></div>'
-        + '<div class="inline-row"><div class="wz-field"><label>Consultant</label><input list="wzCons" value="'+_esc(WZ.consultant)+'" oninput="WZ.consultant=this.value" placeholder="e.g. Mr M Zammit Vincenti"></div><button type="button" class="mini-btn" onclick="saveConsultantFromWizard()">+ Save</button></div>' + _dl("wzCons", consultants());
+      return '<div class="wz-field"><label>Procedure / operation'+WZ_REQ+'</label><input data-req="procedure" required aria-required="true" value="'+_esc(WZ.procedure)+'" oninput="WZ.procedure=this.value" placeholder="e.g. anterior resection with formation of colostomy"></div>'
+        + '<div class="wz-field"><label>Date of surgery'+WZ_REQ+'</label><input data-req="opdate" required aria-required="true" type="date" value="'+_esc(WZ.opdate)+'" oninput="WZ.opdate=this.value" onchange="WZ.opdate=this.value"></div>'
+        + '<div class="inline-row"><div class="wz-field"><label>Consultant'+WZ_REQ+'</label><input data-req="consultant" required aria-required="true" list="wzCons" value="'+_esc(WZ.consultant)+'" oninput="WZ.consultant=this.value" placeholder="e.g. Mr M Zammit Vincenti"></div><button type="button" class="mini-btn" onclick="saveConsultantFromWizard()">+ Save</button></div>' + _dl("wzCons", consultants());
     }
     if(step === "stoma"){
-      var html = '<p class="wz-cap">Is the stoma a healthy colour?</p>'
+      var html = '<p class="wz-cap" data-req="stomaColourHealthy">Is the stoma a healthy colour?'+WZ_REQ+'</p>'
         + '<button class="wz-choice'+(WZ.stomaColourHealthy==='yes'?' sel':'')+'" onclick="WZ.stomaColourHealthy=\'yes\'; WZ.stomaColour=\'healthy\'; renderWizard();">Yes</button>'
         + '<button class="wz-choice'+(WZ.stomaColourHealthy==='no'?' sel':'')+'" onclick="WZ.stomaColourHealthy=\'no\'; WZ.stomaColour=\'\'; renderWizard();">No</button>';
       if(WZ.stomaColourHealthy === 'no'){
-        html += '<div class="wz-field"><label>Elaborate on stoma colour</label><input value="'+_esc(WZ.stomaColour)+'" oninput="WZ.stomaColour=this.value" placeholder="e.g. dusky, pale, dark red"></div>';
+        html += '<div class="wz-field"><label>Elaborate on stoma colour'+WZ_REQ+'</label><input data-req="stomaColour" required aria-required="true" value="'+_esc(WZ.stomaColour)+'" oninput="WZ.stomaColour=this.value" placeholder="e.g. dusky, pale, dark red"></div>';
       }
-      html += '<p class="wz-cap">Is the stoma functioning well?</p>'
+      html += '<p class="wz-cap" data-req="stomaFunctionWell">Is the stoma functioning well?'+WZ_REQ+'</p>'
         + '<button class="wz-choice'+(WZ.stomaFunctionWell==='yes'?' sel':'')+'" onclick="WZ.stomaFunctionWell=\'yes\'; WZ.stomaFunction=\'functioning well\'; renderWizard();">Yes</button>'
         + '<button class="wz-choice'+(WZ.stomaFunctionWell==='no'?' sel':'')+'" onclick="WZ.stomaFunctionWell=\'no\'; WZ.stomaFunction=\'\'; renderWizard();">No</button>';
       if(WZ.stomaFunctionWell === 'no'){
-        html += '<div class="wz-field"><label>Elaborate on stoma function</label><input value="'+_esc(WZ.stomaFunction)+'" oninput="WZ.stomaFunction=this.value" placeholder="e.g. high output, minimal output, non-functioning"></div>';
+        html += '<div class="wz-field"><label>Elaborate on stoma function'+WZ_REQ+'</label><input data-req="stomaFunction" required aria-required="true" value="'+_esc(WZ.stomaFunction)+'" oninput="WZ.stomaFunction=this.value" placeholder="e.g. high output, minimal output, non-functioning"></div>';
       }
-      html += '<p class="wz-cap">Is the stoma retracted?</p>'
+      html += '<p class="wz-cap" data-req="stomaRetraction">Is the stoma retracted?'+WZ_REQ+'</p>'
         + '<button class="wz-choice'+(WZ.stomaRetraction==='yes'?' sel':'')+'" onclick="wzSetRetraction(\'yes\')">Yes</button>'
         + '<button class="wz-choice'+(WZ.stomaRetraction==='no'?' sel':'')+'" onclick="wzSetRetraction(\'no\')">No</button>';
       if(WZ.type === 'urostomy'){
-        html += '<label class="wz-check'+(WZ.urostomyStents==='yes'?' sel':'')+'"><input type="checkbox"'+_checked(WZ.urostomyStents)+' onchange="WZ.urostomyStents=this.checked?\'yes\':\'no\'"> Urostomy stents in situ</label>';
+        html += '<p class="wz-cap" data-req="urostomyStents">Are urostomy stents in situ?'+WZ_REQ+'</p>'
+          + '<button class="wz-choice'+(WZ.urostomyStents==='yes'?' sel':'')+'" onclick="WZ.urostomyStents=\'yes\'; renderWizard();">Yes</button>'
+          + '<button class="wz-choice'+(WZ.urostomyStents==='no'?' sel':'')+'" onclick="WZ.urostomyStents=\'no\'; renderWizard();">No</button>';
       }
       return html;
     }
     if(step === "mucusFistula"){
-      var html = '<p class="wz-cap">Mucus fistula present?</p>'
+      var html = '<p class="wz-cap" data-req="mucusFistula">Mucus fistula present?'+WZ_REQ+'</p>'
         + '<button class="wz-choice'+(WZ.mucusFistula==='yes'?' sel':'')+'" onclick="wzMfSetPresent(\'yes\')">Yes</button>'
         + '<button class="wz-choice'+(WZ.mucusFistula==='no'?' sel':'')+'" onclick="wzMfSetPresent(\'no\')">No</button>';
       if(WZ.mucusFistula === 'yes'){
         WZ.mucusFistulaLocations.forEach(function(loc, i){
-          html += '<div class="inline-row"><div class="wz-field"><label>Location'+(WZ.mucusFistulaLocations.length>1?' '+(i+1):'')+'</label>'
+          html += '<div class="inline-row"><div class="wz-field"><label>Location'+(WZ.mucusFistulaLocations.length>1?' '+(i+1):'')+WZ_REQ+'</label>'
             + _mfLocationSelect(i, loc) + '</div>'
             + (WZ.mucusFistulaLocations.length>1 ? '<button type="button" class="mini-btn" onclick="wzMfRemove('+i+')">Remove</button>' : '')
             + '</div>';
@@ -1353,28 +1377,28 @@
       return html;
     }
     if(step === "skin"){
-      var html = '<p class="wz-cap">Is the peristomal skin healthy?</p>'
+      var html = '<p class="wz-cap" data-req="skinHealthy">Is the peristomal skin healthy?'+WZ_REQ+'</p>'
         + '<button class="wz-choice'+(WZ.skinHealthy==='yes'?' sel':'')+'" onclick="WZ.skinHealthy=\'yes\'; WZ.peristomalSkin=\'intact\'; WZ.skinExcoriation=\'no\'; WZ.skinRedness=\'no\'; WZ.mucocutaneousSeparation=\'no\'; renderWizard();">Yes</button>'
         + '<button class="wz-choice'+(WZ.skinHealthy==='no'?' sel':'')+'" onclick="WZ.skinHealthy=\'no\'; WZ.peristomalSkin=\'\'; renderWizard();">No</button>';
       if(WZ.skinHealthy === 'no'){
-        html += '<div class="wz-field"><label>Peristomal skin</label><input value="'+_esc(WZ.peristomalSkin)+'" oninput="WZ.peristomalSkin=this.value" placeholder="e.g. excoriated, red, macerated"></div>'
+        html += '<div class="wz-field"><label>Peristomal skin'+WZ_REQ+'</label><input data-req="peristomalSkin" required aria-required="true" value="'+_esc(WZ.peristomalSkin)+'" oninput="WZ.peristomalSkin=this.value" placeholder="e.g. excoriated, red, macerated"></div>'
           + '<label class="wz-check'+(WZ.skinExcoriation==='yes'?' sel':'')+'"><input type="checkbox"'+_checked(WZ.skinExcoriation)+' onchange="WZ.skinExcoriation=this.checked?\'yes\':\'no\'; renderWizard();"> Excoriation present</label>';
         if(WZ.skinExcoriation === 'yes'){
-          html += '<div class="wz-field"><label>Treated with</label><select onchange="WZ.skinExcoriationTreatment=this.value; renderWizard();">'
+          html += '<div class="wz-field"><label>Treated with'+WZ_REQ+'</label><select data-req="skinExcoriationTreatment" required aria-required="true" onchange="WZ.skinExcoriationTreatment=this.value; renderWizard();">'
             + '<option value=""'+(WZ.skinExcoriationTreatment===''?' selected':'')+'></option>'
             + '<option value="Stoma powder"'+(WZ.skinExcoriationTreatment==='Stoma powder'?' selected':'')+'>Stoma powder</option>'
             + '<option value="Other"'+(WZ.skinExcoriationTreatment==='Other'?' selected':'')+'>Other</option>'
             + '</select></div>';
           if(WZ.skinExcoriationTreatment === 'Other'){
-            html += '<div class="wz-field"><label>Specify treatment</label><input value="'+_esc(WZ.skinExcoriationTreatmentOther)+'" oninput="WZ.skinExcoriationTreatmentOther=this.value" placeholder="e.g. hydrocolloid dressing"></div>';
+            html += '<div class="wz-field"><label>Specify treatment'+WZ_REQ+'</label><input data-req="skinExcoriationTreatmentOther" required aria-required="true" value="'+_esc(WZ.skinExcoriationTreatmentOther)+'" oninput="WZ.skinExcoriationTreatmentOther=this.value" placeholder="e.g. hydrocolloid dressing"></div>';
           }
         }
         html += '<label class="wz-check'+(WZ.skinRedness==='yes'?' sel':'')+'"><input type="checkbox"'+_checked(WZ.skinRedness)+' onchange="WZ.skinRedness=this.checked?\'yes\':\'no\'"> Redness present</label>'
           + '<label class="wz-check'+(WZ.mucocutaneousSeparation==='yes'?' sel':'')+'"><input type="checkbox"'+_checked(WZ.mucocutaneousSeparation)+' onchange="WZ.mucocutaneousSeparation=this.checked?\'yes\':\'no\'; renderWizard();"> Mucocutaneous separation present</label>';
         if(WZ.mucocutaneousSeparation === 'yes'){
-          html += '<div class="wz-row"><div class="wz-field"><label>From (o\'clock)</label><input value="'+_esc(WZ.mucoSepFrom)+'" oninput="WZ.mucoSepFrom=this.value" placeholder="e.g. 2"></div>'
-            + '<div class="wz-field"><label>Till (o\'clock)</label><input value="'+_esc(WZ.mucoSepTill)+'" oninput="WZ.mucoSepTill=this.value" placeholder="e.g. 4"></div></div>'
-            + '<div class="wz-field"><label>Treated with</label><select onchange="WZ.mucoSepTreatment=this.value; renderWizard();">'
+          html += '<div class="wz-row"><div class="wz-field"><label>From (o\'clock)'+WZ_REQ+'</label><input data-req="mucoSepFrom" required aria-required="true" value="'+_esc(WZ.mucoSepFrom)+'" oninput="WZ.mucoSepFrom=this.value" placeholder="e.g. 2"></div>'
+            + '<div class="wz-field"><label>Till (o\'clock)'+WZ_REQ+'</label><input data-req="mucoSepTill" required aria-required="true" value="'+_esc(WZ.mucoSepTill)+'" oninput="WZ.mucoSepTill=this.value" placeholder="e.g. 4"></div></div>'
+            + '<div class="wz-field"><label>Treated with'+WZ_REQ+'</label><select data-req="mucoSepTreatment" required aria-required="true" onchange="WZ.mucoSepTreatment=this.value; renderWizard();">'
             + '<option value=""'+(WZ.mucoSepTreatment===''?' selected':'')+'></option>'
             + '<option value="Orabase"'+(WZ.mucoSepTreatment==='Orabase'?' selected':'')+'>Orabase</option>'
             + '<option value="Stoma powder"'+(WZ.mucoSepTreatment==='Stoma powder'?' selected':'')+'>Stoma powder</option>'
@@ -1382,56 +1406,56 @@
             + '<option value="Other"'+(WZ.mucoSepTreatment==='Other'?' selected':'')+'>Other</option>'
             + '</select></div>';
           if(WZ.mucoSepTreatment === 'Other'){
-            html += '<div class="wz-field"><label>Specify treatment</label><input value="'+_esc(WZ.mucoSepTreatmentOther)+'" oninput="WZ.mucoSepTreatmentOther=this.value" placeholder="e.g. silver dressing"></div>';
+            html += '<div class="wz-field"><label>Specify treatment'+WZ_REQ+'</label><input data-req="mucoSepTreatmentOther" required aria-required="true" value="'+_esc(WZ.mucoSepTreatmentOther)+'" oninput="WZ.mucoSepTreatmentOther=this.value" placeholder="e.g. silver dressing"></div>';
           }
         }
       }
       return html;
     }
     if(step === "teaching"){
-      var html = '<p class="wz-cap">Was a teaching session carried out?</p>'
+      var html = '<p class="wz-cap" data-req="teaching">Was a teaching session carried out?'+WZ_REQ+'</p>'
         + '<button class="wz-choice'+(WZ.teaching==='yes'?' sel':'')+'" onclick="WZ.teaching=\'yes\'; renderWizard();">Yes</button>'
         + '<button class="wz-choice'+(WZ.teaching==='no'?' sel':'')+'" onclick="WZ.teaching=\'no\'; renderWizard();">No</button>';
       if(WZ.teaching === 'yes'){
-        html += '<div class="wz-field"><label>Teaching session with</label><input value="'+_esc(WZ.teachingWith)+'" oninput="WZ.teachingWith=this.value" placeholder="patient, wife, husband, relatives"></div>';
+        html += '<div class="wz-field"><label>Teaching session with'+WZ_REQ+'</label><input data-req="teachingWith" required aria-required="true" value="'+_esc(WZ.teachingWith)+'" oninput="WZ.teachingWith=this.value" placeholder="patient, wife, husband, relatives"></div>';
       }
       return html;
     }
     if(step === "system"){
-      return '<p class="wz-cap">'+_esc(wtext('cap_system'))+'</p>'
+      return '<p class="wz-cap" data-req="system">'+_esc(wtext('cap_system'))+WZ_REQ+'</p>'
         + '<button class="wz-choice'+(WZ.system==='one'?' sel':'')+'" onclick="wzPick(\'system\',\'one\')">One-piece<small>flange and pouch are a single unit</small></button>'
         + '<button class="wz-choice'+(WZ.system==='two'?' sel':'')+'" onclick="wzPick(\'system\',\'two\')">Two-piece<small>separate flange and bag</small></button>'
         + '<p class="wz-hint" id="wzHint" style="display:none">Please choose one-piece or two-piece to continue.</p>';
     }
     if(step === "appliance"){
-      return '<p class="wz-cap">Choose the one-piece pouch. Items matching the selected stoma type are shown first; items with unknown outlet remain available for confirmation.</p>'
+      return '<p class="wz-cap" data-req="onePieceIdx">Choose the one-piece pouch. Items matching the selected stoma type are shown first; items with unknown outlet remain available for confirmation.'+WZ_REQ+'</p>'
         + _catalogueButtons('onePiece','onePieceIdx');
     }
     if(step === "onePieceSize"){
       var selectedOne = CAT.onePiece[parseInt(WZ.onePieceIdx,10)] || null;
       var sizes = selectedOne ? (selectedOne.sizes || []) : [];
-      var html = '<p class="wz-cap">Choose the size for '+_esc(selectedOne ? selectedOne.label : '')+':</p>';
+      var html = '<p class="wz-cap" data-req="onePieceSize">Choose the size for '+_esc(selectedOne ? selectedOne.label : '')+':'+WZ_REQ+'</p>';
       sizes.forEach(function(s){
         html += '<button class="wz-choice'+(WZ.onePieceSize===s?' sel':'')+'" onclick="WZ.onePieceSize=\''+s+'\'; renderWizard();">'+_esc(s)+'mm</button>';
       });
       return html;
     }
     if(step === "baseplate"){
-      return '<p class="wz-cap">Choose the two-piece flange:</p>'
+      return '<p class="wz-cap" data-req="baseplateIdx">Choose the two-piece flange:'+WZ_REQ+'</p>'
         + _catalogueButtons('baseplates','baseplateIdx');
     }
     if(step === "flangeSize"){
       var selBase = CAT.baseplates[parseInt(WZ.baseplateIdx,10)] || null;
       var bSizes = selBase ? (selBase.sizes || []) : [];
-      var html = '<p class="wz-cap">Choose the size for '+_esc(selBase ? selBase.label : '')+':</p>';
+      var html = '<p class="wz-cap" data-req="baseplateSize">Choose the size for '+_esc(selBase ? selBase.label : '')+':'+WZ_REQ+'</p>';
       bSizes.forEach(function(s){
         html += '<button class="wz-choice'+(WZ.baseplateSize===s?' sel':'')+'" onclick="WZ.baseplateSize=\''+s+'\'; renderWizard();">'+_esc(s)+'mm</button>';
       });
       return html;
     }
     if(step === "flangeDue"){
-      var html = '<p class="wz-cap">When is the next flange change due?</p>'
-        + '<div class="wz-field"><label>Date of next change</label><input type="date" value="'+_esc(WZ.nextChange)+'" oninput="WZ.nextChange=this.value; WZ.nextChangeLater=\'\';"></div>'
+      var html = '<p class="wz-cap" data-req="nextChange">When is the next flange change due?'+WZ_REQ+'</p>'
+        + '<div class="wz-field"><label>Date of next change</label><input data-req="nextChange" type="date" value="'+_esc(WZ.nextChange)+'" oninput="WZ.nextChange=this.value; WZ.nextChangeLater=\'\';" onchange="WZ.nextChange=this.value; WZ.nextChangeLater=\'\';"></div>'
         + '<button class="wz-choice'+(WZ.nextChangeLater==='yes'?' sel':'')+'" onclick="WZ.nextChangeLater=\'yes\'; WZ.nextChange=\'\'; renderWizard();">Later date<small>leave blank — the letter shows a line to write the date by hand</small></button>';
       return html;
     }
@@ -1454,14 +1478,14 @@
       var toggle = lockHollister ? '' :
         '<label class="wz-check'+(WZ.bagsShowAll?' sel':'')+'" style="margin-top:6px"><input type="checkbox"'+(WZ.bagsShowAll?' checked':'')+' onchange="WZ.bagsShowAll=this.checked; renderWizard();"> Show all bag types (clinical override)</label>';
 
-      return '<p class="wz-cap">'+_esc(note)+'</p>'
+      return '<p class="wz-cap" data-req="bagIdx">'+_esc(note)+WZ_REQ+'</p>'
         + _bagButtons()
         + toggle;
     }
     if(step === "accessories"){
       var accBase = CAT.baseplates[parseInt(WZ.baseplateIdx,10)] || null;
       var accIsStomahesive = accBase && /stomahesive/i.test(accBase.label + " " + (accBase.kind||""));
-      var rows = '<p class="wz-cap">'+_esc(wtext('cap_accessories'))+'</p>'
+      var rows = '<p class="wz-cap" data-req="accessories">'+_esc(wtext('cap_accessories'))+WZ_REQ+'</p>'
         + ACCESSORIES.map(function(a, i){
             if(a === "Stoma powder" && WZ.skinHealthy !== 'no') return '';
             if(a === "Adhesive removal spray" && accIsStomahesive) return '';
@@ -1469,7 +1493,7 @@
             return '<label class="wz-check'+(on?' sel':'')+'"><input type="checkbox"'+(on?' checked':'')+' onchange="wzToggleAcc('+i+', this.checked); this.closest(\'.wz-check\').classList.toggle(\'sel\', this.checked); renderWizard();"> '+_esc(a)+'</label>';
           }).join('');
       if(WZ.accessories.indexOf('Filler paste') >= 0){
-        rows += '<div class="wz-row"><div class="wz-field"><label>Filler paste from</label><input value="'+_esc(WZ.fillerFrom)+'" oninput="WZ.fillerFrom=this.value" placeholder="e.g. 3"></div><div class="wz-field"><label>Filler paste to</label><input value="'+_esc(WZ.fillerTo)+'" oninput="WZ.fillerTo=this.value" placeholder="e.g. 9"></div></div>';
+        rows += '<div class="wz-row"><div class="wz-field"><label>Filler paste from'+WZ_REQ+'</label><input data-req="fillerFrom" required aria-required="true" value="'+_esc(WZ.fillerFrom)+'" oninput="WZ.fillerFrom=this.value" placeholder="e.g. 3"></div><div class="wz-field"><label>Filler paste to'+WZ_REQ+'</label><input data-req="fillerTo" required aria-required="true" value="'+_esc(WZ.fillerTo)+'" oninput="WZ.fillerTo=this.value" placeholder="e.g. 9"></div></div>';
       }
       return rows;
     }
@@ -1487,6 +1511,7 @@
     for(var i=0;i<steps.length;i++){ dots += '<i class="'+(i<wzStep?'done':(i===wzStep?'on':''))+'"></i>'; }
     document.getElementById('wzDots').innerHTML = dots;
     document.getElementById('wzBody').innerHTML = wzStepHTML(step);
+    if(wzShowMissing) wzMarkMissing();
     document.getElementById('wzBack').hidden = (wzStep === 0);
     document.getElementById('wzNext').textContent = (wzStep === steps.length - 1) ? 'Finish' : 'Next';
     document.getElementById('wzNext').disabled = !!recordLoadError;
@@ -1563,7 +1588,7 @@
     MF_LOCATIONS.forEach(function(loc){
       opts += '<option value="'+_esc(loc)+'"'+(val===loc?' selected':'')+'>'+_esc(loc)+'</option>';
     });
-    return '<select onchange="wzMfSetLoc('+i+', this.value)">'+opts+'</select>';
+    return '<select data-req="mfLoc'+i+'" required aria-required="true" onchange="wzMfSetLoc('+i+', this.value)">'+opts+'</select>';
   }
   function wzMfSetPresent(v){
     WZ.mucusFistula = v;
@@ -1582,12 +1607,111 @@
     renderWizard();
   }
 
+  /* Every entry in these questions is required. wzMissing(step) lists what is
+     still empty on a page; Next / Finish stays on the page, outlines each empty
+     entry in red and lists them until they are filled in. */
+  var WZ_REQ = '<span class="wz-req" aria-hidden="true"> *</span>';
+  var wzShowMissing = false;
+  function wzMissing(step){
+    if(step === 'recordReview') return typeof recordedReviewMissing === 'function' ? recordedReviewMissing() : [];
+    if(step === 'recordAssessment') return typeof recordedAssessmentMissing === 'function' ? recordedAssessmentMissing() : [];
+    var m = [];
+    function t(v){ return String(v == null ? '' : v).trim(); }
+    function need(key, label, ok){ if(!ok) m.push({key:key, label:label}); }
+    function yn(v){ return v === 'yes' || v === 'no'; }
+    if(step === 'type') need('type', 'Stoma type', !!WZ.type);
+    else if(step === 'subtype') need('subtype', 'Sub-type', !!WZ.subtype);
+    else if(step === 'patient'){
+      need('title', 'Title', t(WZ.title)); need('fname', 'First name', t(WZ.fname));
+      need('sname', 'Surname', t(WZ.sname)); need('id', 'ID number', t(WZ.id));
+    }
+    else if(step === 'surgery'){
+      need('procedure', 'Procedure / operation', t(WZ.procedure)); need('opdate', 'Date of surgery', t(WZ.opdate));
+      need('consultant', 'Consultant', t(WZ.consultant));
+    }
+    else if(step === 'stoma'){
+      need('stomaColourHealthy', 'Is the stoma a healthy colour?', yn(WZ.stomaColourHealthy));
+      if(WZ.stomaColourHealthy === 'no') need('stomaColour', 'Stoma colour', t(WZ.stomaColour));
+      need('stomaFunctionWell', 'Is the stoma functioning well?', yn(WZ.stomaFunctionWell));
+      if(WZ.stomaFunctionWell === 'no') need('stomaFunction', 'Stoma function', t(WZ.stomaFunction));
+      need('stomaRetraction', 'Is the stoma retracted?', yn(WZ.stomaRetraction));
+      if(WZ.type === 'urostomy') need('urostomyStents', 'Are urostomy stents in situ?', yn(WZ.urostomyStents));
+    }
+    else if(step === 'mucusFistula'){
+      need('mucusFistula', 'Mucus fistula present?', yn(WZ.mucusFistula));
+      if(WZ.mucusFistula === 'yes'){
+        var locs = WZ.mucusFistulaLocations || [];
+        locs.forEach(function(loc, i){ need('mfLoc'+i, 'Mucus fistula location'+(locs.length > 1 ? ' '+(i+1) : ''), t(loc)); });
+      }
+    }
+    else if(step === 'skin'){
+      need('skinHealthy', 'Is the peristomal skin healthy?', yn(WZ.skinHealthy));
+      if(WZ.skinHealthy === 'no'){
+        need('peristomalSkin', 'Peristomal skin', t(WZ.peristomalSkin));
+        if(WZ.skinExcoriation === 'yes'){
+          need('skinExcoriationTreatment', 'Excoriation treated with', t(WZ.skinExcoriationTreatment));
+          if(WZ.skinExcoriationTreatment === 'Other') need('skinExcoriationTreatmentOther', 'Excoriation treatment (specify)', t(WZ.skinExcoriationTreatmentOther));
+        }
+        if(WZ.mucocutaneousSeparation === 'yes'){
+          need('mucoSepFrom', 'Separation from (o\'clock)', t(WZ.mucoSepFrom)); need('mucoSepTill', 'Separation till (o\'clock)', t(WZ.mucoSepTill));
+          need('mucoSepTreatment', 'Separation treated with', t(WZ.mucoSepTreatment));
+          if(WZ.mucoSepTreatment === 'Other') need('mucoSepTreatmentOther', 'Separation treatment (specify)', t(WZ.mucoSepTreatmentOther));
+        }
+      }
+    }
+    else if(step === 'teaching'){
+      need('teaching', 'Was a teaching session carried out?', yn(WZ.teaching));
+      if(WZ.teaching === 'yes') need('teachingWith', 'Teaching session with', t(WZ.teachingWith));
+    }
+    else if(step === 'system') need('system', 'One-piece or two-piece', !!WZ.system);
+    else if(step === 'appliance') need('onePieceIdx', 'The one-piece pouch', WZ.onePieceIdx !== '');
+    else if(step === 'onePieceSize') need('onePieceSize', 'The pouch size', !!WZ.onePieceSize);
+    else if(step === 'baseplate') need('baseplateIdx', 'The two-piece flange', WZ.baseplateIdx !== '');
+    else if(step === 'flangeSize') need('baseplateSize', 'The flange size', !!WZ.baseplateSize);
+    else if(step === 'bag') need('bagIdx', 'The bag', WZ.bagIdx !== '');
+    else if(step === 'flangeDue') need('nextChange', 'Next flange change — a date, or Later date', !!t(WZ.nextChange) || WZ.nextChangeLater === 'yes');
+    else if(step === 'accessories'){
+      var acc = WZ.accessories || [];
+      need('accessories', 'Accessories — tick each one used, or None', acc.length > 0);
+      if(acc.indexOf('Filler paste') >= 0){ need('fillerFrom', 'Filler paste from', t(WZ.fillerFrom)); need('fillerTo', 'Filler paste to', t(WZ.fillerTo)); }
+    }
+    return m;
+  }
+  // Outline what is still empty on the open page and list it (only after Next
+  // was pressed too early); clears itself as entries are filled in.
+  function wzMarkMissing(){
+    var body = document.getElementById('wzBody'); if(!body) return [];
+    var step = stepsForWizard()[wzStep];
+    var missing = wzShowMissing ? wzMissing(step) : [];
+    body.querySelectorAll('.wz-invalid').forEach(function(el){ el.classList.remove('wz-invalid'); el.removeAttribute('aria-invalid'); });
+    missing.forEach(function(x){
+      if(x.stoma != null && typeof recordAssessmentIndex !== 'undefined' && step === 'recordAssessment' && x.stoma !== recordAssessmentIndex) return;
+      body.querySelectorAll('[data-req="'+x.key+'"]').forEach(function(el){ el.classList.add('wz-invalid'); el.setAttribute('aria-invalid','true'); });
+    });
+    var box = document.getElementById('wzMissing');
+    if(!missing.length){ if(box) box.remove(); return missing; }
+    if(!box){ box = document.createElement('div'); box.id = 'wzMissing'; box.className = 'wz-missing'; box.setAttribute('role','alert'); body.appendChild(box); }
+    box.innerHTML = '<b>Please fill in before continuing:</b><ul>' + missing.map(function(x){ return '<li>'+_esc(x.label)+'</li>'; }).join('') + '</ul>';
+    return missing;
+  }
   function wzValidate(){
     var step = stepsForWizard()[wzStep];
-    if(step === 'type' && !WZ.type){ var h=document.getElementById('wzHint'); if(h) h.style.display='block'; return false; }
-    if(step === 'subtype' && !WZ.subtype){ var hs=document.getElementById('wzHint'); if(hs) hs.style.display='block'; return false; }
-    if(step === 'system' && !WZ.system){ var h2=document.getElementById('wzHint'); if(h2) h2.style.display='block'; return false; }
-    return true;
+    var missing = wzMissing(step);
+    if(!missing.length){ wzShowMissing = false; return true; }
+    wzShowMissing = true;
+    // Another stoma still to complete: open its tab.
+    if(step === 'recordAssessment' && typeof recordAssessmentIndex !== 'undefined'
+       && !missing.some(function(x){ return x.stoma === recordAssessmentIndex; })){
+      var other = missing.filter(function(x){ return x.stoma != null; })[0];
+      if(other) recordAssessmentIndex = other.stoma;
+    }
+    renderWizard();
+    var first = document.querySelector('#wzBody .wz-invalid') || document.getElementById('wzMissing');
+    if(first){
+      try{ first.scrollIntoView({block:'center'}); }catch(e){}
+      if(/^(INPUT|SELECT|TEXTAREA)$/.test(first.tagName)){ try{ first.focus(); }catch(e){} }
+    }
+    return false;
   }
   function wzNext(){
     if(!wzValidate()) return;
@@ -1595,7 +1719,7 @@
     if(wzStep < steps.length - 1){ wzStep++; renderWizard(); }
     else { applyWizard(); }
   }
-  function wzBack(){ if(wzStep > 0){ wzStep--; renderWizard(); } }
+  function wzBack(){ wzShowMissing = false; if(wzStep > 0){ wzStep--; renderWizard(); } }
 
   // Ordinal day: 1 -> 1st, 2 -> 2nd, 3 -> 3rd, 11 -> 11th, 21 -> 21st. The st/nd/
   // rd/th suffix is shown small (superscript) in the rendered letter (see

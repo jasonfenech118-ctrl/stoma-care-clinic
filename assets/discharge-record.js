@@ -121,7 +121,7 @@ function recordedReviewHTML(){
   recordedStomas.forEach(function(state,index){
     var s=state.record,w=state.wizard;
     html+='<section class="wz-record-card"><h3>'+_esc(recordedStomaLabel(s))+'</h3>'+
-      '<div class="wz-field"><label for="record-operation-'+index+'">Operation summary</label><textarea id="record-operation-'+index+'" rows="3" placeholder="e.g. Hartmann’s procedure with end colostomy formation" oninput="recordSetOperation('+index+',\'procedure\',this.value)">'+_esc(w.procedure||'')+'</textarea></div>'+
+      recordedOperationField(index,w)+
       (s.findings?'<p class="wz-cap"><strong>Recorded operative findings (not printed):</strong> '+_esc(s.findings)+'</p>':'')+
       '<p class="wz-cap">Write the <strong>procedure only</strong> — do <strong>not</strong> include the diagnosis / indication (e.g. “for rectal tumour”); the patient may not wish to know it, and the letter must not disclose it.'+(s.operationDate?' Operation date: '+_esc(_fmtDate(s.operationDate)):'')+'</p>'+
       '<p class="'+(s.appliance?'':'wz-record-missing')+'"><strong>Appliance &amp; accessories:</strong> '+
@@ -138,29 +138,61 @@ function recordedReviewHTML(){
   if(dischargeRecord.unassignedRod)html+='<p><strong>Rod (stoma not specified):</strong> '+_esc(recordedRodText(dischargeRecord.unassignedRod))+'</p>';
   return html;
 }
+// The operation summary box (required). Shown on the review page, and on the
+// assessment page of a single-stoma letter whose record has no operation.
+function recordedOperationField(index,w){
+  return '<div class="wz-field"><label for="record-operation-'+index+'">Operation summary'+'<span class="wz-req" aria-hidden="true"> *</span>'+'</label><textarea id="record-operation-'+index+'" data-req="record-operation-'+index+'" required aria-required="true" rows="3" placeholder="e.g. Hartmann’s procedure with end colostomy formation" oninput="recordSetOperation('+index+',\'procedure\',this.value)">'+_esc(w.procedure||'')+'</textarea></div>';
+}
+// Every discharge entry is required. What is still empty, per stoma:
+function recordedStomaMissing(index){
+  var state=recordedStomas[index];if(!state)return [];
+  var s=state.record,w=state.wizard,out=[],many=recordedStomas.length>1;
+  var pre=many?recordedStomaLabel(s)+': ':'';
+  var t=function(v){return String(v==null?'':v).trim();};
+  if(!many&&!t(s.operation)&&!t(w.procedure))out.push({key:'record-operation-0',label:'Operation summary',stoma:index});
+  if(!t(w.stomaColour))out.push({key:'record-colour',label:pre+'Stoma colour',stoma:index});
+  if(!t(w.stomaFunction))out.push({key:'record-function',label:pre+'Stoma function',stoma:index});
+  if(!t(w.peristomalSkin))out.push({key:'record-skin',label:pre+'Peristomal skin',stoma:index});
+  if(_mapStomaType(s.type)==='urostomy'&&w.urostomyStents!=='yes'&&w.urostomyStents!=='no')out.push({key:'record-stents',label:pre+'Urostomy stents in situ (Yes or No)',stoma:index});
+  return out;
+}
+function recordedAssessmentMissing(){
+  var out=[];recordedStomas.forEach(function(_,i){out=out.concat(recordedStomaMissing(i));});return out;
+}
+function recordedReviewMissing(){
+  var out=[];
+  recordedStomas.forEach(function(state,i){
+    if(!String(state.wizard.procedure||'').trim())out.push({key:'record-operation-'+i,label:'Operation summary — '+recordedStomaLabel(state.record)});
+  });
+  return out;
+}
 function recordSetOperation(index,field,value){
   if(!recordedStomas[index]||field!=='procedure')return;
   recordedStomas[index].wizard[field]=String(value||'');
 }
 function recordedAssessmentHTML(){
   var state=recordedStomas[recordAssessmentIndex],s=state.record,w=state.wizard;
+  var many=recordedStomas.length>1;
   var tabs=recordedStomas.map(function(item,i){
+    // ✓ once every entry of that stoma is filled in; • while something is still empty
+    var done=!recordedStomaMissing(i).length;
     return '<button type="button" class="wz-record-tab'+(i===recordAssessmentIndex?' sel':'')+'" '+
       'aria-pressed="'+(i===recordAssessmentIndex)+'" onclick="recordSelectStoma('+i+')">'+
-      _esc(recordedStomaLabel(item.record))+'</button>';
+      _esc(recordedStomaLabel(item.record))+(many?'<span class="wz-tab-mark '+(done?'done':'todo')+'" aria-label="'+(done?'complete':'still to complete')+'">'+(done?'✓':'•')+'</span>':'')+'</button>';
   }).join('');
   var html='<div class="wz-record-tabs">'+tabs+'</div><h3>'+_esc(recordedStomaLabel(s))+'</h3>'+
-    '<p class="wz-cap">Complete the observations needed at discharge. Recorded complications, powder use and rod dates are included automatically.</p>';
+    '<p class="wz-cap">Fill in every entry'+(many?' for each stoma':'')+' — all are required. Recorded complications, powder use and rod dates are included automatically.</p>';
+  if(!many&&!String(s.operation||'').trim())html+=recordedOperationField(0,w);
   [['colour','Stoma colour','stomaColour','e.g. healthy, pink/red'],
    ['function','Stoma function','stomaFunction','e.g. functioning well'],
    ['skin','Peristomal skin','peristomalSkin','e.g. intact, or describe the skin']].forEach(function(field){
-    html+='<div class="wz-field"><label for="record-'+field[0]+'">'+field[1]+'</label>'+
-      '<input id="record-'+field[0]+'" value="'+_esc(w[field[2]])+'" placeholder="'+field[3]+'" '+
+    html+='<div class="wz-field"><label for="record-'+field[0]+'">'+field[1]+'<span class="wz-req" aria-hidden="true"> *</span>'+'</label>'+
+      '<input id="record-'+field[0]+'" data-req="record-'+field[0]+'" required aria-required="true" value="'+_esc(w[field[2]])+'" placeholder="'+field[3]+'" '+
       'oninput="recordSetAssessment(\''+field[0]+'\',this.value)"></div>';
   });
-  if(_mapStomaType(s.type)==='urostomy')html+='<div class="wz-field"><label for="record-stents">Urostomy stents in situ</label>'+
-    '<select id="record-stents" onchange="recordSetAssessment(\'stents\',this.value)">'+
-    '<option value=""'+(w.urostomyStents===''?' selected':'')+'>Confirm at discharge</option>'+
+  if(_mapStomaType(s.type)==='urostomy')html+='<div class="wz-field"><label for="record-stents">Urostomy stents in situ'+'<span class="wz-req" aria-hidden="true"> *</span>'+'</label>'+
+    '<select id="record-stents" data-req="record-stents" required aria-required="true" onchange="recordSetAssessment(\'stents\',this.value)">'+
+    '<option value=""'+(w.urostomyStents===''?' selected':'')+'>Choose Yes or No</option>'+
     '<option value="yes"'+(w.urostomyStents==='yes'?' selected':'')+'>Yes</option>'+
     '<option value="no"'+(w.urostomyStents==='no'?' selected':'')+'>No</option></select></div>';
   if(recordedStomas.length>1)html+='<p class="wz-cap">Use the stoma buttons above to complete each stoma’s assessment.</p>';
@@ -173,6 +205,9 @@ function recordSelectStoma(index){
 function recordSetAssessment(field,value){
   var keys={colour:'stomaColour',function:'stomaFunction',skin:'peristomalSkin',stents:'urostomyStents'};
   if(keys[field]&&recordedStomas[recordAssessmentIndex])recordedStomas[recordAssessmentIndex].wizard[keys[field]]=value;
+  // keep the ✓ / • on the stoma buttons current
+  var tab=document.querySelectorAll('.wz-record-tab')[recordAssessmentIndex],mark=tab&&tab.querySelector('.wz-tab-mark');
+  if(mark){var done=!recordedStomaMissing(recordAssessmentIndex).length;mark.className='wz-tab-mark '+(done?'done':'todo');mark.textContent=done?'✓':'•';}
 }
 function recordedStomaPlan(state){
   var s=state.record,b;
