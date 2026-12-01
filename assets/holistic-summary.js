@@ -1513,6 +1513,29 @@
     ];
     return {c,syn,secs,sto,watch,since,head,blocks:sb.blocks,rest};
   }
+  // Compact clinical narrative; retain the complete source timeline separately.
+  function conciseCourse(c){
+    const pmh=latestList(cases(c),'Past medical history');
+    const bg=pmh?pmh.lines.slice(0,4).map(x=>one(trimDot(x),100)).join('; '):'';
+    const ops=surgeryEvents(c).filter(o=>o.date&&o.date<=today()&&(o.procs.length||o.stoma.length));
+    const selected=ops.length>4?[ops[0],...ops.slice(-3)]:ops;
+    const sentences=selected.map(o=>{
+      const proc=one(uniq(o.procs)[0]||o.stoma.join('; '),150);
+      const ind=one(uniq(o.ind)[0]||'',100);
+      const stomas=uniq(o.stoma).join('; ');
+      return '<span class="hs-link" tabindex="0" data-src="'+esc(opRef(o)||'panel:stomas')+'">'+
+        'On '+esc(fd(o.date))+', the patient underwent '+esc(proc)+
+        (ind&&!norm(proc).includes(norm(ind))?' for '+esc(ind):'')+
+        (stomas&&!norm(proc).includes(norm(stomas))?'; '+esc(one(stomas,100)):'')+'.</span>';
+    });
+    const text=(bg?'Background: '+esc(bg)+'. ':'')+sentences.slice(0,Math.ceil(sentences.length/2)).join(' ');
+    const tail=sentences.slice(Math.ceil(sentences.length/2)).join(' ');
+    return '<section class="hs-block"><h4>Clinical rationale — the story so far</h4>'+
+      '<p>'+(text||'Insufficient documented clinical history to summarise.')+'</p>'+
+      (tail?'<p>'+tail+'</p>':'')+
+      (ops.length>4?'<p class="hs-none">Earlier operations are available in the full timeline.</p>':'')+
+      '<p class="hs-none">Sequence and recorded indications are shown; temporal association alone does not establish causation.</p></section>';
+  }
   function render(){
     const h=st.host;if(!h||!document.body.contains(h))return;
     const d=h.closest('details');if(d&&!d.open)return;
@@ -1539,9 +1562,11 @@
       +'<button type="button" class="psm-btn" onclick="HolisticSummary.print()">🖨 Print / send</button></div>'
       +'<section class="hs-head">'+(head.who?'<div class="hs-who">'+esc(head.who)+'</div>':'')+dl(head.lines)+'</section>'
       +watchHTML(watch)
-      +(blocks.length?blocks.map(b=>'<article class="hs-stoma'+(b.present?' is-present':' is-closed')+'"><h4><span'+link('stoma:'+b.slot)+'>'+esc(b.title)+'</span><span class="hs-stoma-st">'+esc(b.status)+'</span></h4>'+dl(b.lines)+'</article>').join('')
+      +conciseCourse(built.c)
+      +(blocks.length?blocks.slice().sort((a,b)=>Number(b.present)-Number(a.present)).map(b=>'<article class="hs-stoma'+(b.present?' is-present':' is-closed')+'"><h4><span'+link('stoma:'+b.slot)+'>'+esc(b.title)+'</span><span class="hs-stoma-st">'+esc(b.status)+'</span></h4>'+dl(b.lines)+'</article>').join('')
         :'<section class="hs-block"><p class="hs-none">No stoma recorded yet.</p></section>')
-      +restShown.map(restHTML).join('')
+      +restShown.map(x=>'<details class="hs-block"><summary>'+esc(x[0])+'</summary>'+restHTML(x)+'</details>').join('')
+      +'<details class="hs-block"><summary>Full clinical timeline &amp; source gaps</summary>'+built.sto.paras.map(p=>'<p><b>'+esc(p.head)+'</b> '+p.html+'</p>').join('')+(built.sto.gaps.length?'<p>Missing source records: '+esc(built.sto.gaps.join('; '))+'</p>':'')+'</details>'
       +(!restShown.some(([t])=>t==='Follow-up')&&since?'<section class="hs-block"><h4>Follow-up</h4>'+sinceHTML(since)+'</section>':'')
       +(!restShown.some(([t])=>t==='Bloods & investigations')&&built.c.hist.some(e=>e.category==='lab')?'<section class="hs-block"><h4>Bloods &amp; investigations</h4>'+trendsShell(built.c)+'</section>':'')
       +'</div>';
