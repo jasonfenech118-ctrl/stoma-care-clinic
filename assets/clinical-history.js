@@ -1557,13 +1557,17 @@
     const miss={formed:false,closed:false,refashioned:false};
     if(info.refashioned)miss.refashioned=!formedNear&&!closedNear&&list.some(x=>x.present&&before(x)&&kindMatch(x.type,info.refashioned.kind));
     else{
-      miss.formed=info.formed.length>0&&!formedNear;
+      // Each stoma formed that day must be on the record (an ileostomy AND a
+      // mucous fistula need two stomas); one of unknown type counts for any.
+      const fmMissing=info.formed.filter(fm=>!list.some(x=>near(x.formed_date)&&(fm.kind==='stoma'||!x.type||/^other$/i.test(String(x.type))||kindMatch(x.type,fm.kind))));
+      miss.formed=fmMissing.length>0;
       // A stoma can only be closed if one of that kind was formed before.
       miss.closed=info.closed.length>0&&!closedNear&&info.closed.some(c=>known(c.kind));
     }
     const actions=['formed','refashioned','closed'].filter(a=>miss[a]);
     if(!actions.length)return null;
-    return {date:d,key:d||'',win:win||null,missing:miss,actions,formed:info.formed,closed:info.closed.filter(c=>known(c.kind)),refashioned:info.refashioned,sentence:info.sentence};
+    const formedOut=miss.formed?info.formed.filter(fm=>!list.some(x=>near(x.formed_date)&&(fm.kind==='stoma'||!x.type||/^other$/i.test(String(x.type))||kindMatch(x.type,fm.kind)))):info.formed;
+    return {date:d,key:d||'',win:win||null,missing:miss,actions,formed:formedOut,closed:info.closed.filter(c=>known(c.kind)),refashioned:info.refashioned,sentence:info.sentence};
   }
   // Everything pasted for one operation date, read together (the note gives
   // the detail; the Performed procedures title fills in what it leaves out).
@@ -1651,6 +1655,31 @@
       const f=d10(x.formed_date)||formed.get(x.slot);if(!f||x.discharge_date)return;
       const c=cases.filter(c=>f>=addDays(c.adm,-1)&&f<=c.dis);
       if(c.length===1)out.push({slot:x.slot,field:'discharge_date',value:c[0].dis,name:stomaName(x),caseId:c[0].id});
+    });
+    return out;
+  }
+  /* The stoma record's "Operation performed" and stoma type, as the hospital
+     records of the day the stoma was formed give them: the operation in the
+     clinic's one-sentence wording, and the specific type of the stoma of that
+     kind formed that day (Loop / End / Double-barrel …). A type is only made
+     more exact within its kind (an ileostomy stays an ileostomy); a
+     refashioned stoma keeps the type of the stoma it remade.
+     pat: the patient as about to be saved (dates just filled in). */
+  function stomaWordingFills(pid,pat){
+    if(!pid||String(pid)!==String(st.pid)||!st.loaded)return [];
+    let list=[];try{list=typeof global.patientStomaList==='function'?(global.patientStomaList(pat||st.patient)||[]):[];}catch(e){list=[];}
+    const out=[];
+    list.forEach(x=>{
+      const f=String(x.formed_date||'').slice(0,10);if(!f)return;
+      const info=dayInfo(f);if(!info.entries.length||!info.stoma||!info.sentence)return;
+      let type='';
+      if(x.kind!=='refashion'){
+        const k=kindOfType(x.type);
+        const c=info.formed.filter(m=>m.type&&(k?m.kind===k:true));
+        if(c.length===1&&c[0].type.toLowerCase()!==String(x.type||'').toLowerCase())type=c[0].type;
+      }
+      out.push({slot:x.slot,name:stomaName(x),sentence:info.sentence,type,entryId:String(info.entry.id),
+        cur:{op:String(x.operation||'').trim(),type:String(x.type||'')}});
     });
     return out;
   }
@@ -2625,5 +2654,5 @@
   }
   // The profile's patient after its record was updated (same patient).
   function setPatient(p){if(p&&String(p.id)===String(st.pid)){st.patient=p;render();}}
-  Object.assign(CH,{stomaAction,opInfo,stomaTiming,caseOpEntries,caseDateFor,admissionFor,stomaDateFills,stomaHospitalInfo,dayInfo,setPatient,missingStomaOps,stomaOps,opsOn,relatedOps,loaded:pid=>!!pid&&String(pid)===String(st.pid)&&!!st.loaded,mount,main,sub,search,reload:load,entries,reveal,revealCategory,medSplit,medKey,openPaste,organise,pv,saveAll,openEdit,saveEdit,remove,showLinked,openStoma,chooseStoma,linkStoma,labList,labListFilter,_state:st});
+  Object.assign(CH,{stomaAction,opInfo,stomaTiming,caseOpEntries,caseDateFor,admissionFor,stomaDateFills,stomaWordingFills,stomaHospitalInfo,dayInfo,setPatient,missingStomaOps,stomaOps,opsOn,relatedOps,loaded:pid=>!!pid&&String(pid)===String(st.pid)&&!!st.loaded,mount,main,sub,search,reload:load,entries,reveal,revealCategory,medSplit,medKey,openPaste,organise,pv,saveAll,openEdit,saveEdit,remove,showLinked,openStoma,chooseStoma,linkStoma,labList,labListFilter,_state:st});
 })(window);

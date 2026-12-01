@@ -20,20 +20,20 @@
 <link rel="stylesheet" href="assets/holistic-summary.css?v=2026.12.01-957"/>
 <script src="assets/leave-hours.js?v=2026.10.29-661"></script>
 <script src="assets/daily-attendance.js?v=2026.11.26-857"></script>
-<link rel="stylesheet" href="assets/manual.css?v=2026.12.01-957"/>
+<link rel="stylesheet" href="assets/manual.css?v=2026.12.01-958"/>
 <link rel="stylesheet" href="assets/account.css?v=2026.11.01-691">
 <script src="assets/app-access.js?v=2026.10.18-579"></script>
 <script src="assets/update-register.js?v=2026.11.28-934"></script>
 <script src="assets/account.js?v=2026.11.12-779"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.11.21-834"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.01-957"></script>
+<script src="assets/manual.js?v=2026.12.01-958"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.10.10-504"/>
 <script src="assets/audit-restore.js?v=2026.10.10-504"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.11.26-895"/>
 <script src="assets/episode-codes.js?v=2026.11.26-895"></script>
 <script defer src="assets/op-summary.js?v=2026.12.01-955"></script>
-<script defer src="assets/clinical-history.js?v=2026.12.01-957"></script>
+<script defer src="assets/clinical-history.js?v=2026.12.01-958"></script>
 <script defer src="assets/holistic-summary.js?v=2026.12.01-957"></script>
 <script defer src="assets/poyc16.js?v=2026.11.28-926"></script>
 <script defer src="assets/patient-communications.js?v=2026.11.26-895"></script>
@@ -4213,7 +4213,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.01-957';
+const APP_BUILD='2026.12.01-958';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -22056,54 +22056,101 @@ function sitingSummaryHTML(pat,ss){
    appliances and history. The card opens that stoma's own modal. */
 document.addEventListener('clinical-history:changed',()=>{try{if(clrState&&clrState.patient&&document.getElementById('psm-stomas'))renderStomasPanel();}catch(e){}
   applyHospitalDateFills();});
-/* A stoma on the record with no surgery date or no discharge date gets it from
-   Hospital records automatically: the surgery date from the one operation that
-   formed a stoma of that kind, the discharge date from the case summary of the
-   admission it was formed in. Only empty dates are filled, never changed; each
-   fill is kept in the Audit Trail. */
+/* The stoma record kept in step with Hospital records, automatically:
+   - a stoma with no surgery date or no discharge date gets it (the one
+     operation that formed a stoma of that kind; the discharge date of the
+     admission it was formed in) — only empty dates are filled;
+   - its "Operation performed" is rewritten in the clinic's one-sentence wording
+     from the operation note / performed procedure / case summary of the day it
+     was formed, and its stoma type made exact within its kind (e.g. Ileostomy
+     or End Ileostomy → Loop Ileostomy when the operation says loop).
+   What the app wrote is remembered (stoma_care_links.hosp_ops), so a nurse's
+   own later edit of the wording or type is never overwritten; newer hospital
+   wording (e.g. an operation note pasted after the procedure) is applied.
+   One save, one message with Undo, one Audit Trail entry. */
 const hospFillTried=new Set();let hospFillBusy=false;
+const hospNorm=t=>String(t||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
 async function applyHospitalDateFills(){
   const pat=clrState&&clrState.patient,CH=window.ClinicalHistory;
   if(!pat||!CH||!CH.stomaDateFills||hospFillBusy)return;
-  const fills=CH.stomaDateFills(pat.id).filter(f=>!hospFillTried.has(pat.id+'|'+f.slot+'|'+f.field+'|'+f.value));
-  if(!fills.length)return;
   hospFillBusy=true;
   try{
-    fills.forEach(f=>hospFillTried.add(pat.id+'|'+f.slot+'|'+f.field+'|'+f.value));
+    const dateFills=CH.stomaDateFills(pat.id).filter(f=>!hospFillTried.has(pat.id+'|'+f.slot+'|'+f.field+'|'+f.value));
     const{data:fresh,error}=await fetchPatientById(pat.id);if(error||!fresh)return;
-    let cur=fresh;const patch={},done=[];
-    for(const f of fills){
-      const x=stomaBySlot(cur,f.slot);if(!x)continue;
-      if(f.field==='formed_date'&&x.formed_date)continue;
-      if(f.field==='discharge_date'&&x.discharge_date)continue;
-      const[where,uid]=f.slot.split(':');let part=null;
-      if(where==='base')part=f.field==='formed_date'?{surgery_date:f.value}:{discharge_date:f.value};
-      else{
-        const spec={initial:['initial_stomas',parseInitialStomas],refashion:['extra_refashionings',parseRefashionings],later:['extra_stomas',parseStomas]}[where];
-        if(!spec||(where==='initial'&&f.field==='formed_date'))continue;
-        const[col,parse]=spec;
-        part={[col]:parse(cur).map(it=>String(it.uid||'')!==String(uid||'')?it:(f.field==='formed_date'?{...it,formed_date:f.value,formed_date_unknown:false}:{...it,discharge_date:f.value}))};
-      }
-      Object.assign(patch,part);cur={...cur,...part};
-      done.push(`${f.name}: ${f.field==='formed_date'?'surgery date':'discharge date'} ${fmtShortDate(f.value)}`);
+    let cur=fresh;const patch={},done=[];let wording=false;
+    const specOf=where=>({initial:['initial_stomas',parseInitialStomas],refashion:['extra_refashionings',parseRefashionings],later:['extra_stomas',parseStomas]}[where]);
+    // Change fields of one stoma in `cur`, adding them to the patch.
+    const setStoma=(slot,fields)=>{
+      const[where,uid]=slot.split(':');let part=null;
+      if(where==='base'){part={};
+        if('formed_date' in fields)part.surgery_date=fields.formed_date;
+        if('discharge_date' in fields)part.discharge_date=fields.discharge_date;
+        if('operation' in fields)part.procedure_performed=fields.operation;
+        if('type' in fields)part.stoma_type=fields.type;}
+      else{const spec=specOf(where);if(!spec)return false;const[col,parse]=spec;
+        part={[col]:parse(cur).map(it=>{if(String(it.uid||'')!==String(uid||''))return it;const n={...it,...fields};
+          if('formed_date' in fields)n.formed_date_unknown=false;
+          if('type' in fields)n.mucus_fistula=/mucus\s*fistula/i.test(fields.type)||!!it.mucus_fistula;return n;})};}
+      Object.assign(patch,part);cur={...cur,...part};return true;
+    };
+    const links=careJSON(cur.stoma_care_links,{}),marks={...(links.hosp_ops||{})};let marked=false;
+    // 1. Missing surgery / discharge dates (a date filled once and later
+    //    cleared or undone is not filled again)
+    for(const f of dateFills){
+      hospFillTried.add(pat.id+'|'+f.slot+'|'+f.field+'|'+f.value);
+      const x=stomaBySlot(cur,f.slot);if(!x||x[f.field])continue;
+      if(f.slot.startsWith('initial:')&&f.field==='formed_date')continue;
+      const m={...(marks[f.slot]||{})};if(m[f.field]===f.value)continue;
+      if(setStoma(f.slot,{[f.field]:f.value})){m[f.field]=f.value;marks[f.slot]=m;marked=true;
+        done.push(`${f.name}: ${f.field==='formed_date'?'surgery date':'discharge date'} ${fmtShortDate(f.value)}`);}
     }
-    if(!done.length)return;
+    // 2. The operation wording and the exact stoma type
+    const wf=CH.stomaWordingFills?CH.stomaWordingFills(pat.id,cur):[];
+    for(const w of wf){
+      const x=stomaBySlot(cur,w.slot);if(!x)continue;
+      const m={...(marks[w.slot]||{})},fields={};
+      const curOp=String(x.operation||'').trim();
+      if(w.sentence&&hospNorm(curOp)!==hospNorm(w.sentence)&&m.op!==w.sentence){fields.operation=w.sentence;m.op=w.sentence;}
+      else if(w.sentence&&hospNorm(curOp)===hospNorm(w.sentence)&&m.op!==w.sentence){m.op=w.sentence;marked=true;}
+      if(w.type&&w.type!==x.type&&m.type!==w.type){fields.type=w.type;m.type=w.type;}
+      if(Object.keys(fields).length&&setStoma(w.slot,fields)){
+        wording=true;marked=true;
+        if(fields.operation)done.push(`${w.name}: operation worded from Hospital records`);
+        if(fields.type)done.push(`${w.name}: type ${x.type?x.type+' → ':''}${fields.type}`);
+      }
+      marks[w.slot]=m;
+    }
+    if(marked){const nl={...links,hosp_ops:marks};patch.stoma_care_links=nl;cur={...cur,stoma_care_links:nl};}
+    if(!done.length){if(marked)await updatePatientTolerant(pat.id,{stoma_care_links:patch.stoma_care_links});return;}
     const prev={};Object.keys(patch).forEach(k=>{prev[k]=fresh[k]===undefined?null:fresh[k];});
     const r=await updatePatientTolerant(pat.id,patch);
     if(r&&r.error)return;
     try{logAudit({action:'update',entity:'patient',entity_id:pat.id,patient_id:pat.id,summary:'Filled in from Hospital records — '+done.join('; ')});}catch(e){}
-    if(clrState.patient&&String(clrState.patient.id)===String(pat.id)){
-      clrState.patient={...clrState.patient,...patch};
-      try{ClinicalHistory.setPatient(clrState.patient);}catch(e){}
-      try{renderStomasPanel();}catch(e){}
-      try{hsUndoToast('Filled in from Hospital records: '+done.join('; '),async()=>{
-        const u=await updatePatientTolerant(pat.id,prev);if(u&&u.error){alert('Could not undo: '+(u.error.message||u.error));return;}
-        try{logAudit({action:'update',entity:'patient',entity_id:pat.id,patient_id:pat.id,summary:'Undid the dates filled in from Hospital records — '+done.join('; ')});}catch(e){}
-        if(clrState.patient&&String(clrState.patient.id)===String(pat.id)){clrState.patient={...clrState.patient,...prev};try{ClinicalHistory.setPatient(clrState.patient);}catch(e){}try{renderStomasPanel();}catch(e){}}
-      });}catch(e){}
-    }
-  }catch(e){console.warn('Hospital date fill failed',e);}
+    const undo=async()=>{
+      // Undo puts back what was there and keeps the marks, so it is not redone.
+      const back={...prev};delete back.stoma_care_links;
+      const u=await updatePatientTolerant(pat.id,back);if(u&&u.error){alert('Could not undo: '+(u.error.message||u.error));return;}
+      try{logAudit({action:'update',entity:'patient',entity_id:pat.id,patient_id:pat.id,summary:'Undid the changes from Hospital records — '+done.join('; ')});}catch(e){}
+      await hospRefresh(pat.id,back,true);
+    };
+    await hospRefresh(pat.id,patch,wording);
+    try{hsUndoToast('Updated from Hospital records: '+done.join('; '),undo);}catch(e){}
+  }catch(e){console.warn('Hospital records fill failed',e);}
   finally{hospFillBusy=false;}
+}
+// Show the change: the whole profile when the operation or type changed (its
+// header shows them), else the stoma section only.
+async function hospRefresh(pid,patch,full){
+  if(!clrState.patient||String(clrState.patient.id)!==String(pid))return;
+  clrState.patient={...clrState.patient,...patch};
+  // Not while a window is open (e.g. the stoma form opened from a paste): that
+  // form refreshes the profile when it is saved.
+  const busyWindow=document.getElementById('mo')?.classList.contains('open');
+  if(full&&!busyWindow&&document.getElementById('page-patient-record')?.classList.contains('active')){
+    hospFillBusy=true;try{await openPatientRecord(pid);}catch(e){}finally{hospFillBusy=false;}return;
+  }
+  try{ClinicalHistory.setPatient(clrState.patient);}catch(e){}
+  try{renderStomasPanel();}catch(e){}
 }
 function renderStomasPanel(){
   const host=document.getElementById('psm-stomas');
