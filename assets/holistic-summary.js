@@ -1419,7 +1419,7 @@
     st.plain=(watch.length?'WATCH-POINTS (fixed team rules — a prompt to check, not a diagnosis)\n'+watch.map(x=>'- '+txt(x.html)).join('\n')+'\n\n':'')
       +(since?'SINCE THE LAST CLINIC VISIT ('+fd(since.from)+')\n'+(since.items.length?since.items.map(x=>'- '+txt(x.html)).join('\n'):'Nothing new recorded since then.')+'\n\n':'')
       +'CLINICAL SYNOPSIS\n'+syn.sentences.map(x=>x.k+': '+txt(x.html)).join('\n')+'\n\n'
-      +(sto.paras.length?'CLINICAL RATIONALE — THE STORY SO FAR\n'+sto.paras.map(x=>x.head+': '+txt(x.html)).join('\n')+(sto.gaps.length?'\nTo complete the story, paste: '+sto.gaps.join('; ')+'.':'')+'\n\n':'')
+      +(sto.paras.length?'CLINICAL RATIONALE — THE STORY SO FAR\n'+sto.paras.map(x=>x.head+': '+txt(x.html)).join('\n')+'\n\n':'')
       +secs.map(s=>s.title.toUpperCase()+'\n'+s.lines.map(l=>'- '+l.text+(l.src?' ['+l.src+(l.date?', '+fd(l.date):'')+']':'')).join('\n')).join('\n\n');
     const link=src=>src?' class="hs-link" data-src="'+esc(src)+'" tabindex="0"':'';
     h.innerHTML='<div class="hs">'
@@ -1432,7 +1432,7 @@
       +trendsShell(built.c)
       +(sto.paras.length?'<section class="hs-story"><h4>Clinical rationale — the story so far <span class="hs-hint">tap a line to open the record it came from</span></h4>'
         +sto.paras.map(x=>'<div class="hs-par"><div class="hs-par-h">'+esc(x.head)+'</div><p>'+x.html+'</p></div>').join('')
-        +(sto.gaps.length?'<p class="hs-gaps">To complete the story, paste '+esc(sto.gaps.join('; '))+'.</p>':'')+'</section>':'')
+        +'</section>':'')
       +secs.map(s=>'<details class="hs-sec" data-k="'+esc(s.title)+'"'+(st.open.has(s.title)?' open':'')+' ontoggle="HolisticSummary._toggle(this)"><summary>'+esc(s.title)+' <span class="ch-sum-count">'+s.lines.length+'</span></summary><ul>'+s.lines.map(l=>'<li><span class="hs-text">'+esc(l.text)+'</span>'
         +(l.src?' <span class="hs-src">'+esc(l.src)+(l.date?' · '+esc(fd(l.date)):'')+'</span>':'')+'</li>').join('')+'</ul></details>').join('')
       +'</div>';
