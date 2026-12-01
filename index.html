@@ -20,14 +20,14 @@
 <link rel="stylesheet" href="assets/holistic-summary.css?v=2026.11.28-922"/>
 <script src="assets/leave-hours.js?v=2026.10.29-661"></script>
 <script src="assets/daily-attendance.js?v=2026.11.26-857"></script>
-<link rel="stylesheet" href="assets/manual.css?v=2026.12.01-948"/>
+<link rel="stylesheet" href="assets/manual.css?v=2026.12.01-949"/>
 <link rel="stylesheet" href="assets/account.css?v=2026.11.01-691">
 <script src="assets/app-access.js?v=2026.10.18-579"></script>
 <script src="assets/update-register.js?v=2026.11.28-934"></script>
 <script src="assets/account.js?v=2026.11.12-779"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.11.21-834"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.01-948"></script>
+<script src="assets/manual.js?v=2026.12.01-949"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.10.10-504"/>
 <script src="assets/audit-restore.js?v=2026.10.10-504"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.11.26-895"/>
@@ -1881,6 +1881,15 @@ td.hv-appl-cell.hv-encountered .hv-appl{background:#f0fdf4;border-color:#bbf7d0;
 .hv-id-copy:hover{background:#eef2f6;border-color:#9fb4c8;}
 .hv-id-copy:active{transform:translateY(0.5px);}
 .hv-id-copy.is-copied{background:#dcfce7;color:#166534;border-color:#86efac;}
+.hs-menu{position:fixed;z-index:3000;min-width:190px;background:#fff;border:1px solid #cbd5e1;border-radius:10px;box-shadow:0 10px 28px rgba(15,23,42,.18);padding:6px;display:flex;flex-direction:column;gap:3px;}
+.hs-menu-h{font-size:11px;font-weight:800;color:#64748b;text-transform:uppercase;letter-spacing:.04em;padding:4px 8px 6px;}
+.hs-menu button{border:1px solid transparent;background:#f8fafc;border-radius:7px;padding:8px 10px;text-align:left;font:inherit;font-size:13px;font-weight:700;color:#0f172a;cursor:pointer;}
+.hs-menu button:hover{background:#e0f2f1;border-color:#99d5d0;}
+.hs-menu .hs-menu-i.on{background:#ecfdf5;color:#065f46;}
+.hs-menu .hs-menu-x{background:none;color:#64748b;font-weight:600;text-align:center;}
+.hs-undo{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:3001;background:#0f172a;color:#fff;border-radius:10px;padding:10px 14px;display:flex;gap:14px;align-items:center;font-size:13.5px;box-shadow:0 8px 24px rgba(0,0,0,.25);}
+.hs-undo button{background:#fbbf24;color:#0f172a;border:none;border-radius:7px;padding:5px 12px;font-weight:800;cursor:pointer;}
+@media print{.hs-menu,.hs-undo{display:none!important;}}
 .hv-copy-ic{width:12px;height:12px;flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;}
 /* Encounter modal — the stoma assessment and nursing report, with earlier
    encounters this admission listed read-only beneath. */
@@ -4171,7 +4180,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.01-948';
+const APP_BUILD='2026.12.01-949';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -23140,7 +23149,7 @@ function handoverDocNext(kind,value){
    sql/add-handover-status-dates.sql; until it is run these columns are simply
    dropped from the save and no date shows. */
 function docDateUpdates(kind,newValue,current={}){
-  if(kind==='discharge_letter') return {discharge_letter_done_date:newValue==='done'?(current.discharge_letter_done_date||TODAY):null};
+  if(kind==='discharge_letter') return {discharge_letter_done_date:newValue===''?null:(current.discharge_letter_done_date||(newValue==='done'?TODAY:null))};
   if(kind==='schedule_five_permit'){
     // A step's date is stamped (today) only the FIRST time it is reached and is
     // then left alone — cycling the button never overwrites a real date or mixes
@@ -23223,7 +23232,8 @@ function handoverDocButtonHTML(patient,kind){
   return `<div class="hs-wrap">
     <button type="button" class="hs-btn ${cls}" id="hs-${kind}-${patientId}" data-value="${htmlSafe(st.v)}"
       ${waiting?`data-schedule-pid="${htmlSafe(patientId)}" data-left-date="${htmlSafe(waiting.left)}" data-signed-date="${htmlSafe(patient.schedule_five_signed_date||'')}" data-collected-date="${htmlSafe(patient.schedule_five_collected_date||'')}"`:''}
-      title="${htmlSafe(doc.label)} — click to change" onclick="cycleHandoverDoc('${patientId}','${kind}')">
+      ${kind==='discharge_letter'?`data-done-date="${htmlSafe(patient.discharge_letter_done_date||'')}"`:''}
+      title="${htmlSafe(doc.label)} — click to choose" onclick="openHandoverDocMenu(event,'${patientId}','${kind}')">
       ${handoverDocBtnInner(doc,st)}</button>
     <div class="hs-date-line" id="hsd-${kind}-${patientId}">${handoverDocDatesLine(kind,patient)}</div>
   </div>`;
@@ -23257,7 +23267,7 @@ async function refreshDocDateLine(patientId,kind){
         btn.dataset.leftDate=handoverReminderDate(data.schedule_five_left_date);
         btn.dataset.signedDate=data.schedule_five_signed_date||'';
         btn.dataset.collectedDate=data.schedule_five_collected_date||'';
-      }
+      }else btn.dataset.doneDate=data.discharge_letter_done_date||'';
       btn.className=`hs-btn ${waiting?.colourClass||st.cls}`;
       btn.innerHTML=handoverDocBtnInner(HANDOVER_DOCS[kind],st);
     }
@@ -23292,15 +23302,63 @@ async function hvAutoMarkDischargeLetters(rows){
     try{await updatePatientTolerant(p.id,{discharge_letter:'done',discharge_letter_done_date:done});}catch(e){}
   }
 }
+/* A click no longer steps the button on (a stray tap used to move Signed →
+   Collected → … → Not done, wiping the real dates and re-stamping today). It
+   opens a small menu: the nurse picks the state on purpose, "Not done" asks
+   first because it clears the dates, and every change can be undone. */
+let hsMenuEl=null;
+function closeHandoverDocMenu(){if(hsMenuEl){hsMenuEl.remove();hsMenuEl=null;document.removeEventListener('mousedown',hsMenuOutside,true);}}
+function hsMenuOutside(e){if(hsMenuEl&&!hsMenuEl.contains(e.target))closeHandoverDocMenu();}
+function hsStateMenuLabel(kind,st){
+  if(st.blank)return kind==='schedule_five_permit'?'⬛ Black — previous admission':'⬛ Black';
+  return st.label;
+}
+function openHandoverDocMenu(ev,patientId,kind){
+  if(ev)ev.stopPropagation();
+  closeHandoverDocMenu();
+  const btn=document.getElementById(`hs-${kind}-${patientId}`);if(!btn)return;
+  const doc=HANDOVER_DOCS[kind],cur=handoverDocState(kind,btn.dataset.value);
+  const m=document.createElement('div');m.className='hs-menu';m.setAttribute('role','menu');
+  m.innerHTML=`<div class="hs-menu-h">${htmlSafe(doc.label)}</div>`+doc.states.map(st=>
+    `<button type="button" role="menuitem" class="hs-menu-i${st===cur?' on':''}" data-v="${htmlSafe(st.v)}">${st===cur?'✓ ':''}${htmlSafe(hsStateMenuLabel(kind,st))}</button>`).join('')
+    +'<button type="button" class="hs-menu-x">Cancel</button>';
+  m.addEventListener('click',e=>{
+    const b=e.target.closest('button');if(!b)return;
+    if(b.classList.contains('hs-menu-x')){closeHandoverDocMenu();return;}
+    const v=b.dataset.v;closeHandoverDocMenu();
+    if(v===cur.v)return;
+    if(v===''&&!confirm(`Set ${doc.label} back to "Not done"? This clears its recorded dates (you can still Undo straight after).`))return;
+    setHandoverDoc(patientId,kind,v);
+  });
+  document.body.appendChild(m);
+  const r=btn.getBoundingClientRect();
+  m.style.top=Math.min(window.innerHeight-m.offsetHeight-8,r.bottom+4)+'px';
+  m.style.left=Math.max(8,Math.min(window.innerWidth-m.offsetWidth-8,r.left))+'px';
+  hsMenuEl=m;setTimeout(()=>document.addEventListener('mousedown',hsMenuOutside,true),0);
+}
+// Kept for anything that still calls it: moves to the next state.
 async function cycleHandoverDoc(patientId,kind){
   const btn=document.getElementById(`hs-${kind}-${patientId}`);
+  if(btn)return setHandoverDoc(patientId,kind,handoverDocNext(kind,btn.dataset.value));
+}
+function hsUndoToast(msg,undo){
+  document.querySelectorAll('.hs-undo').forEach(x=>x.remove());
+  const t=document.createElement('div');t.className='hs-undo';t.setAttribute('role','status');
+  t.innerHTML=`<span>${htmlSafe(msg)}</span><button type="button">Undo</button>`;
+  t.querySelector('button').onclick=()=>{t.remove();undo();};
+  document.body.appendChild(t);setTimeout(()=>t.remove(),12000);
+}
+async function setHandoverDoc(patientId,kind,value,restore){
+  const btn=document.getElementById(`hs-${kind}-${patientId}`);
   if(!btn)return;
-  const next=handoverDocNext(kind,btn.dataset.value);
-  const st=handoverDocState(kind,next);
+  const st=handoverDocState(kind,value);
   // Keep the dates already on the button so a step's date is stamped once and
-  // never reset by cycling. Only moving to "Not done" clears them.
+  // never reset. Only "Not done" clears them; Undo puts back exactly what was there.
   const current={schedule_five_left_date:btn.dataset.leftDate||'',schedule_five_signed_date:btn.dataset.signedDate||'',schedule_five_collected_date:btn.dataset.collectedDate||'',discharge_letter_done_date:btn.dataset.doneDate||''};
-  const dates=docDateUpdates(kind,st.v,current);
+  const before={value:btn.dataset.value||'',dates:kind==='schedule_five_permit'
+    ?{schedule_five_left_date:current.schedule_five_left_date||null,schedule_five_signed_date:current.schedule_five_signed_date||null,schedule_five_collected_date:current.schedule_five_collected_date||null}
+    :{discharge_letter_done_date:current.discharge_letter_done_date||null}};
+  const dates=restore||docDateUpdates(kind,st.v,current);
   const p={...current,...dates,[kind]:st.v};
   const waiting=kind==='schedule_five_permit'?scheduleFiveWaitingMeta(p):null;
   // Move on screen first — a ward tap should never wait on the network.
@@ -23309,7 +23367,7 @@ async function cycleHandoverDoc(patientId,kind){
     btn.dataset.leftDate=p.schedule_five_left_date||'';
     btn.dataset.signedDate=p.schedule_five_signed_date||'';
     btn.dataset.collectedDate=p.schedule_five_collected_date||'';
-  }
+  }else btn.dataset.doneDate=p.discharge_letter_done_date||'';
   btn.className=`hs-btn ${waiting?.colourClass||st.cls}`;
   btn.innerHTML=handoverDocBtnInner(HANDOVER_DOCS[kind],st);
   const line=document.getElementById(`hsd-${kind}-${patientId}`);
@@ -23318,7 +23376,12 @@ async function cycleHandoverDoc(patientId,kind){
   // so the status still saves before the migration is run.
   const{error}=await updatePatientTolerant(patientId,{[kind]:st.v===''?null:st.v,...dates});
   if(error){await loadHandover();return;}
-  if(kind==='schedule_five_permit')logScheduleFiveEncounter(patientId,st.v);
+  if(!restore){
+    const prevLabel=hsStateMenuLabel(kind,handoverDocState(kind,before.value));
+    hsUndoToast(`${HANDOVER_DOCS[kind].label}: ${hsStateMenuLabel(kind,st)}`,()=>setHandoverDoc(patientId,kind,before.value,before.dates));
+    void prevLabel;
+  }
+  if(kind==='schedule_five_permit'&&!restore)logScheduleFiveEncounter(patientId,st.v);
   await refreshDocDateLine(patientId,kind);
   if(kind==='schedule_five_permit')await refreshReminders();
 }
