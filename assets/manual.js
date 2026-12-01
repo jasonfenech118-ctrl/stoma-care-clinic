@@ -10,7 +10,7 @@
    │  change, and bump the "Updated" date in MANUAL_META. See CLAUDE.md.  │
    └─────────────────────────────────────────────────────────────────────┘
    =========================================================================== */
-const MANUAL_META={updated:'30 November 2026 — Discharge letters now print the next flange change as a blank line for the nurse to write the date by hand. The Patient Registry has a new Year filter, and every discharge letter question is required.'};
+const MANUAL_META={updated:'1 December 2026 — Awaiting-surgery and awaiting-reversal rows on the handover now have a Copy button under the ID number, like ward patients.'};
 
 /* ---- small picture helpers (crisp, printable, in-HTML) ------------------- */
 const MAN_TABS=[

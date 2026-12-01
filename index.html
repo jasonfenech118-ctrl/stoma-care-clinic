@@ -20,14 +20,14 @@
 <link rel="stylesheet" href="assets/holistic-summary.css?v=2026.11.28-922"/>
 <script src="assets/leave-hours.js?v=2026.10.29-661"></script>
 <script src="assets/daily-attendance.js?v=2026.11.26-857"></script>
-<link rel="stylesheet" href="assets/manual.css?v=2026.11.30-947"/>
+<link rel="stylesheet" href="assets/manual.css?v=2026.12.01-948"/>
 <link rel="stylesheet" href="assets/account.css?v=2026.11.01-691">
 <script src="assets/app-access.js?v=2026.10.18-579"></script>
 <script src="assets/update-register.js?v=2026.11.28-934"></script>
 <script src="assets/account.js?v=2026.11.12-779"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.11.21-834"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.11.30-947"></script>
+<script src="assets/manual.js?v=2026.12.01-948"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.10.10-504"/>
 <script src="assets/audit-restore.js?v=2026.10.10-504"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.11.26-895"/>
@@ -4171,7 +4171,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.11.30-947';
+const APP_BUILD='2026.12.01-948';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -23980,7 +23980,7 @@ function handoverRowHTML(p,cls){
       oninput="this.value=this.value.toUpperCase();fitWardBed(this)" onchange="recolourWardCell(this);saveHandoverField('${p.id}','inpatient_ward',this.value.trim().toUpperCase())"/><span
       class="hv-dash">-</span><input type="text" class="hv-inp hv-bed" value="${htmlSafe(p.inpatient_bed||'')}" placeholder="Bed"
       oninput="fitWardBed(this)" onchange="saveHandoverField('${p.id}','inpatient_bed',this.value.trim())"/></div>${wardHospitalLabel(p.inpatient_ward)?`<div class="hv-ward-hosp">${htmlSafe(wardHospitalLabel(p.inpatient_ward))}</div>`:''}</td>
-    <td data-label="ID number" style="font-family:monospace;font-size:12px;"><span class="hv-id-text">${htmlSafe(p.id_card||'—')}</span>${p.id_card?`<br/><button type="button" class="hv-id-copy" onclick="event.stopPropagation();copyHandoverId(this,'${jsSafe(p.id_card)}')" title="Copy the ID number to paste elsewhere" aria-label="Copy ID number ${htmlSafe(p.id_card)}"><svg class="hv-copy-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><span>Copy</span></button>`:''}</td>
+    ${handoverIdCellHTML(p.id_card)}
     <td data-label="Surname"><strong>${htmlSafe(p.surname||'')}</strong>${fistulaTagHTML(p)}</td>
     <td data-label="First name">${htmlSafe(p.first_name||'')}</td>
     <td data-label="Appliance + notes" class="hv-appl-cell${infAlert?' hv-inf':''}${encDone?' hv-encountered':''}">
@@ -24075,7 +24075,7 @@ function handoverSurgeryRowHTML(p){
     +` · planned ${htmlSafe(fmtShortDate(p.upcoming_surgery_date))}${late?' (overdue)':''}`;
   return `<tr class="hv-awaiting hv-surgery">
     <td data-label="Ward"><span class="hv-await-badge hv-surg-badge">Surgery</span></td>
-    <td data-label="ID number" style="font-family:monospace;font-size:12px;">${htmlSafe(p.id_card||'—')}</td>
+    ${handoverIdCellHTML(p.id_card)}
     <td data-label="Surname"><strong>${htmlSafe(p.surname||'')}</strong></td>
     <td data-label="First name">${htmlSafe(p.first_name||'')}</td>
     <td data-label="Appliance + notes">${note}</td>
@@ -24101,13 +24101,18 @@ async function handoverSurgeryPostpone(patientId){
 }
 /* An awaiting-reversal row: the same shape as an awaiting-surgery one, with the
    patient's record a click away to write the reversal up or move the date. */
+// The handover's ID cell with its Copy button — on ward, awaiting-surgery and
+// awaiting-reversal rows alike.
+function handoverIdCellHTML(id){
+  return `<td data-label="ID number" style="font-family:monospace;font-size:12px;"><span class="hv-id-text">${htmlSafe(id||'—')}</span>${id?`<br/><button type="button" class="hv-id-copy" onclick="event.stopPropagation();copyHandoverId(this,'${jsSafe(id)}')" title="Copy the ID number to paste elsewhere" aria-label="Copy ID number ${htmlSafe(id)}"><svg class="hv-copy-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><span>Copy</span></button>`:''}</td>`;
+}
 function handoverReversalRowHTML(p){
   const late=String(p.proposed_reversal_date||'')<TODAY;
   const note=`Awaiting reversal surgery${p.stoma_type?' · '+htmlSafe(p.stoma_type):''}`
     +` · planned ${htmlSafe(fmtShortDate(p.proposed_reversal_date))}${late?' (overdue)':''}`;
   return `<tr class="hv-awaiting hv-reversal">
     <td data-label="Ward"><span class="hv-await-badge hv-rev-badge">Awaiting reversal</span></td>
-    <td data-label="ID number" style="font-family:monospace;font-size:12px;">${htmlSafe(p.id_card||'—')}</td>
+    ${handoverIdCellHTML(p.id_card)}
     <td data-label="Surname"><strong>${htmlSafe(p.surname||'')}</strong></td>
     <td data-label="First name">${htmlSafe(p.first_name||'')}</td>
     <td data-label="Appliance + notes">${note}</td>
@@ -24149,7 +24154,7 @@ function handoverAwaitingRowHTML(s){
     +(s.surgery_date?' · surgery '+htmlSafe(fmtShortDate(s.surgery_date)):'');
   return `<tr class="hv-awaiting">
     <td data-label="Ward"><span class="hv-await-badge">Awaiting surgery</span></td>
-    <td data-label="ID number" style="font-family:monospace;font-size:12px;">${htmlSafe(s.id_card||'—')}</td>
+    ${handoverIdCellHTML(s.id_card)}
     <td data-label="Surname"><strong>${htmlSafe(s.surname||'')}</strong></td>
     <td data-label="First name">${htmlSafe(s.first_name||'')}</td>
     <td data-label="Appliance + notes">${note}</td>
