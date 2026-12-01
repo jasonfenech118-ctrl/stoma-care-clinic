@@ -10,7 +10,7 @@
    │  change, and bump the "Updated" date in MANUAL_META. See CLAUDE.md.  │
    └─────────────────────────────────────────────────────────────────────┘
    =========================================================================== */
-const MANUAL_META={updated:'1 December 2026 — On readmission the previous admission’s Schedule V and discharge letter turn into the black box automatically, with no dates under it. The Schedule V and Discharge letter buttons open a menu, with Undo after every change.'};
+const MANUAL_META={updated:'1 December 2026 — Stoma performed for a patient already on file with a stoma now asks whether each stoma was kept, reversed or refashioned and whether a new stoma was formed, records the dates and details, then puts them on the Handover. On readmission the previous admission’s Schedule V and discharge letter turn black automatically.'};
 
 /* ---- small picture helpers (crisp, printable, in-HTML) ------------------- */
 const MAN_TABS=[
@@ -471,7 +471,7 @@ const MANUAL_SECTIONS=[
   {id:'performed',title:'Performed & No-stoma outcomes',keywords:'performed stoma no stomas performed siting outcome result operation done reversal superseded stoma step',html:`
     ${manMap('siting')}
     ${manSteps([
-      `From the Handover’s awaiting-surgery row, press <b>Stoma performed</b> to carry the patient into the registry as an inpatient, or <b>No stoma performed</b> to file them under ${manBtn('📋 No Stomas Performed','#efe7fb','#5b3aa8')}.`,
+      `From the Handover’s awaiting-surgery row, press <b>Stoma performed</b> to carry the patient into the registry as an inpatient. <b>A patient already on file with a stoma</b> is not re-registered: the app asks what happened to each stoma they have (<b>Still there</b>, <b>Reversed / closed</b> or <b>Refashioned</b>) and whether a <b>new stoma</b> was formed, then opens the operation form with the date filled in (the reversal date, or the new stoma’s type, location and operation), and finally the ward and bed so they go on the Handover. Or press <b>No stoma performed</b> to file them under ${manBtn('📋 No Stomas Performed','#efe7fb','#5b3aa8')}.`,
       `${manBtn('🩺 Performed Stoma','#efe7fb','#5b3aa8')} lists siting patients whose stoma went ahead.`
     ])}
     ${manNote('tip','🩺','The <b>Stoma</b> step of a performed stoma asks only about this operation, with no reversal date, reversal notes or superseded date, also for a second stoma or mucus fistula formed with it. A later reversal or replacement is recorded from the patient’s record.')}

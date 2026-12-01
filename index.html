@@ -20,14 +20,14 @@
 <link rel="stylesheet" href="assets/holistic-summary.css?v=2026.11.28-922"/>
 <script src="assets/leave-hours.js?v=2026.10.29-661"></script>
 <script src="assets/daily-attendance.js?v=2026.11.26-857"></script>
-<link rel="stylesheet" href="assets/manual.css?v=2026.12.01-951"/>
+<link rel="stylesheet" href="assets/manual.css?v=2026.12.01-952"/>
 <link rel="stylesheet" href="assets/account.css?v=2026.11.01-691">
 <script src="assets/app-access.js?v=2026.10.18-579"></script>
 <script src="assets/update-register.js?v=2026.11.28-934"></script>
 <script src="assets/account.js?v=2026.11.12-779"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.11.21-834"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.01-951"></script>
+<script src="assets/manual.js?v=2026.12.01-952"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.10.10-504"/>
 <script src="assets/audit-restore.js?v=2026.10.10-504"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.11.26-895"/>
@@ -4180,7 +4180,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.01-951';
+const APP_BUILD='2026.12.01-952';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -18225,6 +18225,11 @@ async function saveStomaOperation(){
   try{
     const fresh=await persistStomaOperation(ctx);
     modalCloseGuard=null;closeModal();refreshReminders();
+    // Part of "Stoma performed" for a patient already on file: carry on.
+    if(sitingOpCtx&&String(sitingOpCtx.patientId)===String(ctx.patientId)&&sitingOpCtx.expectUid===ctx.uid){
+      try{await afterStomaSaved(ctx.patientId);}catch(e){}
+      await sxoNextStep();return;
+    }
     try{
       await afterStomaSaved(ctx.patientId);
       if(fresh.is_inpatient&&ctx.kind!=='reversal')await openHandoverAppliance(ctx.patientId);
@@ -26457,7 +26462,104 @@ async function saveSitingNoStoma(){
    does not touch Add Patient. It uses the same patient form under a separate
    prefix and its own save, then creates the patient as an inpatient. */
 let sitingStomaCtx=null;
-function beginSitingStomaPatient(session,surgeryDate){
+/* Stoma performed for a patient who is ALREADY on file with a stoma: no new
+   patient form. First ask what happened at this operation — to each stoma they
+   have (still there / reversed / refashioned) and whether a new stoma was
+   formed — then record it through the stoma operation form (dates and details),
+   one operation after another, and finally open the inpatient visit (ward, bed)
+   so they go on the Handover. A patient not on file (or with no stoma still
+   present) gets the usual new-patient form. */
+let sitingOpCtx=null;
+async function beginSitingStomaPatient(session,surgeryDate){
+  try{
+    if(session&&session.id_card){
+      const{matches}=await findRegistryPatientsByIdCard(session.id_card);
+      if(matches&&matches.length===1){
+        const{data:pat}=await fetchPatientById(matches[0].id);
+        const open=pat?patientStomaList(pat).filter(x=>x.present):[];
+        if(pat&&open.length)return openSitingExistingOutcome(session,pat,open,surgeryDate);
+      }
+    }
+  }catch(e){/* fall back to the patient form */}
+  beginSitingStomaPatientForm(session,surgeryDate);
+}
+function openSitingExistingOutcome(session,pat,open,surgeryDate){
+  const nm=[pat.first_name,pat.surname].filter(Boolean).join(' ')||'this patient';
+  sitingOpCtx={sessionId:session.id,patientId:pat.id,siting_for:session.siting_for||'',date:String(surgeryDate||session.surgery_date||TODAY).slice(0,10),open,steps:[],formedNew:false,expectUid:null};
+  const sitedFor=sitingTypesFromFor(session.siting_for)[0]||session.siting_for||'';
+  const mb=document.getElementById('mb');mb.className='mb mb-wide'+sexModalClass(pat);
+  mb.innerHTML=`<h2>Operation done — ${htmlSafe(nm)}</h2>
+    <div class="registry-lookup-note found">${htmlSafe(pat.id_card||'')} is already on file with ${open.length===1?'a stoma':open.length+' stomas'}${sitedFor?` and was sited for <strong>${htmlSafe(sitedFor)}</strong>`:''}. Answer what happened at this operation; the dates and details come next, then the ward and bed for the Handover.</div>
+    <div class="fg"><label>Date of the operation *</label><input type="date" id="sxo-date" max="${TODAY}" value="${htmlSafe(sitingOpCtx.date)}"/></div>
+    ${open.map((x,i)=>`<div class="fg"><label>What happened to the existing stoma — ${htmlSafe(operationTargetLabel(x))}? *</label>
+      <div class="iv-sys-row" data-sxo-stoma="${i}">
+        <button type="button" class="iv-sys-btn" data-v="present" onclick="sxoPick(this)"><span class="iv-sys-t">Still there</span><span class="iv-sys-s">Not touched at this operation</span></button>
+        <button type="button" class="iv-sys-btn" data-v="reversed" onclick="sxoPick(this)"><span class="iv-sys-t">Reversed / closed</span><span class="iv-sys-s">Put down — the date of reversal is recorded</span></button>
+        <button type="button" class="iv-sys-btn" data-v="refashioned" onclick="sxoPick(this)"><span class="iv-sys-t">Refashioned</span><span class="iv-sys-s">Re-made — the refashioning is recorded</span></button>
+      </div></div>`).join('')}
+    <div class="fg"><label>Was a new stoma formed? *</label>
+      <div class="iv-sys-row" data-sxo-new="1">
+        <button type="button" class="iv-sys-btn" data-v="yes" onclick="sxoPick(this)"><span class="iv-sys-t">Yes — new stoma</span><span class="iv-sys-s">Surgery date, type, location and operation next</span></button>
+        <button type="button" class="iv-sys-btn" data-v="no" onclick="sxoPick(this)"><span class="iv-sys-t">No new stoma</span><span class="iv-sys-s"></span></button>
+      </div></div>
+    <div id="sxo-error" class="pf-step-err" hidden role="alert"></div>
+    <div class="mact"><button class="btn-cancel" onclick="sitingOpCtx=null;closeModal()">Cancel</button><button class="btn-save" onclick="sxoContinue()">Continue</button></div>`;
+  openMo();
+}
+function sxoPick(btn){
+  const row=btn.closest('.iv-sys-row');if(!row)return;
+  row.querySelectorAll('.iv-sys-btn').forEach(b=>{const on=b===btn;b.classList.toggle('active',on);b.setAttribute('aria-pressed',on?'true':'false');});
+  row.dataset.value=btn.dataset.v;
+}
+async function sxoContinue(){
+  const ctx=sitingOpCtx;if(!ctx)return;
+  const err=document.getElementById('sxo-error');const say=m=>{err.hidden=false;err.textContent=m;};
+  const date=document.getElementById('sxo-date').value;
+  if(!date)return say('Enter the date of the operation.');
+  if(date>TODAY)return say('The operation date cannot be in the future.');
+  const fates=ctx.open.map((x,i)=>document.querySelector(`[data-sxo-stoma="${i}"]`)?.dataset.value||'');
+  const formedNew=document.querySelector('[data-sxo-new]')?.dataset.value||'';
+  if(fates.some(f=>!f)||!formedNew)return say('Answer every question — what happened to each stoma, and whether a new stoma was formed.');
+  if(formedNew==='no'&&fates.every(f=>f==='present'))return say('Nothing changed with the stomas at this operation. If no stoma surgery was done, close this and press “No stoma performed” instead.');
+  ctx.date=date;ctx.formedNew=formedNew==='yes';
+  const steps=[];
+  ctx.open.forEach((x,i)=>{if(fates[i]==='refashioned')steps.push({kind:'refashion',slot:x.slot});});
+  if(ctx.formedNew)steps.push({kind:'new',reversed:ctx.open.filter((x,i)=>fates[i]==='reversed').map(x=>x.uid)});
+  else ctx.open.forEach((x,i)=>{if(fates[i]==='reversed')steps.push({kind:'reversal',slot:x.slot});});
+  ctx.steps=steps;ctx.total=steps.length;
+  closeModal();
+  await sxoNextStep();
+}
+// Open the next stoma operation, already filled with what is known.
+async function sxoNextStep(){
+  const ctx=sitingOpCtx;if(!ctx)return;
+  const step=ctx.steps.shift();
+  if(!step)return sxoFinish();
+  await openStomaOperation(ctx.patientId,step.kind,step.slot||'');
+  const so=stomaOperationCtx;if(!so)return;
+  ctx.expectUid=so.uid;
+  const n=ctx.total-ctx.steps.length;
+  const title=document.getElementById('so-title');
+  if(title&&ctx.total>1)title.textContent+=` (step ${n} of ${ctx.total})`;
+  const d=document.getElementById('so-date');if(d){d.value=ctx.date;}
+  if(step.kind==='new'){
+    (step.reversed||[]).forEach(uid=>{const el=document.querySelector(`[data-so-outcome="${CSS.escape(uid)}"]`);if(el)el.value='reversed';});
+    const want=String(sitingTypesFromFor(ctx.siting_for)[0]||'').toLowerCase();
+    const type=document.getElementById('so-type');
+    if(type&&want){const o=[...type.options].find(o=>o.value.toLowerCase()===want);if(o){type.value=o.value;try{onStomaOperationType();}catch(e){}}}
+  }
+  try{maybeAutoMarkRefashionAdmission();}catch(e){}
+}
+// Every operation saved: the siting session is done, then the ward and bed.
+async function sxoFinish(){
+  const ctx=sitingOpCtx;sitingOpCtx=null;if(!ctx)return;
+  try{await SB.from('siting_sessions').update({surgery_performed:true,stoma_formed:!!ctx.formedNew,patient_id:ctx.patientId,surgery_date:ctx.date,status:'done',updated_at:new Date().toISOString()}).eq('id',ctx.sessionId);}catch(e){}
+  try{refreshReminders();}catch(e){}
+  const{data:fresh}=await fetchPatientById(ctx.patientId);
+  if(fresh&&fresh.is_inpatient){alert('Saved. This patient is already on the Handover as an inpatient.');if(document.getElementById('hv-body'))await loadHandover();return;}
+  await openInpatientVisitFor(ctx.patientId,fresh||null,ctx.date);
+}
+function beginSitingStomaPatientForm(session,surgeryDate){
   sitingStomaCtx={sessionId:session.id,surgery_date:surgeryDate||null,
     prefill:{id_card:session.id_card,first_name:session.first_name,surname:session.surname,
       consultant:session.consultant,surgery_date:surgeryDate||null,
