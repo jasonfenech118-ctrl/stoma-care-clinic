@@ -1146,6 +1146,7 @@
       return;
     }
     if(t==='panel'){if(fn('patientDashboardOpen'))global.patientDashboardOpen(v);return;}
+    if(t==='stoma'){if(fn('openStomaModal'))global.openStomaModal(p.id,v);return;}
     if(t==='siting'){if(fn('openPatientSitingSessions'))global.openPatientSitingSessions(p.id,p.id_card,[p.first_name,p.surname].filter(Boolean).join(' '));return;}
   }
   function bindLinks(h){
@@ -1396,6 +1397,99 @@
   const SECTIONS=[['Patient',overview],['Background',background],['Surgical history',surgical],['Admissions & encounters',admissions],['Hospital stays (case summaries)',hospitalStays],
     ['Stoma care',stomaCare],['Nursing reviews',nursingReviews],['Medicines',medicines],['Investigations',investigations],['Correspondence',correspondence],['Follow-up',followup]];
 
+  /* ---------- the summary, one block per stoma ----------
+     A short header (who, where, stomas now, allergies, background), the
+     watch-points, then each stoma in the order it was formed — its operation in
+     the clinic's one-sentence wording, the admission it was formed in, the
+     siting, the appliance now, the latest review, its problems, the rod and how
+     it ended — then related operations (before / after the stoma), any other
+     admission, medicines, bloods and investigations, and follow-up. */
+  const Ln=(k,text,src)=>({k,text:String(text||''),src:src||''});
+  function headInfo(c){
+    const p=c.p,age=ageOf(p),sex=/^f/i.test(p.sex||'')?'Female':/^m/i.test(p.sex||'')?'Male':'';
+    const outcome=fn('patientOutcome')?global.patientOutcome(p)[0]:'';
+    const who=[age!=null?age+' years':'',sex,p.consultant?'Firm '+p.consultant:'',outcome].filter(Boolean).join(' · ');
+    const out=[];
+    const ep=c.rows.filter(r=>r.kind==='episode'&&r.is_current&&!r.discharge_date)[0];
+    if(ep)out.push(Ln('Now','Inpatient'+((ep.ward||p.inpatient_ward)?' — '+(ep.ward||p.inpatient_ward):'')+' · admitted '+fd(ep.record_date)+', day '+daysBetween(ep.record_date,today()),'rec:episode:'+ep.id));
+    const now=c.stomas.filter(x=>x.present);
+    out.push(Ln('Stomas now',now.length?now.map(x=>(fn('prettyStomaType')?global.prettyStomaType(x.type):x.type||'Stoma')+(x.location?' ('+x.location+')':'')).join(' · '):(c.stomas.length?'None — '+c.stomas.length+' recorded before':'None recorded'),'panel:stomas'));
+    const cs=cases(c),al=allergies(cs);
+    if(al.length)out.push(Ln('Allergies',al.join('; ')));
+    const pmh=latestList(cs,'Past medical history');
+    if(pmh)out.push(Ln('Background',pmh.lines.map(x=>x.replace(/[.;]+$/,'')).join('; '),'ch:'+pmh.x.e.id));
+    return {who,lines:out};
+  }
+  function stomaBlocks(c){
+    const CH=global.ClinicalHistory,pid=c.p.id;
+    let hist=null;try{hist=fn('stomaApplianceHistory')?global.stomaApplianceHistory(c.p,c.rows,c.appts):null;}catch(e){hist=null;}
+    const comp=c.K&&c.K.comp?c.K.comp:[],R=c.K&&c.K.R?c.K.R:[];
+    const eps=c.rows.filter(r=>r.kind==='episode'&&r.record_date);
+    const si=c.siting,sd=si&&si.status!=='cancelled'?isoDay(si.session_date):'';
+    const sitedFor=sd?(c.stomas.filter(x=>isoDay(x.formed_date)&&isoDay(x.formed_date)>=sd).sort((a,b)=>isoDay(a.formed_date).localeCompare(isoDay(b.formed_date)))[0]||null):null;
+    const usedCases=new Set();
+    const typeOf=x=>fn('prettyStomaType')?global.prettyStomaType(x.type):x.type||'';
+    const blocks=c.stomas.map(x=>{
+      let H=null;try{H=CH&&CH.stomaHospitalInfo?CH.stomaHospitalInfo(pid,x.slot):null;}catch(e){H=null;}
+      const f=isoDay(x.formed_date)||(H&&H.formed)||'';
+      const lines=[];
+      // The operation
+      const opT=H&&H.op?H.op.sentence:String(x.operation||x.comments||'').trim();
+      lines.push(Ln(x.kind==='refashion'?'Refashioned':'Operation',(f?fd(f)+' · ':'Date not recorded · ')+(opT||'Operation not recorded'),H&&H.op?'ch:'+H.op.id:'stoma:'+x.slot));
+      // The admission it was formed in
+      if(H&&H.adm){usedCases.add(H.adm.id);
+        lines.push(Ln('Admission','Admitted '+fd(H.adm.adm)+(H.adm.dis?' → discharged '+fd(H.adm.dis)+(H.adm.days!=null?' ('+H.adm.days+' day'+(H.adm.days===1?'':'s')+')':''):'')+(H.adm.title?' · '+H.adm.title:''),'ch:'+H.adm.id));}
+      else{
+        const ep=f?eps.find(r=>isoDay(r.record_date)<=f&&(!r.discharge_date||isoDay(r.discharge_date)>=f)):null;
+        if(ep)lines.push(Ln('Admission','Admitted '+fd(ep.record_date)+(ep.discharge_date?' → discharged '+fd(ep.discharge_date)+' ('+daysBetween(ep.record_date,ep.discharge_date)+' days)':' — still inpatient'),'rec:episode:'+ep.id));
+        else if(x.discharge_date)lines.push(Ln('Admission','Discharged '+fd(x.discharge_date),'stoma:'+x.slot));
+      }
+      // The siting before it
+      if(sitedFor&&sitedFor.slot===x.slot)lines.push(Ln('Siting','Sited '+fd(sd)+(si.siting_for?' for '+si.siting_for:'')+(si.proposed_operation?' · proposed: '+si.proposed_operation:''),'siting:'));
+      // The appliance now and how often it changed
+      const evs=hist&&x.uid?(hist.get(x.uid)||[]):[];
+      if(x.present){
+        const e=evs[0],items=e?e.appliances.concat(e.accessories):[];
+        lines.push(Ln('Appliance',items.length?items.join(', ')+(e.date?' (since '+fd(e.date)+')':'')+(evs.length>1?' · '+(evs.length-1)+' earlier change'+(evs.length-1===1?'':'s'):''):'No appliance recorded yet','panel:appliances'));
+      }
+      // The latest review of this stoma
+      const same=c.stomas.filter(y=>norm(y.type)===norm(x.type)).length===1;
+      const rv=R.slice().reverse().map(r=>({r,s:r.stomas.find(z=>z.key===String(x.uid)||(same&&norm(z.name).includes(norm(typeOf(x)))))})).find(z=>z.s&&stomaFindings(z.s));
+      if(rv)lines.push(Ln('Last review',fd(rv.r.d)+' '+(rv.r.src==='clinic'?'clinic':'ward')+(rv.r.by?' ('+rv.r.by+')':'')+': '+stomaFindings(rv.s)+(rv.s.notes?' · '+one(rv.s.notes,120):''),rv.r.src==='clinic'?'rec:appointment:'+rv.r.id:'rec:encounter:'+rv.r.id));
+      // Its problems
+      const mine=comp.filter(k=>(k.stoma_uid&&k.stoma_uid===String(x.uid))||(!k.stoma_uid&&k.stoma&&(x.code&&k.stoma.includes(x.code)||(same&&norm(k.stoma).includes(norm(typeOf(x)))))));
+      const open=mine.filter(k=>k.status!=='resolved'),done=mine.filter(k=>k.status==='resolved');
+      if(open.length)lines.push(Ln('Problems',open.map(k=>{const last=(k.events||[]).slice(-1)[0];return k.text+(k.date?' since '+fd(k.date):'')+(last&&(last.trend||last.note)?' — '+one([last.trend,last.note].filter(Boolean).join(': '),90):'');}).join('; '),'panel:stomas'));
+      if(done.length)lines.push(Ln('Resolved',done.map(k=>k.text+(k.resolved_date?' ('+fd(k.resolved_date)+')':'')).join('; '),'panel:stomas'));
+      // The rod
+      if(String(c.p.rod_stoma_uid||'')===String(x.uid||'')&&(c.p.rod_removed_date||c.p.rod_removal_date))
+        lines.push(Ln('Rod',c.p.rod_removed_date?'Removed '+fd(c.p.rod_removed_date):'Removal due '+fd(c.p.rod_removal_date),'stoma:'+x.slot));
+      // How it ended
+      if(x.superseded_date)lines.push(Ln('Replaced',fd(x.superseded_date)+(H&&H.closure?' · '+H.closure.sentence:''),H&&H.closure?'ch:'+H.closure.id:'stoma:'+x.slot));
+      else if(x.reversal_date||x.reversal_unknown)lines.push(Ln('Closed',(x.reversal_date?fd(x.reversal_date):'Date not known')+(H&&H.closure?' · '+H.closure.sentence:x.reversal_notes?' · '+x.reversal_notes:''),H&&H.closure?'ch:'+H.closure.id:'stoma:'+x.slot));
+      const status=x.present?'Present'+(f?' · day '+daysBetween(f,today()):''):x.superseded_date?'Replaced':'Closed';
+      return {x,title:stomaName(x)+(x.location?' · '+x.location:''),status,present:!!x.present,slot:x.slot,lines};
+    });
+    return {blocks,usedCases};
+  }
+  // Operations related to the stoma (hernias, resections …), by type, each
+  // marked before or after the stoma.
+  function relatedLines(c){
+    const CH=global.ClinicalHistory;let rel=null;try{rel=CH&&CH.relatedOps?CH.relatedOps(c.p.id):null;}catch(e){rel=null;}
+    if(!rel||!rel.loaded)return [];
+    const out=[];
+    rel.groups.filter(g=>g.items.length).forEach(g=>g.items.slice().sort((a,b)=>String(a.date).localeCompare(String(b.date))).forEach(o=>
+      out.push(Ln(g.label,(o.date?fd(o.date):'No date')+' · '+(o.summary||o.title)+(o.timing?' — '+o.timing.label:''),'ch:'+o.id))));
+    return out;
+  }
+  // Admissions with a case summary that no stoma block already shows.
+  function otherAdmissions(c,used){
+    return cases(c).filter(x=>!used.has(String(x.e.id))).map(x=>{
+      const days=x.dis?daysBetween(x.adm,x.dis):null,iv=x.list('Surgical interventions').map(t=>t.replace(/\s*·\s*\d{2}\/\d{2}\/\d{4}$/,''));
+      return Ln('Admission',fd(x.adm)+(x.dis?' → '+fd(x.dis):'')+(days!=null?' ('+days+' d)':'')+(x.e.title?' · '+x.e.title:'')+(iv.length?' · '+iv.join('; '):''),'ch:'+x.e.id);
+    });
+  }
+
   /* ---------- drawing ---------- */
   function build(){
     const c=data();if(!c)return null;
@@ -1407,34 +1501,49 @@
     let sto={paras:[],gaps:[]};try{sto=story(c);}catch(e){sto={paras:[{head:'Note',html:'The story could not be put together: '+esc(e&&e.message||e)}],gaps:[]};}
     let watch=[];try{watch=watchPoints(c);}catch(e){watch=[];}
     let since=null;try{since=sinceLastVisit(c);}catch(e){since=null;}
-    return {c,syn,secs,sto,watch,since};
+    let head={who:'',lines:[]};try{head=headInfo(c);}catch(e){}
+    let sb={blocks:[],usedCases:new Set()};try{sb=stomaBlocks(c);}catch(e){console.warn('Holistic summary: stoma blocks',e);}
+    const part=f=>{try{return f()||[];}catch(e){return [];}};
+    const rest=[
+      ['Related operations',part(()=>relatedLines(c))],
+      ['Other admissions',part(()=>otherAdmissions(c,sb.usedCases))],
+      ['Medicines',part(()=>medicines(c)).map(l=>Ln('',l.text,''))],
+      ['Bloods & investigations',part(()=>investigations(c)).map(l=>Ln('',l.text,''))],
+      ['Follow-up',part(()=>followup(c)).map(l=>Ln('',l.text,''))]
+    ];
+    return {c,syn,secs,sto,watch,since,head,blocks:sb.blocks,rest};
   }
   function render(){
     const h=st.host;if(!h||!document.body.contains(h))return;
     const d=h.closest('details');if(d&&!d.open)return;
     const built=build();if(!built)return;st.built=built;
-    const {secs,syn,sto,watch,since}=built;
+    const {watch,since,head,blocks,rest}=built;
     st.at=new Date();
     const txt=h=>{const d=document.createElement('div');d.innerHTML=h;d.querySelectorAll('button').forEach(x=>x.remove());return d.textContent.replace(/\s+/g,' ').trim();};
-    st.plain=(watch.length?'WATCH-POINTS (fixed team rules — a prompt to check, not a diagnosis)\n'+watch.map(x=>'- '+txt(x.html)).join('\n')+'\n\n':'')
-      +(since?'SINCE THE LAST CLINIC VISIT ('+fd(since.from)+')\n'+(since.items.length?since.items.map(x=>'- '+txt(x.html)).join('\n'):'Nothing new recorded since then.')+'\n\n':'')
-      +'CLINICAL SYNOPSIS\n'+syn.sentences.map(x=>x.k+': '+txt(x.html)).join('\n')+'\n\n'
-      +(sto.paras.length?'CLINICAL RATIONALE — THE STORY SO FAR\n'+sto.paras.map(x=>x.head+': '+txt(x.html)).join('\n')+'\n\n':'')
-      +secs.map(s=>s.title.toUpperCase()+'\n'+s.lines.map(l=>'- '+l.text+(l.src?' ['+l.src+(l.date?', '+fd(l.date):'')+']':'')).join('\n')).join('\n\n');
     const link=src=>src?' class="hs-link" data-src="'+esc(src)+'" tabindex="0"':'';
+    const dl=lines=>'<dl class="hs-dl">'+lines.map(l=>'<dt>'+esc(l.k)+'</dt><dd'+link(l.src)+'>'+esc(l.text)+'</dd>').join('')+'</dl>';
+    const restShown=rest.filter(([,lines])=>lines.length);
+    // The same, as plain text for 📋 Copy summary.
+    st.plain=[head.who,...head.lines.map(l=>l.k+': '+l.text)].filter(Boolean).join('\n')+'\n\n'
+      +(watch.length?'WATCH-POINTS\n'+watch.map(x=>'- '+txt(x.html)).join('\n')+'\n\n':'')
+      +blocks.map(b=>b.title.toUpperCase()+' — '+b.status+'\n'+b.lines.map(l=>'  '+l.k+': '+l.text).join('\n')).join('\n\n')+'\n\n'
+      +restShown.map(([t,lines])=>t.toUpperCase()+'\n'+lines.map(l=>'- '+(l.k&&t==='Related operations'?l.k+': ':'')+l.text).join('\n')).join('\n\n')
+      +(since?'\n\nSINCE THE LAST CLINIC VISIT ('+fd(since.from)+')\n'+(since.items.length?since.items.map(x=>'- '+txt(x.html)).join('\n'):'Nothing new recorded since then.'):'');
+    const restHTML=([t,lines])=>'<section class="hs-block"><h4>'+esc(t)+'</h4>'
+      +(t==='Bloods & investigations'?trendsShell(built.c):'')
+      +(t==='Related operations'||t==='Other admissions'?dl(lines):'<ul>'+lines.map(l=>'<li'+link(l.src)+'>'+esc(l.text)+'</li>').join('')+'</ul>')
+      +(t==='Follow-up'?sinceHTML(since):'')+'</section>';
     h.innerHTML='<div class="hs">'
-      +'<div class="hs-bar"><span class="hs-live" title="Rebuilt automatically from this patient’s records whenever they change. Each line shows where it came from; reasons are the ones written in the records.">● Live · updated '+esc(st.at.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}))+'</span>'
+      +'<div class="hs-bar"><span class="hs-live" title="Rebuilt automatically from this patient’s records whenever they change. Tap a line to open the record it came from.">● Live · updated '+esc(st.at.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}))+'</span>'
       +'<button type="button" class="psm-btn" onclick="HolisticSummary.copy(this)">📋 Copy summary</button>'
       +'<button type="button" class="psm-btn" onclick="HolisticSummary.print()">🖨 Print / send</button></div>'
-      +(syn.kpis.length?'<div class="hs-kpis">'+syn.kpis.map(k=>'<div class="hs-kpi'+(k.tone?' is-'+k.tone:'')+'"><span class="hs-kpi-l">'+esc(k.label)+'</span><span class="hs-kpi-v">'+esc(String(k.value))+'</span><span class="hs-kpi-s">'+esc(k.sub||'')+'</span></div>').join('')+'</div>':'')
-      +watchHTML(watch)+sinceHTML(since)
-      +(syn.sentences.length?'<section class="hs-syn"><h4>Clinical synopsis</h4><dl>'+syn.sentences.map(x=>'<dt>'+esc(x.k)+'</dt><dd'+link(x.src)+'>'+x.html+'</dd>').join('')+'</dl></section>':'')
-      +trendsShell(built.c)
-      +(sto.paras.length?'<section class="hs-story"><h4>Clinical rationale — the story so far <span class="hs-hint">tap a line to open the record it came from</span></h4>'
-        +sto.paras.map(x=>'<div class="hs-par"><div class="hs-par-h">'+esc(x.head)+'</div><p>'+x.html+'</p></div>').join('')
-        +'</section>':'')
-      +secs.map(s=>'<details class="hs-sec" data-k="'+esc(s.title)+'"'+(st.open.has(s.title)?' open':'')+' ontoggle="HolisticSummary._toggle(this)"><summary>'+esc(s.title)+' <span class="ch-sum-count">'+s.lines.length+'</span></summary><ul>'+s.lines.map(l=>'<li><span class="hs-text">'+esc(l.text)+'</span>'
-        +(l.src?' <span class="hs-src">'+esc(l.src)+(l.date?' · '+esc(fd(l.date)):'')+'</span>':'')+'</li>').join('')+'</ul></details>').join('')
+      +'<section class="hs-head">'+(head.who?'<div class="hs-who">'+esc(head.who)+'</div>':'')+dl(head.lines)+'</section>'
+      +watchHTML(watch)
+      +(blocks.length?blocks.map(b=>'<article class="hs-stoma'+(b.present?' is-present':' is-closed')+'"><h4><span'+link('stoma:'+b.slot)+'>'+esc(b.title)+'</span><span class="hs-stoma-st">'+esc(b.status)+'</span></h4>'+dl(b.lines)+'</article>').join('')
+        :'<section class="hs-block"><p class="hs-none">No stoma recorded yet.</p></section>')
+      +restShown.map(restHTML).join('')
+      +(!restShown.some(([t])=>t==='Follow-up')&&since?'<section class="hs-block"><h4>Follow-up</h4>'+sinceHTML(since)+'</section>':'')
+      +(!restShown.some(([t])=>t==='Bloods & investigations')&&built.c.hist.some(e=>e.category==='lab')?'<section class="hs-block"><h4>Bloods &amp; investigations</h4>'+trendsShell(built.c)+'</section>':'')
       +'</div>';
     bindLinks(h);bindCharts(h);drawCharts();
   }

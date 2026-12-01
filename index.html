@@ -17,24 +17,24 @@
 <script src="assets/cancellations.js?v=2026.11.18-819"></script>
 <link rel="stylesheet" href="assets/daily-attendance.css?v=2026.11.26-857"/>
 <link rel="stylesheet" href="assets/clinical-history.css?v=2026.12.01-955"/>
-<link rel="stylesheet" href="assets/holistic-summary.css?v=2026.11.28-922"/>
+<link rel="stylesheet" href="assets/holistic-summary.css?v=2026.12.01-957"/>
 <script src="assets/leave-hours.js?v=2026.10.29-661"></script>
 <script src="assets/daily-attendance.js?v=2026.11.26-857"></script>
-<link rel="stylesheet" href="assets/manual.css?v=2026.12.01-956"/>
+<link rel="stylesheet" href="assets/manual.css?v=2026.12.01-957"/>
 <link rel="stylesheet" href="assets/account.css?v=2026.11.01-691">
 <script src="assets/app-access.js?v=2026.10.18-579"></script>
 <script src="assets/update-register.js?v=2026.11.28-934"></script>
 <script src="assets/account.js?v=2026.11.12-779"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.11.21-834"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.01-956"></script>
+<script src="assets/manual.js?v=2026.12.01-957"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.10.10-504"/>
 <script src="assets/audit-restore.js?v=2026.10.10-504"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.11.26-895"/>
 <script src="assets/episode-codes.js?v=2026.11.26-895"></script>
 <script defer src="assets/op-summary.js?v=2026.12.01-955"></script>
-<script defer src="assets/clinical-history.js?v=2026.12.01-956"></script>
-<script defer src="assets/holistic-summary.js?v=2026.12.01-955"></script>
+<script defer src="assets/clinical-history.js?v=2026.12.01-957"></script>
+<script defer src="assets/holistic-summary.js?v=2026.12.01-957"></script>
 <script defer src="assets/poyc16.js?v=2026.11.28-926"></script>
 <script defer src="assets/patient-communications.js?v=2026.11.26-895"></script>
 <link rel="stylesheet" href="assets/patient-images.css?v=2026.11.26-891"/>
@@ -1882,6 +1882,14 @@ td.hv-appl-cell.hv-encountered .hv-appl{background:#f0fdf4;border-color:#bbf7d0;
 .hv-id-copy:hover{background:#eef2f6;border-color:#9fb4c8;}
 .hv-id-copy:active{transform:translateY(0.5px);}
 .hv-id-copy.is-copied{background:#dcfce7;color:#166534;border-color:#86efac;}
+.sm-hb{border:1px solid #c7d2fe;background:#f5f7ff;border-radius:12px;padding:10px 14px;margin:0 0 12px;}
+.sm-hb h3{margin:0 0 6px;font-size:14px;color:#3730a3;}
+.sm-hb-row{display:grid;grid-template-columns:96px 1fr;gap:8px;padding:5px 0;border-top:1px solid #e0e7ff;font-size:13px;line-height:1.45;}
+.sm-hb-row:first-of-type{border-top:none;}
+.sm-hb-k{font-weight:800;color:#475569;font-size:12px;text-transform:uppercase;letter-spacing:.02em;padding-top:1px;}
+.sm-hb-use,.sm-hb-open{border:1px solid #c7d2fe;background:#fff;color:#3730a3;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:700;cursor:pointer;margin:2px 2px 0 0;}
+.sm-hb-use{background:#4338ca;border-color:#4338ca;color:#fff;}
+@media (max-width:640px){.sm-hb-row{grid-template-columns:1fr;gap:2px;}}
 .sm-prefill-note{border:1px solid #c7d2fe;background:#eef2ff;color:#312e81;border-radius:10px;padding:8px 12px;margin:0 0 10px;font-size:13px;}
 .sm-missing-op{display:block;margin:3px 0 0;font-size:12.5px;color:#4c1d95;}
 .sm-rel-part{margin:10px 0 2px;font-size:12px;font-weight:800;color:#475569;text-transform:uppercase;letter-spacing:.03em;}
@@ -4205,7 +4213,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.01-956';
+const APP_BUILD='2026.12.01-957';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -17583,6 +17591,7 @@ async function openStomaModal(patientId,slot){
   mb.innerHTML=`<div class="sm-tabs" role="navigation" aria-label="Patient stomas">${tabs}</div>
     <h2 class="sm-gold-title">${htmlSafe(prettyStomaType(x.type)||'Stoma')} · ${htmlSafe(stomaTitle(x))}</h2>
     <div class="patient-modal-identity">${patientIdentity}</div>
+    ${stomaModalHospHTML(patientId,slot,x)}
     <div class="sm-form" id="sm-form">
       <div class="edit-seen-grid">
         ${isRef?`<div class="fg" style="grid-column:1 / -1;"><label>Which stoma was refashioned?</label>
@@ -17666,6 +17675,43 @@ async function openStomaModal(patientId,slot){
     if(stomaModalSnapshot()===stomaModalCtx.opened)return true;
     return confirm('This stoma has been changed and not saved.\n\nClose it and lose those changes?');
   };
+}
+/* The stoma window's "From Hospital records" box: the operation that formed this
+   stoma in the clinic's one-sentence wording, its surgery date, the admission
+   (admitted → discharged, from the case summary), the operation that closed
+   it, and a button to open each record. "Use" copies a value into the form. */
+function stomaModalHospHTML(pid,slot,x){
+  const CH=window.ClinicalHistory;
+  const h=CH&&CH.stomaHospitalInfo?CH.stomaHospitalInfo(pid,slot):null;
+  if(stomaModalCtx)stomaModalCtx.hosp=h;
+  if(!h||(!h.op&&!h.adm&&!h.closure&&!h.links.length))return '';
+  const d=v=>htmlSafe(fmtShortDate(v));
+  const open=(id,label)=>`<button type="button" class="sm-hb-open" onclick="stomaModalOpenHosp('${jsSafe(id)}')">${label}</button>`;
+  const use=(k,label)=>`<button type="button" class="sm-hb-use" onclick="stomaModalUseHosp('${k}')">${label||'Use'}</button>`;
+  const rows=[];
+  if(h.op)rows.push(`<div class="sm-hb-row"><span class="sm-hb-k">Operation</span><span class="sm-hb-v"><b>${d(h.op.date)}</b> · ${htmlSafe(h.op.sentence)}
+    ${String(x.operation||x.comments||'').trim()!==h.op.sentence?use('op','Use as Operation and findings'):''} ${open(h.op.id,h.op.category==='consult'?'📋 Operation note':h.op.category==='case'?'🗂️ Case summary':'🏥 Performed procedure')}</span></div>`);
+  if(!x.formed_date&&h.formed&&x.kind!=='initial')rows.push(`<div class="sm-hb-row"><span class="sm-hb-k">Surgery date</span><span class="sm-hb-v"><b>${d(h.formed)}</b> (not on the stoma record) ${use('formed')}</span></div>`);
+  if(h.adm)rows.push(`<div class="sm-hb-row"><span class="sm-hb-k">Admission</span><span class="sm-hb-v">Admitted <b>${d(h.adm.adm)}</b>${h.adm.dis?` → discharged <b>${d(h.adm.dis)}</b>${h.adm.days!=null?` (${h.adm.days} day${h.adm.days===1?'':'s'})`:''}`:''}${h.adm.title?' · '+htmlSafe(h.adm.title):''}
+    ${h.adm.dis&&String(x.discharge_date||'').slice(0,10)!==h.adm.dis?use('dis','Use discharge date'):''} ${open(h.adm.id,'🗂️ Case summary')}</span></div>`);
+  if(h.closure)rows.push(`<div class="sm-hb-row"><span class="sm-hb-k">${x.superseded_date?'Replaced':'Closed'}</span><span class="sm-hb-v"><b>${d(h.closure.date)}</b> · ${htmlSafe(h.closure.sentence)} ${open(h.closure.id,'Open')}</span></div>`);
+  const shown=new Set([h.op&&h.op.id,h.adm&&h.adm.id,h.closure&&h.closure.id].filter(Boolean));
+  const more=h.links.filter(o=>!shown.has(o.id));
+  if(more.length)rows.push(`<div class="sm-hb-row"><span class="sm-hb-k">Also</span><span class="sm-hb-v">${more.map(o=>open(o.id,(o.category==='consult'?'📋 Operation note ':o.category==='case'?'🗂️ Case summary ':'🏥 Performed procedure ')+(o.date?d(o.date):''))).join(' ')}</span></div>`);
+  return `<section class="sm-hb" aria-label="From Hospital records"><h3>🏥 From Hospital records</h3>${rows.join('')}</section>`;
+}
+function stomaModalUseHosp(k){
+  const h=stomaModalCtx&&stomaModalCtx.hosp;if(!h)return;
+  if(k==='op'&&h.op){const t=document.getElementById('sm-operation');if(t){if(t.value.trim()&&t.value.trim()!==h.op.sentence&&!confirm('Replace what is in Operation and findings with the hospital wording?'))return;t.value=h.op.sentence;}}
+  if(k==='formed'&&h.formed){const el=document.getElementById('sm-formed');if(el&&!el.disabled)el.value=h.formed;}
+  if(k==='dis'&&h.adm&&h.adm.dis){const el=document.getElementById('sm-discharge');if(el)el.value=h.adm.dis;}
+  try{onStomaModalPreview();}catch(e){}
+}
+// Open a hospital record from the stoma window (asks first if it was edited).
+function stomaModalOpenHosp(id){
+  if(stomaModalCtx&&stomaModalCtx.opened&&stomaModalSnapshot()!==stomaModalCtx.opened&&!confirm('This stoma has been changed and not saved.\n\nClose it and lose those changes?'))return;
+  modalCloseGuard=null;closeModal();
+  try{window.ClinicalHistory.reveal(id);}catch(e){}
 }
 // A picture of the form as it stands, for the unsaved-changes check.
 function stomaModalSnapshot(){

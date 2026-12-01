@@ -1654,6 +1654,26 @@
     });
     return out;
   }
+  /* One stoma, as Hospital records tell it: the operation that formed it (in the
+     clinic's one-sentence wording), its admission (case summary), the operation
+     that closed it, and every record that belongs to it. Also what the hospital
+     gives for a surgery or discharge date the stoma record is missing. */
+  function stomaHospitalInfo(pid,slot){
+    if(!pid||String(pid)!==String(st.pid)||!st.loaded)return null;
+    const x=stomaList().find(y=>y.slot===slot);if(!x)return null;
+    const d10=v=>String(v||'').slice(0,10);
+    const fills=stomaDateFills(pid).filter(z=>z.slot===slot);
+    const f=d10(x.formed_date)||((fills.find(z=>z.field==='formed_date')||{}).value||'');
+    const opOn=d=>{if(!d)return null;const info=dayInfo(d);return info.entries.length?{date:d,sentence:info.sentence||String(info.entry.title||''),id:String(info.entry.id),category:info.entry.category}:null;};
+    let op=opOn(f);
+    if(!op){const e=st.entries.find(e=>String(e.linked_stoma||'')===String(slot)&&(e.category==='surgery'||e.category==='consult'));
+      if(e)op={date:day(e),sentence:opInfo(e).sentence||String(e.title||''),id:String(e.id),category:e.category};}
+    const adm=f?admissionFor(pid,f):null;
+    const r=d10(x.reversal_date||x.superseded_date);
+    const closure=r?opOn(r):null;
+    return {op,adm:adm?Object.assign({},adm,{days:adm.dis?Math.round((Date.parse(adm.dis)-Date.parse(adm.adm))/864e5):null,title:String((st.entries.find(e=>String(e.id)===adm.id)||{}).title||'')}):null,
+      closure,fills,links:stomaOps(pid,slot),formed:f};
+  }
   // When an operation was done, against the stomas: before the first stoma
   // (pre-operative), on the day of one, or after one.
   function stomaTiming(d){
@@ -2605,5 +2625,5 @@
   }
   // The profile's patient after its record was updated (same patient).
   function setPatient(p){if(p&&String(p.id)===String(st.pid)){st.patient=p;render();}}
-  Object.assign(CH,{stomaAction,opInfo,stomaTiming,caseOpEntries,caseDateFor,admissionFor,stomaDateFills,setPatient,missingStomaOps,stomaOps,opsOn,relatedOps,loaded:pid=>!!pid&&String(pid)===String(st.pid)&&!!st.loaded,mount,main,sub,search,reload:load,entries,reveal,revealCategory,medSplit,medKey,openPaste,organise,pv,saveAll,openEdit,saveEdit,remove,showLinked,openStoma,chooseStoma,linkStoma,labList,labListFilter,_state:st});
+  Object.assign(CH,{stomaAction,opInfo,stomaTiming,caseOpEntries,caseDateFor,admissionFor,stomaDateFills,stomaHospitalInfo,dayInfo,setPatient,missingStomaOps,stomaOps,opsOn,relatedOps,loaded:pid=>!!pid&&String(pid)===String(st.pid)&&!!st.loaded,mount,main,sub,search,reload:load,entries,reveal,revealCategory,medSplit,medKey,openPaste,organise,pv,saveAll,openEdit,saveEdit,remove,showLinked,openStoma,chooseStoma,linkStoma,labList,labListFilter,_state:st});
 })(window);
