@@ -10,7 +10,7 @@
    │  change, and bump the "Updated" date in MANUAL_META. See CLAUDE.md.  │
    └─────────────────────────────────────────────────────────────────────┘
    =========================================================================== */
-const MANUAL_META={updated:'1 December 2026 — Stoma performed for a patient already on file with a stoma now asks whether each stoma was kept, reversed or refashioned and whether a new stoma was formed, records the dates and details, then puts them on the Handover. On readmission the previous admission’s Schedule V and discharge letter turn black automatically.'};
+const MANUAL_META={updated:'1 December 2026 — Stoma types are now written with a capital on each word (Loop Ileostomy, End Colostomy) in the dropdowns and on records. Stoma performed for a patient already on file asks what happened to each stoma and whether a new one was formed.'};
 
 /* ---- small picture helpers (crisp, printable, in-HTML) ------------------- */
 const MAN_TABS=[
