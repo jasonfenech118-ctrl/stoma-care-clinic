@@ -1274,6 +1274,9 @@
     two_digit_year:'Two-digit year — check the century',swapped:'Read as month/day — check the date',
     future:'Date is in the future',before_birth:'Date is before the date of birth',
     moved:'Looks like {cat} — will be saved there',moved_note:'Recognised as {cat} — will be saved there',ecg_partial:'Part of the report could not be read — check it against the PDF',stoma:'Involves a stoma — linked to the stoma on the profile',
+    stoma_missing_formed:'Another stoma was formed on this date — it is not on the stoma record yet (add it from Stomas & surgery)',
+    stoma_missing_closed:'A stoma was reversed / closed on this date — it is not on the stoma record yet (add it from Stomas & surgery)',
+    stoma_missing_refashioned:'A stoma was refashioned on this date — it is not on the stoma record yet (add it from Stomas & surgery)',
     no_title:'No procedure / test found',not_done:'Says postponed / cancelled — check it was done',long:'Long entry — check it was split correctly',
     duplicate_saved:'Already saved — not ticked',duplicate_paste:'Repeated in this paste — not ticked',
     id_mismatch:'The ID in this note ({id}) is not this patient’s — check it is the right patient (not ticked)',id_match:'✓ The ID in the note matches this patient',
@@ -1295,7 +1298,7 @@
   };
   function flagText(code,row){const c=row&&row.category;if((c==='ecg'||c==='lab'||c==='case')&&FLAG_TEXT[c+'_'+code])code=c+'_'+code;return (FLAG_TEXT[code]||code).replace('{cat}',CATS[row&&row.category]?CATS[row.category].label:'another tab').replace('{id}',String(row&&row.id_seen||''));}
   // Flags that mean "a nurse should look at this row".
-  const CHECK_FLAGS=new Set(['ecg_partial','case_partial','no_date','bad_date','not_done','two_digit_year','swapped','future','before_birth','moved','no_title','long','id_mismatch']);
+  const CHECK_FLAGS=new Set(['stoma_missing_formed','stoma_missing_closed','stoma_missing_refashioned','ecg_partial','case_partial','no_date','bad_date','not_done','two_digit_year','swapped','future','before_birth','moved','no_title','long','id_mismatch']);
 
   global.ClinicalHistory=Object.assign(global.ClinicalHistory||{},{CATS,CAT_KEYS,isNoteCat,parse,looksEcg,looksLab,looksCase,keysOf,isDup,findDate,lineStartDate,fingerprint,savedKeys,flagText,CHECK_FLAGS,typeFor,suggestCategory,STOMA_RE,_fieldsFrom:fieldsFrom});
 })(window);
@@ -1306,6 +1309,7 @@
 (function(global){
   'use strict';
   const CH=global.ClinicalHistory;
+  const STOMA_RE_UI=CH.STOMA_RE;
   const TABLE='patient_history_entries';
   const db=()=>(typeof SB!=='undefined'&&SB)||global.SB;
   const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1426,6 +1430,88 @@
     }
     return {hits,related,list};
   }
+  /* ---------- operations ↔ the stoma record ---------- */
+  // What a pasted operation did to a stoma, from its wording: 'formed',
+  // 'closed', 'refashioned', or '' (not a stoma operation — e.g. a hernia repair
+  // or a scope "via the colostomy").
+  function stomaAction(title){
+    const s=String(title||'');
+    if(!STOMA_RE_UI.test(s)||/\b(?:via|through|per|into)\s+(?:the\s+|his\s+|her\s+)?(?:stoma|colostomy|ileostomy|urostomy)\b/i.test(s))return '';
+    if(/refashion|re-?siting of (?:the )?stoma|revision of (?:the )?(?:stoma|colostomy|ileostomy|urostomy)|\b(?:stoma|colostomy|ileostomy|urostomy)\s+(?:revision|re-?siting)/i.test(s))return 'refashioned';
+    // "closure" only when it is the stoma that is closed — not "abdominal closure, end colostomy".
+    if(/\b(?:revers\w*|closure|clos(?:e|ed|ing)|take ?down)\s+(?:of\s+)?(?:(?:the|a|an|his|her|defunctioning|loop|end|double[- ]barrel(?:led)?|temporary)\s+)*(?:stoma|ileostom\w*|colostom\w*|hartmann\w*|urostom\w*|jejunostom\w*)|\b(?:stoma|ileostom\w*|colostom\w*|hartmann'?s?)\s+(?:reversal|closure|take ?down)|restoration of (?:intestinal |bowel )?continuity/i.test(s))return 'closed';
+    // A stoma already there ("existing colostomy", "end colostomy left in situ") is not a new one.
+    if(/\b(?:existing|previous|pre-?existing|old|known|established|current)\s+(?:(?:end|loop|the)\s+)?(?:stoma|\w*stom(?:y|ies))\b|\b(?:stoma|\w*stom(?:y|ies))\s+(?:(?:was|is|were)\s+)?(?:left|kept|retained|preserved|unchanged)?\s*in situ\b|\b(?:stoma|\w*stom(?:y|ies))\s+(?:left|kept|retained|preserved|unchanged)\b/i.test(s))return '';
+    if(/hartmann|(?:ileo|colo|uro|jejuno|caeco|transverse ?colo)stom|ileal conduit|stoma (?:formation|creation)|defunction|mucous fistula|mucus fistula/i.test(s))return 'formed';
+    return '';
+  }
+  const nearDay=(a,b,n)=>{if(!a||!b)return false;const x=Date.parse(String(a).slice(0,10)),y=Date.parse(String(b).slice(0,10));return isFinite(x)&&isFinite(y)&&Math.abs(x-y)/864e5<=n;};
+  // Stomas on the record formed, closed, refashioned or replaced within 3 days.
+  function stomaEventsNear(d){
+    return stomaList().filter(x=>nearDay(x.formed_date,d,3)||nearDay(x.reversal_date,d,3)||nearDay(x.superseded_date,d,3));
+  }
+  // Saved operations that formed / closed / refashioned a stoma the record does
+  // not have (one per date and kind; a performed procedure preferred).
+  function missingStomaOps(pid){
+    if(!pid||String(pid)!==String(st.pid)||!st.loaded)return [];
+    const out=new Map();
+    st.entries.filter(e=>(e.category==='surgery'||e.category==='consult')&&day(e)&&!e.linked_stoma).forEach(e=>{
+      const act=stomaAction(e.title);if(!act||stomaEventsNear(day(e)).length)return;
+      const k=day(e)+'|'+act,had=out.get(k);
+      if(!had||(had.category!=='surgery'&&e.category==='surgery'))out.set(k,{id:String(e.id),category:e.category,date:day(e),action:act,title:String(e.title||'')});
+    });
+    return [...out.values()].sort((a,b)=>b.date.localeCompare(a.date));
+  }
+  // The pasted operations that belong to one stoma: on the date it was formed,
+  // closed, refashioned or replaced, or linked to it by hand.
+  function stomaOps(pid,slot){
+    if(!pid||String(pid)!==String(st.pid)||!st.loaded)return [];
+    return st.entries.filter(e=>(e.category==='surgery'||e.category==='consult')&&stomaMatches(e).hits.some(h=>h.x.slot===slot&&(h.what||String(e.linked_stoma||'')===String(slot))))
+      .map(e=>({id:String(e.id),category:e.category,date:day(e),title:String(e.title||'')}))
+      .sort((a,b)=>String(b.date).localeCompare(String(a.date))||(a.category==='surgery'?-1:1));
+  }
+  // The pasted note or procedure for one date (for the operation form).
+  function opsOn(pid,d){
+    if(!pid||String(pid)!==String(st.pid)||!d)return [];
+    return st.entries.filter(e=>(e.category==='surgery'||e.category==='consult')&&day(e)===String(d).slice(0,10))
+      .map(e=>({id:String(e.id),category:e.category,date:day(e),title:String(e.title||''),text:opText(e)}));
+  }
+  // Procedure plus the note's findings, as one "Operation and findings" text.
+  function opText(e){
+    const t=String(e.title||'').trim();
+    if(e.category!=='consult')return t;
+    const secs=String(e.result||'').split(/^§ /m).map(x=>x.trim()).filter(Boolean);
+    const get=l=>{const m=secs.find(x=>x.toLowerCase().startsWith(l));return m?m.slice(m.indexOf('\n')+1).trim():'';};
+    const f=get('findings'),pr=get('procedure');
+    return [t,f&&('Findings: '+f),pr&&pr!==t?('Procedure: '+pr):''].filter(Boolean).join('\n');
+  }
+  /* Operations related to the stoma but not a stoma formation / closure /
+     refashioning, grouped generically: hernias, resections, other bowel and
+     abdominal surgery, urological surgery and other stoma procedures. */
+  const RELATED_GROUPS=[
+    ['hernia','Hernias',/herni/i],
+    ['resection','Resections',/colectom|proctectom|proctocolectom|anterior resection|abdomino-?perineal|\bAPE?R\b|\bLAR\b|\bTME\b|small bowel resection|ileocaec|ileo-caec|bowel resection|resection of (?:the )?(?:small |large )?bowel|sigmoidectom|panproctocolectom|gastrectom|whipple|pancreatico/i],
+    ['bowel','Bowel & abdominal surgery',/laparotom|laparoscop|adhesiolys|anastomos|bowel|intestin|colon|rect(?:um|al)|\banal\b|perian|peritone|abdomin|appendic|caec|sigmoid|duoden|jejun|ileum|ileal|fistul|abscess|washout|wound|\bEUA\b|examination under ana|\bTEMS?\b|\bTAMIS\b|polypectom|seton|pouch|strictur|volvulus|obstruct|perforat/i],
+    ['uro','Urological surgery',/cystectom|nephrectom|nephrostom|ureter|bladder|urethr|\bTURBT?\b|prostat|cystoscop/i],
+    ['stoma','Other stoma procedures',null]
+  ];
+  function relatedGroupOf(title){
+    const s=String(title||'');
+    if(stomaAction(s))return '';
+    for(const g of RELATED_GROUPS){if(g[2]&&g[2].test(s))return g[0];}
+    return STOMA_RE_UI.test(s)||/parastom/i.test(s)?'stoma':'';
+  }
+  function relatedOps(pid){
+    if(!pid||String(pid)!==String(st.pid)||!st.loaded)return {groups:RELATED_GROUPS.map(g=>({key:g[0],label:g[1],items:[]})),loaded:false};
+    const procDays=new Set(st.entries.filter(e=>e.category==='surgery').map(day));
+    const groups=RELATED_GROUPS.map(g=>({key:g[0],label:g[1],items:[]}));
+    st.entries.filter(e=>e.category==='surgery'||(e.category==='consult'&&!procDays.has(day(e)))).forEach(e=>{
+      const k=relatedGroupOf(e.title);if(!k)return;
+      groups.find(g=>g.key===k).items.push({id:String(e.id),category:e.category,date:day(e),title:String(e.title||''),consultant:String(e.source||'')});
+    });
+    groups.forEach(g=>g.items.sort((a,b)=>String(b.date).localeCompare(String(a.date))));
+    return {groups,loaded:true};
+  }
   /* ---------- filled in automatically when the note leaves it out ---------- */
   // The consultant written against a stoma in the registry: a later stoma's own
   // register row, else the patient's consultant (Firm).
@@ -1507,6 +1593,9 @@
     const have=CH.savedKeys(st.entries),seen=new Set(rows.filter(r=>r.entry_date).map(r=>r.fingerprint));
     rows.forEach(r=>{
       if(r.category!=='surgery'&&r.category!=='consult')return;
+      // A stoma formed / closed / refashioned that the stoma record does not have.
+      const act=stomaAction(r.title);
+      if(act&&r.entry_date&&!stomaEventsNear(r.entry_date).length)r.flags.push('stoma_missing_'+act);
       if(!r.entry_date){
         let d=stomaDateFor(r.title),why='date_stoma';
         if(!d){d=procDateFor(r.title);why='date_proc';}
@@ -1535,6 +1624,13 @@
   }
   function stomaChips(e,preview){
     const m=stomaMatches(e);
+    const act=!preview&&e.id&&!e.linked_stoma&&day(e)&&(e.category==='surgery'||e.category==='consult')?stomaAction(e.title):'';
+    if(act&&!stomaEventsNear(day(e)).length){
+      const word={formed:'Another stoma was formed on this date',closed:'A stoma was reversed / closed on this date',refashioned:'A stoma was refashioned on this date'}[act];
+      return ['<span class="ch-stoma-missing">⚠ '+esc(word)+' — not on the stoma record</span>',
+        '<button type="button" class="ch-link" onclick="addMissingStomaOp(\''+esc(st.pid)+'\',\''+act+'\',\''+esc(day(e))+'\',\''+esc(e.id)+'\')">＋ Add it to the stoma record</button>',
+        (m.list.length?'<button type="button" class="ch-link ch-link-quiet" onclick="ClinicalHistory.chooseStoma(\''+esc(e.id)+'\')">🔗 It is already there — link it</button>':'')].filter(Boolean);
+    }
     const out=m.hits.map(h=>preview
       ?'<span class="ch-stoma">🟣 '+esc(stomaName(h.x))+(h.x.code?' · '+esc(h.x.code):'')+(h.what?' — '+h.what:'')+'</span>'
       :'<button type="button" class="ch-stoma" data-slot="'+esc(h.x.slot)+'" onclick="ClinicalHistory.openStoma(this.dataset.slot)" title="Open this stoma">🟣 '+esc(stomaName(h.x))+(h.x.code?' · '+esc(h.x.code):'')+(h.what?' — '+h.what:'')+'</button>');
@@ -2248,5 +2344,5 @@
     if(h&&h.scrollIntoView)setTimeout(()=>h.scrollIntoView({block:'start',behavior:'smooth'}),30);
     return true;
   }
-  Object.assign(CH,{mount,main,sub,search,reload:load,entries,reveal,revealCategory,medSplit,medKey,openPaste,organise,pv,saveAll,openEdit,saveEdit,remove,showLinked,openStoma,chooseStoma,linkStoma,labList,labListFilter,_state:st});
+  Object.assign(CH,{stomaAction,missingStomaOps,stomaOps,opsOn,relatedOps,loaded:pid=>!!pid&&String(pid)===String(st.pid)&&!!st.loaded,mount,main,sub,search,reload:load,entries,reveal,revealCategory,medSplit,medKey,openPaste,organise,pv,saveAll,openEdit,saveEdit,remove,showLinked,openStoma,chooseStoma,linkStoma,labList,labListFilter,_state:st});
 })(window);
