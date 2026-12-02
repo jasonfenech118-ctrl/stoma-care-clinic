@@ -25,8 +25,8 @@
 <link rel="stylesheet" href="assets/account.css?v=2026.11.01-691">
 <script src="assets/app-access.js?v=2026.10.18-579"></script>
 <script src="assets/update-register.js?v=2026.11.28-934"></script>
-<script src="assets/roster-version.js?v=2026.12.02-965"></script>
-<script src="assets/account.js?v=2026.12.02-960"></script>
+<script src="assets/roster-version.js?v=2026.12.02-966"></script>
+<script src="assets/account.js?v=2026.12.02-966"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.11.21-834"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
 <script src="assets/manual.js?v=2026.12.02-966"></script>
@@ -36,7 +36,8 @@
 <script src="assets/episode-codes.js?v=2026.11.26-895"></script>
 <script defer src="assets/op-summary.js?v=2026.12.01-955"></script>
 <script defer src="assets/clinical-history.js?v=2026.12.01-958"></script>
-<script defer src="assets/holistic-summary.js?v=2026.12.02-966"></script>
+<script defer src="assets/holistic-summary.js?v=2026.12.01-957"></script>
+<script defer src="assets/holistic-summary-next.js?v=2026.12.02-966"></script>
 <script defer src="assets/research-workspace.js?v=2026.12.02-966"></script>
 <script defer src="assets/poyc16.js?v=2026.11.28-926"></script>
 <script defer src="assets/patient-communications.js?v=2026.11.26-895"></script>
@@ -458,6 +459,8 @@ body:has(.mo.open) #new-build-bar{z-index:999;}
 .bell-wrap{position:relative;margin-right:12px;}
 /* User-manual button — sits next to the bell and pushes the right-hand cluster
    (help · bell · sign out) to the edge. Matches the bell button's look. */
+.sr-testing-banner{background:#f3effd;color:#3b2d80;border-bottom:1px solid #d9cff5;font-size:12.5px;padding:5px 12px;text-align:center;}
+.sr-testing-banner[hidden]{display:none;}
 .help-btn{margin-left:auto;margin-right:10px;width:34px;height:34px;border-radius:50%;border:1px solid rgba(255,255,255,.28);
   background:rgba(255,255,255,.08);color:#fff;font-size:16px;cursor:pointer;display:flex;align-items:center;justify-content:center;
   transition:background .15s,transform .15s;flex:0 0 auto;}
@@ -2787,6 +2790,7 @@ tr.siting-dup-row td{background:#fffbeb;}
 
 <!-- APP -->
 <div id="app">
+  <div id="sr-testing-banner" class="sr-testing-banner" role="note" hidden>🧪 <b>Testing mode</b> — only you see the new Holistic summary and the Research workspace. Press <b>Return to the current version</b> in Stoma Roster 2027 to turn it off.</div>
   <div class="topbar">
     <div class="tb-identity" style="display:flex;align-items:center;gap:0;min-width:0;">
       <div class="account-top-left">
@@ -4273,11 +4277,17 @@ async function startApp(){
   // Who is signed in — decides whether the administrator-only tools appear.
   try{const _who=await getCurrentUserForAudit();IS_ADMIN=attIsJason(_who,'');ENCOUNTER_USER=!!String(_who.email||'').trim();}catch(e){IS_ADMIN=false;ENCOUNTER_USER=false;}
   await ClinicAccount.sync();
+  // Features still being tested appear only in testing mode (Jason, after
+  // pressing Switch to Stoma Roster 2027); everyone else keeps the current ones.
+  const TESTING=!!(window.ClinicAccount&&ClinicAccount.testing&&ClinicAccount.testing());
+  const tb=document.getElementById('sr-testing-banner');if(tb)tb.hidden=!TESTING;
+  const useNext=()=>{if(TESTING&&window.HolisticSummaryNext)window.HolisticSummary=window.HolisticSummaryNext;};
+  useNext();if(TESTING&&!window.HolisticSummaryNext)window.addEventListener('DOMContentLoaded',useNext,{once:true});
   if(window.ClinicOrdering)ClinicOrdering.init({db:SB,ensureXLSX,getUser:getCurrentUserForAudit});
   if(window.ClinicESRF)ClinicESRF.init({getSigner:patientSignatureName});
   if(window.ClinicPrintingPress)ClinicPrintingPress.init({getSigner:patientSignatureName});
-  // Research workspace: the 🔬 button appears only for members of a research study.
-  const rwInit=()=>window.ResearchWorkspace&&ResearchWorkspace.init({db:SB,getPatient:()=>clrState&&clrState.patient,openPatient:id=>openPatientRecord(id)});
+  // Research workspace (testing mode only for now): the 🔬 button appears only for members of a research study.
+  const rwInit=()=>TESTING&&window.ResearchWorkspace&&ResearchWorkspace.init({db:SB,getPatient:()=>clrState&&clrState.patient,openPatient:id=>openPatientRecord(id)});
   if(window.ResearchWorkspace)rwInit();else window.addEventListener('DOMContentLoaded',rwInit,{once:true});
   if(surgicalPhoneStart&&(!window.ClinicPhone||ClinicPhone.phoneLayout())){document.body.classList.add('sr-phone-only');switchTab('surgical-rotation');return;}
   // Honour a direct route before any awaited startup work, so Quick Look is the

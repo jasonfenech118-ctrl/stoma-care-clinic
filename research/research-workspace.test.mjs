@@ -45,8 +45,15 @@ async function open(who,W,H,extra){
   await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/,r=>{if(/supabase-js/.test(r.request().url()))return r.fulfill({path:path.join(ROOT,'research/app-stub.js'),contentType:'text/javascript'});return r.abort();});
   await ctx.addInitScript(({d,rd,user,extra})=>{window.__DB=JSON.parse(JSON.stringify(d));window.__RD=JSON.parse(JSON.stringify(rd));if(extra)Object.assign(window.__RD,extra);window.__AUTH={user:{id:user,email:'nurse@example.test',user_metadata:{full_name:'Test Nurse'}}};},{d:db,rd:RD,user:USERS[who],extra:extra||null});
   await ctx.addInitScript(FAKE);
+  // While it is being tested the Research workspace appears only in testing mode
+  // (an account allowed to use the 2027 preview that has chosen it). Here every
+  // synthetic study member is such a tester unless the test says otherwise.
+  const tester=!(extra&&extra.notTesting);
+  await ctx.route(/assets\/roster-version\.js/,async r=>{const src=fs.readFileSync(path.join(ROOT,'assets/roster-version.js'),'utf8');
+    r.fulfill({contentType:'text/javascript',body:tester?src.replace("user.id===JASON_ID","["+JSON.stringify(Object.values(USERS))+"].flat().includes(user.id)"):src});});
+  await ctx.addInitScript(({u,tester})=>{try{localStorage.setItem('sr2027-pref:'+u,JSON.stringify({version:tester?'2027':'current',at:Date.now()}));}catch(e){}},{u:USERS[who],tester});
   const page=await ctx.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
-  await page.goto(BASE+'/index.html');
+  await page.goto(BASE+'/index.html?stay=1');
   await page.waitForFunction(()=>document.getElementById('app')&&document.getElementById('app').style.display==='block',null,{timeout:15000});
   await page.waitForTimeout(800);
   return {ctx,page,errors};
@@ -63,6 +70,7 @@ try{
     {const {ctx,page,errors}=await open('outsider',W,H);ok(!(await btnShown(page)),W+' no research button for a non-member');
       ok(!errors.filter(e=>!/supabase|realtime|channel/i.test(e)).length,W+' no errors (outsider)');await ctx.close();}
     {const {ctx,page}=await open('reviewer',W,H,{notInstalled:true});ok(!(await btnShown(page)),W+' no button when the platform is not installed');await ctx.close();}
+    {const {ctx,page}=await open('reviewer',W,H,{notTesting:true});ok(!(await btnShown(page)),W+' no button for a study member who is not in testing mode');ok(await page.isHidden('#sr-testing-banner'),W+' no testing strip');await ctx.close();}
 
     // ── reviewer: extract, submit, evidence, review, history, relationship ──
     {const {ctx,page,errors}=await open('reviewer',W,H);

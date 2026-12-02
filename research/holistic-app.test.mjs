@@ -12,7 +12,8 @@ const PORT=Number(process.env.HS_TEST_PORT||8792),BASE='http://127.0.0.1:'+PORT;
 const server=spawn('python3',['-m','http.server',String(PORT),'--bind','127.0.0.1','--directory',ROOT],{stdio:'ignore'});
 await new Promise((res,rej)=>{const t0=Date.now();(function ping(){http.get(BASE+'/build.json',r=>{r.resume();res();}).on('error',()=>Date.now()-t0>10000?rej(new Error('no server')):setTimeout(ping,150));})();});
 const browser=await chromium.launch();
-let n=0;const ok=(c,m)=>{assert.ok(c,m);n++;};
+let n=0;const ok=(c,m)=>{assert.ok(c,m);n++;};const eq0=(v,m)=>{assert.equal(v,0,m);n++;};
+const JASON_ID='dd084e24-e851-4243-883d-f6404299585c';
 const D=k=>{const d=new Date();d.setDate(d.getDate()+k);return d.toISOString().slice(0,10);};
 const db={patients:[
   {id:'pa',first_name:'Test',surname:'Alpha',id_card:'9100001T',sex:'Female',date_of_birth:'1950-01-01',stoma_type:'End Colostomy',stoma_location:'LIF',surgery_date:D(-300),procedure_performed:"Hartmann's procedure",consultant:'Mr Test',followup_status:'active',
@@ -30,10 +31,14 @@ try{
   for(const [W,H] of [[1300,900],[390,844]]){
     const ctx=await browser.newContext({viewport:{width:W,height:H}});
     await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/,r=>{if(/supabase-js/.test(r.request().url()))return r.fulfill({path:path.join(ROOT,'research/app-stub.js'),contentType:'text/javascript'});return r.abort();});
-    await ctx.addInitScript(d=>{window.__DB=JSON.parse(JSON.stringify(d));window.__AUTH={user:{id:'00000000-0000-4000-8000-0000000000aa',email:'nurse@example.test',user_metadata:{full_name:'Test Nurse'}}};},db);
+    // The new Holistic summary is being tested behind the Stoma Roster 2027
+    // button: Jason's account, with 2027 chosen (testing mode), on ?stay=1.
+    await ctx.addInitScript(([d,id])=>{window.__DB=JSON.parse(JSON.stringify(d));window.__AUTH={user:{id,email:'jason.test@example.test',user_metadata:{full_name:'Test Jason'}}};
+      try{localStorage.setItem('sr2027-pref:'+id,JSON.stringify({version:'2027',at:Date.now()}));}catch(e){}},[db,JASON_ID]);
     const page=await ctx.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
-    await page.goto(BASE+'/index.html');
+    await page.goto(BASE+'/index.html?stay=1');
     await page.waitForFunction(()=>document.getElementById('app')&&document.getElementById('app').style.display==='block',null,{timeout:15000});
+    ok(await page.isVisible('#sr-testing-banner'),W+' testing strip shown in testing mode');
     await page.evaluate(()=>openPatientRecord('pa'));await page.waitForTimeout(2500);
     await page.evaluate(()=>{const d=document.getElementById('psm-holistic').closest('details');d.open=true;HolisticSummary.render();});
     await page.waitForSelector('.hs-rationale');
@@ -64,6 +69,25 @@ try{
     const pv=await page.locator('#hs-pr-preview').innerText();
     ok(/Test Beta/.test(pv)&&!/Test Alpha|Hartmann/.test(pv),W+' letter only for the open patient');
     assert.deepEqual(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],W+' page errors');
+    await ctx.close();
+  }
+  // Everyone else — and Jason after "Return to the current version" — keeps the current summary.
+  for(const who of [{id:'00000000-0000-4000-8000-0000000000aa',pref:null},{id:JASON_ID,pref:'current'}]){
+    const ctx=await browser.newContext({viewport:{width:1300,height:900}});
+    await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/,r=>{if(/supabase-js/.test(r.request().url()))return r.fulfill({path:path.join(ROOT,'research/app-stub.js'),contentType:'text/javascript'});return r.abort();});
+    await ctx.addInitScript(([d,w])=>{window.__DB=JSON.parse(JSON.stringify(d));window.__AUTH={user:{id:w.id,email:'someone@example.test',user_metadata:{full_name:'Test Nurse'}}};
+      if(w.pref)try{localStorage.setItem('sr2027-pref:'+w.id,JSON.stringify({version:w.pref,at:Date.now()}));}catch(e){}},[db,who]);
+    const page=await ctx.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
+    await page.goto(BASE+'/index.html?stay=1');
+    await page.waitForFunction(()=>document.getElementById('app')&&document.getElementById('app').style.display==='block',null,{timeout:15000});
+    await page.evaluate(()=>openPatientRecord('pa'));await page.waitForTimeout(2500);
+    await page.evaluate(()=>{const d=document.getElementById('psm-holistic').closest('details');d.open=true;HolisticSummary.render();});
+    await page.waitForSelector('#psm-holistic .hs-block');
+    ok(await page.evaluate(()=>window.HolisticSummary!==window.HolisticSummaryNext),(who.pref||'nurse')+': the current summary module');
+    eq0(await page.$$eval('#psm-holistic .hs-evb',x=>x.length),(who.pref||'nurse')+': no evidence labels of the new summary');
+    ok(await page.isHidden('#sr-testing-banner'),(who.pref||'nurse')+': no testing strip');
+    ok(await page.isHidden('#research-btn'),(who.pref||'nurse')+': no research button');
+    assert.deepEqual(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'page errors');
     await ctx.close();
   }
   console.log('Full-application holistic checks passed ('+n+' assertions)');

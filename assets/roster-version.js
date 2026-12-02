@@ -67,5 +67,9 @@ window.RosterVersion=(()=>{
       },delay==null?600:delay);
     });
   }
-  return {ENABLED,JASON_ID,PAGE_2027,isAllowed,read,write,fromAccount,toAccount};
+  // Testing mode: the account may use the preview AND chose it with the Profile
+  // button. Features still being tested appear only then, in both versions;
+  // "Return to the current version" turns it off. Everyone else never sees them.
+  const testing=user=>isAllowed(user)&&fromAccount(user).version==='2027';
+  return {ENABLED,JASON_ID,PAGE_2027,isAllowed,testing,read,write,fromAccount,toAccount};
 })();

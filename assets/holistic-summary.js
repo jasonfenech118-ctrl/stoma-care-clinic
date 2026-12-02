@@ -56,13 +56,11 @@
   function allergies(cs){const seen=new Map();cs.forEach(x=>x.list('Allergies').forEach(a=>{const k=a.toLowerCase();if(!seen.has(k))seen.set(k,a);}));return [...seen.values()];}
   function data(){
     const s=typeof clrState!=='undefined'?clrState:null;
-    const p=s&&s.patient;if(!p||(st.pid&&String(p.id)!==st.pid))return null;
+    const p=s&&s.patient;if(!p)return null;
     const CH=global.ClinicalHistory;
     let comms=[];try{const PC=global.PatientCommunications;comms=PC&&typeof PC.historyRows==='function'?PC.historyRows().filter(r=>String(r.patient_id)===String(p.id)):[];}catch(e){comms=[];}
-    const own=r=>r&&(!r.patient_id||String(r.patient_id)===String(p.id));
-    const scoped=a=>Array.isArray(a)?a.filter(own):[];
-    return {p,rows:scoped(s.rows),appts:scoped(s.appts),enc:scoped(s.encounters),comms,siting:own(s.siting)?s.siting:null,
-      hist:scoped(CH&&typeof CH.entries==='function'?CH.entries(p.id):[]),
+    return {p,rows:s.rows||[],appts:s.appts||[],enc:s.encounters||[],comms,siting:s.siting||null,
+      hist:CH&&typeof CH.entries==='function'?CH.entries(p.id):[],
       stomas:(()=>{try{return fn('patientStomaList')?global.patientStomaList(p)||[]:[];}catch(e){return [];}})()};
   }
   function stomaName(x){
@@ -105,7 +103,7 @@
       const m=t.match(/^(.*?)\s*·\s*(\d{2})\/(\d{2})\/(\d{4})$/);if(!m)return;
       const e=at(m[4]+'-'+m[3]+'-'+m[2]);e.procs.push(m[1]);if(x.e.source)e.by.push(x.e.source);if(x.e.title)e.ind.push(x.e.title);e.src.add('Case summaries');if(!e.refK)e.refK='ch:'+x.e.id;
     }));
-    c.hist.filter(e=>e.category==='consult'&&(sec(e,'Indications')||sec(e,'Operation findings'))).forEach(h=>{
+    c.hist.filter(e=>e.category==='consult').forEach(h=>{
       const e=at(h.entry_date),ind=sec(h,'Indications'),find=sec(h,'Operation findings')||sec(h,'Findings');
       if(h.title)e.procs.push(h.title);if(h.source)e.by.push(h.source);
       if(ind)e.ind.push(ind.split('\n')[0]);if(find)e.find.push(find.split('\n')[0]);e.src.add('Patient consultation');if(!e.refC)e.refC='ch:'+h.id;
@@ -433,10 +431,8 @@
     const out={},seen=new Set();
     c.hist.filter(e=>e.category==='lab'&&e.entry_date).forEach(e=>{
       const t=String(e.title||''),m=MARKERS.find(x=>x.re.test(t)&&!(x.not&&x.not.test(t)));if(!m)return;
-      const raw=String(e.result??'').trim();
-      if(!/^[+-]?\d+(?:\.\d+)?$/.test(raw)||!String(e.lab_unit||'').trim()||!isoDay(e.entry_date)||day(e.entry_date)>today())return;
-      const v=Number(raw);if(!Number.isFinite(v))return;
-      const when=day(e.entry_date)+' '+String(e.entry_time||'').slice(0,5),key=m.k+'|'+when+'|'+v+'|'+String(e.lab_unit||'').trim();if(seen.has(key))return;seen.add(key);
+      const v=parseFloat(String(e.result||'').replace(/[<>\s,]/g,''));if(!isFinite(v))return;
+      const when=day(e.entry_date)+' '+String(e.entry_time||'').slice(0,5),key=m.k+'|'+when+'|'+v;if(seen.has(key))return;seen.add(key);
       (out[m.k]=out[m.k]||[]).push({t:when,d:day(e.entry_date),v,raw:String(e.result).trim(),unit:String(e.lab_unit||'').trim(),
         flag:String(e.lab_flag||'').trim(),range:String(e.lab_range||'').trim(),id:e.id,time:String(e.entry_time||'').slice(0,5)});
     });
@@ -452,7 +448,7 @@
   function bloodTrends(series,from,to){
     const out=[],rel=(a,b)=>Math.abs(a-b)/Math.max(Math.abs(b),1e-9);
     MARKERS.forEach(m=>{
-      const a=(series[m.k]||[]).filter(p=>p.d>=from&&p.d<=to);if(a.length<2||new Set(a.map(p=>p.unit)).size!==1)return;
+      const a=(series[m.k]||[]).filter(p=>p.d>=from&&p.d<=to);if(a.length<2)return;
       const f=a[0],l=a[a.length-1],hi=a.reduce((x,y)=>y.v>x.v?y:x),lo=a.reduce((x,y)=>y.v<x.v?y:x);
       const ext=m.dir==='down'?lo:m.dir==='up'?hi:(Math.abs(hi.v-f.v)>=Math.abs(lo.v-f.v)?hi:lo);
       if(ext!==f&&ext!==l&&rel(ext.v,f.v)>=0.15){
@@ -580,7 +576,7 @@
   }
   function reviewStoma(x,all){
     let name='';try{const je=global.JasonEncounters;name=x.name||(je&&je.stomaName?je.stomaName(x,all):'');}catch(e){name='';}
-    return {uid:x.uid==null?'':String(x.uid),key:String(x.uid||x.type||name||''),name:name||titleCase(String(x.type||'Stoma').toLowerCase()),colour:String(x.colour||'').trim(),
+    return {key:String(x.uid||x.type||name||''),name:name||titleCase(String(x.type||'Stoma').toLowerCase()),colour:String(x.colour||'').trim(),
       output:arr(x.output).map(o=>String(o).trim()).filter(Boolean),skin:skinText(x.skin),
       rod:x.rod_asked===false?null:(x.rod&&typeof x.rod==='object'?x.rod:null),notes:plainNotes(x.notes)};
   }
@@ -1136,16 +1132,13 @@
   }
   function openSource(src){
     src=String(src||'');const i=src.indexOf(':'),t=i<0?src:src.slice(0,i),v=i<0?'':src.slice(i+1);
-    const context=data();if(!context||!st.built||String(st.built.c.p.id)!==st.pid)return;
-    const CH=global.ClinicalHistory,p=context.p,sourcePid=st.pid;
-    if(t==='ch'&&!context.hist.some(e=>String(e.id)===v))return;
+    const CH=global.ClinicalHistory,p=st.patient||{};
     hideTip(true);
     if(t==='ch'){if(CH&&CH.reveal&&CH.reveal(v))return;}
     if(t==='cat'){if(CH&&CH.revealCategory)CH.revealCategory(v);return;}
     if(t==='rec'){
       if(fn('patientDashboardOpen'))global.patientDashboardOpen('history');
       setTimeout(()=>{
-        if(sourcePid!==st.pid||!data())return;
         const esc2=global.CSS&&CSS.escape?CSS.escape(v):v.replace(/"/g,'\\"');
         const el=document.querySelector('#pd-history tr[data-rec="'+esc2+'"]');
         if(!flash(el)&&/^encounter:/.test(v)&&fn('openEncounter'))global.openEncounter(p.id,v.slice(10));
@@ -1306,13 +1299,15 @@
   const pr={kind:'handover',to:'',why:'',watch:true,since:true,story:true,by:'',pid:''};
   const fullHTML=h=>String(h||'').replace(/<button[\s\S]*?<\/button>/g,'').replace(/<span class="hs-rest" hidden>/g,'<span>');
   function letterParts(){
-    const B0=st.built;if(!B0||!data()||String(B0.c.p.id)!==st.pid||pr.pid!==st.pid)return null;
+    const B0=st.built;if(!B0)return null;
     const c=B0.c,p=c.p,syn=B0.syn,sto=B0.sto;
     const name=[p.first_name,p.surname].filter(Boolean).join(' ')||'Patient',age=ageOf(p);
     const ep=(c.P||[]).find(x=>x.open),ward=ep&&ep.eps[0]?(ep.eps[0].ward||p.inpatient_ward||''):'';
     const stomas=c.stomas.filter(x=>x.present).map(stomaName);
     // The story: the latest admission and what has happened since (one page).
-    const story=pr.story?[{head:'Clinical rationale',html:conciseCourse(c,true)}]:[];
+    const paras=sto.paras.filter(x=>x.head!=='Background'&&x.head!=='Next');
+    let from=paras.map(x=>x.head).reduce((a,h,i)=>/· (Admission|Operation)$/.test(h)?i:a,-1);
+    const story=pr.story?paras.slice(from<0?Math.max(0,paras.length-2):from):[];
     return {c,p,name,age,ward,stomas,syn,story,watch:pr.watch?B0.watch:[],since:pr.since?B0.since:null,next:sto.paras.find(x=>x.head==='Next')};
   }
   function letterHTML(L){
@@ -1326,7 +1321,7 @@
     const syn=L.syn.sentences.filter(x=>!['Next'].includes(x.k)).map(x=>'<tr><th>'+esc(x.k)+'</th><td>'+fullHTML(x.html)+'</td></tr>').join('');
     const watch=L.watch.length?'<h3>Watch-points</h3><ul class="lt-list">'+L.watch.map(x=>'<li>'+x.html+'</li>').join('')+'</ul>':'';
     const since=L.since?'<h3>Since the last clinic visit ('+esc(fd(L.since.from))+')</h3>'+(L.since.items.length?'<ul class="lt-list">'+L.since.items.map(x=>'<li>'+fullHTML(x.html)+'</li>').join('')+'</ul>':'<p>Nothing new recorded since then.</p>'):'';
-    const story=L.story.length?'<h3>Clinical rationale</h3>'+L.story.map(x=>fullHTML(x.html)).join(''):'';
+    const story=L.story.length?'<h3>Clinical course</h3>'+L.story.map(x=>'<p class="lt-par"><b>'+esc(x.head)+'.</b> '+fullHTML(x.html).replace(/<span class="hs-ev[^"]*"[^>]*>/g,'<span>')+'</p>').join(''):'';
     const next=L.next?'<h3>Next</h3><p>'+L.next.html+'</p>':'';
     const sign='<p class="lt-sign">'+(pr.by?esc(pr.by)+'<br>':'')+'Stoma Care Nurse, Stoma Care Clinic, Mater Dei Hospital<br>'+esc(typeof STOMA_CARE_EMAIL!=='undefined'?STOMA_CARE_EMAIL:'')+'</p>';
     if(pr.kind==='referral')
@@ -1360,17 +1355,16 @@
     const pv=v('hs-pr-preview');const L=letterParts();if(pv&&L)pv.innerHTML='<div class="lt">'+letterHTML(L)+'</div>';
   }
   async function printOpen(){
-    const mb=document.getElementById('mb');if(!mb||!st.built||!data())return;const requestedPid=st.pid;
+    const mb=document.getElementById('mb');if(!mb||!st.built)return;
     if(pr.pid!==st.pid){const inp=(st.built.c.P||[]).some(x=>x.open);Object.assign(pr,{pid:st.pid,kind:'handover',to:'',why:'',watch:true,since:!inp,story:true});}
     try{if(!pr.by&&fn('getCurrentUserForAudit')){const u=await global.getCurrentUserForAudit();pr.by=(u&&u.name)||'';}}catch(e){}
-    if(requestedPid!==st.pid||!st.built||!data())return;
     mb.className='mb hs-pr-modal';
     mb.innerHTML='<h2>🖨 Print or send</h2>'
       +'<div class="hs-pr-row" role="radiogroup" aria-label="Kind of letter"><label><input type="radio" name="hs-pr-kind" value="handover"'+(pr.kind==='handover'?' checked':'')+'> One-page handover</label>'
       +'<label><input type="radio" name="hs-pr-kind" value="referral"'+(pr.kind==='referral'?' checked':'')+'> Referral letter</label></div>'
       +'<div id="hs-pr-refbox"'+(pr.kind==='referral'?'':' hidden')+'><div class="fg"><label for="hs-pr-to">To</label><input id="hs-pr-to" value="'+esc(pr.to)+'" placeholder="e.g. Dietitian, Mater Dei Hospital"></div>'
       +'<div class="fg"><label for="hs-pr-why">Reason for referral</label><textarea id="hs-pr-why" rows="2" placeholder="e.g. high ileostomy output — dietary advice">'+esc(pr.why)+'</textarea></div></div>'
-      +'<div class="hs-pr-row"><label><input type="checkbox" id="hs-pr-watch"'+(pr.watch?' checked':'')+'> Watch-points</label><label><input type="checkbox" id="hs-pr-since"'+(pr.since?' checked':'')+'> Since the last clinic visit</label><label><input type="checkbox" id="hs-pr-story"'+(pr.story?' checked':'')+'> Concise clinical rationale</label></div>'
+      +'<div class="hs-pr-row"><label><input type="checkbox" id="hs-pr-watch"'+(pr.watch?' checked':'')+'> Watch-points</label><label><input type="checkbox" id="hs-pr-since"'+(pr.since?' checked':'')+'> Since the last clinic visit</label><label><input type="checkbox" id="hs-pr-story"'+(pr.story?' checked':'')+'> Clinical course (latest admission and since)</label></div>'
       +'<div class="hs-pr-preview" id="hs-pr-preview" aria-label="Preview"></div>'
       +'<div class="mact"><button class="btn-cancel" onclick="closeModal()">Close</button><button class="btn-save" onclick="HolisticSummary._prCopy(this)">📋 Copy text</button>'
       +'<button class="btn-save" onclick="HolisticSummary._prEmail()">📧 Email</button><button class="btn-save" onclick="HolisticSummary._prPrint()">🖨 Print / PDF</button></div>';
@@ -1393,7 +1387,7 @@
   }
   function prEmail(){
     prRead();const text=letterText(),L=letterParts();if(!L)return;
-    const long=text.length>1700,body=long?text.slice(0,1600).replace(/\s+\S*$/,'')+'\n\n[Incomplete draft — attach the full letter as a PDF before sending.]':text;
+    const long=text.length>1700,body=long?text.slice(0,1600).replace(/\s+\S*$/,'')+'\n\n[Continued — the full letter is attached as a PDF.]':text;
     const subject='Stoma care '+(pr.kind==='referral'?'referral':'handover')+(pr.kind==='referral'&&pr.to?' — '+pr.to:'');
     const go=fn('openMailtoLink')||(h=>{location.href=h;});
     go('mailto:?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(body));
@@ -1519,262 +1513,10 @@
     ];
     return {c,syn,secs,sto,watch,since,head,blocks:sb.blocks,rest};
   }
-  // Supporting evidence: every link, grouped by how strong the evidence is.
-  function relationshipsHTML(c){
-    const rows=clinicalRelationships(c);
-    const group=k=>rows.filter(r=>r.cls===k);
-    return '<details class="hs-block"><summary>Clinical relationships &amp; evidence ('+rows.length+')</summary>'+
-      (rows.length?['documented','suspected','contributing','temporal'].filter(k=>group(k).length).map(k=>'<h4><span class="hs-evb '+EVIDENCE[k][1]+'">'+esc(cap(EVIDENCE[k][0]))+'</span> <small>'+esc(EVIDENCE[k][2])+'</small></h4><ul>'+
-        group(k).map(r=>'<li class="hs-link" tabindex="0" data-src="'+esc(r.src||'panel:stomas')+'"><b>'+esc(fd(r.date))+'</b> — '+esc(r.text)+'</li>').join('')+'</ul>').join('')
-        :'<p>No documented indications, findings, complications or recognised associations to show.</p>')+
-      '<p class="hs-none">Only the classes above are used. No diagnosis, cause or risk score is inferred automatically; possible contributing factors are general associations, not findings for this patient.</p></details>';
-  }
-  // Oncology treatment history, from the records' own words.
-  function oncologyHTML(c){
-    const items=oncologyHistory(c);
-    const rel=clinicalRelationships(c).filter(r=>r.cls==='contributing'&&/radiotherapy|chemotherapy|targeted|immunotherapy/.test(r.text));
-    const link=(src,label)=>'<span class="hs-link" tabindex="0" data-src="'+esc(src)+'">'+esc(label)+'</span>';
-    return '<details class="hs-block"><summary>Oncology treatment history ('+items.length+')</summary>'+
-      '<p>From case summaries, operation and consultation notes, iCM notes, imaging and the POYC list. Each mention is classed as received / completed, ongoing, planned, declined, negated or only mentioned; planned, declined and negated treatment is not counted as exposure. Dates are record dates, not confirmed treatment dates.</p>'+
-      (items.length?'<ul>'+items.map(x=>'<li>'+link(x.src,fd(x.date)+' — '+x.modality+': '+x.status)+'<br><small>“'+esc(x.text)+'”</small></li>').join('')+'</ul>':'<p>No oncology treatment mentioned in the records.</p>')+
-      (rel.length?'<h4>Possible associations with complications</h4><ul>'+rel.map(r=>'<li>'+link(r.src,fd(r.date)+' — '+r.text)+evb('contributing')+'</li>').join('')+'</ul>':'')+
-      '<p class="hs-none">Confirm treatment delivery and timing with oncology before relying on these.</p></details>';
-  }
-  // Compare exact numeric results only, in matching units, around recorded events.
-  function longitudinalObservations(c){
-    const series=c.K&&c.K.series||markerSeries(c);
-    const events=surgeryEvents(c).filter(o=>o.date&&o.date<=today()&&(o.procs.length||o.stoma.length)).map(o=>({date:o.date,label:uniq(o.procs)[0]||o.stoma.join('; '),src:opRef(o)||'panel:stomas'}));
-    for(const k of c.K&&c.K.comp||[]){
-      const d=day(k.date);if(d&&d<=today()&&k.text)events.push({date:d,label:String(k.text),src:'panel:stomas'});
-    }
-    const exact=p=>p&&p.unit&&/^[+-]?\d+(?:\.\d+)?$/.test(String(p.raw).trim())&&Number.isFinite(p.v);
-    const rows=[];
-    for(const e of events.filter(e=>/^\d{4}-\d{2}-\d{2}$/.test(e.date)).sort((a,b)=>b.date.localeCompare(a.date)).slice(0,12)){
-      const changes=[];
-      for(const m of MARKERS){
-        const a=(series[m.k]||[]).filter(exact);
-        const before=a.filter(p=>p.d<e.date&&daysBetween(p.d,e.date)<=7).slice(-1)[0];
-        if(!before)continue;
-        const after=a.filter(p=>p.d>e.date&&p.d<=today()&&daysBetween(e.date,p.d)<=7&&p.unit.trim()===before.unit.trim())[0];
-        if(!after)continue;
-        changes.push({marker:m.name,before,after,delta:Number((after.v-before.v).toPrecision(8))});
-      }
-      rows.push({event:e,changes});
-    }
-    return rows;
-  }
-  function longitudinalHTML(c){
-    const rows=longitudinalObservations(c);
-    const link=(src,label)=>'<span class="hs-link" tabindex="0" data-src="'+esc(src)+'">'+esc(label)+'</span>';
-    return '<details class="hs-block"><summary>Biochemical changes around clinical events</summary>'+
-      '<p>Latest exact result in the seven days before and earliest matching-unit result in the seven days after each of up to 12 recent recorded events. Same-day results excluded because event times may be unknown. Comparisons are descriptive, not diagnoses or treatment effects.</p>'+
-      (rows.length?rows.map(r=>'<h4>'+link(r.event.src,fd(r.event.date)+' — '+r.event.label)+'</h4>'+
-        (r.changes.length?'<ul>'+r.changes.map(x=>'<li><b>'+esc(x.marker)+'</b>: '+link('ch:'+x.before.id,fd(x.before.d)+' '+val(x.before))+' → '+link('ch:'+x.after.id,fd(x.after.d)+' '+val(x.after))+' (change '+esc((x.delta>0?'+':'')+String(x.delta)+' '+x.before.unit)+')</li>').join('')+'</ul>':'<p>No comparable paired results in the selected window.</p>')).join(''):'<p>No dated operations or registered complications available.</p>')+
-      '<p class="hs-none">Missing paired results do not imply normal physiology. Other interventions, admissions and sampling differences may explain changes.</p></details>';
-  }
-  // Match only explicit stoma UIDs; never match by stoma type or name.
-  function nursingObservations(c){
-    const K=c.K||storyContext(c),rows=[],teaching=[];
-    const reviewRef=r=>'rec:'+(r.src==='clinic'?'appointment:':'encounter:')+r.id;
-    const valid=d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&d<=today();
-    const skin=s=>s==='healthy'?'healthy':/^not healthy(?:\s|\(|$)/.test(s||'')?'not healthy':'';
-    if(K.H)K.H.forEach((evs,uid)=>{
-      const stoma=c.stomas.find(x=>x.uid&&String(x.uid)===String(uid));if(!stoma)return;
-      const changes=arr(evs).filter(e=>!e.first&&valid(day(e.date))&&(arr(e.added).length||arr(e.stopped).length)).sort((a,b)=>day(a.date).localeCompare(day(b.date)));
-      const observations=K.R.filter(r=>valid(r.d)).flatMap(r=>r.stomas.filter(x=>x.uid!==''&&x.uid===String(uid)&&skin(x.skin)).map(x=>({date:r.d,skin:skin(x.skin),src:reviewRef(r)})));
-      changes.forEach((e,i)=>{
-        const d=day(e.date),next=changes[i+1]?day(changes[i+1].date):'';
-        const before=observations.filter(x=>x.date<d&&daysBetween(x.date,d)<=30).slice(-1)[0];
-        const after=observations.find(x=>x.date>d&&daysBetween(d,x.date)<=30&&(!next||x.date<next));
-        rows.push({date:d,stoma:stomaName(stoma),added:arr(e.added),stopped:arr(e.stopped),before,after});
-      });
-    });
-    for(const r of K.R){
-      if(!valid(r.d)||!r.teaching)continue;
-      const items=arr(r.teaching.items).filter(i=>i&&i.key);
-      if(items.length)teaching.push({date:r.d,done:items.filter(i=>i.done===true).length,total:items.length,src:reviewRef(r)});
-    }
-    return {rows:rows.sort((a,b)=>b.date.localeCompare(a.date)),teaching};
-  }
-  function nursingAnalyticsHTML(c){
-    const n=nursingObservations(c);
-    const link=(src,label)=>'<span class="hs-link" tabindex="0" data-src="'+esc(src)+'">'+esc(label)+'</span>';
-    return '<details class="hs-block"><summary>Nursing interventions &amp; observed outcomes</summary>'+
-      '<p>Appliance changes are matched by stoma UID to assessed skin before and after the change (up to 30 days each side; same-day observations excluded). Follow-up is censored at the next recorded change. These comparisons do not establish effectiveness or causation.</p>'+
-      (n.rows.length?n.rows.slice(0,20).map(r=>'<h4>'+link('panel:appliances',fd(r.date)+' — '+r.stoma)+'</h4><p>'+esc([r.added.length?'Started: '+r.added.join(', '):'',r.stopped.length?'Stopped: '+r.stopped.join(', '):''].filter(Boolean).join('; '))+'</p><p>Skin: '+(r.before?link(r.before.src,fd(r.before.date)+' '+r.before.skin):'No eligible baseline')+' → '+(r.after?link(r.after.src,fd(r.after.date)+' '+r.after.skin):'No eligible follow-up')+'</p>').join(''):'<p>No eligible UID-linked appliance changes recorded.</p>')+
-      '<h4>Documented teaching milestones</h4>'+
-      (n.teaching.length?'<ul>'+n.teaching.slice(-10).reverse().map(t=>'<li>'+link(t.src,fd(t.date)+' — '+t.done+' of '+t.total+' checklist steps documented as achieved')+'</li>').join('')+'</ul>':'<p>No teaching checklist observations recorded.</p>')+
-      '<p class="hs-none">Checklist completion is not proof of independent self-care. Leakage frequency and wear time require separately structured observations.</p></details>';
-  }
-  /* ───────── Clinical rationale engine ─────────
-     A short clinical story (the course, then the current situation) in which
-     every link carries how strong the evidence is:
-       documented   — the record states it (e.g. an operation's recorded indication);
-       suspected    — the record itself is tentative ("?", "suspected", "likely" …);
-       contributing — a recognised association in the literature between a
-                      documented exposure and a later documented problem, never
-                      asserted for this patient;
-       temporal     — one event followed another, nothing more.
-     Each clause links to the record it came from. Nothing is inferred from
-     free text beyond these fixed, conservative rules. */
-  const EVIDENCE={documented:['documented','hs-ev-doc','Stated in the record'],suspected:['clinical suspicion','hs-ev-susp','The record expresses suspicion, not a confirmed diagnosis'],
-    contributing:['possible contributing factor','hs-ev-contrib','A recognised association in the literature — not established for this patient'],temporal:['temporal association only','hs-ev-temp','One event followed another; no causal link is recorded']};
-  const evb=k=>' <span class="hs-evb '+EVIDENCE[k][1]+'" title="'+esc(EVIDENCE[k][2])+'">('+EVIDENCE[k][0]+')</span>';
-  const SUSPECT=/(^|\s)\?\s*\w|\bquery\b|\bsuspect\w*|\bpossibl[ey]\b|\blikely\b|\bprobabl[ey]\b|\br\/o\b|\brule out\b|\bimpression of\b|\bdifferential\b/i;
-  const certainty=t=>SUSPECT.test(String(t||''))?'suspected':'documented';
-  const lnk=(src,html)=>'<span class="hs-link" tabindex="0" data-src="'+esc(src||'panel:stomas')+'">'+html+'</span>';
-  const monthYear=d=>{const m=/^(\d{4})-(\d{2})/.exec(String(d||''));return m?['January','February','March','April','May','June','July','August','September','October','November','December'][+m[2]-1]+' '+m[1]:'';};
-  const span=(a,b)=>{const n=daysBetween(a,b);if(n==null)return '';if(n<45)return n+' day'+(n===1?'':'s');const mo=Math.round(n/30.4);if(mo<24)return mo+' month'+(mo===1?'':'s');return Math.round(n/365.25)+' years';};
-  const gap=(a,b)=>daysBetween(a,b)<1?'The same day':span(a,b)+' later';
-  // The record's own wording is kept as written (evidence fidelity).
-  const lc=s=>String(s||'').trim();
-  // The operation in the clinic's one-sentence wording when Hospital records can arrange it.
-  function opWords(o,c){
-    const note=o.refC&&c.hist.find(h=>'ch:'+h.id===o.refC);
-    try{const CH=global.ClinicalHistory;if(note&&CH&&typeof CH.opInfo==='function'){const s=CH.opInfo(note).sentence;if(s)return trimDot(s);}}catch(e){}
-    return trimDot(uniq(o.procs).join('; ')||o.stoma.join('; '));
-  }
-  const noteOf=(o,c)=>o.refC?c.hist.find(h=>h.category==='consult'&&'ch:'+h.id===o.refC):null;
-  // A short name for an operation when it is referred to again.
-  const opShort=o=>trimDot(uniq(o.procs)[0]||o.stoma.join('; '));
-  /* Oncology treatment history from the records' own words. Planned, declined
-     and negated treatment is kept apart from treatment received. */
-  const ONC=[['radiotherapy',/\b(radiotherapy|radiation therapy|chemo-?radio\w*|chemoradiation|short[- ]course radio\w*|long[- ]course (?:chemo)?radio\w*|\d+(?:\.\d+)?\s*Gy)\b/i],
-    ['chemotherapy',/\b(chemotherapy|chemo|FOLFOX|FOLFIRI|FOLFIRINOX|CAPOX|XELOX|capecitabine|oxaliplatin|5-?FU|fluorouracil|irinotecan|cisplatin|carboplatin|gemcitabine|docetaxel|paclitaxel)\b/i],
-    ['targeted therapy',/\b(bevacizumab|cetuximab|panitumumab|aflibercept|ramucirumab|regorafenib)\b/i],
-    ['immunotherapy',/\b(immunotherapy|pembrolizumab|nivolumab|ipilimumab|atezolizumab|durvalumab)\b/i]];
-  const ONC_STATUS=[['negated',/\b(no|nil|never|not|denies)\b[^.;]{0,25}\b(radio|chemo|immuno|systemic|oncolog)/i],
-    ['declined',/\b(declined|refused|not (?:fit|suitable) for|unfit for|not for)\b/i],
-    ['planned',/\b(planned|plan for|to start|will (?:start|receive|have|undergo)|referred? (?:to|for) oncology|for (?:neo-?)?adjuvant|consider(?:ing|ed)?|awaiting|proposed)\b/i],
-    ['completed',/\b(completed|finished|post[- ]?(?:radio|chemo|op)|following|s\/p|status post|received|underwent|had)\b/i],
-    ['ongoing',/\b(currently on|ongoing|cycle \d+|receiving|on (?:cycle|treatment))\b/i]];
-  const EXPOSED=new Set(['completed','ongoing','mentioned','on the POYC medicines list']);
-  function oncologyHistory(c){
-    const out=[],seen=new Set();
-    c.hist.forEach(h=>{
-      if(!['case','consult','doc_icm','poyc','imaging'].includes(h.category))return;
-      const d=day(h.entry_date);if(!isoDay(d)||d>today())return;
-      const parts=[String(h.title||'')].concat(String(h.result||'').split(/\n|(?<=[.;])\s+/)).map(x=>x.trim()).filter(x=>x&&!/^§ /.test(x));
-      parts.forEach(t=>ONC.forEach(([mod,re])=>{
-        if(!re.test(t))return;
-        let status='mentioned';for(const [k,r] of ONC_STATUS)if(r.test(t)){status=k;break;}
-        if(h.category==='poyc')status='on the POYC medicines list';
-        const key=mod+'|'+status+'|'+d+'|'+norm(t).slice(0,60);if(seen.has(key))return;seen.add(key);
-        out.push({modality:mod,status,date:d,text:one(t,160),src:'ch:'+h.id,exposed:EXPOSED.has(status)});
-      }));
-    });
-    return out.sort((a,b)=>a.date.localeCompare(b.date));
-  }
-  // Recognised associations (general clinical knowledge, not patient findings).
-  const RECOGNISED=[
-    {exp:/radiotherapy/,out:/leak|fistula|dehiscen|wound|stenos|strictur|retract|necros|skin|proctitis|enteritis|bleed/i,why:'radiotherapy is a recognised risk factor for impaired healing, fistula, stenosis and skin injury'},
-    {exp:/chemotherapy|targeted therapy/,out:/leak|wound|dehiscen|skin|high output|diarrh|dehydrat|mucositis|bleed|perforat/i,why:'systemic anticancer therapy is a recognised risk factor for impaired healing, skin problems and high output'},
-    {exp:/immunotherapy/,out:/colitis|diarrh|high output|skin|rash/i,why:'immunotherapy is a recognised cause of colitis, diarrhoea and skin reactions'},
-    {exp:/diabet/i,out:/wound|infect|skin|abscess|dehiscen/i,why:'diabetes is a recognised risk factor for wound and skin complications',pmh:true},
-    {exp:/obes|\bbmi\b/i,out:/hernia|retract|wound|dehiscen|skin/i,why:'obesity is a recognised risk factor for parastomal hernia, retraction and wound problems',pmh:true},
-    {exp:/smok/i,out:/hernia|wound|leak|dehiscen/i,why:'smoking is a recognised risk factor for hernia, wound and anastomotic problems',pmh:true},
-    {exp:/copd|chronic cough|chronic bronchitis/i,out:/hernia/i,why:'chronic cough (e.g. COPD) is a recognised risk factor for parastomal hernia',pmh:true},
-    {exp:/steroid|prednisolone|dexamethasone/i,out:/leak|wound|dehiscen|hernia|infect/i,why:'long-term steroids are a recognised risk factor for impaired healing and infection',pmh:true}];
-  // Every link the summary can show, each with its class of evidence and its source.
-  function clinicalRelationships(c){
-    const ops=surgeryEvents(c).filter(o=>o.date&&o.date<=today()&&(o.procs.length||o.stoma.length));
-    const rows=[];
-    ops.forEach(o=>{
-      const note=noteOf(o,c),proc=opWords(o,c);
-      const ind=note?trimDot(String(sec(note,'Indications')||'').split('\n')[0]):'';
-      if(ind)rows.push({cls:certainty(ind),date:o.date,text:'Indication for '+proc+': '+ind,src:o.refC});
-      const f=note?trimDot(String(sec(note,'Operation findings')||sec(note,'Findings')||'').split('\n')[0]):'';
-      if(f)rows.push({cls:certainty(f),date:o.date,text:'Operative findings at '+proc+': '+f+' (a finding, not necessarily a cause)',src:o.refC});
-    });
-    const comps=(c.K&&c.K.comp||[]).filter(k=>k.text&&isoDay(k.date)&&day(k.date)<=today());
-    comps.forEach(k=>{
-      const kd=day(k.date),prev=ops.filter(o=>o.date<=kd).slice(-1)[0];
-      if(prev&&daysBetween(prev.date,kd)<=30)rows.push({cls:'temporal',date:kd,text:k.text+' recorded '+(daysBetween(prev.date,kd)<1?'on the day of ':span(prev.date,kd)+' after ')+opShort(prev),src:'panel:stomas'});
-      const later=ops.find(o=>o.date>=kd&&noteOf(o,c)&&new RegExp(k.text.split(/\s+/).filter(w=>w.length>4).slice(0,2).join('|')||'^$','i').test(String(sec(noteOf(o,c),'Indications')||'')));
-      if(later)rows.push({cls:'documented',date:later.date,text:opShort(later)+' was performed for '+lc(k.text),src:later.refC});
-    });
-    const onc=oncologyHistory(c).filter(x=>x.exposed);
-    const pmh=latestList(cases(c),'Past medical history'),pmhText=pmh?pmh.lines.join('; '):'';
-    const outcomes=comps.map(k=>({label:k.text,date:day(k.date),src:'panel:stomas'})).concat(
-      ops.map(o=>{const n=noteOf(o,c);const ind=n?trimDot(String(sec(n,'Indications')||'').split('\n')[0]):'';return ind&&certainty(ind)==='documented'?{label:ind,date:o.date,src:o.refC}:null;}).filter(Boolean));
-    RECOGNISED.forEach(r=>{
-      outcomes.forEach(out=>{
-        if(!r.out.test(out.label))return;
-        if(r.pmh){if(r.exp.test(pmhText))rows.push({cls:'contributing',date:out.date,text:'Background ('+one(pmhText.match(new RegExp('[^;]*('+r.exp.source+')[^;]*','i'))[0].trim(),60)+') and '+lc(out.label)+': '+r.why,src:pmh?'ch:'+pmh.x.e.id:''});return;}
-        const e=onc.filter(x=>r.exp.test(x.modality)&&x.date<=out.date).slice(-1)[0];
-        if(e)rows.push({cls:'contributing',date:out.date,text:e.modality+' (record of '+fd(e.date)+', '+e.status+') before '+lc(out.label)+' ('+fd(out.date)+'): '+r.why,src:e.src});
-      });
-    });
-    const seen=new Set();
-    return rows.filter(r=>{const k=r.cls+'|'+norm(r.text);if(seen.has(k))return false;seen.add(k);return true;}).sort((a,b)=>String(a.date).localeCompare(String(b.date)));
-  }
-  // Paragraph 1: the course. Paragraph 2: now, and what to keep in mind.
-  function clinicalStory(c){
-    const ops=surgeryEvents(c).filter(o=>o.date&&o.date<=today()&&(o.procs.length||o.stoma.length));
-    const pmh=latestList(cases(c),'Past medical history');
-    const bg=pmh?pmh.lines.slice(0,3).map(x=>one(trimDot(x),90)).join('; '):'';
-    const s1=[];
-    const isStomaOp=o=>o.stoma.length||c.stomas.some(x=>isoDay(x.formed_date)===o.date||isoDay(x.reversal_date)===o.date);
-    const first=ops.findIndex(isStomaOp);
-    const earlier=first>0?ops.slice(0,first):[];
-    const course=first>0?ops.slice(first):ops;
-    if(bg||earlier.length)s1.push(lnk(pmh?'ch:'+pmh.x.e.id:opRef(earlier[0]),esc('Background: '+[bg,earlier.length?'earlier surgery: '+earlier.slice(-3).map(o=>opShort(o)+' ('+monthYear(o.date)+')').join('; '):''].filter(Boolean).join('; ')+'.')));
-    const sel=course.length>4?[course[0],...course.slice(-3)]:course;
-    const sname=x=>'Stoma '+(x.number||'')+' ('+[(fn('prettyStomaType')?global.prettyStomaType(x.type):x.type)||'type not recorded',x.location].filter(Boolean).join(', ')+')';
-    const join=a=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+' and '+a[a.length-1];
-    sel.forEach((o,i)=>{
-      const note=noteOf(o,c),ind=note?trimDot(String(sec(note,'Indications')||'').split('\n')[0]):'';
-      const f=note?trimDot(String(sec(note,'Operation findings')||sec(note,'Findings')||'').split('\n')[0]):'';
-      const formed=c.stomas.filter(x=>isoDay(x.formed_date)===o.date),closed=c.stomas.filter(x=>isoDay(x.reversal_date)===o.date),replaced=c.stomas.filter(x=>isoDay(x.superseded_date)===o.date);
-      const lead=i===0?'In '+monthYear(o.date)+' ('+fd(o.date)+')':(course.length>4&&i===1?'Later ('+fd(o.date)+')':gap(sel[i-1].date,o.date));
-      const stomaWords=[formed.length?'formation of '+join(formed.map(sname)):'',closed.length?'closure of '+join(closed.map(sname)):'',replaced.length?'replacement of '+join(replaced.map(sname)):''].filter(Boolean).join(' and ');
-      if(!o.procs.length){s1.push(lnk(opRef(o),esc(lead+', '+(stomaWords||uniq(o.stoma).join('; '))+'.')));return;}
-      const proc=opWords(o,c);
-      // The indication keeps its evidence label even when the arranged wording already names it.
-      const indPart=!ind?'':!norm(proc).includes(norm(ind))?' for '+esc(one(ind,110))+evb(certainty(ind)):evb(certainty(ind));
-      s1.push(lnk(opRef(o),esc(lead+', the patient underwent '+proc)+indPart
-        +(stomaWords?', with '+esc(stomaWords):'')+'.'+(f?' Operative findings: '+esc(one(f,130))+'.':'')));
-    });
-    if(course.length>4)s1.push('<span class="hs-none">'+(course.length-4)+' earlier operation'+(course.length-4===1?' is':'s are')+' in the full timeline.</span>');
-    const rel=clinicalRelationships(c);
-    rel.filter(r=>r.cls==='temporal').slice(-2).forEach(r=>s1.push(lnk(r.src,esc(r.text)+'.'+evb('temporal'))));
-    const onc=oncologyHistory(c);
-    if(onc.length){
-      const by=new Map();onc.forEach(x=>{if(!by.has(x.modality))by.set(x.modality,new Set());by.get(x.modality).add(x.status);});
-      s1.push(lnk(onc[onc.length-1].src,'Records mention '+esc([...by].map(([m,st])=>m+' ('+[...st].join(', ')+')').join('; '))+'.')+' Treatment delivery, timing and any relationship to complications require confirmation.');
-    }
-    rel.filter(r=>r.cls==='contributing').slice(-2).forEach(r=>s1.push(lnk(r.src,esc(cap(r.text))+'.'+evb('contributing'))));
-    // Now
-    const s2=[],p=c.p,now=c.stomas.filter(x=>x.present);
-    let hist=null;try{hist=fn('stomaApplianceHistory')?global.stomaApplianceHistory(c.p,c.rows,c.appts):null;}catch(e){hist=null;}
-    if(now.length)s2.push(lnk('panel:stomas','Currently '+(now.length===1?'one stoma':now.length+' stomas')+': '+esc(now.map(x=>{
-      const t=(fn('prettyStomaType')?global.prettyStomaType(x.type):x.type)||'type not recorded';const e=hist&&x.uid&&(hist.get(x.uid)||[])[0];const items=e?e.appliances.concat(e.accessories):[];
-      return lc(t)+(x.location?' ('+x.location+')':'')+(x.formed_date?', formed '+fd(x.formed_date)+' (day '+daysBetween(x.formed_date,today())+')':'')+(items.length?', using '+items.slice(0,3).join(', '):'');}).join('; '))+'.'));
-    else s2.push(c.stomas.length?'No stoma is present now ('+c.stomas.length+' recorded before).':'No stoma is recorded.');
-    const ep=(c.rows||[]).find(r=>r.kind==='episode'&&r.is_current&&!r.discharge_date);
-    if(p.is_inpatient||ep){const since=isoDay(p.inpatient_since)||(ep&&isoDay(ep.record_date));s2.push(lnk(ep?'rec:episode:'+ep.id:'panel:episodes','Inpatient'+((ep&&ep.ward)||p.inpatient_ward?' on '+esc((ep&&ep.ward)||p.inpatient_ward):'')+(since?' since '+fd(since)+' (day '+(daysBetween(since,today())+1)+')':'')+'.'));}
-    const open=(c.K&&c.K.comp||[]).filter(k=>k.status!=='resolved'&&k.text);
-    if(open.length)s2.push(lnk('panel:stomas','Open problems: '+esc(open.slice(0,4).map(k=>lc(k.text)+(k.date?' (since '+fd(k.date)+')':'')).join('; '))+'.'));
-    const series=c.K&&c.K.series||{},flagged=[];
-    MARKERS.forEach(m=>{const a=(series[m.k]||[]).filter(x=>x.d<=today()&&daysBetween(x.d,today())<=30);const l=a[a.length-1];if(l&&l.flag)flagged.push({m,l});});
-    if(flagged.length)s2.push('Recent flagged bloods: '+flagged.slice(0,4).map(x=>lnk('ch:'+x.l.id,esc(x.m.name+' '+val(x.l)+' ('+x.l.flag+', '+fd(x.l.d)+')'))).join('; ')+'.');
-    let watch=[];try{watch=watchPoints(c);}catch(e){watch=[];}
-    if(watch.length)s2.push('Considerations: '+watch.slice(0,3).map(w=>lnk(w.src,trimDot(w.html.replace(/<[^>]+>/g,'')).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch])))).join('; ')+'.');
-    else{const nx=(()=>{try{return nextList(c);}catch(e){return [];}})();if(nx.length)s2.push('Next: '+esc(nx.slice(0,2).map(x=>x.label+' '+x.value).join('; '))+'.');}
-    return {p1:s1.join(' '),p2:s2.join(' '),rel};
-  }
-  // Kept name: the summary, the copy text and the letters all use this.
-  function conciseCourse(c,bodyOnly=false){
-    const s=clinicalStory(c);
-    const body='<p class="hs-story-p">'+(s.p1||'Insufficient documented clinical history to summarise.')+'</p>'
-      +'<p class="hs-story-p">'+s.p2+'</p>'
-      +'<p class="hs-none hs-legend">Evidence: <span class="hs-evb hs-ev-doc">documented</span> stated in the record · <span class="hs-evb hs-ev-susp">clinical suspicion</span> · <span class="hs-evb hs-ev-contrib">possible contributing factor</span> recognised association, not established for this patient · <span class="hs-evb hs-ev-temp">temporal association only</span>. Sequence alone does not establish causation.</p>';
-    return bodyOnly?body:'<section class="hs-block hs-rationale"><h4>Clinical rationale — the story so far</h4>'+body+'</section>';
-  }
   function render(){
     const h=st.host;if(!h||!document.body.contains(h))return;
     const d=h.closest('details');if(d&&!d.open)return;
-    const built=build();if(!built){st.built=null;st.plain='';st.trend=null;h.textContent='Clinical summary unavailable while patient data changes.';return;}st.built=built;
+    const built=build();if(!built)return;st.built=built;
     const {watch,since,head,blocks,rest}=built;
     st.at=new Date();
     const txt=h=>{const d=document.createElement('div');d.innerHTML=h;d.querySelectorAll('button').forEach(x=>x.remove());return d.textContent.replace(/\s+/g,' ').trim();};
@@ -1783,9 +1525,8 @@
     const restShown=rest.filter(([,lines])=>lines.length);
     // The same, as plain text for 📋 Copy summary.
     st.plain=[head.who,...head.lines.map(l=>l.k+': '+l.text)].filter(Boolean).join('\n')+'\n\n'
-      +'CLINICAL RATIONALE\n'+txt(conciseCourse(built.c))+'\n\n'
       +(watch.length?'WATCH-POINTS\n'+watch.map(x=>'- '+txt(x.html)).join('\n')+'\n\n':'')
-      +blocks.slice().sort((a,b)=>Number(b.present)-Number(a.present)).map(b=>b.title.toUpperCase()+' — '+b.status+'\n'+b.lines.map(l=>'  '+l.k+': '+l.text).join('\n')).join('\n\n')+'\n\n'
+      +blocks.map(b=>b.title.toUpperCase()+' — '+b.status+'\n'+b.lines.map(l=>'  '+l.k+': '+l.text).join('\n')).join('\n\n')+'\n\n'
       +restShown.map(([t,lines])=>t.toUpperCase()+'\n'+lines.map(l=>'- '+(l.k&&t==='Related operations'?l.k+': ':'')+l.text).join('\n')).join('\n\n')
       +(since?'\n\nSINCE THE LAST CLINIC VISIT ('+fd(since.from)+')\n'+(since.items.length?since.items.map(x=>'- '+txt(x.html)).join('\n'):'Nothing new recorded since then.'):'');
     const restHTML=([t,lines])=>'<section class="hs-block"><h4>'+esc(t)+'</h4>'
@@ -1797,32 +1538,25 @@
       +'<button type="button" class="psm-btn" onclick="HolisticSummary.copy(this)">📋 Copy summary</button>'
       +'<button type="button" class="psm-btn" onclick="HolisticSummary.print()">🖨 Print / send</button></div>'
       +'<section class="hs-head">'+(head.who?'<div class="hs-who">'+esc(head.who)+'</div>':'')+dl(head.lines)+'</section>'
-      +conciseCourse(built.c)
       +watchHTML(watch)
-      +'<section class="hs-block"><h4>Current stoma status</h4>'
-      +(blocks.some(b=>b.present)?blocks.filter(b=>b.present).map(b=>'<article class="hs-stoma is-present"><h4><span'+link('stoma:'+b.slot)+'>'+esc(b.title)+'</span><span class="hs-stoma-st">'+esc(b.status)+'</span></h4>'+dl(b.lines)+'</article>').join(''):'<p class="hs-none">No active stoma identified in the available records.</p>')
-      +'</section>'
-      +'<details class="hs-block"><summary>Clinical intelligence &amp; supporting evidence</summary>'
-      +relationshipsHTML(built.c)+oncologyHTML(built.c)+longitudinalHTML(built.c)+nursingAnalyticsHTML(built.c)+'</details>'
-      +(blocks.some(b=>!b.present)?'<details class="hs-block"><summary>Historical stomas</summary>'+blocks.filter(b=>!b.present).map(b=>'<article class="hs-stoma is-closed"><h4><span'+link('stoma:'+b.slot)+'>'+esc(b.title)+'</span><span class="hs-stoma-st">'+esc(b.status)+'</span></h4>'+dl(b.lines)+'</article>').join('')+'</details>':'')
-      +restShown.map(x=>'<details class="hs-block"><summary>'+esc(x[0])+'</summary>'+restHTML(x)+'</details>').join('')
-      +'<details class="hs-block"><summary>Full clinical timeline &amp; source gaps</summary>'+built.sto.paras.map(p=>'<p><b>'+esc(p.head)+'</b> '+p.html+'</p>').join('')+(built.sto.gaps.length?'<p>Missing source records: '+esc(built.sto.gaps.join('; '))+'</p>':'')+'</details>'
+      +(blocks.length?blocks.map(b=>'<article class="hs-stoma'+(b.present?' is-present':' is-closed')+'"><h4><span'+link('stoma:'+b.slot)+'>'+esc(b.title)+'</span><span class="hs-stoma-st">'+esc(b.status)+'</span></h4>'+dl(b.lines)+'</article>').join('')
+        :'<section class="hs-block"><p class="hs-none">No stoma recorded yet.</p></section>')
+      +restShown.map(restHTML).join('')
       +(!restShown.some(([t])=>t==='Follow-up')&&since?'<section class="hs-block"><h4>Follow-up</h4>'+sinceHTML(since)+'</section>':'')
       +(!restShown.some(([t])=>t==='Bloods & investigations')&&built.c.hist.some(e=>e.category==='lab')?'<section class="hs-block"><h4>Bloods &amp; investigations</h4>'+trendsShell(built.c)+'</section>':'')
       +'</div>';
     bindLinks(h);bindCharts(h);drawCharts();
-    h.querySelectorAll('details').forEach(el=>el.addEventListener('toggle',()=>{if(el.open)requestAnimationFrame(()=>drawCharts());}));
   }
   function mount(host,patient){
     if(!host||!patient)return;
-    if(st.pid!==String(patient.id)){st.open=new Set();st.range='';st.table=false;st.tipFor=null;st.built=null;st.plain='';st.trend=null;if(st.host)st.host.textContent='';host.textContent='';const mb=document.getElementById('mb');if(mb&&mb.classList.contains('hs-pr-modal')){mb.replaceChildren();if(fn('closeModal'))global.closeModal();}}
+    if(st.pid!==String(patient.id)){st.open=new Set();st.range='';st.table=false;st.tipFor=null;}
     st.host=host;st.pid=String(patient.id);
     const d=host.closest('details');
     if(d&&!d.dataset.hsBound){d.dataset.hsBound='1';d.addEventListener('toggle',()=>{if(d.open)render();});}
     render();
   }
   async function copy(btn){
-    const text=st.plain||'';if(!text||!data())return;
+    const text=st.plain||'';if(!text)return;
     let ok=false;
     try{await navigator.clipboard.writeText(text);ok=true;}catch(e){
       try{const t=document.createElement('textarea');t.value=text;t.style.position='fixed';t.style.opacity='0';document.body.appendChild(t);t.select();ok=document.execCommand('copy');t.remove();}catch(_){}

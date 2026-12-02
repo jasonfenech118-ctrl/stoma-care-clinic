@@ -125,5 +125,7 @@ window.ClinicAccount=(()=>{
     }catch(error){if(token===request)status.textContent='Unable to load app access audit. Please refresh and try again.';}
   }
   function openProfile(){ $('profile-audit-tools').open=false; $('profile-password').value='';$('profile-confirm').value='';$('profile-status').textContent=''; }
-  return {sync,clear,save,audit,isJason,isAdmin,openProfile};
+  // Testing mode (see RosterVersion.testing): only for the server-verified account.
+  const testing=()=>!!user&&!!window.RosterVersion&&!!RosterVersion.testing&&RosterVersion.testing(user);
+  return {sync,clear,save,audit,isJason,isAdmin,openProfile,testing};
 })();

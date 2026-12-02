@@ -15,7 +15,7 @@ try {
  {id:'3',category:'consult',entry_date:'2026-03-01',title:'Radiotherapy planned',result:'Routine oncology review'}
  ]};
  });
- await page.addScriptTag({path:'assets/holistic-summary.js'});
+ await page.addScriptTag({path:'assets/holistic-summary-next.js'});await page.evaluate(()=>{window.HolisticSummary=window.HolisticSummaryNext;});
  await page.evaluate(()=>window.HolisticSummary.mount(document.querySelector('#host'),window.clrState.patient));
  const rationale=await page.locator('.hs-block').filter({has:page.getByRole('heading',{name:'Clinical rationale — the story so far',exact:true})}).first().innerText();
  assert.match(rationale,/Small bowel resection/);
@@ -112,7 +112,7 @@ try {
  window.patientStomaList=()=>[];
  window.ClinicalHistory={entries:()=>[{id:'op',category:'consult',entry_date:'2026-11-10',title:'Re-laparotomy',result:'§ Indications\nAnastomotic leak'}]};
  });
- await page.addScriptTag({path:'assets/holistic-summary.js'});
+ await page.addScriptTag({path:'assets/holistic-summary-next.js'});await page.evaluate(()=>{window.HolisticSummary=window.HolisticSummaryNext;});
  await page.evaluate(()=>window.HolisticSummary.mount(document.querySelector('#host'),window.clrState.patient));
  await page.evaluate(()=>window.HolisticSummary.print());
  const preview=page.locator('#hs-pr-preview');

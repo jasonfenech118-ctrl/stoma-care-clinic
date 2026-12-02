@@ -33,7 +33,7 @@ try{
       lab('crp1','2026-11-24','CRP','180','mg/L','H'),lab('crp0','2026-11-08','CRP','10','mg/L','')],
       reveal:id=>{(window.revealed=window.revealed||[]).push(id);return true;}};
   });
-  await page.addScriptTag({path:'assets/holistic-summary.js'});
+  await page.addScriptTag({path:'assets/holistic-summary-next.js'});await page.evaluate(()=>{window.HolisticSummary=window.HolisticSummaryNext;});
   await page.evaluate(()=>window.HolisticSummary.mount(document.querySelector('#host'),window.clrState.patient));
   const story=page.locator('.hs-rationale');
   const t=await story.innerText();

@@ -6,8 +6,9 @@ Nothing here has been done on the live system. Each step needs Jason's approval.
 
 | Change | Who sees it | When |
 |---|---|---|
-| Holistic Summary Release 1 (two-paragraph story with evidence labels, oncology history, current situation per stoma) | **every nurse** | when PR #267 is merged into `main` |
-| 🔬 Research workspace | **only members of a research study** | after the migration is applied **and** a study with members exists; until then the button never appears |
+| Holistic Summary Release 1 (two-paragraph story with evidence labels, oncology history, current situation per stoma) | **Jason in testing mode only** (Stoma Roster 2027 chosen with the Profile button); every other nurse keeps the current summary (`assets/holistic-summary.js`, unchanged) | live from build 966; the new module is `assets/holistic-summary-next.js` |
+| 🔬 Research workspace | **testing mode and a study member** | after the migration is applied **and** a study with members exists; until then the button never appears |
+| Release to every nurse | — | later, on Jason's decision: make `holistic-summary-next.js` the default and drop the testing gate (`RosterVersion.testing`) |
 | Power BI views | whoever is given the BI login | after the owner creates it |
 
 ## A. Database (Supabase) — research platform
@@ -73,7 +74,7 @@ Follow `power-bi.md` → "Secure access and connection".
 | # | Decision |
 |---|---|
 | D1 | Approve running `sql/research-platform.sql` on a Supabase staging branch, then on live. |
-| D2 | Approve merging PR #267 — the Holistic Summary changes reach **all nurses**. |
+| D2 | When testing is done: release the new Holistic summary (and later the Research workspace) to every nurse. |
 | D3 | Name the first study: title, approval / ethics reference, members and roles, retention period. |
 | D4 | Power BI: who owns the BI login and gateway; tenant export settings; whether Dataverse is the target. |
 | D5 | Run `sql/check-anon-access.sql` (read-only) on live; if it lists patient tables, approve `sql/proposed-remove-anon-clinical-access.sql`. |
