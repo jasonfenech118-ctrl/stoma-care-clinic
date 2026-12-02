@@ -576,7 +576,7 @@
   }
   function reviewStoma(x,all){
     let name='';try{const je=global.JasonEncounters;name=x.name||(je&&je.stomaName?je.stomaName(x,all):'');}catch(e){name='';}
-    return {key:String(x.uid||x.type||name||''),name:name||titleCase(String(x.type||'Stoma').toLowerCase()),colour:String(x.colour||'').trim(),
+    return {uid:x.uid==null?'':String(x.uid),key:String(x.uid||x.type||name||''),name:name||titleCase(String(x.type||'Stoma').toLowerCase()),colour:String(x.colour||'').trim(),
       output:arr(x.output).map(o=>String(o).trim()).filter(Boolean),skin:skinText(x.skin),
       rod:x.rod_asked===false?null:(x.rod&&typeof x.rod==='object'?x.rod:null),notes:plainNotes(x.notes)};
   }
@@ -1610,7 +1610,7 @@
     if(K.H)K.H.forEach((evs,uid)=>{
       const stoma=c.stomas.find(x=>x.uid&&String(x.uid)===String(uid));if(!stoma)return;
       const changes=arr(evs).filter(e=>!e.first&&valid(day(e.date))&&(arr(e.added).length||arr(e.stopped).length)).sort((a,b)=>day(a.date).localeCompare(day(b.date)));
-      const observations=K.R.filter(r=>valid(r.d)).flatMap(r=>r.stomas.filter(x=>x.key===String(uid)&&skin(x.skin)).map(x=>({date:r.d,skin:skin(x.skin),src:reviewRef(r)})));
+      const observations=K.R.filter(r=>valid(r.d)).flatMap(r=>r.stomas.filter(x=>x.uid!==''&&x.uid===String(uid)&&skin(x.skin)).map(x=>({date:r.d,skin:skin(x.skin),src:reviewRef(r)})));
       changes.forEach((e,i)=>{
         const d=day(e.date),next=changes[i+1]?day(changes[i+1].date):'';
         const before=observations.filter(x=>x.date<d&&daysBetween(x.date,d)<=30).slice(-1)[0];
