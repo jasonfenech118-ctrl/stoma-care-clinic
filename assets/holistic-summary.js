@@ -56,7 +56,7 @@
   function allergies(cs){const seen=new Map();cs.forEach(x=>x.list('Allergies').forEach(a=>{const k=a.toLowerCase();if(!seen.has(k))seen.set(k,a);}));return [...seen.values()];}
   function data(){
     const s=typeof clrState!=='undefined'?clrState:null;
-    const p=s&&s.patient;if(!p)return null;
+    const p=s&&s.patient;if(!p||(st.pid&&String(p.id)!==st.pid))return null;
     const CH=global.ClinicalHistory;
     let comms=[];try{const PC=global.PatientCommunications;comms=PC&&typeof PC.historyRows==='function'?PC.historyRows().filter(r=>String(r.patient_id)===String(p.id)):[];}catch(e){comms=[];}
     return {p,rows:s.rows||[],appts:s.appts||[],enc:s.encounters||[],comms,siting:s.siting||null,
@@ -1301,7 +1301,7 @@
   const pr={kind:'handover',to:'',why:'',watch:true,since:true,story:true,by:'',pid:''};
   const fullHTML=h=>String(h||'').replace(/<button[\s\S]*?<\/button>/g,'').replace(/<span class="hs-rest" hidden>/g,'<span>');
   function letterParts(){
-    const B0=st.built;if(!B0)return null;
+    const B0=st.built;if(!B0||!data()||String(B0.c.p.id)!==st.pid||pr.pid!==st.pid)return null;
     const c=B0.c,p=c.p,syn=B0.syn,sto=B0.sto;
     const name=[p.first_name,p.surname].filter(Boolean).join(' ')||'Patient',age=ageOf(p);
     const ep=(c.P||[]).find(x=>x.open),ward=ep&&ep.eps[0]?(ep.eps[0].ward||p.inpatient_ward||''):'';
@@ -1355,9 +1355,10 @@
     const pv=v('hs-pr-preview');const L=letterParts();if(pv&&L)pv.innerHTML='<div class="lt">'+letterHTML(L)+'</div>';
   }
   async function printOpen(){
-    const mb=document.getElementById('mb');if(!mb||!st.built)return;
+    const mb=document.getElementById('mb');if(!mb||!st.built||!data())return;const requestedPid=st.pid;
     if(pr.pid!==st.pid){const inp=(st.built.c.P||[]).some(x=>x.open);Object.assign(pr,{pid:st.pid,kind:'handover',to:'',why:'',watch:true,since:!inp,story:true});}
     try{if(!pr.by&&fn('getCurrentUserForAudit')){const u=await global.getCurrentUserForAudit();pr.by=(u&&u.name)||'';}}catch(e){}
+    if(requestedPid!==st.pid||!st.built||!data())return;
     mb.className='mb hs-pr-modal';
     mb.innerHTML='<h2>🖨 Print or send</h2>'
       +'<div class="hs-pr-row" role="radiogroup" aria-label="Kind of letter"><label><input type="radio" name="hs-pr-kind" value="handover"'+(pr.kind==='handover'?' checked':'')+'> One-page handover</label>'
@@ -1664,7 +1665,7 @@
   function render(){
     const h=st.host;if(!h||!document.body.contains(h))return;
     const d=h.closest('details');if(d&&!d.open)return;
-    const built=build();if(!built)return;st.built=built;
+    const built=build();if(!built){st.built=null;st.plain='';st.trend=null;h.textContent='Clinical summary unavailable while patient data changes.';return;}st.built=built;
     const {watch,since,head,blocks,rest}=built;
     st.at=new Date();
     const txt=h=>{const d=document.createElement('div');d.innerHTML=h;d.querySelectorAll('button').forEach(x=>x.remove());return d.textContent.replace(/\s+/g,' ').trim();};
@@ -1705,14 +1706,14 @@
   }
   function mount(host,patient){
     if(!host||!patient)return;
-    if(st.pid!==String(patient.id)){st.open=new Set();st.range='';st.table=false;st.tipFor=null;}
+    if(st.pid!==String(patient.id)){st.open=new Set();st.range='';st.table=false;st.tipFor=null;st.built=null;st.plain='';st.trend=null;if(st.host)st.host.textContent='';host.textContent='';const mb=document.getElementById('mb');if(mb&&mb.classList.contains('hs-pr-modal')){mb.replaceChildren();if(fn('closeModal'))global.closeModal();}}
     st.host=host;st.pid=String(patient.id);
     const d=host.closest('details');
     if(d&&!d.dataset.hsBound){d.dataset.hsBound='1';d.addEventListener('toggle',()=>{if(d.open)render();});}
     render();
   }
   async function copy(btn){
-    const text=st.plain||'';if(!text)return;
+    const text=st.plain||'';if(!text||!data())return;
     let ok=false;
     try{await navigator.clipboard.writeText(text);ok=true;}catch(e){
       try{const t=document.createElement('textarea');t.value=text;t.style.position='fixed';t.style.opacity='0';document.body.appendChild(t);t.select();ok=document.execCommand('copy');t.remove();}catch(_){}
