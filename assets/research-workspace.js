@@ -58,8 +58,10 @@ function friendly(e){
 async function rpc(name,args){const {data,error}=await cfg.db.rpc(name,args||{});if(error)throw error;return data;}
 function say(text,bad){const s=$('#rw-status');if(s){s.textContent=text||'';s.classList.toggle('is-bad',!!bad);}}
 function moduleURL(path){return new URL(path+'?v='+encodeURIComponent(typeof APP_BUILD!=='undefined'?APP_BUILD:'1'),document.baseURI).href;}
+// A cell starting with = + - @ (or a tab / return) would run as a formula in Excel: prefix it with ' (CSV injection).
+function csvCell(v){const s=String(v??'');return /^[=+\-@\t\r]/.test(s)&&!/^-?\d+(\.\d+)?$/.test(s)?"'"+s:s;}
 function download(name,rows){
-  const csv=rows.map(r=>r.map(v=>{const s=String(v??'');return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;}).join(',')).join('\n');
+  const csv=rows.map(r=>r.map(v=>{const s=csvCell(v);return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;}).join(',')).join('\n');
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+csv],{type:'text/csv'}));a.download=name;document.body.appendChild(a);a.click();
   setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},500);
 }
@@ -523,5 +525,5 @@ async function onSubmit(e){
   finally{if(btn&&document.body.contains(btn))btn.disabled=false;}
 }
 
-window.ResearchWorkspace={init,open,close,refresh,_suggestCodes:suggestCodes};
+window.ResearchWorkspace={init,open,close,refresh,_suggestCodes:suggestCodes,_csvCell:csvCell};
 })();

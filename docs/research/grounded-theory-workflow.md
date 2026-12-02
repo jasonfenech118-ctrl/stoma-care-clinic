@@ -1,6 +1,6 @@
 # Grounded Theory research workspace — proposed specification
 
-Status: design only; no patient data, database migration or production integration.
+Status: implemented in `sql/research-platform.sql` (research_gt_save / research_gt_snapshot) and the app's 🔬 Research workspace → Grounded theory; tested on synthetic data (SQL test 8, research-workspace browser test). Not yet deployed — see `DEPLOYMENT.md`.
 
 ## Workflow
 1. Define approved study scope and sampling criteria.

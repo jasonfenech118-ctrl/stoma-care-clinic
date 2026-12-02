@@ -144,7 +144,10 @@ try{
       await page.locator('form[data-entity=proposition_evidence] button').first().click();await untilStatus(page,/Saved/,W+' evidence linked to the proposition');
       ok(/1 supports/.test(await page.locator('#rw-gt-props').innerText()),W+' proposition shows its supporting evidence');
       await shot(page,'grounded-theory',W);
-      const dl=page.waitForEvent('download');await page.click('[data-act=gt-codebook]');ok(/codebook\.csv$/.test((await dl).suggestedFilename()),W+' codebook downloads');
+      await page.locator('form[data-entity=code]').last().locator('input[name=label]').fill('=SUM(1,2)');await page.locator('form[data-entity=code]').last().locator('button').click();await untilStatus(page,/Saved/,W+' code with a formula-like label saved');
+      const dl=page.waitForEvent('download');await page.click('[data-act=gt-codebook]');const cb=await dl;ok(/codebook\.csv$/.test(cb.suggestedFilename()),W+' codebook downloads');
+      const cbText=fs.readFileSync(await cb.path(),'utf8');ok(/'=SUM\(1,2\)/.test(cbText)&&!/(^|,)"?=SUM/m.test(cbText),W+' formula-like cells are neutralised in CSV downloads');
+      ok(await page.evaluate(()=>ResearchWorkspace._csvCell('-5')==='-5'&&ResearchWorkspace._csvCell('@x')==="'@x"),W+' negative numbers kept, @ cells neutralised');
       ok(await noSideways(page),W+' no sideways scroll (grounded theory)');
       ok(!errors.filter(e=>!/supabase|realtime|channel/i.test(e)).length,W+' no page errors (qualitative): '+errors.join(' | '));await ctx.close();}
 
