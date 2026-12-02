@@ -1569,6 +1569,38 @@
       (p.pairs.length?'<h4>Recorded sequences for review</h4><ul>'+p.pairs.map(x=>'<li>'+link(x.exposure.source,fd(x.exposure.date)+' — '+x.exposure.code+' mention')+' → '+link(x.outcome.source,fd(x.outcome.date)+' — '+x.outcome.label)+' ('+x.days+' days between record dates)</li>').join('')+'</ul>':'<p>No earlier treatment mention paired with a dated registered complication.</p>')+
       '<p>Do not use these candidates as confirmed research exposures or outcomes without reviewing the original records.</p></details>';
   }
+  // Compare exact numeric results only, in matching units, around recorded events.
+  function longitudinalObservations(c){
+    const series=c.K&&c.K.series||markerSeries(c);
+    const events=surgeryEvents(c).filter(o=>o.date&&o.date<=today()&&(o.procs.length||o.stoma.length)).map(o=>({date:o.date,label:uniq(o.procs)[0]||o.stoma.join('; '),src:opRef(o)||'panel:stomas'}));
+    for(const k of c.K&&c.K.comp||[]){
+      const d=day(k.date);if(d&&d<=today()&&k.text)events.push({date:d,label:String(k.text),src:'panel:stomas'});
+    }
+    const exact=p=>p&&p.unit&&/^[+-]?\d+(?:\.\d+)?$/.test(String(p.raw).trim())&&Number.isFinite(p.v);
+    const rows=[];
+    for(const e of events.filter(e=>/^\d{4}-\d{2}-\d{2}$/.test(e.date)).sort((a,b)=>b.date.localeCompare(a.date)).slice(0,12)){
+      const changes=[];
+      for(const m of MARKERS){
+        const a=(series[m.k]||[]).filter(exact);
+        const before=a.filter(p=>p.d<e.date&&daysBetween(p.d,e.date)<=7).slice(-1)[0];
+        if(!before)continue;
+        const after=a.filter(p=>p.d>e.date&&p.d<=today()&&daysBetween(e.date,p.d)<=7&&p.unit.trim()===before.unit.trim())[0];
+        if(!after)continue;
+        changes.push({marker:m.name,before,after,delta:Number((after.v-before.v).toPrecision(8))});
+      }
+      rows.push({event:e,changes});
+    }
+    return rows;
+  }
+  function longitudinalHTML(c){
+    const rows=longitudinalObservations(c);
+    const link=(src,label)=>'<span class="hs-link" tabindex="0" data-src="'+esc(src)+'">'+esc(label)+'</span>';
+    return '<details class="hs-block"><summary>Biochemical changes around clinical events</summary>'+
+      '<p>Latest exact result in the seven days before and earliest matching-unit result in the seven days after each of up to 12 recent recorded events. Same-day results excluded because event times may be unknown. Comparisons are descriptive, not diagnoses or treatment effects.</p>'+
+      (rows.length?rows.map(r=>'<h4>'+link(r.event.src,fd(r.event.date)+' — '+r.event.label)+'</h4>'+
+        (r.changes.length?'<ul>'+r.changes.map(x=>'<li><b>'+esc(x.marker)+'</b>: '+link('ch:'+x.before.id,fd(x.before.d)+' '+val(x.before))+' → '+link('ch:'+x.after.id,fd(x.after.d)+' '+val(x.after))+' (change '+esc((x.delta>0?'+':'')+String(x.delta)+' '+x.before.unit)+')</li>').join('')+'</ul>':'<p>No comparable paired results in the selected window.</p>')).join(''):'<p>No dated operations or registered complications available.</p>')+
+      '<p class="hs-none">Missing paired results do not imply normal physiology. Other interventions, admissions and sampling differences may explain changes.</p></details>';
+  }
   function conciseCourse(c){
     const pmh=latestList(cases(c),'Past medical history');
     const bg=pmh?pmh.lines.slice(0,4).map(x=>one(trimDot(x),100)).join('; '):'';
@@ -1622,6 +1654,7 @@
       +conciseCourse(built.c)
       +relationshipsHTML(built.c)
       +patternsHTML(built.c)
+      +longitudinalHTML(built.c)
       +(blocks.length?blocks.slice().sort((a,b)=>Number(b.present)-Number(a.present)).map(b=>'<article class="hs-stoma'+(b.present?' is-present':' is-closed')+'"><h4><span'+link('stoma:'+b.slot)+'>'+esc(b.title)+'</span><span class="hs-stoma-st">'+esc(b.status)+'</span></h4>'+dl(b.lines)+'</article>').join('')
         :'<section class="hs-block"><p class="hs-none">No stoma recorded yet.</p></section>')
       +restShown.map(x=>'<details class="hs-block"><summary>'+esc(x[0])+'</summary>'+restHTML(x)+'</details>').join('')
