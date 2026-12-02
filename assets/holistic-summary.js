@@ -59,8 +59,10 @@
     const p=s&&s.patient;if(!p||(st.pid&&String(p.id)!==st.pid))return null;
     const CH=global.ClinicalHistory;
     let comms=[];try{const PC=global.PatientCommunications;comms=PC&&typeof PC.historyRows==='function'?PC.historyRows().filter(r=>String(r.patient_id)===String(p.id)):[];}catch(e){comms=[];}
-    return {p,rows:s.rows||[],appts:s.appts||[],enc:s.encounters||[],comms,siting:s.siting||null,
-      hist:CH&&typeof CH.entries==='function'?CH.entries(p.id):[],
+    const own=r=>r&&(!r.patient_id||String(r.patient_id)===String(p.id));
+    const scoped=a=>Array.isArray(a)?a.filter(own):[];
+    return {p,rows:scoped(s.rows),appts:scoped(s.appts),enc:scoped(s.encounters),comms,siting:own(s.siting)?s.siting:null,
+      hist:scoped(CH&&typeof CH.entries==='function'?CH.entries(p.id):[]),
       stomas:(()=>{try{return fn('patientStomaList')?global.patientStomaList(p)||[]:[];}catch(e){return [];}})()};
   }
   function stomaName(x){
