@@ -1,0 +1,5 @@
+Extract this ZIP into a separate folder. Open prototype.html in a browser to explore. Copy the kit into your existing repository under design-kit/ (do not overwrite existing CLAUDE.md). Start Claude Code from the repository root and paste:
+
+Read design-kit/CLAUDE.md, design-kit/design/spec.md, design-kit/design/tokens.json and design-kit/prototype.html. Inspect all reference screenshots. Audit the existing application first, then implement the 2027 preview in a feature branch, following the contract phase by phase. Preserve Classic and existing clinical behaviour. Use synthetic staging data, run tests, and stop before production deployment for my approval. Report actual results and blockers.
+
+The prototype is a local visual demo, not a connected clinical application. Its counts and records are fictional. No production code or database has been inspected or changed by this kit.

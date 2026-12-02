@@ -25,7 +25,11 @@ module.exports=function fixtures(todayIso){
   }
   // A duplicate ID card (spacing and a leading zero differ).
   patients.push({id:'p61',first_name:'Test',surname:'Duplicate',id_card:' 09000007t',sex:'Male',date_of_birth:'1950-01-01',stoma_type:'End Colostomy',surgery_date:d(-400),consultant:'Mr Test A',followup_status:'active',created_at:d(-400)+'T10:00:00Z'});
-  const staff=[{id:'s1',full_name:'Test Nurse One'},{id:'s2',full_name:'Test Nurse Two'}];
+  const staff=[{id:'s1',full_name:'Test Nurse One',role:'Staff Nurse',is_active:true},{id:'s2',full_name:'Test Nurse Two',role:'Staff Nurse',is_active:true},
+    // first names only, to exercise the current roster's shift patterns
+    {id:'s3',full_name:'Jason',role:'Nurse Manager',is_active:true},{id:'s4',full_name:'Lorraine',role:'Staff Nurse',is_active:true},
+    {id:'s5',full_name:'Test Erikson',role:'Senior Staff Nurse',is_active:true},{id:'s6',full_name:'Test Tracey',role:'Senior Staff Nurse',is_active:true},
+    {id:'s7',full_name:'Test Former',role:'Staff Nurse',is_active:false},{id:'s8',full_name:'Test Helper',role:'Bank',is_active:true,core:false}];
   const appointments=[];let a=0;
   const st=['attended','did_not_attend','cancelled','attended','attended'];
   for(let i=1;i<=40;i++)appointments.push({id:'a'+(++a),patient_id:'p'+(1+i%60),appt_date:d(-i*7),appt_slot:'09:00',staff_id:'s'+(1+i%2),status:st[i%st.length]});
@@ -49,5 +53,32 @@ module.exports=function fixtures(todayIso){
   return {patients,staff,appointments,clinical_records,patient_history_entries,siting_sessions,
     patient_discharge_letters:[{id:'l1',patient_id:'p5',created_at:d(-129)+'T10:00:00Z',created_by_name:'Test Nurse One'}],
     patient_communications:[{id:'c1',patient_id:'p5',communication_date:d(-100),subject:'Test letter to GP',status:'Completed'}],
-    audit_log:[],localities:[],firms:[],complication_types:[],leave_records:[],roster:[],public_holidays:[]};
+    audit_log:[],localities:[],firms:[],complication_types:[],public_holidays:[],
+    ...rosterData(todayIso)};
+};
+// One month of synthetic roster data (this month): sickness, annual leave in hours,
+// change of duty, overtime and TIL from leave records and from bank assignments.
+function rosterData(todayIso){
+  const ym=todayIso.slice(0,7),day=n=>ym+'-'+String(n).padStart(2,'0');
+  return {
+    roster:[{id:'ro1',staff_id:'s1',roster_date:day(3),status:'sick_leave'},
+      {id:'ro2',staff_id:'s1',roster_date:day(5),status:'annual_leave',leave_hours:4,leave_start_time:'08:00'},
+      {id:'ro3',staff_id:'s2',roster_date:day(10),status:'off'},
+      {id:'ro4',staff_id:'s2',roster_date:day(11),status:'study_leave'},
+      {id:'ro5',staff_id:'s1',roster_date:day(18),status:'off',notes:'COD-off ['+day(18)+' ↔ '+day(19)+']'},
+      {id:'ro6',staff_id:'s1',roster_date:day(19),status:'working',notes:'COD-in ['+day(18)+' ↔ '+day(19)+']'},
+      {id:'ro7',staff_id:'s4',roster_date:day(20),status:'maternity_leave'}],
+    leave_records:[{id:'lr1',staff_id:'s2',leave_type:'overtime',start_date:day(12),notes:'Clinic cover [07:00–15:00]',staff:{full_name:'Test Nurse Two'}},
+      {id:'lr2',staff_id:'s3',leave_type:'overtime',start_date:day(14),notes:'TIL-Off [07:00–11:00]',staff:{full_name:'Jason'}},
+      {id:'lr3',staff_id:'s8',leave_type:'overtime',start_date:day(21),notes:'TIL-In [09:00–13:00]',staff:{full_name:'Test Helper'}},
+      {id:'lr4',staff_id:'s2',leave_type:'annual',start_date:day(22),notes:'not overtime'}],
+    bank_staff_assignments:[{id:'b1',bank_staff_id:'bs1',work_date:day(15),shift_end:'15:00',status:'active',notes:'',bank_staff:{full_name:'Test Bank Nurse'}},
+      {id:'b2',bank_staff_id:'bs2',work_date:day(16),shift_end:'13:00',status:'active',notes:'TIL-In',bank_staff:{full_name:'Test Nurse One'}},
+      {id:'b3',bank_staff_id:'bs1',work_date:day(17),shift_end:'15:00',status:'cancelled',notes:'',bank_staff:{full_name:'Test Bank Nurse'}}],
+    bank_staff:[{id:'bs1',full_name:'Test Bank Nurse'},{id:'bs2',full_name:'Test Nurse One'}],
+    daily_attendance:[{id:'da1',attendance_date:todayIso,staff_name:'Test Nurse One',status:'P'},{id:'da2',attendance_date:todayIso,staff_name:'Test Nurse Two',status:'SL'}],
+    surgical_rotation_current:[{id:1,updated_at:todayIso+'T08:00:00Z',data:{title:'Test rotation',columns:['Consultants','Resident Specialist','HSTs','BSTs','FYs'],
+      sections:[{name:'Firm Test A',contact:'Secretary 0000',rows:[['Mr Test A','Dr Test R','Dr Test H','Dr Test B','Dr Test F 0001']]},{name:'Firm Test B',contact:'',rows:[['Ms Test B','','Dr Test K','','Dr Test G 0002']]}]}}],
+    clinic_orders:[]
+  };
 };

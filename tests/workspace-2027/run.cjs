@@ -1,9 +1,12 @@
-// Stoma Roster 2027 — browser tests (real Chromium via Playwright).
+// Stoma Roster 2027 V2 — browser tests (real Chromium via Playwright).
 // Synthetic data only (tests/workspace-2027/fixtures.js). Supabase is replaced
 // by tests/workspace-2027/sbstub.js; nothing reaches the real database.
 //   node tests/workspace-2027/run.cjs            (needs: npm i playwright)
+// Every V1 behaviour that still applies is tested here against the V2 controls
+// (the V1 dashboard-card layout editing moved into the V2 designer).
 'use strict';
 const {chromium}=require('playwright');
+const fs=require('fs'),vm=require('vm');
 const path=require('path'),http=require('http'),{spawn}=require('child_process');
 const ROOT=path.resolve(__dirname,'../..');
 const PORT=Number(process.env.WS_TEST_PORT||8790);
@@ -16,11 +19,14 @@ const JASON={id:'dd084e24-e851-4243-883d-f6404299585c',email:'jason.test@example
 const OTHER={id:'00000000-0000-4000-8000-000000000099',email:'nurse.test@example.test',user_metadata:{full_name:'Test Nurse'}};
 const PAGE=BASE+'/prototypes/workspace-2027.html';
 const PREF='sr2027-pref:'+JASON.id;
-const IDS=['registry','handover','appointments','intelligence','holistic','service'];
+const ROUTES=['overview','patients','appointments','care','roster','inventory','analytics','admin','designer'];
+const SHOTS=process.env.WS_SHOTS||'';
 
 /* ---------- tiny harness ---------- */
 const results=[];let browser,server;
+const only=process.env.WS_ONLY?new RegExp(process.env.WS_ONLY,'i'):null;
 async function test(name,fn){
+  if(only&&!only.test(name))return;
   const t0=Date.now();
   try{await fn();results.push({name,ok:true});console.log('PASS',name,'('+(Date.now()-t0)+' ms)');}
   catch(e){results.push({name,ok:false,err:e});console.log('FAIL',name,'\n   ',String(e&&e.stack||e).split('\n').slice(0,4).join('\n    '));}
@@ -30,7 +36,8 @@ function eq(a,b,msg){if(JSON.stringify(a)!==JSON.stringify(b))throw new Error((m
 async function until(fn,ms,msg){const end=Date.now()+(ms||5000);let last;while(Date.now()<end){try{last=await fn();if(last)return last;}catch(e){last=e;}await new Promise(r=>setTimeout(r,50));}throw new Error((msg||'timed out')+(last instanceof Error?': '+last.message:''));}
 
 async function newPage(opt={}){
-  const ctx=await browser.newContext({viewport:opt.viewport||{width:1280,height:800},reducedMotion:opt.motion||'reduce',hasTouch:!!opt.touch,isMobile:!!opt.mobile});
+  const ctx=await browser.newContext({viewport:opt.viewport||{width:1280,height:800},reducedMotion:opt.motion||'reduce',hasTouch:!!opt.touch,isMobile:!!opt.mobile,
+    timezoneId:opt.timezone||'Europe/Malta',locale:opt.locale||'en-GB',acceptDownloads:false});
   await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/,r=>{const u=r.request().url();if(/supabase-js/.test(u))return r.fulfill({path:STUB,contentType:'text/javascript'});return r.abort();});
   const db=fixtures(TODAY);
   await ctx.addInitScript(([db,user,delay,first])=>{
@@ -48,20 +55,35 @@ async function newPage(opt={}){
   page.on('console',m=>{if(m.type()==='error'&&!/Failed to load resource|net::ERR/.test(m.text()))errors.push('console: '+m.text());});
   return {ctx,page,errors,db};
 }
-async function openWs(page,url){await page.goto(url||PAGE);await page.waitForSelector('.ws-card',{timeout:8000});await page.waitForFunction(()=>![...document.querySelectorAll('.ws-kpis')].some(k=>/Loading/.test(k.textContent)),null,{timeout:8000});}
-const order=page=>page.$$eval('.ws-card',cs=>cs.map(c=>c.dataset.card));
+async function openWs(page,url){
+  await page.goto(url||PAGE);await page.waitForSelector('#v2-h1',{timeout:8000});
+  if(!url||!/#/.test(url))await page.waitForSelector('[data-metric="appointments"]',{timeout:8000});
+}
+const mobileView=page=>page.evaluate(()=>matchMedia('(max-width:760px)').matches);
+async function go(page,id){
+  if(await mobileView(page)){
+    const b=page.locator('#v2-bottom [data-nav="'+id+'"]');
+    if(await b.count())await b.click();else{await page.click('#v2-more-btn');await page.click('#v2-more [data-nav="'+id+'"]');}
+  }else await page.click('#v2-nav [data-nav="'+id+'"]');
+  await until(()=>page.evaluate(id=>window.WS2027._state().current===id,id),4000,'open '+id);
+}
 const noHScroll=page=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1);
 const bodyText=page=>page.evaluate(()=>document.body.innerText);
-async function openCard(page,id){await page.click('[data-card="'+id+'"] .ws-open');await page.waitForSelector('.ws-panel h1');}
+const wsText=page=>page.textContent('#workspace');
+const shot=async(page,name)=>{if(SHOTS){await page.waitForTimeout(300);await page.screenshot({path:path.join(SHOTS,name+'.png')});}};
 async function touchDrag(page,from,to,steps,cancel){
   const c=await page.context().newCDPSession(page);
   const pt=(x,y)=>[{x:Math.round(x),y:Math.round(y),id:1}];
   await c.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:pt(from.x,from.y)});
   for(let i=1;i<=steps;i++)await c.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:pt(from.x+(to.x-from.x)*i/steps,from.y+(to.y-from.y)*i/steps)});
-  await c.send('Input.dispatchTouchEvent',{type:cancel?'touchCancel':'touchEnd',touchPoints:cancel?[]:[]});
+  await c.send('Input.dispatchTouchEvent',{type:cancel?'touchCancel':'touchEnd',touchPoints:[]});
   await page.waitForTimeout(150);
 }
 const center=async(page,sel)=>{const b=await page.locator(sel).boundingBox();return {x:b.x+b.width/2,y:b.y+b.height/2};};
+const nodePos=(page,id)=>page.$eval('[data-node="'+id+'"]',el=>({x:el.offsetLeft,y:el.offsetTop}));
+const pref=page=>page.evaluate(k=>JSON.parse(localStorage.getItem(k)||'{}'),PREF);
+// The same roster rules as the page, run here in Node on the fixtures.
+function rosterModule(){const ctx={window:{}};vm.runInNewContext(fs.readFileSync(path.join(ROOT,'assets/workspace-2027/roster.js'),'utf8'),ctx);return ctx.window.WSRoster;}
 
 /* ---------- server ---------- */
 function startServer(){
@@ -77,10 +99,19 @@ function startServer(){
   browser=await chromium.launch();
 
   /* ===== access and sessions ===== */
-  await test('loads for Jason without errors and shows six cards with live figures',async()=>{
-    const {page,errors,ctx}=await newPage();await openWs(page);
-    eq((await order(page)).length,6,'cards');
-    assert((await page.textContent('[data-card="registry"] .ws-kpis')).includes('61'),'registry count from the database');
+  await test('loads for Jason without errors; the overview shows the real figures',async()=>{
+    const {page,errors,ctx,db}=await newPage();await openWs(page);
+    eq(await page.$$eval('#v2-nav [data-nav]',b=>b.map(x=>x.dataset.nav)),ROUTES,'sidebar workspaces');
+    const fig=id=>page.textContent('[data-metric="'+id+'"] strong');
+    eq(await fig('appointments'),String(db.appointments.filter(a=>a.appt_date===TODAY&&a.status!=='cancelled').length),'appointments today');
+    eq(await fig('inpatients'),String(db.patients.filter(p=>p.is_inpatient).length),'inpatient reviews');
+    const month=TODAY.slice(0,7),booked=new Set(db.appointments.filter(a=>a.appt_date>=TODAY&&a.status==='booked').map(a=>a.patient_id));
+    eq(await fig('awaiting'),String(db.patients.filter(p=>p.followup_status==='active'&&!p.deceased_date&&p.followup_due_month&&p.followup_due_month<=month&&!booked.has(p.id)).length),'awaiting follow-up');
+    const R=rosterModule(),y=+TODAY.slice(0,4),m=+TODAY.slice(5,7)-1;
+    const duty=R.onDuty(R.month(y,m,{staff:db.staff,roster:db.roster,bank:db.bank_staff_assignments,overtime:db.leave_records,holidays:[]},{isAdmin:true}),TODAY).length;
+    eq(await fig('duty'),String(duty),'staff on duty (same rules as the current roster)');
+    assert(/Test Person08/.test(await page.textContent('[data-widget="clinic"]')),"today's clinic lists the patient");
+    await shot(page,'desktop-overview');
     eq(errors,[],'page errors');await ctx.close();
   });
   await test('another nurse is refused, loads no data and is sent back to the current version',async()=>{
@@ -88,7 +119,7 @@ function startServer(){
     await page.route(/index\.html/,r=>r.fulfill({body:'<!doctype html><title>current</title><p>current version</p>',contentType:'text/html'}));
     await page.goto(PAGE);
     await until(()=>page.textContent('#ws-gate').then(t=>/Private preview/.test(t)),4000,'refusal shown');
-    eq(await page.$$eval('.ws-card',c=>c.length),0,'no cards');
+    eq(await page.$$eval('#v2-nav [data-nav]',c=>c.length),0,'no navigation built');
     eq(await page.evaluate(()=>window.__queries.length),0,'no database query made');
     await page.waitForURL(/index\.html\?stay=1/,{timeout:5000});await ctx.close();
   });
@@ -99,8 +130,8 @@ function startServer(){
     assert(await page.isHidden('#ws-app'),'app hidden');await ctx.close();
   });
   await test('session expiry wipes the page (server says the token expired)',async()=>{
-    const {page,ctx}=await newPage();await openWs(page);await openCard(page,'registry');
-    await until(()=>bodyText(page).then(t=>/Test Person01/.test(t)),4000,'patients shown');
+    const {page,ctx}=await newPage();await openWs(page);await go(page,'patients');
+    await until(()=>wsText(page).then(t=>/Test Person01/.test(t)),4000,'patients shown');
     await page.evaluate(()=>{window.__AUTH.expired=true;return WS2027._recheck();});
     await until(()=>page.textContent('#ws-gate').then(t=>/signed out/i.test(t)),3000,'locked');
     assert(!/Test Person/.test(await bodyText(page)),'no patient left on the page');
@@ -116,192 +147,145 @@ function startServer(){
     let {page,ctx}=await newPage();await openWs(page);
     await page.evaluate(()=>window.__authEmit('SIGNED_OUT',null));
     await until(()=>page.isHidden('#ws-app'),2000,'locked after sign-out');
-    assert(!/Test Person|61/.test(await page.textContent('#workspace')),'workspace cleared');await ctx.close();
+    assert(!/Test Person/.test(await page.textContent('#workspace')),'workspace cleared');await ctx.close();
     ({page,ctx}=await newPage());await openWs(page);
     await page.evaluate(()=>window.dispatchEvent(new StorageEvent('storage',{key:'sb-gkixdimdmechujeqzfkl-auth-token',newValue:null})));
     await until(()=>page.isHidden('#ws-app'),2000,'locked after other-tab sign-out');await ctx.close();
   });
   await test('another account signing in on the same device closes the preview',async()=>{
     const {page,ctx}=await newPage();await page.route(/index\.html/,r=>r.fulfill({body:'ok',contentType:'text/html'}));await openWs(page);
+    await page.evaluate(()=>document.getElementById('v2-search').click());await page.waitForSelector('#v2-palette[open]');
     await page.evaluate(o=>window.__authEmit('SIGNED_IN',{user:o}),OTHER);
     await until(()=>page.textContent('#ws-gate').then(t=>/Private preview/.test(t)),2000,'closed for other account');
-    assert(!/Test Person/.test(await bodyText(page)),'no data left');await ctx.close();
+    assert(!/Test Person/.test(await bodyText(page)),'no data left');eq(await page.evaluate(()=>document.getElementById('v2-palette').open),false,'search closed');await ctx.close();
   });
   await test('data that arrives after sign-out is discarded',async()=>{
     const {page,ctx}=await newPage({delay:600});await page.goto(PAGE);
-    await page.waitForSelector('.ws-card');
+    await page.waitForSelector('#v2-h1');
     await page.evaluate(()=>window.__authEmit('SIGNED_OUT',null));
     await page.waitForTimeout(1500);
     assert(!/Test Person|\b61\b/.test(await page.textContent('#workspace')),'late results not shown');await ctx.close();
   });
 
   /* ===== navigation ===== */
-  await test('opens every workspace, returns to the dashboard and restores focus',async()=>{
+  await test('opens every workspace from the sidebar: heading focused, breadcrumbs, current page marked',async()=>{
     const {page,errors,ctx}=await newPage();await openWs(page);
-    for(const id of IDS){
-      await openCard(page,id);
-      eq(await page.evaluate(()=>document.activeElement&&document.activeElement.tagName),'H1','focus on the workspace heading');
-      await page.click('text=← Dashboard');await page.waitForSelector('.ws-card');
-      eq(await page.evaluate(()=>document.activeElement&&document.activeElement.closest('[data-card]')&&document.activeElement.closest('[data-card]').dataset.card),id,'focus back on the card');
+    for(const id of ROUTES.slice(1)){
+      await go(page,id);
+      eq(await page.evaluate(()=>document.activeElement&&document.activeElement.id),'v2-h1','focus on the workspace heading');
+      eq(await page.getAttribute('#v2-nav [aria-current="page"]','data-nav'),id,'current page marked');
+      assert((await page.textContent('#v2-crumbs')).startsWith('Workspace / '),'breadcrumbs');
+      eq(await page.$$eval('#workspace > .v2-page',x=>x.length),1,'one page on screen');
     }
     eq(errors,[],'page errors');await ctx.close();
   });
-  await test('previous workspace and browser back keep each page as it was',async()=>{
-    const {page,ctx}=await newPage();await openWs(page);await openCard(page,'registry');
+  await test('Back and browser back keep each page as it was',async()=>{
+    const {page,ctx}=await newPage();await openWs(page);await go(page,'patients');
     await page.fill('input[aria-label="Search patients"]','Person0');await page.selectOption('select[aria-label="Follow-up status"]','Active follow-up');
-    const count=await page.textContent('.ws-panel [role=status]');
+    const count=await page.textContent('#workspace .v2-page [role=status]');
     await page.click('.ws-row >> nth=0');await page.waitForSelector('text=Open the full record in the current version');
-    await page.click('text=‹ Previous workspace');await page.waitForSelector('input[aria-label="Search patients"]');
+    await page.click('.v2-back');await page.waitForSelector('input[aria-label="Search patients"]');
     eq(await page.inputValue('input[aria-label="Search patients"]'),'Person0','search kept');
-    eq(await page.textContent('.ws-panel [role=status]'),count,'filtered list kept');
-    await page.click('.ws-related >> text=Clinical handover');await page.waitForSelector('text=Outstanding nursing actions');
+    eq(await page.textContent('#workspace .v2-page [role=status]'),count,'filtered list kept');
+    await go(page,'care');await page.waitForSelector('text=Outstanding nursing actions');
     await page.goBack();await page.waitForSelector('input[aria-label="Search patients"]');
     eq(await page.inputValue('input[aria-label="Search patients"]'),'Person0','kept after browser back');
-    await page.goBack();await page.waitForSelector('.ws-card');eq(await page.evaluate(()=>WS2027._state().current),null,'one more Back reaches the dashboard');
+    await page.goBack();await until(()=>page.evaluate(()=>WS2027._state().current==='overview'),3000,'one more Back reaches the overview');
     await ctx.close();
   });
   await test('repeated navigation stays stable (no errors, no piled-up pages)',async()=>{
     const {page,errors,ctx}=await newPage();await openWs(page);
-    for(let i=0;i<18;i++){const id=IDS[i%6];await openCard(page,id);await page.click('.ws-related button >> nth=0');await page.waitForSelector('.ws-panel h1');await page.click('text=← Dashboard');await page.waitForSelector('.ws-card');}
-    eq(await page.$$eval('#workspace > *',x=>x.length),1,'one view in the workspace');
-    eq(await page.evaluate(()=>WS2027._state().stack.length),0,'history cleared at the dashboard');
+    for(let i=0;i<4;i++)for(const id of ['patients','care','appointments','analytics','roster']){await go(page,id);}
+    eq(await page.$$eval('#workspace > *',x=>x.length),1,'one page');assert((await page.evaluate(()=>WS2027._state().stack.length))<=50,'bounded history');
     eq(errors,[],'page errors');await ctx.close();
   });
-  await test('a direct link opens a workspace with the dashboard underneath',async()=>{
-    const {page,ctx}=await newPage();await page.goto(PAGE+'#holistic=p5');await page.waitForSelector('text=Open the full record in the current version');
-    assert(/Test Person05/.test(await page.textContent('.ws-panel h1')),'patient title');
-    await page.goBack();await page.waitForSelector('.ws-card');await ctx.close();
-  });
-
-  /* ===== layout ===== */
-  await test('desktop drag-and-drop reorders and saves the layout',async()=>{
-    const {page,ctx}=await newPage();await openWs(page);await page.click('#edit');
-    // A real mouse drag: press on the handle, move in steps, release over the target.
-    const a=await page.locator('[data-card="registry"] .drag-handle').boundingBox(),t=await page.locator('[data-card="service"]').boundingBox();
-    await page.mouse.move(a.x+10,a.y+10);await page.mouse.down();await page.mouse.move(a.x+30,a.y+30,{steps:5});
-    await page.mouse.move(t.x+t.width/2,t.y+t.height/2,{steps:12});await page.mouse.up();await page.waitForTimeout(150);
-    eq((await order(page))[5],'registry','registry moved to the end');
-    const saved=await page.evaluate(k=>JSON.parse(localStorage.getItem(k)).layout.tiles.map(t=>t.id),PREF);eq(saved[5],'registry','saved');
-    await page.reload();await openWs(page);eq((await order(page))[5],'registry','kept after reload');await ctx.close();
-  });
-  await test('touch dragging reorders (press, move, release)',async()=>{
-    const {page,ctx}=await newPage({touch:true,mobile:true,viewport:{width:820,height:1180}});await openWs(page);await page.click('#edit');
-    await touchDrag(page,await center(page,'[data-card="registry"] .drag-handle'),await center(page,'[data-card="appointments"]'),8);
-    eq((await order(page)).indexOf('registry'),2,'registry now third');await ctx.close();
-  });
-  await test('touch gesture cancelled or too small does not move anything',async()=>{
-    const {page,ctx}=await newPage({touch:true,mobile:true,viewport:{width:820,height:1180}});await openWs(page);await page.click('#edit');
-    const before=await order(page);
-    await touchDrag(page,await center(page,'[data-card="registry"] .drag-handle'),await center(page,'[data-card="appointments"]'),6,true);
-    eq(await order(page),before,'cancel leaves the order');
-    eq(await page.$$eval('.dragging,.drop-target',x=>x.length),0,'no drag styling left');
-    const a=await center(page,'[data-card="registry"] .drag-handle');
-    await touchDrag(page,a,{x:a.x+5,y:a.y+4},2);
-    eq(await order(page),before,'a 6 px wobble is not a drag');await ctx.close();
-  });
-  await test('keyboard moves cards (arrow keys, Home, End, Earlier / Later)',async()=>{
-    const {page,ctx}=await newPage();await openWs(page);await page.click('#edit');
-    await page.focus('[data-card="registry"] .drag-handle');await page.keyboard.press('ArrowRight');
-    eq((await order(page)).indexOf('registry'),1,'arrow right');
-    eq(await page.evaluate(()=>document.activeElement.closest('[data-card]').dataset.card),'registry','focus follows the card');
-    await page.keyboard.press('End');eq((await order(page)).indexOf('registry'),5,'End');
-    await page.keyboard.press('Home');eq((await order(page)).indexOf('registry'),0,'Home');
-    await page.click('[aria-label="Move Patient registry later"]');eq((await order(page)).indexOf('registry'),1,'Later button');
-    assert(/moved to position 2 of 6/.test(await page.textContent('#status')),'announced');await ctx.close();
-  });
-  await test('cards resize (width and height) and keep their size',async()=>{
-    const {page,ctx}=await newPage();await openWs(page);await page.click('#edit');
-    await page.click('[data-card="handover"] [data-resize="w"]');eq(await page.getAttribute('[data-card="handover"]','data-size'),'2','medium');
-    await page.click('[data-card="handover"] [data-resize="w"]');eq(await page.getAttribute('[data-card="handover"]','data-size'),'4','full width');
-    await page.click('[data-card="handover"] [data-resize="h"]');eq(await page.getAttribute('[data-card="handover"]','data-h'),'2','tall');
-    const w=(await page.locator('[data-card="handover"]').boundingBox()).width;assert(w>1000,'full width really spans the row ('+w+')');
-    await page.reload();await openWs(page);eq(await page.getAttribute('[data-card="handover"]','data-size'),'4','kept');eq(await page.getAttribute('[data-card="handover"]','data-h'),'2','kept');
-    await ctx.close();
-  });
-  await test('layout follows the account to another device',async()=>{
-    const {page,ctx}=await newPage();await openWs(page);await page.click('#edit');
-    await page.focus('[data-card="service"] .drag-handle');await page.keyboard.press('Home');
-    await until(()=>page.evaluate(()=>(window.__metaWrites||0)>0),3000,'account copy written');
-    const meta=await page.evaluate(()=>window.__AUTH.user.user_metadata);
-    assert(meta.full_name==='Test Jason','existing account details kept');
-    await ctx.close();
-    const fresh=await newPage({user:Object.assign({},JASON,{user_metadata:meta})});await openWs(fresh.page);
-    eq((await order(fresh.page))[0],'service','layout from the account on a new device');await fresh.ctx.close();
-  });
-  await test('corrupted saved preferences fall back safely',async()=>{
-    let {page,errors,ctx}=await newPage({storage:{[PREF]:'{not json'}});await openWs(page);
-    eq(await order(page),IDS,'default layout');eq(errors,[],'no errors');await ctx.close();
-    ({page,errors,ctx}=await newPage({storage:{[PREF]:JSON.stringify({layout:{version:2,tiles:[{id:'bogus'},{id:'service',w:9,h:7},{id:'service'},{id:'registry',w:2}]}})}}));await openWs(page);
-    eq((await order(page)).slice(0,2),['service','registry'],'valid part kept');eq((await order(page)).length,6,'missing cards added');
-    eq(await page.getAttribute('[data-card="service"]','data-size'),'1','bad width repaired');
-    assert(/repaired/.test(await page.textContent('#status')),'repair announced');eq(errors,[],'no errors');await ctx.close();
-    ({page,errors,ctx}=await newPage({storage:{[PREF]:JSON.stringify({layout:{version:99,tiles:'x'}})}}));await openWs(page);
-    eq(await order(page),IDS,'unknown version → default');assert(/could not be read/.test(await page.textContent('#status')),'explained');await ctx.close();
-  });
-  await test('reset layout restores the default',async()=>{
-    const {page,ctx}=await newPage();await openWs(page);await page.click('#edit');
-    await page.focus('[data-card="registry"] .drag-handle');await page.keyboard.press('End');
-    await page.click('#reset');eq(await order(page),IDS,'default order');
-    eq(await page.getAttribute('[data-card="intelligence"]','data-size'),'2','default sizes');await ctx.close();
-  });
-
-  /* ===== responsive, keyboard, accessibility, motion ===== */
-  await test('no sideways scrolling at 320–1920 px, on the dashboard and every workspace',async()=>{
-    const {page,ctx}=await newPage();await openWs(page);
-    for(const w of [320,375,414,768,1024,1366,1920]){
-      await page.setViewportSize({width:w,height:900});
-      assert(await noHScroll(page),'dashboard at '+w);
-      for(const id of IDS){await openCard(page,id);await page.waitForTimeout(150);assert(await noHScroll(page),id+' at '+w);await page.click('text=← Dashboard');await page.waitForSelector('.ws-card');}
+  await test('direct links (V2 and old V1) open a workspace with the overview underneath',async()=>{
+    for(const [hash,want] of [['#patients','patients'],['#registry','patients'],['#holistic=p5','patient'],['#roster','roster']]){
+      const {page,ctx}=await newPage();await page.goto(PAGE+hash);
+      await until(()=>page.evaluate(w=>WS2027._state().current===w,want),5000,hash);
+      await page.goBack();await until(()=>page.evaluate(()=>WS2027._state().current==='overview'),3000,'Back reaches the overview from '+hash);await ctx.close();
     }
-    await page.setViewportSize({width:320,height:900});await page.click('#edit');assert(await noHScroll(page),'edit mode at 320');
-    await ctx.close();
   });
-  await test('keyboard only: skip link, open with Enter, Escape back, tabs with arrow keys',async()=>{
+  await test('phone: bottom navigation and More sheet (no scaled-down desktop)',async()=>{
+    const {page,ctx,errors}=await newPage({viewport:{width:390,height:844},mobile:true,touch:true});await openWs(page);
+    assert(await page.isHidden('.v2-side'),'no sidebar on a phone');assert(await page.isVisible('#v2-bottom'),'bottom navigation');
+    eq(await page.$$eval('#v2-bottom button',b=>b.map(x=>x.textContent.trim())),['Overview','Patients','Appointments','Clinical care','More'],'bottom items');
+    await page.click('#v2-more-btn');await page.waitForSelector('#v2-more:not([hidden])');
+    eq(await page.getAttribute('#v2-more-btn','aria-expanded'),'true','More expanded');
+    await page.keyboard.press('Escape');await until(()=>page.isHidden('#v2-more'),2000,'Escape closes More');
+    eq(await page.evaluate(()=>document.activeElement.id),'v2-more-btn','focus back on More');
+    await page.click('#v2-more-btn');await page.click('#v2-more [data-nav="roster"]');await until(()=>page.evaluate(()=>WS2027._state().current==='roster'),3000,'roster from More');
+    eq(await page.getAttribute('#v2-more-btn','aria-current'),'page','More marked while a More page is open');
+    assert(await page.isVisible('.v2-daycard'),'roster shows the day view on a phone');
+    await shot(page,'mobile-roster');
+    await go(page,'overview');await shot(page,'mobile-overview');
+    eq(errors,[],'page errors');await ctx.close();
+  });
+  await test('sidebar collapses to icons and remembers it for the account',async()=>{
     const {page,ctx}=await newPage();await openWs(page);
-    await page.keyboard.press('Tab');eq(await page.evaluate(()=>document.activeElement.className),'skip-link','skip link first');
-    await page.focus('[data-card="intelligence"] .ws-open');await page.keyboard.press('Enter');await page.waitForSelector('[role=tab]');
-    await page.focus('[role=tab][aria-selected=true]');await page.keyboard.press('ArrowRight');
-    eq(await page.getAttribute('[role=tab][aria-selected=true]','data-cat'),'demographics','arrow moves the tab');
-    await page.keyboard.press('End');eq(await page.getAttribute('[role=tab][aria-selected=true]','data-cat'),'quality','End');
-    await page.keyboard.press('Escape');await page.waitForSelector('.ws-card');
-    eq(await page.evaluate(()=>document.activeElement.closest('[data-card]').dataset.card),'intelligence','focus restored');
-    await openCard(page,'registry');await page.waitForSelector('.ws-row');await page.focus('.ws-row');await page.keyboard.press('Enter');
-    await page.waitForSelector('text=Open the full record in the current version');await ctx.close();
-  });
-  await test('accessibility checks on every view (names, labels, headings, ids, focus order)',async()=>{
-    const {page,ctx}=await newPage();await openWs(page);
-    const audit=()=>page.evaluate(()=>{
-      const out=[],vis=el=>!!(el.offsetWidth||el.offsetHeight||el.getClientRects().length);
-      document.querySelectorAll('button,a[href],[role=tab],[role=button]').forEach(el=>{if(!vis(el))return;const n=(el.getAttribute('aria-label')||el.textContent||'').trim();if(!n)out.push('unnamed '+el.outerHTML.slice(0,80));});
-      document.querySelectorAll('input,select,textarea').forEach(el=>{if(!vis(el))return;if(!el.getAttribute('aria-label')&&!el.closest('label')&&!(el.id&&document.querySelector('label[for="'+el.id+'"]')))out.push('unlabelled '+el.outerHTML.slice(0,80));});
-      const ids=[...document.querySelectorAll('[id]')].map(e=>e.id);ids.filter((x,i)=>ids.indexOf(x)!==i).forEach(x=>out.push('duplicate id '+x));
-      document.querySelectorAll('[tabindex]').forEach(el=>{if(+el.getAttribute('tabindex')>0)out.push('positive tabindex');});
-      if(document.querySelectorAll('main').length!==1)out.push('main landmark');
-      if(document.querySelector('.ws-panel')&&document.querySelectorAll('.ws-panel h1').length!==1)out.push('one h1 per workspace');
-      if(!document.documentElement.lang)out.push('lang');
-      return out;});
-    eq(await audit(),[],'dashboard');
-    await page.click('#edit');eq(await audit(),[],'edit mode');await page.click('#edit');
-    for(const id of IDS){await openCard(page,id);await page.waitForTimeout(250);eq(await audit(),[],id);await page.click('text=← Dashboard');await page.waitForSelector('.ws-card');}
-    await ctx.close();
-  });
-  await test('reduced motion: no animations; otherwise the card grows into the workspace',async()=>{
-    let {page,ctx}=await newPage({motion:'reduce'});await openWs(page);await openCard(page,'registry');
-    eq(await page.evaluate(()=>document.querySelector('.ws-panel').getAnimations().length),0,'no animation when reduced');await ctx.close();
-    ({page,ctx}=await newPage({motion:'no-preference'}));await openWs(page);
-    await page.click('[data-card="registry"] .ws-open');
-    const n=await page.evaluate(()=>document.querySelector('.ws-panel').getAnimations().length);assert(n>0,'card-to-workspace animation runs');
-    await page.waitForTimeout(400);
-    eq(await page.evaluate(()=>getComputedStyle(document.querySelector('.ws-panel')).transform),'none','animation ends in place');await ctx.close();
+    await page.click('#v2-collapse');assert(await page.evaluate(()=>document.documentElement.classList.contains('v2-collapsed')),'collapsed');
+    eq(await page.getAttribute('#v2-collapse','aria-expanded'),'false','state announced');
+    eq(await page.$eval('#v2-nav [data-nav="patients"]',b=>b.textContent.trim()),'Patients','label still the accessible name');
+    await page.reload();await page.waitForSelector('#v2-h1');assert(await page.evaluate(()=>document.documentElement.classList.contains('v2-collapsed')),'remembered');await ctx.close();
   });
 
-  /* ===== clinical content (read-only, synthetic) ===== */
-  await test('clinical intelligence: figures match the records, drill-down lists the right patients',async()=>{
-    const {page,ctx,db}=await newPage();await openWs(page);await openCard(page,'intelligence');
+  /* ===== search, theme, alerts, quick actions ===== */
+  await test('search: Ctrl+K, patients by ID card, staff, product codes and pages; arrow keys and Enter; nothing in the address bar',async()=>{
+    const {page,ctx}=await newPage();await openWs(page);
+    await page.focus('#v2-search');await page.keyboard.press('Control+k');await page.waitForSelector('#v2-palette[open]');
+    eq(await page.evaluate(()=>document.activeElement.id),'v2-q','focus in the search box');
+    await page.keyboard.type('9000005T');await until(()=>page.textContent('#v2-results').then(t=>/Test Person05/.test(t)),3000,'patient by ID card');
+    await page.fill('#v2-q','Test Nurse Two');await until(()=>page.textContent('#v2-results').then(t=>/Staff/.test(t)),3000,'staff found');
+    await page.fill('#v2-q','P2019');await until(()=>page.textContent('#v2-results').then(t=>/ALCOHOL WIPES/.test(t)),3000,'product code found');
+    await page.fill('#v2-q','roster');await until(()=>page.textContent('#v2-results').then(t=>/Staff roster/.test(t)),3000,'page found');
+    eq(await page.$$eval('#v2-results [aria-selected=true]',x=>x.length),1,'one option selected');
+    await page.fill('#v2-q','Test Person1');await page.waitForTimeout(150);
+    await page.keyboard.press('ArrowDown');eq(await page.getAttribute('#v2-q','aria-activedescendant'),'v2-opt-1','arrow moves the selection');
+    const label=await page.textContent('#v2-opt-1 span');
+    await page.keyboard.press('Enter');await until(()=>page.evaluate(()=>WS2027._state().current==='patient'),3000,'Enter opens the patient');
+    await until(()=>page.textContent('#v2-h1').then(t=>t.trim()!=='Patient'&&label.startsWith(t.trim())),3000,'the chosen patient ('+label+')');
+    assert(!/Test|9000|q=/.test(decodeURIComponent(page.url().split('#')[0])),'no search text in the address');
+    await page.keyboard.press('/');await page.waitForSelector('#v2-palette[open]');await page.keyboard.press('Escape');
+    await until(()=>page.evaluate(()=>!document.getElementById('v2-palette').open),2000,'Escape closes');await ctx.close();
+  });
+  await test('theme switch: dark tokens and remembered',async()=>{
+    const {page,ctx}=await newPage();await openWs(page);
+    await page.click('#v2-theme');eq(await page.evaluate(()=>document.documentElement.dataset.theme),'dark','dark');
+    eq(await page.getAttribute('#v2-theme','aria-pressed'),'true','pressed state');
+    eq(await page.evaluate(()=>getComputedStyle(document.body).backgroundColor),'rgb(15, 23, 38)','dark canvas');
+    await page.reload();await page.waitForSelector('#v2-h1');eq(await page.evaluate(()=>document.documentElement.dataset.theme),'dark','remembered');
+    await shot(page,'desktop-overview-dark');await ctx.close();
+  });
+  await test('alerts: badge, drawer, items computed from the records, open and close',async()=>{
+    const {page,ctx}=await newPage();await openWs(page);
+    await until(()=>page.isVisible('#v2-alert-count'),4000,'badge');const n=+await page.textContent('#v2-alert-count');
+    await page.click('#v2-alerts');await page.waitForSelector('.v2-alert-item');
+    eq(await page.$$eval('.v2-alert-item',x=>x.length),n,'badge equals the number of alerts');
+    const t=await page.textContent('#v2-alerts-drawer');
+    assert(/Flange change overdue/.test(t)&&/Schedule V permit not done/.test(t)&&/Discharge letter not done/.test(t)&&/Possible double booking/.test(t)&&/Awaiting a follow-up/.test(t),'alert kinds');
+    assert(/Urgent:/.test(t),'urgent ones say so in words');
+    eq(await page.evaluate(()=>[...document.querySelectorAll('.v2-alert-item')].some(x=>x.getAnimations().length)),false,'alerts are not animated');
+    await page.keyboard.press('Escape');await until(()=>page.isHidden('#v2-alerts-drawer'),2000,'Escape closes');
+    eq(await page.evaluate(()=>document.activeElement.id),'v2-alerts','focus restored');
+    await page.click('#v2-alerts');await page.click('.v2-alert-item:has-text("Possible double booking") >> text=Open →');
+    await until(()=>page.evaluate(()=>WS2027._state().current==='appointments'),3000,'alert opens the workspace');await ctx.close();
+  });
+  await test('New: quick actions open the right page of the current version',async()=>{
+    const {page,ctx}=await newPage();await openWs(page);
+    await page.click('#v2-new');eq(await page.getAttribute('#v2-new','aria-expanded'),'true','expanded (plus turns into a cross)');
+    const links=await page.$$eval('#v2-new-menu a',a=>a.map(x=>x.getAttribute('href')));
+    assert(links.includes('../index.html?stay=1#tab=add-patient')&&links.includes('../index.html?stay=1#tab=roster')&&links.every(h=>/^\.\.\/index\.html\?stay=1#tab=[a-z-]+$/.test(h)),'deep links: '+links);
+    eq(await page.evaluate(()=>document.activeElement.closest('#v2-new-menu')!==null),true,'focus moves into the menu');
+    await page.keyboard.press('ArrowDown');await page.keyboard.press('Escape');
+    await until(()=>page.isHidden('#v2-new-menu'),2000,'Escape closes');eq(await page.evaluate(()=>document.activeElement.id),'v2-new','focus restored');await ctx.close();
+  });
+
+  /* ===== workspaces (read-only, synthetic) ===== */
+  await test('analytics: figures match the records, drill-down lists the right patients',async()=>{
+    const {page,ctx,db}=await newPage();await openWs(page);await go(page,'analytics');
     const metric=label=>page.locator('.ws-metric',{has:page.locator('h3',{hasText:new RegExp('^'+label+'$')})});
     await page.click('[role=tab][data-cat="quality"]');await page.waitForSelector('.ws-metric');
-    const noDob=db.patients.filter(p=>!p.date_of_birth).length;
-    eq(await metric('No date of birth').locator('.ws-value').textContent(),String(noDob),'no date of birth');
+    eq(await metric('No date of birth').locator('.ws-value').textContent(),String(db.patients.filter(p=>!p.date_of_birth).length),'no date of birth');
     eq(await metric('Possible duplicates').locator('.ws-value').textContent(),'1','duplicate ID found despite spacing / leading zero');
     await metric('Possible duplicates').locator('text=List these patients').click();
     const list=await page.textContent('.ws-drill');assert(/Test Person07/.test(list)&&/Test Duplicate/.test(list),'both duplicates listed');
@@ -318,45 +302,249 @@ function startServer(){
       assert(/Inactive|Not available/.test(await page.textContent('.ws-inactive')),cat+' explains why');
       eq(await page.$$eval('.ws-value',x=>x.length),0,cat+' shows no numbers');
     }
-    await ctx.close();
+    await page.click('.v2-seg button:has-text("Service activity")');await page.waitForSelector('text=Today and this week');await ctx.close();
   });
-  await test('handover: outstanding actions from Schedule 5, letters and flange changes',async()=>{
-    const {page,ctx}=await newPage();await openWs(page);await openCard(page,'handover');await page.waitForSelector('text=Outstanding nursing actions');
-    const t=await page.textContent('.ws-panel');
-    assert(/Outstanding nursing actions \(7\)/.test(t),'7 actions');assert(/Flange change due .*\(overdue\)/.test(t),'overdue flange change');
-    assert(/Inpatient reviews \(4\)/.test(t),'4 inpatients');await ctx.close();
+  await test('clinical care: handover actions, surgical rotation and open complications',async()=>{
+    const {page,ctx,db}=await newPage();await openWs(page);await go(page,'care');await page.waitForSelector('text=Outstanding nursing actions');
+    const t=await wsText(page);
+    assert(/Outstanding nursing actions \(7\)/.test(t),'7 actions');assert(/Flange change due .*\(overdue\)/.test(t),'overdue flange change');assert(/Inpatient reviews \(4\)/.test(t),'4 inpatients');
+    await page.click('.v2-seg button:has-text("Surgical rotation")');await page.waitForSelector('text=Firm Test A');
+    assert(/Dr Test F 0001/.test(await wsText(page)),'rotation rows');
+    await page.click('.v2-seg button:has-text("Open complications")');await page.waitForSelector('.ws-table');
+    const open=db.patients.filter(p=>p.complications&&JSON.parse(p.complications).some(c=>c.status==='open')).length;
+    eq(await page.$$eval('#workspace .ws-table tbody tr',r=>r.length),open,'open complications');
+    await shot(page,'desktop-clinical-care');await ctx.close();
   });
   await test('appointments: clinic day, double booking and awaiting list',async()=>{
-    const {page,ctx,db}=await newPage();await openWs(page);await openCard(page,'appointments');await page.waitForSelector('text=Possible double bookings');
-    const t=await page.textContent('.ws-panel');
+    const {page,ctx,db}=await newPage();await openWs(page);await go(page,'appointments');await page.waitForSelector('text=Possible double bookings');
+    const t=await wsText(page);
     assert(/Possible double bookings \(1\)/.test(t),'one double booking');
     const month=TODAY.slice(0,7),booked=new Set(db.appointments.filter(a=>a.appt_date>=TODAY&&a.status==='booked').map(a=>a.patient_id));
     const awaiting=db.patients.filter(p=>p.followup_status==='active'&&!p.deceased_date&&p.followup_due_month&&p.followup_due_month<=month&&!booked.has(p.id)).length;
     assert(new RegExp('Awaiting an appointment \\('+awaiting+'\\)').test(t),'awaiting = '+awaiting);
     assert(/2 appointments/.test(t),'today has 2 appointments');await ctx.close();
   });
-  await test('patient workspace: stomas, timeline, records, letters, link to the full record',async()=>{
+  await test('patient profile: stomas, timeline, records, letters, link to the full record, favourite',async()=>{
     const {page,ctx}=await newPage();await page.goto(PAGE+'#holistic=p5');await page.waitForSelector('text=Open the full record in the current version');
-    const t=await page.textContent('.ws-panel');
+    const t=await wsText(page);
     assert(/Stomas and operations \(2\)/.test(t),'two stomas');assert(/Mucus Fistula/.test(t),'later stoma');
     assert(/Discharge letter/.test(t)&&/Test letter to GP/.test(t),'letters and correspondence');
     assert(/loop ileostomy/i.test(t),'operation note in the clinic wording');
     eq(await page.getAttribute('text=Open the full record in the current version','href'),'../index.html?stay=1#patient=p5','link to the full record');
     await page.selectOption('select[aria-label="Show in the timeline"]','Stoma');
     const items=await page.$$eval('.ws-timeline li',l=>l.map(x=>x.textContent));assert(items.length&&items.every(x=>/Stoma/.test(x)),'timeline filter');
+    await page.click('.v2-fav');eq(await page.getAttribute('.v2-fav','aria-pressed'),'true','starred');
+    await go(page,'overview');await until(()=>page.textContent('[data-widget="recent"]').then(t=>/Test Person05/.test(t)&&/Favourite/.test(t)),3000,'favourite on the overview');
     await ctx.close();
   });
-  await test('read-only: browsing everything only ever reads',async()=>{
-    const {page,ctx}=await newPage();await openWs(page);
-    for(const id of IDS){await openCard(page,id);await page.waitForTimeout(250);await page.click('text=← Dashboard');await page.waitForSelector('.ws-card');}
-    await openCard(page,'intelligence');for(const c of ['overview','demographics','surgical','complications','appliances','investigations','nursing','service','quality']){await page.click('[role=tab][data-cat="'+c+'"]');await page.waitForTimeout(120);}
-    await page.click('text=← Dashboard');await page.waitForSelector('.ws-card');
-    await openCard(page,'registry');await page.waitForSelector('.ws-row');await page.click('.ws-row >> nth=4');await page.waitForSelector('text=Open the full record in the current version');
-    const ops=await page.evaluate(()=>[...new Set(window.__queries.map(q=>q.op))]);eq(ops,['select'],'only SELECT queries');await ctx.close();
+  await test('staff roster: every cell matches the current version; week and day views; legend in words',async()=>{
+    // The current version renders the same month first.
+    let {page,ctx}=await newPage();await page.goto(BASE+'/index.html?stay=1');
+    await page.waitForFunction(()=>document.querySelectorAll('#rt tbody tr').length>3,null,{timeout:20000});
+    const classic=await page.evaluate(()=>{const out={};let sect='';document.querySelectorAll('#rt tbody tr').forEach(tr=>{if(tr.classList.contains('sr')){sect=tr.textContent.trim().toLowerCase();return;}
+      const name=tr.querySelector('.td-name');if(!name)return;
+      out[sect+'|'+name.childNodes[0].textContent.trim()]=[...tr.querySelectorAll('td')].slice(2).map(td=>{const c=td.querySelector('.cod-code')||td.querySelector('.dchip');const t=(c&&c.childNodes[0]?c.childNodes[0].textContent:'').trim();return t==='·'?'':t;});});return out;});
+    await ctx.close();
+    ({page,ctx}=await newPage());await page.goto(PAGE+'#roster');await page.waitForSelector('.v2-roster tbody tr[data-staff]',{timeout:15000});
+    const v2=await page.evaluate(()=>{const out={};let sect='';document.querySelectorAll('.v2-roster tbody tr').forEach(tr=>{if(tr.classList.contains('v2-sect')){sect=tr.textContent.trim().toLowerCase();return;}
+      out[sect+'|'+tr.dataset.staff]=[...tr.querySelectorAll('td .v2-code')].map(c=>c.dataset.code);});return out;});
+    const keys=Object.keys(v2);assert(keys.length>=6,'rows: '+keys.length);
+    let cells=0;keys.forEach(k=>{assert(classic[k],'row in the current version: '+k);eq(v2[k],classic[k],'codes for '+k);cells+=v2[k].length;});
+    const all=[].concat(...Object.values(v2));['S','L','St','OT','TOL','TIL','R','M','D'].forEach(c=>assert(all.includes(c),'code '+c+' exercised'));
+    console.log('    roster parity: '+keys.length+' rows, '+cells+' cells identical');
+    assert(await page.$('.v2-code.is-cod'),'change of duty marked');
+    const legend=await page.textContent('.v2-legend');['Day','Rest / off','Sick','Annual leave','TIL off','Change of duty in'].forEach(w=>assert(legend.includes(w),'legend '+w));
+    eq(await page.$$eval('.v2-roster tbody .v2-code .sr-only',x=>x.every(s=>s.textContent.trim().length>0)),true,'every cell has words, not only colour');
+    await shot(page,'desktop-roster');
+    await page.click('.v2-seg [data-view="week"]');await until(()=>page.$$eval('.v2-roster thead th',x=>x.length===8),3000,'week shows 7 days');
+    await page.click('.v2-seg [data-view="day"]');await page.waitForSelector('.v2-daycard');
+    assert(/on duty/.test(await wsText(page)),'on duty count');
+    await page.click('summary:has-text("Daily attendance")');await until(()=>wsText(page).then(t=>/SL/.test(t)),3000,'daily attendance');
+    assert(await page.getAttribute('a:has-text("Edit in Classic")','href')==='../index.html?stay=1#tab=roster','edit link');
+    await ctx.close();
+  });
+  await test('inventory: the order catalogue of the current version, filter, this week’s order',async()=>{
+    const {page,ctx}=await newPage();await openWs(page);await go(page,'inventory');await page.waitForSelector('#workspace .ws-table');
+    const total=await page.evaluate(()=>ClinicOrdering.PART1.length);
+    assert(new RegExp(total+' of '+total+' items').test(await wsText(page)),'all Part 1 items');
+    await page.fill('input[aria-label="Filter products"]','P2019');await until(()=>page.$$eval('#workspace .ws-table tbody tr',r=>r.length===1),2000,'filter by code');
+    await page.click('.v2-seg button:has-text("Cleaning")');assert(/ALUMINIUM FOIL|0 of/.test(await wsText(page)),'Part 2');
+    assert(/Not started|Draft|Sent/.test(await wsText(page)),'this week’s order status');await ctx.close();
+  });
+  await test('administration: account, preview, links to the current version’s audit pages',async()=>{
+    const {page,ctx}=await newPage();await openWs(page);await go(page,'admin');
+    const t=await wsText(page);assert(/jason\.test@example\.test/.test(t)&&/Administrator/.test(t),'account');
+    assert(await page.getAttribute('a:has-text("Audit Trail")','href')==='../index.html?stay=1#tab=audit-trail','audit trail link');
+    await ctx.close();
+  });
+  await test('failure and retry: an error is shown with Try again, and retrying loads it',async()=>{
+    const {page,ctx}=await newPage();await openWs(page);await go(page,'patients');await page.waitForSelector('.ws-row');
+    await page.evaluate(()=>{WSData.init(window.supabase.createClient(),'x');window.__FAIL={roster:1};});   // nothing cached; the next roster read fails once
+    await go(page,'roster');
+    await page.waitForSelector('[role=alert]:has-text("Simulated network failure")');
+    await page.click('[role=alert] >> text=Try again');await page.waitForSelector('.v2-roster');await ctx.close();
   });
 
+  /* ===== designer (Jason only, layout only) ===== */
+  await test('designer: drag snaps to the grid, keyboard moves, size, hide, undo/redo; draft kept',async()=>{
+    const {page,ctx,errors}=await newPage();await openWs(page);await go(page,'designer');await page.waitForSelector('[data-node="clinic"]');
+    const before=await nodePos(page,'clinic');
+    const from=await center(page,'[data-node="clinic"]');
+    await page.mouse.move(from.x,from.y);await page.mouse.down();for(let i=1;i<=8;i++)await page.mouse.move(from.x+i*9,from.y+i*12);await page.mouse.up();
+    const after=await nodePos(page,'clinic');assert((after.x!==before.x||after.y!==before.y)&&after.x%24===0&&after.y%24===0,'moved and snapped: '+JSON.stringify(after));
+    eq((await pref(page)).design.draft.overview.find(n=>n.id==='clinic').x,after.x/24,'draft saved');
+    await page.focus('[data-node="priority"]');const p0=await nodePos(page,'priority');await page.keyboard.press('ArrowDown');await page.keyboard.press('Shift+ArrowRight');
+    const p1=await nodePos(page,'priority');eq([p1.x-p0.x,p1.y-p0.y],[96,24],'arrow keys move one / four steps');
+    await page.click('[data-node="hero"]');await page.click('[aria-label="Size of Welcome"] button:has-text("Medium")');
+    eq(await page.getAttribute('[data-node="hero"]','data-w'),'2','size changed');
+    await page.click('button:has-text("Hide it")');assert(await page.$('[data-node="hero"].is-hidden'),'hidden');
+    await page.click('button[aria-label="Undo"]');assert(!(await page.$('[data-node="hero"].is-hidden')),'undo');
+    await page.click('button[aria-label="Redo"]');assert(await page.$('[data-node="hero"].is-hidden'),'redo');
+    await until(()=>page.evaluate(()=>document.querySelectorAll('.v2-edges line').length===4),2000,'reading-order connectors between the 5 shown widgets');
+    await page.click('.v2-seg [data-mode="flow"]');await page.waitForSelector('[data-node="register"]');
+    await until(()=>page.evaluate(()=>document.querySelectorAll('.v2-edges line').length===3),2000,'pathway arrows');
+    await page.click('[data-node="followup"]');await page.click('[data-connect="register"]');
+    await until(()=>page.evaluate(()=>document.querySelectorAll('.v2-edges line').length===4),2000,'arrow added');
+    await shot(page,'desktop-designer');
+    await page.reload();await page.waitForSelector('#v2-h1');await go(page,'designer');await page.waitForSelector('[data-node="hero"]');
+    assert(await page.$('[data-node="hero"].is-hidden'),'draft survives a reload');
+    eq(errors,[],'page errors');await ctx.close();
+  });
+  await test('designer: preview, publish only after the server confirms, failure keeps the draft, roll back',async()=>{
+    const {page,ctx}=await newPage();await openWs(page);await go(page,'designer');await page.waitForSelector('[data-node="hero"]');
+    await page.click('[data-node="hero"]');await page.click('button:has-text("Hide it")');
+    await page.click('button:has-text("Preview on the overview")');await until(()=>page.evaluate(()=>WS2027._state().current==='overview'),3000,'preview opens the overview');
+    assert(await page.isVisible('.v2-banner'),'preview banner');eq(await page.$('[data-widget="hero"]'),null,'draft applied in the preview');
+    await page.click('.v2-banner >> text=Back to the designer');await page.waitForSelector('[data-node="hero"]');
+    await page.evaluate(()=>{window.__FAILMETA=1;});
+    await page.click('.v2-save');await until(()=>page.getAttribute('.v2-save','data-state').then(s=>s==='error'),4000,'error state');
+    assert(/Not published/.test(await page.textContent('.v2-save')),'says it was not published');
+    assert((await pref(page)).design.draft,'draft kept after a failure');
+    const writes=await page.evaluate(()=>window.__metaWrites||0);
+    await page.click('.v2-save');await until(()=>page.getAttribute('.v2-save','data-state').then(s=>s==='saved'),4000,'saved after the server confirmed');
+    assert((await page.evaluate(()=>window.__metaWrites))>writes,'written to the account');
+    assert(await page.evaluate(()=>!!window.__AUTH.user.user_metadata.sr2027.design.published),'published on the account');
+    await go(page,'overview');eq(await page.$('[data-widget="hero"]'),null,'published layout in use');assert(!(await page.isVisible('.v2-banner')),'no preview banner');
+    await go(page,'designer');await page.waitForSelector('[data-node="hero"]');
+    await page.click('[data-node="hero"]');await page.click('button:has-text("Show it")');await page.click('.v2-save');
+    await until(()=>page.getAttribute('.v2-save','data-state').then(s=>s==='saved'),4000,'second publish');
+    await until(()=>page.$$eval('button:has-text("Put this version back")',b=>b.length>=1),2000,'version list');
+    await page.click('button:has-text("Put this version back") >> nth=0');await page.waitForSelector('#v2-confirm[open]');
+    await page.click('#v2-confirm button:has-text("Yes, continue")');
+    await until(()=>page.evaluate(()=>{const d=window.__AUTH.user.user_metadata.sr2027.design;return d.published.overview.find(n=>n.id==='hero').hidden===true;}),4000,'rolled back to the version with the welcome hidden');
+    await ctx.close();
+  });
+  await test('designer: touch drag moves a box; a tiny or cancelled touch does not',async()=>{
+    const {page,ctx}=await newPage({touch:true,mobile:true,viewport:{width:820,height:1000}});await openWs(page);await go(page,'designer');await page.waitForSelector('[data-node="kpis"]');
+    const p0=await nodePos(page,'kpis'),c=await center(page,'[data-node="kpis"]');
+    await touchDrag(page,c,{x:c.x+60,y:c.y+80},8);
+    const p1=await nodePos(page,'kpis');assert(p1.x!==p0.x||p1.y!==p0.y,'touch drag moved it');
+    const c2=await center(page,'[data-node="kpis"]');await touchDrag(page,c2,{x:c2.x+3,y:c2.y+2},2);eq(await nodePos(page,'kpis'),p1,'tiny gesture ignored');
+    await touchDrag(page,c2,{x:c2.x+80,y:c2.y+80},6,true);eq(await nodePos(page,'kpis'),p1,'cancelled gesture ignored');await ctx.close();
+  });
+  await test('designer: published layout follows the account to another device; corrupted data falls back safely',async()=>{
+    const design={published:{version:3,overview:[{id:'priority',x:0,y:0,w:3},{id:'kpis',x:0,y:3,w:3},{id:'hero',x:0,y:6,w:3},{id:'clinic',x:0,y:9,w:2},{id:'recent',x:11,y:9,w:2},{id:'pathway',x:0,y:12,w:2}],flow:{nodes:[{id:'register',x:0,y:0}],edges:[]}}};
+    let {page,ctx}=await newPage({user:{...JASON,user_metadata:{full_name:'Test Jason',sr2027:{version:'2027',design,at:Date.now()}}}});await openWs(page);
+    eq(await page.$$eval('[data-widget]',w=>w.map(x=>x.dataset.widget)),['priority','kpis','hero','clinic','recent','pathway'],'order from the account');await ctx.close();
+    ({page,ctx}=await newPage({storage:{[PREF]:JSON.stringify({version:'2027',at:Date.now(),design:{published:{version:3,overview:'broken',flow:7},draft:{nonsense:true}}})}}));
+    const errors=[];page.on('pageerror',e=>errors.push(e.message));await openWs(page);
+    eq(await page.$$eval('[data-widget]',w=>w.map(x=>x.dataset.widget)),['hero','kpis','clinic','priority','recent','pathway'],'default layout');
+    eq(await page.evaluate(()=>WS2027._recover({version:3,overview:[{id:'evil<script>',x:1,y:1,w:9}],flow:{nodes:[],edges:[['a','b']]}}).repaired),true,'unknown ids dropped');
+    eq(errors,[],'no errors');await ctx.close();
+  });
+  await test('designer is for Jason’s account only and changes nothing clinical',async()=>{
+    const src=fs.readFileSync(path.join(ROOT,'assets/workspace-2027/designer.js'),'utf8');
+    assert(!/\.from\(|\.rpc\(|insert|update\(|delete\(|upsert/.test(src.replace(/updateUser/g,'')),'designer has no database calls');
+    const {page,ctx}=await newPage();await openWs(page);await go(page,'designer');await page.waitForSelector('[data-node="clinic"]');
+    await page.focus('[data-node="clinic"]');await page.keyboard.press('ArrowRight');await page.click('.v2-save');
+    await until(()=>page.getAttribute('.v2-save','data-state').then(s=>s==='saved'),4000,'published');
+    eq(await page.evaluate(()=>[...new Set(window.__queries.map(q=>q.op))]),['select'],'only SELECT queries; the layout is account metadata');await ctx.close();
+  });
+
+  /* ===== responsive, keyboard, accessibility, motion ===== */
+  await test('no sideways scrolling and no clipped controls at 320–1920 px on every workspace',async()=>{
+    const {page,ctx}=await newPage();await openWs(page);
+    for(const w of [320,360,390,768,1024,1440,1920]){
+      await page.setViewportSize({width:w,height:900});
+      for(const id of ROUTES){await go(page,id);await page.waitForTimeout(150);assert(await noHScroll(page),id+' at '+w);
+        const clipped=await page.evaluate(()=>{const W=innerWidth,out=[];document.querySelectorAll('#ws-app button,#ws-app a,#ws-app input,#ws-app select').forEach(el=>{
+          if(!el.offsetParent||el.closest('.ws-table-wrap,.v2-roster-wrap,.v2-canvas,.ws-tabs,.v2-results'))return;const r=el.getBoundingClientRect();if(r.width&&(r.left<-1||r.right>W+1))out.push(el.textContent.trim().slice(0,30)||el.outerHTML.slice(0,60));});return out;});
+        eq(clipped,[],'clipped controls on '+id+' at '+w);}
+    }
+    await ctx.close();
+  });
+  await test('keyboard only: skip link, sidebar, Escape back, tabs with arrow keys',async()=>{
+    const {page,ctx}=await newPage();await openWs(page);
+    await page.keyboard.press('Tab');eq(await page.evaluate(()=>document.activeElement.className),'skip-link','skip link first');
+    await page.focus('#v2-nav [data-nav="analytics"]');await page.keyboard.press('Enter');await page.waitForSelector('[role=tab]');
+    await page.focus('[role=tab][aria-selected=true]');await page.keyboard.press('ArrowRight');
+    eq(await page.getAttribute('[role=tab][aria-selected=true]','data-cat'),'demographics','arrow moves the tab');
+    await page.keyboard.press('End');eq(await page.getAttribute('[role=tab][aria-selected=true]','data-cat'),'quality','End');
+    await page.keyboard.press('Escape');await until(()=>page.evaluate(()=>WS2027._state().current==='overview'),3000,'Escape goes back');
+    await page.focus('#v2-nav [data-nav="patients"]');await page.keyboard.press('Enter');await page.waitForSelector('.ws-row');await page.focus('.ws-row');await page.keyboard.press('Enter');
+    await page.waitForSelector('text=Open the full record in the current version');await ctx.close();
+  });
+  await test('accessibility checks on every view (names, labels, headings, ids, landmarks, touch targets)',async()=>{
+    const {page,ctx}=await newPage();await openWs(page);
+    const audit=()=>page.evaluate(()=>{
+      const out=[],vis=el=>!!(el.offsetWidth||el.offsetHeight||el.getClientRects().length);
+      document.querySelectorAll('button,a[href],[role=tab],[role=button],[role=option]').forEach(el=>{if(!vis(el))return;const n=(el.getAttribute('aria-label')||el.textContent||'').trim();if(!n)out.push('unnamed '+el.outerHTML.slice(0,80));});
+      document.querySelectorAll('input,select,textarea').forEach(el=>{if(!vis(el))return;if(!el.getAttribute('aria-label')&&!el.closest('label')&&!(el.id&&document.querySelector('label[for="'+el.id+'"]')))out.push('unlabelled '+el.outerHTML.slice(0,80));});
+      const ids=[...document.querySelectorAll('[id]')].map(e=>e.id);ids.filter((x,i)=>ids.indexOf(x)!==i).forEach(x=>out.push('duplicate id '+x));
+      document.querySelectorAll('[tabindex]').forEach(el=>{if(+el.getAttribute('tabindex')>0)out.push('positive tabindex');});
+      if(document.querySelectorAll('main').length!==1)out.push('main landmark');
+      if(document.querySelectorAll('#workspace h1').length!==1)out.push('one h1 per workspace');
+      if(!document.documentElement.lang)out.push('lang');
+      document.querySelectorAll('#v2-nav button,#v2-bottom button,.v2-top .ws-btn,.v2-node,.v2-metric').forEach(el=>{if(!vis(el))return;const r=el.getBoundingClientRect();if(r.height<43.5)out.push('small target '+el.textContent.trim().slice(0,20)+' '+r.height);});
+      return out;});
+    for(const id of ROUTES){await go(page,id);await page.waitForTimeout(250);eq(await audit(),[],id);}
+    await page.click('#v2-alerts');await page.waitForSelector('.v2-alert-item');eq(await audit(),[],'alerts drawer');await page.keyboard.press('Escape');
+    await ctx.close();
+  });
+  await test('text contrast meets WCAG 2.2 AA (4.5:1) in light and dark themes',async()=>{
+    const {page,ctx}=await newPage();await openWs(page);
+    const check=()=>page.evaluate(()=>{
+      const css=getComputedStyle(document.documentElement),v=n=>css.getPropertyValue(n).trim();
+      const rgb=hex=>{const m=/^#?([0-9a-f]{6})$/i.exec(hex);if(!m)return null;const n=parseInt(m[1],16);return [(n>>16)&255,(n>>8)&255,n&255];};
+      const lum=c=>{const [r,g,b]=c.map(x=>{x/=255;return x<=.03928?x/12.92:Math.pow((x+.055)/1.055,2.4);});return .2126*r+.7152*g+.0722*b;};
+      const ratio=(a,b)=>{const [x,y]=[lum(rgb(a)),lum(rgb(b))].sort((p,q)=>q-p);return (x+.05)/(y+.05);};
+      const pairs=[['--ink','--canvas'],['--ink','--surface'],['--muted','--canvas'],['--muted','--surface'],['--muted','--surface-2'],['--accent-ink','--accent'],['--selection-ink','--selection'],['--nav-ink','--nav'],['--nav-muted','--nav'],
+        ['--good','--good-soft'],['--warn','--warn-soft'],['--bad','--bad-soft'],['--teal-text','--surface'],['--accent','--surface']];
+      return pairs.map(([f,b])=>[f+' on '+b,+ratio(v(f),v(b)).toFixed(2)]).filter(x=>!(x[1]>=4.5));});
+    eq(await check(),[],'light theme pairs under 4.5');
+    await page.click('#v2-theme');eq(await check(),[],'dark theme pairs under 4.5');await ctx.close();
+  });
+  await test('reduced motion: nothing animates; otherwise drawers and pages animate',async()=>{
+    let {page,ctx}=await newPage({motion:'reduce'});await openWs(page);await page.click('#v2-alerts');await page.waitForSelector('#v2-alerts-drawer:not([hidden])');
+    eq(await page.evaluate(()=>document.getAnimations().length),0,'no animation when reduced');await ctx.close();
+    ({page,ctx}=await newPage({motion:'no-preference'}));await openWs(page);
+    await page.click('#v2-alerts');assert(await page.evaluate(()=>document.getElementById('v2-alerts-drawer').getAnimations().length>0),'drawer slides in');
+    await page.keyboard.press('Escape');await page.click('#v2-nav [data-nav="patients"]');
+    assert(await page.evaluate(()=>document.querySelector('.v2-page').getAnimations().length>0),'page enters');
+    await page.waitForTimeout(450);eq(await page.evaluate(()=>getComputedStyle(document.querySelector('.v2-page')).transform),'none','animation ends in place');await ctx.close();
+  });
+  await test('Europe/Malta dates and times, whatever the computer’s own time zone',async()=>{
+    const {page,ctx}=await newPage({timezone:'Pacific/Auckland',locale:'en-US'});await openWs(page);
+    const note=await page.textContent('#ws-data-note');const malta=new Date().toLocaleTimeString('en-MT',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Malta'});
+    assert(note.includes(malta),'data time in Malta time: '+note+' / '+malta);
+    await go(page,'patients');await page.waitForSelector('.ws-row');{const tx=await page.innerText('#workspace');assert(/(^|\s)\d{2} (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4}(\s|$)/m.test(tx),'dates as 02 Dec 2026: '+tx.slice(0,300));}await ctx.close();
+  });
+
+  /* ===== safety and performance ===== */
+  await test('read-only: browsing everything only ever reads',async()=>{
+    const {page,ctx}=await newPage();await openWs(page);
+    for(const id of ROUTES.filter(r=>r!=='designer')){await go(page,id);await page.waitForTimeout(250);}
+    await go(page,'analytics');for(const c of ['overview','demographics','surgical','complications','appliances','investigations','nursing','service','quality']){await page.click('[role=tab][data-cat="'+c+'"]');await page.waitForTimeout(120);}
+    await go(page,'care');for(const t of ['Surgical rotation','Open complications'])await page.click('.v2-seg button:has-text("'+t+'")');
+    await go(page,'roster');for(const v of ['week','day','month'])await page.click('.v2-seg [data-view="'+v+'"]');
+    await go(page,'patients');await page.waitForSelector('.ws-row');await page.click('.ws-row >> nth=4');await page.waitForSelector('text=Open the full record in the current version');
+    await page.click('#v2-alerts');await page.waitForSelector('.v2-alert-item');await page.keyboard.press('Escape');
+    await page.keyboard.press('Control+k');await page.keyboard.type('Test');await page.waitForTimeout(300);await page.keyboard.press('Escape');
+    const ops=await page.evaluate(()=>[...new Set(window.__queries.map(q=>q.op))]);eq(ops,['select'],'only SELECT queries');
+    eq(await page.evaluate(()=>window.__metaWrites||0),0,'no account writes while browsing');await ctx.close();
+  });
   await test('kill switch: with the preview switched off nobody can open it',async()=>{
-    const fs=require('fs');const off=fs.readFileSync(path.join(ROOT,'assets/roster-version.js'),'utf8').replace('const ENABLED=true;','const ENABLED=false;');
+    const off=fs.readFileSync(path.join(ROOT,'assets/roster-version.js'),'utf8').replace('const ENABLED=true;','const ENABLED=false;');
     const {page,ctx}=await newPage();
     await page.route(/roster-version\.js/,r=>r.fulfill({body:off,contentType:'text/javascript'}));
     await page.route(/index\.html/,r=>r.fulfill({body:'ok',contentType:'text/html'}));
@@ -364,7 +552,7 @@ function startServer(){
     await until(()=>page.textContent('#ws-gate').then(t=>/switched off/.test(t)),4000,'switched-off message');
     eq(await page.evaluate(()=>window.__queries.length),0,'no data read');await ctx.close();
   });
-  await test('performance: 4,000 patients and 20,000 appointments stay responsive',async()=>{
+  await test('performance: 4,000 patients and 20,000 appointments stay responsive; slow network shows loading',async()=>{
     const {page,ctx}=await newPage();
     await ctx.addInitScript(()=>{
       const base=window.__DB.patients[0],T=Date.now(),d=n=>new Date(T+n*864e5).toISOString().slice(0,10);
@@ -373,12 +561,15 @@ function startServer(){
       window.__DB.patients=P;window.__DB.appointments=A;
     });
     const t0=Date.now();await openWs(page);const dash=Date.now()-t0;
-    await openCard(page,'registry');await page.waitForSelector('.ws-row');
-    const t1=Date.now();await page.fill('input[aria-label="Search patients"]','Load39');await until(()=>page.textContent('.ws-panel [role=status]').then(t=>/^111 of 4000 /.test(t)),3000,'search result');const search=Date.now()-t1;
-    await page.click('text=← Dashboard');await page.waitForSelector('.ws-card');
-    const t2=Date.now();await openCard(page,'intelligence');await page.waitForSelector('.ws-metric');const intel=Date.now()-t2;
-    console.log('    timings: dashboard '+dash+' ms · search '+search+' ms · intelligence '+intel+' ms');
-    assert(dash<6000,'dashboard '+dash);assert(search<1500,'search '+search);assert(intel<3000,'intelligence '+intel);await ctx.close();
+    await go(page,'patients');await page.waitForSelector('.ws-row');
+    const t1=Date.now();await page.fill('input[aria-label="Search patients"]','Load39');await until(()=>page.textContent('#workspace .v2-page [role=status]').then(t=>/^111 of 4000 /.test(t)),3000,'search result');const search=Date.now()-t1;
+    const t2=Date.now();await go(page,'analytics');await page.waitForSelector('.ws-metric');const intel=Date.now()-t2;
+    const t3=Date.now();await page.keyboard.press('Control+k');await page.keyboard.type('Load3999');await until(()=>page.textContent('#v2-results').then(t=>/Load3999/.test(t)),3000,'search palette');const pal=Date.now()-t3;
+    console.log('    timings: overview '+dash+' ms · registry search '+search+' ms · analytics '+intel+' ms · global search '+pal+' ms');
+    assert(dash<6000,'overview '+dash);assert(search<1500,'search '+search);assert(intel<3000,'analytics '+intel);assert(pal<3000,'palette '+pal);await ctx.close();
+    const slow=await newPage({delay:800});await slow.page.goto(PAGE);await slow.page.waitForSelector('#v2-h1');
+    assert(await slow.page.$('[data-widget="kpis"] .v2-skel'),'loading skeleton while the network is slow');
+    await slow.page.waitForSelector('[data-metric="appointments"]',{timeout:8000});await slow.ctx.close();
   });
 
   /* ===== the current version (regression) ===== */
@@ -395,25 +586,27 @@ function startServer(){
     const {page,ctx}=await newPage();await page.goto(CURRENT+'?stay=1');
     await page.waitForFunction(()=>!!document.getElementById('roster-2027-switch'),null,{timeout:15000});
     await page.evaluate(()=>document.getElementById('roster-2027-switch').click());
-    await page.waitForURL(/workspace-2027\.html/,{timeout:8000});await page.waitForSelector('.ws-card');
+    await page.waitForURL(/workspace-2027\.html/,{timeout:8000});await page.waitForSelector('#v2-h1');
     eq(await page.evaluate(k=>JSON.parse(localStorage.getItem(k)).version,PREF),'2027','preference remembered');
     assert(await page.evaluate(()=>window.__AUTH.user.user_metadata.sr2027&&window.__AUTH.user.user_metadata.sr2027.version==='2027'),'saved on the account');
-    // Signing in again goes straight to 2027 …
     await page.goto(CURRENT);await page.waitForURL(/workspace-2027\.html/,{timeout:15000});
-    // … unless ?stay=1, and "Return to current version" switches the preference back.
     await page.waitForSelector('#ws-return');await page.click('#ws-return');await page.waitForURL(/index\.html\?stay=1/,{timeout:8000});
     eq(await page.evaluate(k=>JSON.parse(localStorage.getItem(k)).version,PREF),'current','preference back to current');
     await page.goto(CURRENT);await page.waitForFunction(()=>document.getElementById('app')&&document.getElementById('app').style.display==='block',null,{timeout:15000});
     await page.waitForTimeout(1500);assert(/index\.html/.test(page.url())&&!/workspace-2027/.test(page.url()),'stays on the current version');
     await ctx.close();
   });
-  await test('current version: still loads and opens a patient record without errors',async()=>{
-    const {page,errors,ctx}=await newPage({user:OTHER});await page.goto(CURRENT);
+  await test('current version: still loads and opens a patient record without errors; #tab= links open that page',async()=>{
+    let {page,errors,ctx}=await newPage({user:OTHER});await page.goto(CURRENT);
     await page.waitForFunction(()=>document.getElementById('app')&&document.getElementById('app').style.display==='block',null,{timeout:15000});
     await page.waitForTimeout(1500);
     await page.evaluate(()=>openPatientRecord('p5'));await page.waitForTimeout(2500);
     assert(/Test Person05/.test(await page.textContent('#page-patient-record')),'patient record shows');
     eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'no page errors');await ctx.close();
+    ({page,ctx}=await newPage({user:OTHER}));await page.goto(CURRENT+'?stay=1#tab=inventory-nope');
+    await page.waitForFunction(()=>document.getElementById('app')&&document.getElementById('app').style.display==='block',null,{timeout:15000});await page.waitForTimeout(1500);
+    ({page,ctx}=await newPage({user:OTHER}));await page.goto(CURRENT+'?stay=1#tab=ordering');
+    await until(()=>page.evaluate(()=>document.getElementById('page-ordering')&&document.getElementById('page-ordering').classList.contains('active')),15000,'Weekly MML opened by #tab=ordering');await ctx.close();
   });
 
   await browser.close();server.kill();

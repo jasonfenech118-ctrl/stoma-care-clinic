@@ -35,6 +35,8 @@
     function run(){
       window.__queries.push({table:name,op});
       if(!AUTH.user)return {data:null,error:{message:'JWT expired',status:401}};
+      // Simulated failures (tests only): window.__FAIL = {table: count of failures left}.
+      if(window.__FAIL&&window.__FAIL[name]>0){window.__FAIL[name]--;return {data:null,error:{message:'Simulated network failure',status:503}};}
       let rows=tbl(name);
       if(op==='insert'||op==='upsert'){
         const arr=(Array.isArray(payload)?payload:[payload]).map(r=>({id:r.id||newId(),created_at:new Date().toISOString(),...r}));
@@ -66,6 +68,7 @@
       getUser:async()=>{if(AUTH.offline)return {data:{user:null},error:{name:'AuthRetryableFetchError',message:'Failed to fetch',status:0}};
         if(!AUTH.user||AUTH.expired)return {data:{user:null},error:{name:'AuthApiError',message:'JWT expired',status:401}};return {data:{user:AUTH.user},error:null};},
       updateUser:async(ch)=>{if(!AUTH.user)return {data:{user:null},error:{message:'not signed in',status:401}};
+        if(window.__FAILMETA>0){window.__FAILMETA--;return {data:{user:null},error:{message:'Simulated network failure',status:503}};}
         if(ch&&ch.data)AUTH.user={...AUTH.user,user_metadata:{...(AUTH.user.user_metadata||{}),...ch.data}};try{sessionStorage.setItem('__testUser',JSON.stringify(AUTH.user));}catch(e){}window.__metaWrites=(window.__metaWrites||0)+1;return {data:{user:AUTH.user},error:null};},
       signOut:async()=>{AUTH.user=null;window.__authEmit('SIGNED_OUT',null);return {error:null};},
       onAuthStateChange(cb){listeners.push(cb);setTimeout(()=>cb('INITIAL_SESSION',session()),0);return {data:{subscription:{unsubscribe(){const i=listeners.indexOf(cb);if(i>=0)listeners.splice(i,1);}}}};},

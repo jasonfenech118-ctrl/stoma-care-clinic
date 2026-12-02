@@ -17,27 +17,27 @@
 <script src="assets/cancellations.js?v=2026.11.18-819"></script>
 <link rel="stylesheet" href="assets/daily-attendance.css?v=2026.11.26-857"/>
 <link rel="stylesheet" href="assets/clinical-history.css?v=2026.12.01-955"/>
-<link rel="stylesheet" href="assets/holistic-summary.css?v=2026.12.02-964"/>
-<link rel="stylesheet" href="assets/research-workspace.css?v=2026.12.02-964"/>
+<link rel="stylesheet" href="assets/holistic-summary.css?v=2026.12.02-966"/>
+<link rel="stylesheet" href="assets/research-workspace.css?v=2026.12.02-966"/>
 <script src="assets/leave-hours.js?v=2026.10.29-661"></script>
 <script src="assets/daily-attendance.js?v=2026.11.26-857"></script>
-<link rel="stylesheet" href="assets/manual.css?v=2026.12.02-964"/>
+<link rel="stylesheet" href="assets/manual.css?v=2026.12.02-966"/>
 <link rel="stylesheet" href="assets/account.css?v=2026.11.01-691">
 <script src="assets/app-access.js?v=2026.10.18-579"></script>
 <script src="assets/update-register.js?v=2026.11.28-934"></script>
-<script src="assets/roster-version.js?v=2026.12.02-960"></script>
+<script src="assets/roster-version.js?v=2026.12.02-965"></script>
 <script src="assets/account.js?v=2026.12.02-960"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.11.21-834"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.02-964"></script>
+<script src="assets/manual.js?v=2026.12.02-966"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.10.10-504"/>
 <script src="assets/audit-restore.js?v=2026.10.10-504"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.11.26-895"/>
 <script src="assets/episode-codes.js?v=2026.11.26-895"></script>
 <script defer src="assets/op-summary.js?v=2026.12.01-955"></script>
 <script defer src="assets/clinical-history.js?v=2026.12.01-958"></script>
-<script defer src="assets/holistic-summary.js?v=2026.12.02-964"></script>
-<script defer src="assets/research-workspace.js?v=2026.12.02-964"></script>
+<script defer src="assets/holistic-summary.js?v=2026.12.02-966"></script>
+<script defer src="assets/research-workspace.js?v=2026.12.02-966"></script>
 <script defer src="assets/poyc16.js?v=2026.11.28-926"></script>
 <script defer src="assets/patient-communications.js?v=2026.11.26-895"></script>
 <link rel="stylesheet" href="assets/patient-images.css?v=2026.11.26-891"/>
@@ -50,7 +50,7 @@
 <link rel="stylesheet" href="assets/documentation-status.css?v=2026.10.10-507"/>
 <script src="assets/documentation-status.js?v=2026.10.18-579"></script>
 <script defer src="assets/jason-encounters.js?v=2026.11.26-896"></script>
-<script defer src="assets/proofread.js?v=2026.12.02-964"></script>
+<script defer src="assets/proofread.js?v=2026.12.02-966"></script>
 <script defer src="assets/visit-stoma-review.js?v=2026.11.29-938"></script>
 <style>
 #page-patient-record #pd-history .psm-card:has(.psm-next){display:none!important}
@@ -4217,7 +4217,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.02-964';
+const APP_BUILD='2026.12.02-966';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -4266,6 +4266,8 @@ async function startApp(){
   const surgicalPhoneStart=new URLSearchParams(location.search).get('view')==='surgical-rotation';
   const quickLookStart=/^#(lookup|phone)$/.test(initialHash);
   const deepPatient=/^#patient=(.+)$/.exec(initialHash);
+  // A link to one page (#tab=roster), e.g. from Stoma Roster 2027's "Edit in Classic".
+  const deepTab=/^#tab=([a-z0-9-]+)$/.exec(initialHash);
   document.getElementById('login-screen').style.display='none';
   document.getElementById('app').style.display='block';
   // Who is signed in — decides whether the administrator-only tools appear.
@@ -4307,7 +4309,7 @@ async function startApp(){
   // Quick Look was already activated before the awaited startup work above.
   // Handle the other direct routes now that their supporting data is ready.
   const refreshReturn=takeRefreshReturn();
-  if(refreshReturn&&!quickLookStart&&!surgicalPhoneStart&&!deepPatient&&!/^#handover$/.test(initialHash)){
+  if(refreshReturn&&!quickLookStart&&!surgicalPhoneStart&&!deepPatient&&!deepTab&&!/^#handover$/.test(initialHash)){
     // Back from the top-bar Refresh: the same patient or tab, no reminder popup.
     if(refreshReturn.patient)openPatientRecord(refreshReturn.patient);
     else if(refreshReturn.tab&&refreshReturn.tab!=='roster'&&document.getElementById('page-'+refreshReturn.tab))switchTab(refreshReturn.tab);
@@ -4316,6 +4318,7 @@ async function startApp(){
   // Opened from a worklist in its own tab: go straight to that record, and no
   // reminder popup over the top of it.
   else if(deepPatient){openPatientRecord(decodeURIComponent(deepPatient[1]));}
+  else if(deepTab&&TAB_LABELS[deepTab[1]]&&document.getElementById('page-'+deepTab[1])){switchTab(deepTab[1]);}
   else if(!quickLookStart&&!surgicalPhoneStart){openDailyReminderModal(false);maybeOpenWeeklyOrder();}
   startDateRolloverWatch();
 }

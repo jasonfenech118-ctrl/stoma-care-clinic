@@ -84,7 +84,7 @@ window.WSViews=(()=>{
     const body=h('div',null,loading('Loading the registry…'));
     WSData.patients().then(({rows:r})=>{rows=r;[...new Set(r.map(p=>String(p.consultant||'').trim()).filter(Boolean))].sort().forEach(c=>cons.append(h('option',{value:c,selected:st.consultant===c},c)));body.replaceChildren(count,list,pager);draw();})
       .catch(e=>{if(String(e.message)!=='stale')body.replaceChildren(fail(e));});
-    return {state:st,el:h('div',null,h('p',{class:'ws-note'},'Read-only. ',currentLink(ctx,'Add or change patients in the current version','')),h('div',{class:'ws-filters'},q,status,stoma,cons,sort),body)};
+    return {state:st,el:h('div',null,h('p',{class:'ws-note'},'Read-only. ',currentLink(ctx,'Add or change patients in the current version','tab=patients')),h('div',{class:'ws-filters'},q,status,stoma,cons,sort),body)};
   }
 
   /* ---------- 2. Clinical handover ---------- */
@@ -115,7 +115,7 @@ window.WSViews=(()=>{
         section('Inpatient reviews ('+inp.length+')',cards),
         section('Discharge planning',h('p',{class:'ws-note'},'Discharge letters and Schedule 5 permits above. Teaching, appliance choice and the discharge itself are recorded in the current version (Handover).'),false));
     }).catch(e=>{if(String(e.message)!=='stale')body.replaceChildren(fail(e));});
-    return {el:h('div',null,h('p',{class:'ws-note'},'Read-only. ',currentLink(ctx,'Record reviews, appliances and discharges in the current version','')),body)};
+    return {el:h('div',null,h('p',{class:'ws-note'},'Read-only. ',currentLink(ctx,'Record reviews, appliances and discharges in the current version','tab=handover')),body)};
   }
 
   /* ---------- 3. Appointments ---------- */
@@ -153,7 +153,7 @@ window.WSViews=(()=>{
         section('Siting sessions ahead ('+sit.length+')',sit.length?h('ul',null,sit.slice(0,50).map(x=>h('li',null,U().fmt(x.session_date)+' · '+[x.first_name,x.surname].filter(Boolean).join(' ')+(x.siting_for?' · for '+x.siting_for:'')))):empty('No siting sessions booked.'),false));
       drawDay();
     }).catch(e=>{if(String(e.message)!=='stale')body.replaceChildren(fail(e));});
-    return {state:st,el:h('div',null,h('p',{class:'ws-note'},'Read-only. Booking stays in the current version, which prevents double bookings. ',currentLink(ctx,'Book or change appointments in the current version','')),body)};
+    return {state:st,el:h('div',null,h('p',{class:'ws-note'},'Read-only. Booking stays in the current version, which prevents double bookings. ',currentLink(ctx,'Book or change appointments in the current version','tab=appointments')),body)};
   }
 
   /* ---------- 4. Clinical Intelligence & Research Centre ---------- */

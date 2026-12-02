@@ -10,7 +10,7 @@
    │  change, and bump the "Updated" date in MANUAL_META. See CLAUDE.md.  │
    └─────────────────────────────────────────────────────────────────────┘
    =========================================================================== */
-const MANUAL_META={updated:'2 December 2026 — New 🔬 Research workspace for study members: verification of extracted findings, grounded theory, Clinical Intelligence and Power BI exports. The Holistic summary opens with a two-paragraph clinical story with every link labelled by its evidence.'};
+const MANUAL_META={updated:'2 December 2026 — Everything new is tested behind Jason’s Stoma Roster 2027 button: the 2027 workspace, a new Holistic summary and the Research workspace. Every other nurse, and Jason after pressing Return, keeps this version unchanged.'};
 
 /* ---- small picture helpers (crisp, printable, in-HTML) ------------------- */
 const MAN_TABS=[
@@ -143,15 +143,16 @@ const MANUAL_SECTIONS=[
     ${manNote('tip','🔎','On a computer the panel sits to the right and the app shifts across so nothing is hidden. On a phone it opens full-screen — close it to go back to your work.')}
     ${manNote('tip','📌','The whole manual is inside the app, so it always matches the version you are using. There is nothing to download.')}
   `},
-  {id:'roster-2027',title:'Stoma Roster 2027 preview (Jason only)',keywords:'stoma roster 2027 preview new version switch workspace dashboard cards private return to current version clinical intelligence research',html:`
+  {id:'roster-2027',title:'Stoma Roster 2027 preview (Jason only)',keywords:'stoma roster 2027 preview new version switch workspace sidebar overview command centre search ctrl k alerts theme dark designer layout publish roll back roster inventory return to current version',html:`
     ${manWhen('You are Jason and want to try the new Stoma Roster 2027 workspace before it is introduced. Every other nurse keeps using this version and sees none of it.')}
     ${manSteps([
       `On your <b>Profile</b> page press <b>Switch to Stoma Roster 2027 (private preview)</b>. No second sign-in is needed; the account is checked with the server first.`,
-      `The preview is <b>read-only</b>: six cards (Patient registry, Clinical handover, Appointments, Clinical Intelligence &amp; Research, Holistic patient summary, Service management) open into workspaces. Changes are still made here — each workspace links to the right page of this version.`,
-      `<b>Edit layout</b> to move (drag, press-and-drag on a touch screen, or the arrow keys) and resize the cards; <b>Reset layout</b> puts the default back. The layout is saved for your account.`,
-      `Press <b>↩ Return to current version</b> to come back. The app remembers the version you last chose; add <code>?stay=1</code> to the address to stay on this version.`
+      `The preview is <b>read-only</b>. The side menu (bottom bar and <b>More</b> on a phone) opens Overview, Patients, Appointments, Clinical care, Staff roster, Inventory, Analytics, Administration and Designer. Changes are still made here: <b>New</b> and the “in Classic” buttons open the right page of this version.`,
+      `<b>Search</b> (Ctrl+K or /) finds pages, patients by name or ID card, appointments, staff and product codes; <b>Alerts</b> lists flange changes, Schedule V, letters, double bookings and pending follow-ups; <b>Theme</b> switches light or dark.`,
+      `<b>Designer</b> arranges the overview and the patient pathway (layout only): drag the boxes or use the arrow keys, then <b>Preview</b>, <b>Publish</b> (kept only once the server confirms) or put back an earlier version.`,
+      `Press <b>Return to the current version</b> in the side menu to come back. The app remembers the version you last chose; add <code>?stay=1</code> to the address to stay on this version.`
     ])}
-    ${manNote('auto','🔒','Signing out, an expired session or another account signing in clears the preview at once. It reads the same database with the same permissions and never writes clinical data.')}
+    ${manNote('auto','🔒','Signing out, an expired session or another account signing in clears the preview at once. It reads the same database with the same permissions, never writes clinical data, and its roster shows the same codes as this roster.')}
   `}
 ]},
 
