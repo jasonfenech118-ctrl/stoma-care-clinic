@@ -5,6 +5,9 @@ on:
   pull_request:
     paths:
       - 'research/security-test.sql'
+      - 'research/sql-tests/**'
+      - 'research/run-sql-tests.sh'
+      - 'sql/research-platform*.sql'
       - 'docs/research/**'
       - '.github/workflows/research-db-tests.yml'
 permissions:
@@ -30,3 +33,9 @@ jobs:
         env:
           PGPASSWORD: synthetic_test_only
         run: psql -X -h localhost -U postgres -d research_test -v ON_ERROR_STOP=1 -f research/security-test.sql
+      - name: Research platform migration, API, grounded theory, Power BI and rollback
+        env:
+          PGHOST: localhost
+          PGUSER: postgres
+          PGPASSWORD: synthetic_test_only
+        run: ./research/run-sql-tests.sh
