@@ -67,21 +67,24 @@
   const countFor=key=>st.rows.filter(r=>keyOf(r)===key).length;
 
   /* ---------- the buttons: 📷 on each linked place, 📷 Images on the profile ---------- */
-  function slotInner(key){
+  // viewOnly: no 📷 Add picture, only 🖼 n pictures once there are some (the
+  // Appointments & episodes rows).
+  function slotInner(key,viewOnly){
     const n=countFor(key);
-    return '<button type="button" class="pi-add" data-pi-key="'+esc(key)+'" title="Add a picture here" aria-label="Add a picture to this '+esc((KIND[splitKey(key).kind]||{}).name||'record')+'" onclick="PatientImages.add(this.dataset.piKey)">📷 Add picture</button>'
+    return (viewOnly?'':'<button type="button" class="pi-add" data-pi-key="'+esc(key)+'" title="Add a picture here" aria-label="Add a picture to this '+esc((KIND[splitKey(key).kind]||{}).name||'record')+'" onclick="PatientImages.add(this.dataset.piKey)">📷 Add picture</button>')
       +(n?'<button type="button" class="pi-view" data-pi-key="'+esc(key)+'" title="See the pictures saved here" onclick="PatientImages.gallery(this.dataset.piKey)">🖼 '+n+' picture'+(n===1?'':'s')+'</button>':'');
   }
   // Called while a record is drawn: remembers what the place is called and
   // returns its buttons (refreshed in place once the pictures are loaded).
-  function slotHTML(key,label,date){
+  function slotHTML(key,label,date,opts){
     if(!enabled())return '';
     st.links.set(key,{label:String(label||''),date:String(date||'').slice(0,10)});
-    return '<span class="pi-slot" data-pi-key="'+esc(key)+'">'+slotInner(key)+'</span>';
+    const vo=!!(opts&&opts.viewOnly);
+    return '<span class="pi-slot" data-pi-key="'+esc(key)+'"'+(vo?' data-pi-view="1"':'')+'>'+slotInner(key,vo)+'</span>';
   }
   function paint(){
     if(!enabled()){const b=document.getElementById('pi-profile-btn');if(b)b.remove();return;}
-    document.querySelectorAll('.pi-slot').forEach(el=>{el.innerHTML=slotInner(el.dataset.piKey);});
+    document.querySelectorAll('.pi-slot').forEach(el=>{el.innerHTML=slotInner(el.dataset.piKey,el.dataset.piView==='1');});
     // The patient's 📷 Images button: only there once a picture is saved.
     const actions=document.querySelector('#page-patient-record .pd-home-actions')||st.host;
     let btn=document.getElementById('pi-profile-btn');

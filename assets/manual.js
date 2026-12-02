@@ -10,7 +10,7 @@
    │  change, and bump the "Updated" date in MANUAL_META. See CLAUDE.md.  │
    └─────────────────────────────────────────────────────────────────────┘
    =========================================================================== */
-const MANUAL_META={updated:'1 December 2026 — Once Hospital records hold the operation, the stoma’s Operation performed is reworded in the clinic’s format and its type made exact (e.g. End ileostomy → Loop Ileostomy) automatically, with Undo. A second stoma formed the same day (e.g. a mucous fistula) is flagged if missing.'};
+const MANUAL_META={updated:'2 December 2026 — The 📷 Add picture button was removed from the Appointments & episodes rows. A row that already has pictures still shows 🖼 n pictures.'};
 
 /* ---- small picture helpers (crisp, printable, in-HTML) ------------------- */
 const MAN_TABS=[
@@ -96,7 +96,7 @@ const MANUAL_SECTIONS=[
   `},{id:'images',title:'Pictures (📷 Images)',keywords:'images pictures photos photo camera gallery wound stoma skin upload add picture attach episode encounter inpatient follow-up visit correspondence email stoma id link shortcut delete caption download',html:`
     ${manWhen('You want to keep a picture (e.g. a wound, peristomal skin or a stoma) with the patient, linked to the admission, encounter, visit, correspondence or stoma it belongs to.')}
     ${manSteps([
-      `Press <b>📷 Add picture</b> where the picture belongs: on an <b>inpatient episode or encounter</b>, a <b>follow-up visit</b> or a <b>correspondence</b> row in <b>Appointments &amp; episodes</b>, on a correspondence issue.`,
+      `Press <b>📷 Add picture</b> on the <b>correspondence issue</b> the picture belongs to. The rows in <b>Appointments &amp; episodes</b> have no Add picture button; a row that already has pictures shows <b>🖼 n pictures</b> to see them.`,
       `Press <b>📷 Take or choose pictures</b> (a phone offers the camera or gallery), pick one or more, check the <b>date taken</b> (the visit’s own date), add a caption if useful, then <b>Save</b>. Pictures are shrunk before saving.`,
       `Once the patient has a picture, a purple <b>📷 Images · n</b> button appears with the patient’s action buttons — it is hidden until then. The place it was added to shows <b>🖼 n pictures</b> to see just its pictures.`,
       `In the Images window, tap a picture to see it large (Previous / Next, ✏️ Caption, ⬇ Download, 🗑 Delete). Tap its purple <b>source</b> label to go straight there: the stoma opens, an encounter opens its note, and a visit or correspondence opens Appointments &amp; episodes at that row.`
