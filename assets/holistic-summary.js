@@ -1536,6 +1536,39 @@
       (rows.length?'<ul>'+rows.map(r=>'<li class="hs-link" tabindex="0" data-src="'+esc(r.src)+'"><b>'+esc(fd(r.date))+' — '+esc(r.kind)+'</b><br>'+esc(r.from)+' → '+esc(r.to)+'</li>').join('')+'</ul>':'<p>No explicit operative indications or findings extracted from operation notes. This does not establish absence of complications.</p>')+
       '<p class="hs-none">Potential contributing factors require clinical review. No causal inference or risk prediction is made automatically.</p></details>';
   }
+  // Research candidates are mentions, not confirmed exposures or diagnoses.
+  // Record dates are not assumed to be treatment start dates.
+  function patternCandidates(c){
+    const rules=[['radiotherapy',/\b(?:radiotherapy|radiation therapy)\b/i],['chemotherapy',/\bchemotherapy\b/i],['immunotherapy',/\bimmunotherapy\b/i]];
+    const mentions=[];
+    for(const h of c.hist){
+      const d=day(h.entry_date);if(!/^\d{4}-\d{2}-\d{2}$/.test(d)||d>today())continue;
+      if(!['case','consult','doc_icm'].includes(h.category))continue;
+      const lines=[String(h.title||''),...String(h.result||'').split('\n')];
+      for(const [code,re] of rules){
+        const line=lines.find(x=>re.test(x)&&!/^§ /.test(x));
+        if(line)mentions.push({code,date:d,source:'ch:'+h.id});
+      }
+    }
+    const complications=(c.K&&c.K.comp||[]).filter(k=>/^\d{4}-\d{2}-\d{2}$/.test(day(k.date))&&day(k.date)<=today()&&k.text);
+    const pairs=[];
+    for(const k of complications){
+      for(const [code] of rules){
+        const earlier=mentions.filter(m=>m.code===code&&m.date<day(k.date)).sort((a,b)=>b.date.localeCompare(a.date))[0];
+        if(earlier)pairs.push({exposure:earlier,outcome:{date:day(k.date),label:String(k.text),source:'panel:stomas'},days:daysBetween(earlier.date,k.date),status:'unverified_record_sequence'});
+      }
+    }
+    return {mentions,pairs};
+  }
+  function patternsHTML(c){
+    const p=patternCandidates(c);
+    const link=(src,label)=>'<span class="hs-link" tabindex="0" data-src="'+esc(src)+'">'+esc(label)+'</span>';
+    return '<details class="hs-block"><summary>Research observations — unverified ('+p.pairs.length+')</summary>'+
+      '<p>Text mentions may refer to planned, declined, historical or negated treatment. Dates are record dates, not confirmed treatment dates. These are review candidates only, not clinical risk alerts.</p>'+
+      (p.mentions.length?'<h4>Treatment mentions</h4><ul>'+p.mentions.map(m=>'<li>'+link(m.source,fd(m.date)+' — '+m.code)+'</li>').join('')+'</ul>':'<p>No treatment mentions extracted from the selected record types.</p>')+
+      (p.pairs.length?'<h4>Recorded sequences for review</h4><ul>'+p.pairs.map(x=>'<li>'+link(x.exposure.source,fd(x.exposure.date)+' — '+x.exposure.code+' mention')+' → '+link(x.outcome.source,fd(x.outcome.date)+' — '+x.outcome.label)+' ('+x.days+' days between record dates)</li>').join('')+'</ul>':'<p>No earlier treatment mention paired with a dated registered complication.</p>')+
+      '<p>Do not use these candidates as confirmed research exposures or outcomes without reviewing the original records.</p></details>';
+  }
   function conciseCourse(c){
     const pmh=latestList(cases(c),'Past medical history');
     const bg=pmh?pmh.lines.slice(0,4).map(x=>one(trimDot(x),100)).join('; '):'';
@@ -1588,6 +1621,7 @@
       +watchHTML(watch)
       +conciseCourse(built.c)
       +relationshipsHTML(built.c)
+      +patternsHTML(built.c)
       +(blocks.length?blocks.slice().sort((a,b)=>Number(b.present)-Number(a.present)).map(b=>'<article class="hs-stoma'+(b.present?' is-present':' is-closed')+'"><h4><span'+link('stoma:'+b.slot)+'>'+esc(b.title)+'</span><span class="hs-stoma-st">'+esc(b.status)+'</span></h4>'+dl(b.lines)+'</article>').join('')
         :'<section class="hs-block"><p class="hs-none">No stoma recorded yet.</p></section>')
       +restShown.map(x=>'<details class="hs-block"><summary>'+esc(x[0])+'</summary>'+restHTML(x)+'</details>').join('')
