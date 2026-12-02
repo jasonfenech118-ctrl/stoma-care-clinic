@@ -159,6 +159,15 @@ try {
  await page.evaluate(()=>window.HolisticSummary.print());
  assert.doesNotMatch(await page.locator('#hs-pr-preview').innerText(),/Synthetic dietitian|Anastomotic leak/);
  assert.match(await page.locator('#hs-pr-preview').innerText(),/Third Synthetic/);
+ await page.evaluate(()=>{
+ window.revealedSources=[];
+ window.ClinicalHistory.reveal=id=>{window.revealedSources.push(id);return true;};
+ window.HolisticSummary.openSource('ch:new-op');
+ window.HolisticSummary.openSource('ch:op');
+ window.clrState.patient={id:'different-patient'};
+ window.HolisticSummary.openSource('ch:new-op');
+ });
+ assert.deepEqual(await page.evaluate(()=>window.revealedSources),['new-op']);
  assert.deepEqual(errors,[]);
  console.log('Synthetic browser integration checks passed');
 } finally {await browser.close();}
