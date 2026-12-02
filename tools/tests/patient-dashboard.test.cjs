@@ -7,7 +7,10 @@ w.stomaTimeline=()=>[];w.prettyStomaType=x=>x;w.parseEpisodeApplianceRows=()=>[]
 w.parseNameList=v=>Array.isArray(v)?v.map(x=>String(x).trim()).filter(Boolean):String(v==null?'':v).split(/[,\n]/).map(s=>s.trim()).filter(Boolean);w.followupMonthName=m=>['','January','February','March','April','May','June','July','August','September','October','November','December'][Number(m)]||'';
 w.isFistulaPatient=()=>false;w.normaliseFollowupStatus=s=>s||'active';w.normaliseFollowupType=t=>String(t||'follow_up');
 w.clrState={patient:{id:'p',proposed_reversal_date:'2026-12-01'},appts:[{id:'a',appt_date:'2026-11-01',status:'booked',staff:{full_name:'Nurse'}}],rows:[{id:'e',kind:'episode',record_date:'2026-09-01',title:'Admission',notes:'<script>unsafe</script>'}],encounters:[{id:'n',encounter_date:'2026-10-20',nursing_report:'Reviewed',created_by_name:'Nurse'}]};
+// Appliance panel is outside the dashboard source slice; record its invocation in this fixture.
+let appliancePanelCalls=0;w.renderAppliancesPanel=()=>{appliancePanelCalls++;};
 const appSource=fs.readFileSync(require('path').join(__dirname,'../../index.html'),'utf8');w.eval(appSource.slice(appSource.indexOf('/* The patient record is a full page;'),appSource.indexOf('function switchPatientPanel(which){')));w.arrangePatientDashboard();
+assert.ok(appliancePanelCalls>0,'dashboard invokes appliance panel renderer');
 assert.equal(w.document.querySelector('.pd-patient-details').parentElement.className,'psm');assert.equal(w.document.querySelectorAll('.pd-home-actions button').length,8);assert.equal(w.document.querySelectorAll('.psm-page-bar button').length,1);assert.equal(w.document.querySelectorAll('.pd-care-list').length,1);assert.equal(w.document.querySelectorAll('.pd-history-table tbody tr').length,3);assert.equal(w.document.querySelector('#psm-appts').hidden,true);assert.equal(w.document.querySelector('#psm-stomas').hidden,false);assert.ok(w.document.querySelector('#psm-stomas').closest('details'));
 // The added home-action buttons are present; Siting is hidden with no siting session.
 {const homeActs=w.document.querySelector('.pd-home-actions').textContent;
