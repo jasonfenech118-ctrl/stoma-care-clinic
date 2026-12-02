@@ -48,3 +48,25 @@ begin
  if (select count(*) from stoma_research.review_decision where observation_id=oid)<>2 or (select max(revision) from stoma_research.review_decision where observation_id=oid)<>2 or (select count(*) from stoma_research.audit_event where action='review')<>2 then raise exception 'Review history or audit mismatch'; end if;
 end $$;
 select 'Review transaction checks passed' as result;
+
+\ir ../docs/research/export-draft.sql
+do $$
+declare sid uuid:='00000000-0000-4000-8000-000000000001'; reviewer uuid:='00000000-0000-4000-8000-000000000003'; analyst uuid:='00000000-0000-4000-8000-000000000004'; sub uuid; obs uuid;
+begin
+ if has_function_privilege('authenticated','stoma_research.export_counts(uuid,uuid)','EXECUTE') then raise exception 'Client export allowed'; end if;
+ begin
+ perform * from stoma_research.export_counts(reviewer,sid);
+ raise exception 'Reviewer export allowed';
+ exception when insufficient_privilege then null; end;
+ for i in 1..5 loop
+ insert into stoma_research.subject(study_id) values(sid) returning id into sub;
+ insert into stoma_research.observation(study_id,subject_id,kind,code) values(sid,sub,'complication','hernia') returning id into obs;
+ perform stoma_research.record_review(reviewer,sid,obs,'verified','hernia',null,null,'Synthetic');
+ if i=4 and exists(select 1 from stoma_research.export_counts(analyst,sid)) then raise exception 'Small cell disclosed'; end if;
+ end loop;
+ if not exists(select 1 from stoma_research.export_counts(analyst,sid) x where x.code='hernia' and x.subject_count=5) then raise exception 'Expected aggregate missing'; end if;
+ perform stoma_research.record_review(reviewer,sid,obs,'uncertain',null,null,null,'Synthetic revision');
+ if exists(select 1 from stoma_research.export_counts(analyst,sid)) then raise exception 'Superseded verification exported'; end if;
+ if (select count(*) from stoma_research.audit_event where action='export')<>3 then raise exception 'Export audit mismatch'; end if;
+end $$;
+select 'Aggregate export checks passed' as result;
