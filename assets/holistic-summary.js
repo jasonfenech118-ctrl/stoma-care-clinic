@@ -1387,7 +1387,7 @@
   }
   function prEmail(){
     prRead();const text=letterText(),L=letterParts();if(!L)return;
-    const long=text.length>1700,body=long?text.slice(0,1600).replace(/\s+\S*$/,'')+'\n\n[Continued — the full letter is attached as a PDF.]':text;
+    const long=text.length>1700,body=long?text.slice(0,1600).replace(/\s+\S*$/,'')+'\n\n[Incomplete draft — attach the full letter as a PDF before sending.]':text;
     const subject='Stoma care '+(pr.kind==='referral'?'referral':'handover')+(pr.kind==='referral'&&pr.to?' — '+pr.to:'');
     const go=fn('openMailtoLink')||(h=>{location.href=h;});
     go('mailto:?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(body));
