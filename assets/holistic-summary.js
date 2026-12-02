@@ -431,8 +431,10 @@
     const out={},seen=new Set();
     c.hist.filter(e=>e.category==='lab'&&e.entry_date).forEach(e=>{
       const t=String(e.title||''),m=MARKERS.find(x=>x.re.test(t)&&!(x.not&&x.not.test(t)));if(!m)return;
-      const v=parseFloat(String(e.result||'').replace(/[<>\s,]/g,''));if(!isFinite(v))return;
-      const when=day(e.entry_date)+' '+String(e.entry_time||'').slice(0,5),key=m.k+'|'+when+'|'+v;if(seen.has(key))return;seen.add(key);
+      const raw=String(e.result??'').trim();
+      if(!/^[+-]?\d+(?:\.\d+)?$/.test(raw)||!String(e.lab_unit||'').trim()||!isoDay(e.entry_date)||day(e.entry_date)>today())return;
+      const v=Number(raw);if(!Number.isFinite(v))return;
+      const when=day(e.entry_date)+' '+String(e.entry_time||'').slice(0,5),key=m.k+'|'+when+'|'+v+'|'+String(e.lab_unit||'').trim();if(seen.has(key))return;seen.add(key);
       (out[m.k]=out[m.k]||[]).push({t:when,d:day(e.entry_date),v,raw:String(e.result).trim(),unit:String(e.lab_unit||'').trim(),
         flag:String(e.lab_flag||'').trim(),range:String(e.lab_range||'').trim(),id:e.id,time:String(e.entry_time||'').slice(0,5)});
     });
@@ -448,7 +450,7 @@
   function bloodTrends(series,from,to){
     const out=[],rel=(a,b)=>Math.abs(a-b)/Math.max(Math.abs(b),1e-9);
     MARKERS.forEach(m=>{
-      const a=(series[m.k]||[]).filter(p=>p.d>=from&&p.d<=to);if(a.length<2)return;
+      const a=(series[m.k]||[]).filter(p=>p.d>=from&&p.d<=to);if(a.length<2||new Set(a.map(p=>p.unit)).size!==1)return;
       const f=a[0],l=a[a.length-1],hi=a.reduce((x,y)=>y.v>x.v?y:x),lo=a.reduce((x,y)=>y.v<x.v?y:x);
       const ext=m.dir==='down'?lo:m.dir==='up'?hi:(Math.abs(hi.v-f.v)>=Math.abs(lo.v-f.v)?hi:lo);
       if(ext!==f&&ext!==l&&rel(ext.v,f.v)>=0.15){
