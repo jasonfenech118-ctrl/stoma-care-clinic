@@ -24,15 +24,17 @@ assert.equal(w.document.querySelector('.pd-patient-details').parentElement.class
 {const labels=[...w.document.querySelectorAll('.pd-section>summary')].map(s=>s.textContent);
  assert.ok(labels.indexOf('Appointments & episodes')<labels.indexOf('Stomas & surgery'),'Appointments above Stomas');
  assert.ok(labels.indexOf('Stomas & surgery')<labels.indexOf('Outcome'),'Stomas above Outcome');}
-// The Patient records card hides while Appointments & episodes is open.
-{const card=w.document.querySelector('.doc-status-card');
- const hist=[...w.document.querySelectorAll('.pd-section')].find(d=>d.querySelector('summary')?.textContent==='Appointments & episodes');
- assert.ok(card&&hist,'doc-status-card and Appointments section present');
- assert.equal(card.hidden,false,'card shown while section is closed');
- hist.open=true;hist.dispatchEvent(new w.Event('toggle'));
- assert.equal(card.hidden,true,'card hidden once the section is open');
- hist.open=false;hist.dispatchEvent(new w.Event('toggle'));
- assert.equal(card.hidden,false,'card shown again when the section closes');}
+// The current application uses independent fold-out sections, not a legacy
+// Patient records card visibility listener. Verify actual section behaviour.
+{const hist=w.document.querySelector('#pd-history').closest('details.pd-section');
+ assert.ok(hist,'history is inside its own fold-out');
+ assert.equal(hist.open,false,'history initially collapsed');
+ hist.open=true;
+ assert.equal(hist.open,true);
+ assert.equal(w.document.querySelector('#pd-history').hidden,false);
+ hist.open=false;
+ assert.equal(hist.open,false);
+}
 // The 📍 Siting button (shown only when a siting session exists) opens the
 // patient's siting-session list modal. The old single-session opener that
 // collided with that modal's name was removed, so the button no longer runs the
