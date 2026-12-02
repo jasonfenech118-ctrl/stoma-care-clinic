@@ -27,6 +27,26 @@ try {
  const details=page.locator('details').filter({has:page.locator('summary').getByText('Clinical intelligence & supporting evidence',{exact:true})}).first();
  await details.locator('summary').first().click();
  assert.equal(await details.evaluate(e=>e.open),true);
+ await page.evaluate(()=>{
+ window.patientStomaList=()=>[
+ {uid:'a',slot:1,number:1,type:'End colostomy',present:true,formed_date:'2026-01-01'},
+ {uid:'b',slot:2,number:2,type:'Urostomy',present:true,formed_date:'2026-01-01'},
+ {uid:'c',slot:3,number:3,type:'Loop ileostomy',present:false,formed_date:'2026-02-01',reversal_date:'2026-06-01'},
+ {uid:'d',slot:4,number:4,type:'End ileostomy',present:false,formed_date:'2026-02-01',superseded_date:'2026-07-01'},
+ {uid:'e',slot:5,number:5,type:'End ileostomy',kind:'refashion',present:true,formed_date:'2026-07-01'}
+ ];
+ window.stomaApplianceHistory=()=>new Map([['a',[{appliances:['Synthetic pouch A'],accessories:[],date:'2026-11-01'}]],['b',[{appliances:['Synthetic pouch B'],accessories:[],date:'2026-11-02'}]]]);
+ window.HolisticSummary.render();
+ });
+ assert.equal(await page.locator('.hs-stoma.is-present').count(),3);
+ assert.equal(await page.locator('.hs-stoma.is-closed').count(),2);
+ assert.match(await page.locator('.hs-stoma.is-present').nth(0).innerText(),/Synthetic pouch A/);
+ assert.doesNotMatch(await page.locator('.hs-stoma.is-present').nth(0).innerText(),/Synthetic pouch B/);
+ assert.match(await page.locator('.hs-stoma.is-present').nth(1).innerText(),/Synthetic pouch B/);
+ assert.match(await page.locator('.hs-stoma.is-present').nth(2).innerText(),/Refashioned/);
+ assert.equal(await page.locator('.hs-stoma.is-closed:visible').count(),0);
+ await page.getByText('Historical stomas',{exact:true}).click();
+ assert.equal(await page.locator('.hs-stoma.is-closed:visible').count(),2);
  assert.deepEqual(errors,[]);
  console.log('Synthetic browser integration checks passed');
 } finally {await browser.close();}
