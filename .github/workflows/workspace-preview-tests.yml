@@ -1,7 +1,10 @@
 name: Stoma Roster 2027 browser tests
+# Also runs on pushes to the V2 preview branch (no pull request needed for a check).
 # Real Chromium (Playwright) against synthetic data only — Supabase is replaced
 # by tests/workspace-2027/sbstub.js, so no test ever reaches the real database.
 on:
+  push:
+    branches: [stoma-roster-2027-v2]
   pull_request:
     paths:
       - 'prototypes/**'
@@ -9,6 +12,8 @@ on:
       - 'assets/roster-version.js'
       - 'assets/account.js'
       - 'assets/op-summary.js'
+      - 'assets/ordering.js'
+      - 'design-kit/**'
       - 'index.html'
       - 'tests/workspace-2027/**'
       - '.github/workflows/workspace-preview-tests.yml'

@@ -9,16 +9,22 @@ sees no change.
 
 | Path | What it is |
 |---|---|
-| `prototypes/workspace-2027.html` | The 2027 page (shell). |
-| `assets/workspace-2027/app.js` | Access check, sessions, dashboard, drag / touch / keyboard, resize, navigation, transitions. |
-| `assets/workspace-2027/views.js` | The six workspaces and the dashboard card figures. |
-| `assets/workspace-2027/metrics.js` | Clinical Intelligence & Research Centre: every metric and its definition. |
+| `prototypes/workspace-2027.html` | The 2027 page (V2 shell markup). |
+| `assets/workspace-2027/app.js` | Access check, sessions, sidebar / bottom bar / More, router and history, search, theme, alerts, New menu, designer saving. |
+| `assets/workspace-2027/views.js` | V1 workspaces reused in V2: patient register, patient profile, appointments, handover, analytics, service. |
+| `assets/workspace-2027/views2.js` | V2 workspaces: overview (command centre), clinical care, staff roster, inventory, analytics, administration; alerts. |
+| `assets/workspace-2027/roster.js` | The current roster's code rules, copied exactly (a test compares every cell with the current version). |
+| `assets/workspace-2027/designer.js` | Jason-only layout designer: draft, preview, publish, roll back (layout only). |
+| `assets/workspace-2027/icons.js` | Central outline icon registry. |
+| `assets/workspace-2027/metrics.js` | Analytics: every metric and its definition. |
 | `assets/workspace-2027/data.js` | Read-only data layer over the existing Supabase tables. |
-| `assets/workspace-2027/ws.css` | Styles (light and dark, responsive, reduced motion). |
-| `assets/roster-version.js` | Which version an account prefers; the kill switch. Used by both versions. |
+| `assets/workspace-2027/ws.css` | V2 design tokens and components (light and dark, responsive, reduced motion). |
+| `assets/roster-version.js` | Which version an account prefers, the designer layout; the kill switch. Used by both versions. |
 | `assets/account.js` | Current version: the switch button on Jason's profile and the remembered-version redirect. |
+| `design-kit/` | The V2 design kit (contract, design bible, tokens, motion spec, prototype, synthetic reference screenshots). |
+| `docs/stoma-roster-2027/V2-PARITY.md` · `V2-REPORT.md` · `screens/` | Feature parity matrix, test report and rollback, screenshots (synthetic data). |
 | `tests/workspace-2027/` | Browser tests (Playwright), synthetic fixtures and the Supabase stand-in. |
-| `.github/workflows/workspace-preview-tests.yml` | Runs the browser tests on every pull request that touches these files. |
+| `.github/workflows/workspace-preview-tests.yml` | Runs the browser tests on pull requests touching these files and on pushes to the V2 branch. |
 
 ## How access works
 

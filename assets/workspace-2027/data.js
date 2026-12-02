@@ -110,6 +110,33 @@ window.WSData=(()=>{
       return {records:rec.rows,history:hist.rows,letters:letters.rows,comms:comms.rows,appts:appts.rows};
     });
   }
+  /* ---------- roster, attendance, rotation, orders (V2) ---------- */
+  const pad=n=>String(n).padStart(2,'0');
+  // One month of the roster with the same reads as the current version's
+  // renderRoster() (active staff, roster rows, bank staff assignments with the
+  // bank nurse's name, overtime / TIL leave records with the staff name).
+  function rosterMonth(y,m){
+    const s1=y+'-'+pad(m+1)+'-01',s2=y+'-'+pad(m+1)+'-'+pad(new Date(y,m+1,0).getDate());
+    return memo('roster:'+s1,async()=>{
+      const [st,ro,bk,ot,ho]=await Promise.all([
+        fetchAll('staff',q=>q.eq('is_active',true)),
+        fetchAll('roster',q=>q.gte('roster_date',s1).lte('roster_date',s2)),
+        fetchAll('bank_staff_assignments',q=>q.gte('work_date',s1).lte('work_date',s2),'*, bank_staff(full_name)'),
+        fetchAll('leave_records',q=>q.eq('leave_type','overtime').gte('start_date',s1).lte('start_date',s2),'*, staff(full_name)'),
+        fetchAll('public_holidays').catch(()=>({rows:[]}))]);
+      return {staff:st.rows,roster:ro.rows,bank:bk.rows,overtime:ot.rows,holidays:ho.rows,missing:st.missing||ro.missing};
+    });
+  }
+  const attendance=date=>memo('attendance:'+date,async()=>fetchAll('daily_attendance',q=>q.eq('attendance_date',date).order('staff_name',{ascending:true})));
+  async function one(table,build,cols){
+    const my=epoch;const {data,error}=await build(SB.from(table).select(cols||'*')).maybeSingle();
+    if(my!==epoch)throw new Error('stale');
+    if(error){if(isMissing(error))return null;throw error;}
+    return data||null;
+  }
+  const rotation=()=>memo('rotation',()=>one('surgical_rotation_current',q=>q.eq('id',1),'data,updated_at'));
+  const order=week=>memo('order:'+week,()=>one('clinic_orders',q=>q.eq('week_ending',week),'week_ending,status,updated_at'));
   return {init,wipe,ownerId,patients,appointments,staff,sitings,historyIndex,applianceIndex,records,patientDetail,stomasOf,complicationsOf,
+    rosterMonth,attendance,rotation,order,
     util:{today,iso,addDays,days,fmt,J}};
 })();

@@ -28,6 +28,8 @@ window.RosterVersion=(()=>{
     const out={};
     if(v.version==='2027'||v.version==='current')out.version=v.version;
     if(v.layout&&typeof v.layout==='object')out.layout=v.layout;
+    // 2027 V2 layout designer (layout only; validated again by the designer).
+    if(v.design&&typeof v.design==='object'&&!Array.isArray(v.design)){try{if(JSON.stringify(v.design).length<40000)out.design=v.design;}catch(e){}}
     if(Number.isFinite(v.at))out.at=v.at;
     return out;
   }
