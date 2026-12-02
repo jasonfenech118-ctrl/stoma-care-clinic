@@ -1,0 +1,22 @@
+name: Holistic summary browser tests
+on:
+  push:
+    branches: [holistic-summary-concise-review]
+  pull_request:
+    paths:
+      - 'assets/holistic-summary.js'
+      - 'research/holistic-browser.test.mjs'
+      - '.github/workflows/holistic-browser-tests.yml'
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: npm install --no-save --ignore-scripts playwright@1.51.1
+      - run: npx playwright install --with-deps chromium
+      - run: node research/holistic-browser.test.mjs
