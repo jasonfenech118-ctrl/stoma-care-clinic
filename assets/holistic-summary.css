@@ -136,3 +136,12 @@ tr.hs-flash>td,.hs-flash:not(tr){background:#fef9c3!important;box-shadow:inset 0
 .hs-block h4{margin:0 0 6px;font-size:13px;font-weight:800;letter-spacing:.3px;text-transform:uppercase;color:#173f45}
 .hs-block ul{margin:0;padding-left:18px}.hs-block li{margin:3px 0;line-height:1.45;font-size:13px}
 @media (max-width:640px){.hs-dl{grid-template-columns:1fr;gap:0 0}.hs-dl dt{margin-top:6px}}
+/* Clinical rationale: evidence classes */
+.hs-rationale .hs-story-p{line-height:1.6;margin:6px 0 8px}
+.hs-evb{display:inline-block;font-size:11.5px;font-style:italic;font-weight:700;border-radius:999px;padding:0 7px;white-space:nowrap;vertical-align:1px}
+.hs-ev-doc{color:#166534;background:#e8f6ee}
+.hs-ev-susp{color:#92400e;background:#fef3c7}
+.hs-ev-contrib{color:#6b21a8;background:#f3e8ff}
+.hs-ev-temp{color:#475569;background:#eef2f6}
+.hs-legend{font-size:12px;line-height:1.7}
+@media print{.hs-evb{background:none!important;color:#000!important;padding:0}}

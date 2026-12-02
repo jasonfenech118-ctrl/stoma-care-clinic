@@ -5,14 +5,18 @@ on:
   pull_request:
     paths:
       - 'assets/holistic-summary.js'
-      - 'research/holistic-browser.test.mjs'
+      - 'assets/holistic-summary.css'
+      - 'assets/clinical-history.js'
+      - 'assets/op-summary.js'
+      - 'index.html'
+      - 'research/**'
       - '.github/workflows/holistic-browser-tests.yml'
 permissions:
   contents: read
 jobs:
   browser:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -20,4 +24,6 @@ jobs:
       - run: npm install --no-save --ignore-scripts playwright@1.51.1 jsdom@29.1.1
       - run: npx playwright install --with-deps chromium
       - run: node research/holistic-browser.test.mjs
+      - run: node research/holistic-release1.test.mjs
+      - run: node research/holistic-app.test.mjs
       - run: node tools/tests/patient-dashboard.test.cjs

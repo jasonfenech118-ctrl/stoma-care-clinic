@@ -1519,61 +1519,26 @@
     ];
     return {c,syn,secs,sto,watch,since,head,blocks:sb.blocks,rest};
   }
-  // Compact clinical narrative; retain the complete source timeline separately.
-  // Explicit operative indications only; no inferred diagnosis from free text.
-  function clinicalRelationships(c){
-    const ops=surgeryEvents(c).filter(o=>o.date&&o.date<=today());
-    const rows=[];
-    for(const o of ops){
-      const proc=uniq(o.procs)[0]||o.stoma.join('; ');
-      if(!proc)continue;
-      // Case-summary admission titles are not necessarily operative indications.
-      const note=c.hist.find(h=>h.category==='consult'&&'ch:'+h.id===o.refC);
-      const indication=note?String(sec(note,'Indications')||'').split('\n')[0].trim():'';
-      if(indication)rows.push({date:o.date,from:indication,to:proc,kind:'Documented operative indication',src:o.refC});
-      const findings=note?String(sec(note,'Operation findings')||sec(note,'Findings')||'').split('\n')[0].trim():'';
-      if(findings)rows.push({date:o.date,from:findings,to:proc,kind:'Documented operative finding (not necessarily causal)',src:o.refC});
-    }
-    return rows;
-  }
+  // Supporting evidence: every link, grouped by how strong the evidence is.
   function relationshipsHTML(c){
     const rows=clinicalRelationships(c);
+    const group=k=>rows.filter(r=>r.cls===k);
     return '<details class="hs-block"><summary>Clinical relationships &amp; evidence ('+rows.length+')</summary>'+
-      (rows.length?'<ul>'+rows.map(r=>'<li class="hs-link" tabindex="0" data-src="'+esc(r.src)+'"><b>'+esc(fd(r.date))+' — '+esc(r.kind)+'</b><br>'+esc(r.from)+' → '+esc(r.to)+'</li>').join('')+'</ul>':'<p>No explicit operative indications or findings extracted from operation notes. This does not establish absence of complications.</p>')+
-      '<p class="hs-none">Potential contributing factors require clinical review. No causal inference or risk prediction is made automatically.</p></details>';
+      (rows.length?['documented','suspected','contributing','temporal'].filter(k=>group(k).length).map(k=>'<h4><span class="hs-evb '+EVIDENCE[k][1]+'">'+esc(cap(EVIDENCE[k][0]))+'</span> <small>'+esc(EVIDENCE[k][2])+'</small></h4><ul>'+
+        group(k).map(r=>'<li class="hs-link" tabindex="0" data-src="'+esc(r.src||'panel:stomas')+'"><b>'+esc(fd(r.date))+'</b> — '+esc(r.text)+'</li>').join('')+'</ul>').join('')
+        :'<p>No documented indications, findings, complications or recognised associations to show.</p>')+
+      '<p class="hs-none">Only the classes above are used. No diagnosis, cause or risk score is inferred automatically; possible contributing factors are general associations, not findings for this patient.</p></details>';
   }
-  // Research candidates are mentions, not confirmed exposures or diagnoses.
-  // Record dates are not assumed to be treatment start dates.
-  function patternCandidates(c){
-    const rules=[['radiotherapy',/\b(?:radiotherapy|radiation therapy)\b/i],['chemotherapy',/\bchemotherapy\b/i],['immunotherapy',/\bimmunotherapy\b/i]];
-    const mentions=[];
-    for(const h of c.hist){
-      const d=day(h.entry_date);if(!/^\d{4}-\d{2}-\d{2}$/.test(d)||d>today())continue;
-      if(!['case','consult','doc_icm'].includes(h.category))continue;
-      const lines=[String(h.title||''),...String(h.result||'').split('\n')];
-      for(const [code,re] of rules){
-        const line=lines.find(x=>re.test(x)&&!/^§ /.test(x));
-        if(line)mentions.push({code,date:d,source:'ch:'+h.id});
-      }
-    }
-    const complications=(c.K&&c.K.comp||[]).filter(k=>/^\d{4}-\d{2}-\d{2}$/.test(day(k.date))&&day(k.date)<=today()&&k.text);
-    const pairs=[];
-    for(const k of complications){
-      for(const [code] of rules){
-        const earlier=mentions.filter(m=>m.code===code&&m.date<day(k.date)).sort((a,b)=>b.date.localeCompare(a.date))[0];
-        if(earlier)pairs.push({exposure:earlier,outcome:{date:day(k.date),label:String(k.text),source:'panel:stomas'},days:daysBetween(earlier.date,k.date),status:'unverified_record_sequence'});
-      }
-    }
-    return {mentions,pairs};
-  }
-  function patternsHTML(c){
-    const p=patternCandidates(c);
+  // Oncology treatment history, from the records' own words.
+  function oncologyHTML(c){
+    const items=oncologyHistory(c);
+    const rel=clinicalRelationships(c).filter(r=>r.cls==='contributing'&&/radiotherapy|chemotherapy|targeted|immunotherapy/.test(r.text));
     const link=(src,label)=>'<span class="hs-link" tabindex="0" data-src="'+esc(src)+'">'+esc(label)+'</span>';
-    return '<details class="hs-block"><summary>Research observations — unverified ('+p.pairs.length+')</summary>'+
-      '<p>Text mentions may refer to planned, declined, historical or negated treatment. Dates are record dates, not confirmed treatment dates. These are review candidates only, not clinical risk alerts.</p>'+
-      (p.mentions.length?'<h4>Treatment mentions</h4><ul>'+p.mentions.map(m=>'<li>'+link(m.source,fd(m.date)+' — '+m.code)+'</li>').join('')+'</ul>':'<p>No treatment mentions extracted from the selected record types.</p>')+
-      (p.pairs.length?'<h4>Recorded sequences for review</h4><ul>'+p.pairs.map(x=>'<li>'+link(x.exposure.source,fd(x.exposure.date)+' — '+x.exposure.code+' mention')+' → '+link(x.outcome.source,fd(x.outcome.date)+' — '+x.outcome.label)+' ('+x.days+' days between record dates)</li>').join('')+'</ul>':'<p>No earlier treatment mention paired with a dated registered complication.</p>')+
-      '<p>Do not use these candidates as confirmed research exposures or outcomes without reviewing the original records.</p></details>';
+    return '<details class="hs-block"><summary>Oncology treatment history ('+items.length+')</summary>'+
+      '<p>From case summaries, operation and consultation notes, iCM notes, imaging and the POYC list. Each mention is classed as received / completed, ongoing, planned, declined, negated or only mentioned; planned, declined and negated treatment is not counted as exposure. Dates are record dates, not confirmed treatment dates.</p>'+
+      (items.length?'<ul>'+items.map(x=>'<li>'+link(x.src,fd(x.date)+' — '+x.modality+': '+x.status)+'<br><small>“'+esc(x.text)+'”</small></li>').join('')+'</ul>':'<p>No oncology treatment mentioned in the records.</p>')+
+      (rel.length?'<h4>Possible associations with complications</h4><ul>'+rel.map(r=>'<li>'+link(r.src,fd(r.date)+' — '+r.text)+evb('contributing')+'</li>').join('')+'</ul>':'')+
+      '<p class="hs-none">Confirm treatment delivery and timing with oncology before relying on these.</p></details>';
   }
   // Compare exact numeric results only, in matching units, around recorded events.
   function longitudinalObservations(c){
@@ -1641,31 +1606,170 @@
       (n.teaching.length?'<ul>'+n.teaching.slice(-10).reverse().map(t=>'<li>'+link(t.src,fd(t.date)+' — '+t.done+' of '+t.total+' checklist steps documented as achieved')+'</li>').join('')+'</ul>':'<p>No teaching checklist observations recorded.</p>')+
       '<p class="hs-none">Checklist completion is not proof of independent self-care. Leakage frequency and wear time require separately structured observations.</p></details>';
   }
-  function conciseCourse(c,bodyOnly=false){
-    const pmh=latestList(cases(c),'Past medical history');
-    const bg=pmh?pmh.lines.slice(0,4).map(x=>one(trimDot(x),100)).join('; '):'';
-    const ops=surgeryEvents(c).filter(o=>o.date&&o.date<=today()&&(o.procs.length||o.stoma.length));
-    const selected=ops.length>4?[ops[0],...ops.slice(-3)]:ops;
-    const sentences=selected.map(o=>{
-      const proc=one(uniq(o.procs).join('; ')||o.stoma.join('; '),220);
-      const note=c.hist.find(h=>h.category==='consult'&&'ch:'+h.id===o.refC);
-      const ind=one(note?String(sec(note,'Indications')||'').split('\n')[0].trim():'',100);
-      const stomas=uniq(o.stoma).join('; ');
-      const findings=one(note?String(sec(note,'Operation findings')||sec(note,'Findings')||'').split('\n')[0].trim():'',140);
-      return '<span class="hs-link" tabindex="0" data-src="'+esc(opRef(o)||'panel:stomas')+'">'+
-        'On '+esc(fd(o.date))+', the patient underwent '+esc(proc)+
-        (ind&&!norm(proc).includes(norm(ind))?' for '+esc(ind):'')+
-        (stomas&&!norm(proc).includes(norm(stomas))?'; '+esc(one(stomas,100)):'')+'.'+(findings?' Operative findings: '+esc(findings)+'.':'')+'</span>';
+  /* ───────── Clinical rationale engine ─────────
+     A short clinical story (the course, then the current situation) in which
+     every link carries how strong the evidence is:
+       documented   — the record states it (e.g. an operation's recorded indication);
+       suspected    — the record itself is tentative ("?", "suspected", "likely" …);
+       contributing — a recognised association in the literature between a
+                      documented exposure and a later documented problem, never
+                      asserted for this patient;
+       temporal     — one event followed another, nothing more.
+     Each clause links to the record it came from. Nothing is inferred from
+     free text beyond these fixed, conservative rules. */
+  const EVIDENCE={documented:['documented','hs-ev-doc','Stated in the record'],suspected:['clinical suspicion','hs-ev-susp','The record expresses suspicion, not a confirmed diagnosis'],
+    contributing:['possible contributing factor','hs-ev-contrib','A recognised association in the literature — not established for this patient'],temporal:['temporal association only','hs-ev-temp','One event followed another; no causal link is recorded']};
+  const evb=k=>' <span class="hs-evb '+EVIDENCE[k][1]+'" title="'+esc(EVIDENCE[k][2])+'">('+EVIDENCE[k][0]+')</span>';
+  const SUSPECT=/(^|\s)\?\s*\w|\bquery\b|\bsuspect\w*|\bpossibl[ey]\b|\blikely\b|\bprobabl[ey]\b|\br\/o\b|\brule out\b|\bimpression of\b|\bdifferential\b/i;
+  const certainty=t=>SUSPECT.test(String(t||''))?'suspected':'documented';
+  const lnk=(src,html)=>'<span class="hs-link" tabindex="0" data-src="'+esc(src||'panel:stomas')+'">'+html+'</span>';
+  const monthYear=d=>{const m=/^(\d{4})-(\d{2})/.exec(String(d||''));return m?['January','February','March','April','May','June','July','August','September','October','November','December'][+m[2]-1]+' '+m[1]:'';};
+  const span=(a,b)=>{const n=daysBetween(a,b);if(n==null)return '';if(n<45)return n+' day'+(n===1?'':'s');const mo=Math.round(n/30.4);if(mo<24)return mo+' month'+(mo===1?'':'s');return Math.round(n/365.25)+' years';};
+  const gap=(a,b)=>daysBetween(a,b)<1?'The same day':span(a,b)+' later';
+  // The record's own wording is kept as written (evidence fidelity).
+  const lc=s=>String(s||'').trim();
+  // The operation in the clinic's one-sentence wording when Hospital records can arrange it.
+  function opWords(o,c){
+    const note=o.refC&&c.hist.find(h=>'ch:'+h.id===o.refC);
+    try{const CH=global.ClinicalHistory;if(note&&CH&&typeof CH.opInfo==='function'){const s=CH.opInfo(note).sentence;if(s)return trimDot(s);}}catch(e){}
+    return trimDot(uniq(o.procs).join('; ')||o.stoma.join('; '));
+  }
+  const noteOf=(o,c)=>o.refC?c.hist.find(h=>h.category==='consult'&&'ch:'+h.id===o.refC):null;
+  // A short name for an operation when it is referred to again.
+  const opShort=o=>trimDot(uniq(o.procs)[0]||o.stoma.join('; '));
+  /* Oncology treatment history from the records' own words. Planned, declined
+     and negated treatment is kept apart from treatment received. */
+  const ONC=[['radiotherapy',/\b(radiotherapy|radiation therapy|chemo-?radio\w*|chemoradiation|short[- ]course radio\w*|long[- ]course (?:chemo)?radio\w*|\d+(?:\.\d+)?\s*Gy)\b/i],
+    ['chemotherapy',/\b(chemotherapy|chemo|FOLFOX|FOLFIRI|FOLFIRINOX|CAPOX|XELOX|capecitabine|oxaliplatin|5-?FU|fluorouracil|irinotecan|cisplatin|carboplatin|gemcitabine|docetaxel|paclitaxel)\b/i],
+    ['targeted therapy',/\b(bevacizumab|cetuximab|panitumumab|aflibercept|ramucirumab|regorafenib)\b/i],
+    ['immunotherapy',/\b(immunotherapy|pembrolizumab|nivolumab|ipilimumab|atezolizumab|durvalumab)\b/i]];
+  const ONC_STATUS=[['negated',/\b(no|nil|never|not|denies)\b[^.;]{0,25}\b(radio|chemo|immuno|systemic|oncolog)/i],
+    ['declined',/\b(declined|refused|not (?:fit|suitable) for|unfit for|not for)\b/i],
+    ['planned',/\b(planned|plan for|to start|will (?:start|receive|have|undergo)|referred? (?:to|for) oncology|for (?:neo-?)?adjuvant|consider(?:ing|ed)?|awaiting|proposed)\b/i],
+    ['completed',/\b(completed|finished|post[- ]?(?:radio|chemo|op)|following|s\/p|status post|received|underwent|had)\b/i],
+    ['ongoing',/\b(currently on|ongoing|cycle \d+|receiving|on (?:cycle|treatment))\b/i]];
+  const EXPOSED=new Set(['completed','ongoing','mentioned','on the POYC medicines list']);
+  function oncologyHistory(c){
+    const out=[],seen=new Set();
+    c.hist.forEach(h=>{
+      if(!['case','consult','doc_icm','poyc','imaging'].includes(h.category))return;
+      const d=day(h.entry_date);if(!isoDay(d)||d>today())return;
+      const parts=[String(h.title||'')].concat(String(h.result||'').split(/\n|(?<=[.;])\s+/)).map(x=>x.trim()).filter(x=>x&&!/^§ /.test(x));
+      parts.forEach(t=>ONC.forEach(([mod,re])=>{
+        if(!re.test(t))return;
+        let status='mentioned';for(const [k,r] of ONC_STATUS)if(r.test(t)){status=k;break;}
+        if(h.category==='poyc')status='on the POYC medicines list';
+        const key=mod+'|'+status+'|'+d+'|'+norm(t).slice(0,60);if(seen.has(key))return;seen.add(key);
+        out.push({modality:mod,status,date:d,text:one(t,160),src:'ch:'+h.id,exposed:EXPOSED.has(status)});
+      }));
     });
-    const text=(bg?'Background: '+esc(bg)+'. ':'')+sentences.slice(0,Math.ceil(sentences.length/2)).join(' ');
-    const mentions=patternCandidates(c).mentions;
-    const oncology=[...new Set(mentions.map(m=>m.code))];
-    const tail=[sentences.slice(Math.ceil(sentences.length/2)).join(' '),oncology.length?'Records also mention '+esc(oncology.join(', '))+'. Treatment delivery, timing and any relationship to complications require confirmation.':''].filter(Boolean).join(' ');
-    const body='<p>'+(text||'Insufficient documented clinical history to summarise.')+'</p>'+
-      (tail?'<p>'+tail+'</p>':'')+
-      (ops.length>4?'<p class="hs-none">Earlier operations are available in the full timeline.</p>':'')+
-      '<p class="hs-none">Sequence and recorded indications are shown; temporal association alone does not establish causation.</p>';
-    return bodyOnly?body:'<section class="hs-block"><h4>Clinical rationale — the story so far</h4>'+body+'</section>';
+    return out.sort((a,b)=>a.date.localeCompare(b.date));
+  }
+  // Recognised associations (general clinical knowledge, not patient findings).
+  const RECOGNISED=[
+    {exp:/radiotherapy/,out:/leak|fistula|dehiscen|wound|stenos|strictur|retract|necros|skin|proctitis|enteritis|bleed/i,why:'radiotherapy is a recognised risk factor for impaired healing, fistula, stenosis and skin injury'},
+    {exp:/chemotherapy|targeted therapy/,out:/leak|wound|dehiscen|skin|high output|diarrh|dehydrat|mucositis|bleed|perforat/i,why:'systemic anticancer therapy is a recognised risk factor for impaired healing, skin problems and high output'},
+    {exp:/immunotherapy/,out:/colitis|diarrh|high output|skin|rash/i,why:'immunotherapy is a recognised cause of colitis, diarrhoea and skin reactions'},
+    {exp:/diabet/i,out:/wound|infect|skin|abscess|dehiscen/i,why:'diabetes is a recognised risk factor for wound and skin complications',pmh:true},
+    {exp:/obes|\bbmi\b/i,out:/hernia|retract|wound|dehiscen|skin/i,why:'obesity is a recognised risk factor for parastomal hernia, retraction and wound problems',pmh:true},
+    {exp:/smok/i,out:/hernia|wound|leak|dehiscen/i,why:'smoking is a recognised risk factor for hernia, wound and anastomotic problems',pmh:true},
+    {exp:/copd|chronic cough|chronic bronchitis/i,out:/hernia/i,why:'chronic cough (e.g. COPD) is a recognised risk factor for parastomal hernia',pmh:true},
+    {exp:/steroid|prednisolone|dexamethasone/i,out:/leak|wound|dehiscen|hernia|infect/i,why:'long-term steroids are a recognised risk factor for impaired healing and infection',pmh:true}];
+  // Every link the summary can show, each with its class of evidence and its source.
+  function clinicalRelationships(c){
+    const ops=surgeryEvents(c).filter(o=>o.date&&o.date<=today()&&(o.procs.length||o.stoma.length));
+    const rows=[];
+    ops.forEach(o=>{
+      const note=noteOf(o,c),proc=opWords(o,c);
+      const ind=note?trimDot(String(sec(note,'Indications')||'').split('\n')[0]):'';
+      if(ind)rows.push({cls:certainty(ind),date:o.date,text:'Indication for '+proc+': '+ind,src:o.refC});
+      const f=note?trimDot(String(sec(note,'Operation findings')||sec(note,'Findings')||'').split('\n')[0]):'';
+      if(f)rows.push({cls:certainty(f),date:o.date,text:'Operative findings at '+proc+': '+f+' (a finding, not necessarily a cause)',src:o.refC});
+    });
+    const comps=(c.K&&c.K.comp||[]).filter(k=>k.text&&isoDay(k.date)&&day(k.date)<=today());
+    comps.forEach(k=>{
+      const kd=day(k.date),prev=ops.filter(o=>o.date<=kd).slice(-1)[0];
+      if(prev&&daysBetween(prev.date,kd)<=30)rows.push({cls:'temporal',date:kd,text:k.text+' recorded '+(daysBetween(prev.date,kd)<1?'on the day of ':span(prev.date,kd)+' after ')+opShort(prev),src:'panel:stomas'});
+      const later=ops.find(o=>o.date>=kd&&noteOf(o,c)&&new RegExp(k.text.split(/\s+/).filter(w=>w.length>4).slice(0,2).join('|')||'^$','i').test(String(sec(noteOf(o,c),'Indications')||'')));
+      if(later)rows.push({cls:'documented',date:later.date,text:opShort(later)+' was performed for '+lc(k.text),src:later.refC});
+    });
+    const onc=oncologyHistory(c).filter(x=>x.exposed);
+    const pmh=latestList(cases(c),'Past medical history'),pmhText=pmh?pmh.lines.join('; '):'';
+    const outcomes=comps.map(k=>({label:k.text,date:day(k.date),src:'panel:stomas'})).concat(
+      ops.map(o=>{const n=noteOf(o,c);const ind=n?trimDot(String(sec(n,'Indications')||'').split('\n')[0]):'';return ind&&certainty(ind)==='documented'?{label:ind,date:o.date,src:o.refC}:null;}).filter(Boolean));
+    RECOGNISED.forEach(r=>{
+      outcomes.forEach(out=>{
+        if(!r.out.test(out.label))return;
+        if(r.pmh){if(r.exp.test(pmhText))rows.push({cls:'contributing',date:out.date,text:'Background ('+one(pmhText.match(new RegExp('[^;]*('+r.exp.source+')[^;]*','i'))[0].trim(),60)+') and '+lc(out.label)+': '+r.why,src:pmh?'ch:'+pmh.x.e.id:''});return;}
+        const e=onc.filter(x=>r.exp.test(x.modality)&&x.date<=out.date).slice(-1)[0];
+        if(e)rows.push({cls:'contributing',date:out.date,text:e.modality+' (record of '+fd(e.date)+', '+e.status+') before '+lc(out.label)+' ('+fd(out.date)+'): '+r.why,src:e.src});
+      });
+    });
+    const seen=new Set();
+    return rows.filter(r=>{const k=r.cls+'|'+norm(r.text);if(seen.has(k))return false;seen.add(k);return true;}).sort((a,b)=>String(a.date).localeCompare(String(b.date)));
+  }
+  // Paragraph 1: the course. Paragraph 2: now, and what to keep in mind.
+  function clinicalStory(c){
+    const ops=surgeryEvents(c).filter(o=>o.date&&o.date<=today()&&(o.procs.length||o.stoma.length));
+    const pmh=latestList(cases(c),'Past medical history');
+    const bg=pmh?pmh.lines.slice(0,3).map(x=>one(trimDot(x),90)).join('; '):'';
+    const s1=[];
+    const isStomaOp=o=>o.stoma.length||c.stomas.some(x=>isoDay(x.formed_date)===o.date||isoDay(x.reversal_date)===o.date);
+    const first=ops.findIndex(isStomaOp);
+    const earlier=first>0?ops.slice(0,first):[];
+    const course=first>0?ops.slice(first):ops;
+    if(bg||earlier.length)s1.push(lnk(pmh?'ch:'+pmh.x.e.id:opRef(earlier[0]),esc('Background: '+[bg,earlier.length?'earlier surgery: '+earlier.slice(-3).map(o=>opShort(o)+' ('+monthYear(o.date)+')').join('; '):''].filter(Boolean).join('; ')+'.')));
+    const sel=course.length>4?[course[0],...course.slice(-3)]:course;
+    const sname=x=>'Stoma '+(x.number||'')+' ('+[(fn('prettyStomaType')?global.prettyStomaType(x.type):x.type)||'type not recorded',x.location].filter(Boolean).join(', ')+')';
+    const join=a=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+' and '+a[a.length-1];
+    sel.forEach((o,i)=>{
+      const note=noteOf(o,c),ind=note?trimDot(String(sec(note,'Indications')||'').split('\n')[0]):'';
+      const f=note?trimDot(String(sec(note,'Operation findings')||sec(note,'Findings')||'').split('\n')[0]):'';
+      const formed=c.stomas.filter(x=>isoDay(x.formed_date)===o.date),closed=c.stomas.filter(x=>isoDay(x.reversal_date)===o.date),replaced=c.stomas.filter(x=>isoDay(x.superseded_date)===o.date);
+      const lead=i===0?'In '+monthYear(o.date)+' ('+fd(o.date)+')':(course.length>4&&i===1?'Later ('+fd(o.date)+')':gap(sel[i-1].date,o.date));
+      const stomaWords=[formed.length?'formation of '+join(formed.map(sname)):'',closed.length?'closure of '+join(closed.map(sname)):'',replaced.length?'replacement of '+join(replaced.map(sname)):''].filter(Boolean).join(' and ');
+      if(!o.procs.length){s1.push(lnk(opRef(o),esc(lead+', '+(stomaWords||uniq(o.stoma).join('; '))+'.')));return;}
+      const proc=opWords(o,c);
+      // The indication keeps its evidence label even when the arranged wording already names it.
+      const indPart=!ind?'':!norm(proc).includes(norm(ind))?' for '+esc(one(ind,110))+evb(certainty(ind)):evb(certainty(ind));
+      s1.push(lnk(opRef(o),esc(lead+', the patient underwent '+proc)+indPart
+        +(stomaWords?', with '+esc(stomaWords):'')+'.'+(f?' Operative findings: '+esc(one(f,130))+'.':'')));
+    });
+    if(course.length>4)s1.push('<span class="hs-none">'+(course.length-4)+' earlier operation'+(course.length-4===1?' is':'s are')+' in the full timeline.</span>');
+    const rel=clinicalRelationships(c);
+    rel.filter(r=>r.cls==='temporal').slice(-2).forEach(r=>s1.push(lnk(r.src,esc(r.text)+'.'+evb('temporal'))));
+    const onc=oncologyHistory(c);
+    if(onc.length){
+      const by=new Map();onc.forEach(x=>{if(!by.has(x.modality))by.set(x.modality,new Set());by.get(x.modality).add(x.status);});
+      s1.push(lnk(onc[onc.length-1].src,'Records mention '+esc([...by].map(([m,st])=>m+' ('+[...st].join(', ')+')').join('; '))+'.')+' Treatment delivery, timing and any relationship to complications require confirmation.');
+    }
+    rel.filter(r=>r.cls==='contributing').slice(-2).forEach(r=>s1.push(lnk(r.src,esc(cap(r.text))+'.'+evb('contributing'))));
+    // Now
+    const s2=[],p=c.p,now=c.stomas.filter(x=>x.present);
+    let hist=null;try{hist=fn('stomaApplianceHistory')?global.stomaApplianceHistory(c.p,c.rows,c.appts):null;}catch(e){hist=null;}
+    if(now.length)s2.push(lnk('panel:stomas','Currently '+(now.length===1?'one stoma':now.length+' stomas')+': '+esc(now.map(x=>{
+      const t=(fn('prettyStomaType')?global.prettyStomaType(x.type):x.type)||'type not recorded';const e=hist&&x.uid&&(hist.get(x.uid)||[])[0];const items=e?e.appliances.concat(e.accessories):[];
+      return lc(t)+(x.location?' ('+x.location+')':'')+(x.formed_date?', formed '+fd(x.formed_date)+' (day '+daysBetween(x.formed_date,today())+')':'')+(items.length?', using '+items.slice(0,3).join(', '):'');}).join('; '))+'.'));
+    else s2.push(c.stomas.length?'No stoma is present now ('+c.stomas.length+' recorded before).':'No stoma is recorded.');
+    const ep=(c.rows||[]).find(r=>r.kind==='episode'&&r.is_current&&!r.discharge_date);
+    if(p.is_inpatient||ep){const since=isoDay(p.inpatient_since)||(ep&&isoDay(ep.record_date));s2.push(lnk(ep?'rec:episode:'+ep.id:'panel:episodes','Inpatient'+((ep&&ep.ward)||p.inpatient_ward?' on '+esc((ep&&ep.ward)||p.inpatient_ward):'')+(since?' since '+fd(since)+' (day '+(daysBetween(since,today())+1)+')':'')+'.'));}
+    const open=(c.K&&c.K.comp||[]).filter(k=>k.status!=='resolved'&&k.text);
+    if(open.length)s2.push(lnk('panel:stomas','Open problems: '+esc(open.slice(0,4).map(k=>lc(k.text)+(k.date?' (since '+fd(k.date)+')':'')).join('; '))+'.'));
+    const series=c.K&&c.K.series||{},flagged=[];
+    MARKERS.forEach(m=>{const a=(series[m.k]||[]).filter(x=>x.d<=today()&&daysBetween(x.d,today())<=30);const l=a[a.length-1];if(l&&l.flag)flagged.push({m,l});});
+    if(flagged.length)s2.push('Recent flagged bloods: '+flagged.slice(0,4).map(x=>lnk('ch:'+x.l.id,esc(x.m.name+' '+val(x.l)+' ('+x.l.flag+', '+fd(x.l.d)+')'))).join('; ')+'.');
+    let watch=[];try{watch=watchPoints(c);}catch(e){watch=[];}
+    if(watch.length)s2.push('Considerations: '+watch.slice(0,3).map(w=>lnk(w.src,trimDot(w.html.replace(/<[^>]+>/g,'')).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch])))).join('; ')+'.');
+    else{const nx=(()=>{try{return nextList(c);}catch(e){return [];}})();if(nx.length)s2.push('Next: '+esc(nx.slice(0,2).map(x=>x.label+' '+x.value).join('; '))+'.');}
+    return {p1:s1.join(' '),p2:s2.join(' '),rel};
+  }
+  // Kept name: the summary, the copy text and the letters all use this.
+  function conciseCourse(c,bodyOnly=false){
+    const s=clinicalStory(c);
+    const body='<p class="hs-story-p">'+(s.p1||'Insufficient documented clinical history to summarise.')+'</p>'
+      +'<p class="hs-story-p">'+s.p2+'</p>'
+      +'<p class="hs-none hs-legend">Evidence: <span class="hs-evb hs-ev-doc">documented</span> stated in the record · <span class="hs-evb hs-ev-susp">clinical suspicion</span> · <span class="hs-evb hs-ev-contrib">possible contributing factor</span> recognised association, not established for this patient · <span class="hs-evb hs-ev-temp">temporal association only</span>. Sequence alone does not establish causation.</p>';
+    return bodyOnly?body:'<section class="hs-block hs-rationale"><h4>Clinical rationale — the story so far</h4>'+body+'</section>';
   }
   function render(){
     const h=st.host;if(!h||!document.body.contains(h))return;
@@ -1699,7 +1803,7 @@
       +(blocks.some(b=>b.present)?blocks.filter(b=>b.present).map(b=>'<article class="hs-stoma is-present"><h4><span'+link('stoma:'+b.slot)+'>'+esc(b.title)+'</span><span class="hs-stoma-st">'+esc(b.status)+'</span></h4>'+dl(b.lines)+'</article>').join(''):'<p class="hs-none">No active stoma identified in the available records.</p>')
       +'</section>'
       +'<details class="hs-block"><summary>Clinical intelligence &amp; supporting evidence</summary>'
-      +relationshipsHTML(built.c)+patternsHTML(built.c)+longitudinalHTML(built.c)+nursingAnalyticsHTML(built.c)+'</details>'
+      +relationshipsHTML(built.c)+oncologyHTML(built.c)+longitudinalHTML(built.c)+nursingAnalyticsHTML(built.c)+'</details>'
       +(blocks.some(b=>!b.present)?'<details class="hs-block"><summary>Historical stomas</summary>'+blocks.filter(b=>!b.present).map(b=>'<article class="hs-stoma is-closed"><h4><span'+link('stoma:'+b.slot)+'>'+esc(b.title)+'</span><span class="hs-stoma-st">'+esc(b.status)+'</span></h4>'+dl(b.lines)+'</article>').join('')+'</details>':'')
       +restShown.map(x=>'<details class="hs-block"><summary>'+esc(x[0])+'</summary>'+restHTML(x)+'</details>').join('')
       +'<details class="hs-block"><summary>Full clinical timeline &amp; source gaps</summary>'+built.sto.paras.map(p=>'<p><b>'+esc(p.head)+'</b> '+p.html+'</p>').join('')+(built.sto.gaps.length?'<p>Missing source records: '+esc(built.sto.gaps.join('; '))+'</p>':'')+'</details>'
