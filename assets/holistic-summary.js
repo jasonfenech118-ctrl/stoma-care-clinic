@@ -1601,6 +1601,40 @@
         (r.changes.length?'<ul>'+r.changes.map(x=>'<li><b>'+esc(x.marker)+'</b>: '+link('ch:'+x.before.id,fd(x.before.d)+' '+val(x.before))+' → '+link('ch:'+x.after.id,fd(x.after.d)+' '+val(x.after))+' (change '+esc((x.delta>0?'+':'')+String(x.delta)+' '+x.before.unit)+')</li>').join('')+'</ul>':'<p>No comparable paired results in the selected window.</p>')).join(''):'<p>No dated operations or registered complications available.</p>')+
       '<p class="hs-none">Missing paired results do not imply normal physiology. Other interventions, admissions and sampling differences may explain changes.</p></details>';
   }
+  // Match only explicit stoma UIDs; never match by stoma type or name.
+  function nursingObservations(c){
+    const K=c.K||storyContext(c),rows=[],teaching=[];
+    const reviewRef=r=>'rec:'+(r.src==='clinic'?'appointment:':'encounter:')+r.id;
+    const valid=d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&d<=today();
+    const skin=s=>s==='healthy'?'healthy':/^not healthy(?:\s|\(|$)/.test(s||'')?'not healthy':'';
+    if(K.H)K.H.forEach((evs,uid)=>{
+      const stoma=c.stomas.find(x=>x.uid&&String(x.uid)===String(uid));if(!stoma)return;
+      const changes=arr(evs).filter(e=>!e.first&&valid(day(e.date))&&(arr(e.added).length||arr(e.stopped).length)).sort((a,b)=>day(a.date).localeCompare(day(b.date)));
+      const observations=K.R.filter(r=>valid(r.d)).flatMap(r=>r.stomas.filter(x=>x.key===String(uid)&&skin(x.skin)).map(x=>({date:r.d,skin:skin(x.skin),src:reviewRef(r)})));
+      changes.forEach((e,i)=>{
+        const d=day(e.date),next=changes[i+1]?day(changes[i+1].date):'';
+        const before=observations.filter(x=>x.date<d&&daysBetween(x.date,d)<=30).slice(-1)[0];
+        const after=observations.find(x=>x.date>d&&daysBetween(d,x.date)<=30&&(!next||x.date<next));
+        rows.push({date:d,stoma:stomaName(stoma),added:arr(e.added),stopped:arr(e.stopped),before,after});
+      });
+    });
+    for(const r of K.R){
+      if(!valid(r.d)||!r.teaching)continue;
+      const items=arr(r.teaching.items).filter(i=>i&&i.key);
+      if(items.length)teaching.push({date:r.d,done:items.filter(i=>i.done===true).length,total:items.length,src:reviewRef(r)});
+    }
+    return {rows:rows.sort((a,b)=>b.date.localeCompare(a.date)),teaching};
+  }
+  function nursingAnalyticsHTML(c){
+    const n=nursingObservations(c);
+    const link=(src,label)=>'<span class="hs-link" tabindex="0" data-src="'+esc(src)+'">'+esc(label)+'</span>';
+    return '<details class="hs-block"><summary>Nursing interventions &amp; observed outcomes</summary>'+
+      '<p>Appliance changes are matched by stoma UID to assessed skin before and after the change (up to 30 days each side; same-day observations excluded). Follow-up is censored at the next recorded change. These comparisons do not establish effectiveness or causation.</p>'+
+      (n.rows.length?n.rows.slice(0,20).map(r=>'<h4>'+link('panel:appliances',fd(r.date)+' — '+r.stoma)+'</h4><p>'+esc([r.added.length?'Started: '+r.added.join(', '):'',r.stopped.length?'Stopped: '+r.stopped.join(', '):''].filter(Boolean).join('; '))+'</p><p>Skin: '+(r.before?link(r.before.src,fd(r.before.date)+' '+r.before.skin):'No eligible baseline')+' → '+(r.after?link(r.after.src,fd(r.after.date)+' '+r.after.skin):'No eligible follow-up')+'</p>').join(''):'<p>No eligible UID-linked appliance changes recorded.</p>')+
+      '<h4>Documented teaching milestones</h4>'+
+      (n.teaching.length?'<ul>'+n.teaching.slice(-10).reverse().map(t=>'<li>'+link(t.src,fd(t.date)+' — '+t.done+' of '+t.total+' checklist steps documented as achieved')+'</li>').join('')+'</ul>':'<p>No teaching checklist observations recorded.</p>')+
+      '<p class="hs-none">Checklist completion is not proof of independent self-care. Leakage frequency and wear time require separately structured observations.</p></details>';
+  }
   function conciseCourse(c){
     const pmh=latestList(cases(c),'Past medical history');
     const bg=pmh?pmh.lines.slice(0,4).map(x=>one(trimDot(x),100)).join('; '):'';
@@ -1655,6 +1689,7 @@
       +relationshipsHTML(built.c)
       +patternsHTML(built.c)
       +longitudinalHTML(built.c)
+      +nursingAnalyticsHTML(built.c)
       +(blocks.length?blocks.slice().sort((a,b)=>Number(b.present)-Number(a.present)).map(b=>'<article class="hs-stoma'+(b.present?' is-present':' is-closed')+'"><h4><span'+link('stoma:'+b.slot)+'>'+esc(b.title)+'</span><span class="hs-stoma-st">'+esc(b.status)+'</span></h4>'+dl(b.lines)+'</article>').join('')
         :'<section class="hs-block"><p class="hs-none">No stoma recorded yet.</p></section>')
       +restShown.map(x=>'<details class="hs-block"><summary>'+esc(x[0])+'</summary>'+restHTML(x)+'</details>').join('')
