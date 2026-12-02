@@ -103,7 +103,7 @@
       const m=t.match(/^(.*?)\s*·\s*(\d{2})\/(\d{2})\/(\d{4})$/);if(!m)return;
       const e=at(m[4]+'-'+m[3]+'-'+m[2]);e.procs.push(m[1]);if(x.e.source)e.by.push(x.e.source);if(x.e.title)e.ind.push(x.e.title);e.src.add('Case summaries');if(!e.refK)e.refK='ch:'+x.e.id;
     }));
-    c.hist.filter(e=>e.category==='consult').forEach(h=>{
+    c.hist.filter(e=>e.category==='consult'&&(sec(e,'Indications')||sec(e,'Operation findings'))).forEach(h=>{
       const e=at(h.entry_date),ind=sec(h,'Indications'),find=sec(h,'Operation findings')||sec(h,'Findings');
       if(h.title)e.procs.push(h.title);if(h.source)e.by.push(h.source);
       if(ind)e.ind.push(ind.split('\n')[0]);if(find)e.find.push(find.split('\n')[0]);e.src.add('Patient consultation');if(!e.refC)e.refC='ch:'+h.id;
@@ -1652,7 +1652,9 @@
         (stomas&&!norm(proc).includes(norm(stomas))?'; '+esc(one(stomas,100)):'')+'.'+(findings?' Operative findings: '+esc(findings)+'.':'')+'</span>';
     });
     const text=(bg?'Background: '+esc(bg)+'. ':'')+sentences.slice(0,Math.ceil(sentences.length/2)).join(' ');
-    const tail=sentences.slice(Math.ceil(sentences.length/2)).join(' ');
+    const mentions=patternCandidates(c).mentions;
+    const oncology=[...new Set(mentions.map(m=>m.code))];
+    const tail=[sentences.slice(Math.ceil(sentences.length/2)).join(' '),oncology.length?'Records also mention '+esc(oncology.join(', '))+'. Treatment delivery, timing and any relationship to complications require confirmation.':''].filter(Boolean).join(' ');
     const body='<p>'+(text||'Insufficient documented clinical history to summarise.')+'</p>'+
       (tail?'<p>'+tail+'</p>':'')+
       (ops.length>4?'<p class="hs-none">Earlier operations are available in the full timeline.</p>':'')+
