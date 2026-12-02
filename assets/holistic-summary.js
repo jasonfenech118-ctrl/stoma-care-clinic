@@ -1514,6 +1514,28 @@
     return {c,syn,secs,sto,watch,since,head,blocks:sb.blocks,rest};
   }
   // Compact clinical narrative; retain the complete source timeline separately.
+  // Explicit operative indications only; no inferred diagnosis from free text.
+  function clinicalRelationships(c){
+    const ops=surgeryEvents(c).filter(o=>o.date&&o.date<=today());
+    const rows=[];
+    for(const o of ops){
+      const proc=uniq(o.procs)[0]||o.stoma.join('; ');
+      if(!proc)continue;
+      // Case-summary admission titles are not necessarily operative indications.
+      const note=c.hist.find(h=>h.category==='consult'&&'ch:'+h.id===o.refC);
+      const indication=note?String(sec(note,'Indications')||'').split('\n')[0].trim():'';
+      if(indication)rows.push({date:o.date,from:indication,to:proc,kind:'Documented operative indication',src:o.refC});
+      const findings=note?String(sec(note,'Operation findings')||sec(note,'Findings')||'').split('\n')[0].trim():'';
+      if(findings)rows.push({date:o.date,from:findings,to:proc,kind:'Documented operative finding (not necessarily causal)',src:o.refC});
+    }
+    return rows;
+  }
+  function relationshipsHTML(c){
+    const rows=clinicalRelationships(c);
+    return '<details class="hs-block"><summary>Clinical relationships &amp; evidence ('+rows.length+')</summary>'+
+      (rows.length?'<ul>'+rows.map(r=>'<li class="hs-link" tabindex="0" data-src="'+esc(r.src)+'"><b>'+esc(fd(r.date))+' — '+esc(r.kind)+'</b><br>'+esc(r.from)+' → '+esc(r.to)+'</li>').join('')+'</ul>':'<p>No explicit operative indications or findings extracted from operation notes. This does not establish absence of complications.</p>')+
+      '<p class="hs-none">Potential contributing factors require clinical review. No causal inference or risk prediction is made automatically.</p></details>';
+  }
   function conciseCourse(c){
     const pmh=latestList(cases(c),'Past medical history');
     const bg=pmh?pmh.lines.slice(0,4).map(x=>one(trimDot(x),100)).join('; '):'';
@@ -1521,7 +1543,8 @@
     const selected=ops.length>4?[ops[0],...ops.slice(-3)]:ops;
     const sentences=selected.map(o=>{
       const proc=one(uniq(o.procs)[0]||o.stoma.join('; '),150);
-      const ind=one(uniq(o.ind)[0]||'',100);
+      const note=c.hist.find(h=>h.category==='consult'&&'ch:'+h.id===o.refC);
+      const ind=one(note?String(sec(note,'Indications')||'').split('\n')[0].trim():'',100);
       const stomas=uniq(o.stoma).join('; ');
       return '<span class="hs-link" tabindex="0" data-src="'+esc(opRef(o)||'panel:stomas')+'">'+
         'On '+esc(fd(o.date))+', the patient underwent '+esc(proc)+
@@ -1548,6 +1571,7 @@
     const restShown=rest.filter(([,lines])=>lines.length);
     // The same, as plain text for 📋 Copy summary.
     st.plain=[head.who,...head.lines.map(l=>l.k+': '+l.text)].filter(Boolean).join('\n')+'\n\n'
+      +'CLINICAL RATIONALE\n'+txt(conciseCourse(built.c))+'\n\n'
       +(watch.length?'WATCH-POINTS\n'+watch.map(x=>'- '+txt(x.html)).join('\n')+'\n\n':'')
       +blocks.map(b=>b.title.toUpperCase()+' — '+b.status+'\n'+b.lines.map(l=>'  '+l.k+': '+l.text).join('\n')).join('\n\n')+'\n\n'
       +restShown.map(([t,lines])=>t.toUpperCase()+'\n'+lines.map(l=>'- '+(l.k&&t==='Related operations'?l.k+': ':'')+l.text).join('\n')).join('\n\n')
@@ -1563,6 +1587,7 @@
       +'<section class="hs-head">'+(head.who?'<div class="hs-who">'+esc(head.who)+'</div>':'')+dl(head.lines)+'</section>'
       +watchHTML(watch)
       +conciseCourse(built.c)
+      +relationshipsHTML(built.c)
       +(blocks.length?blocks.slice().sort((a,b)=>Number(b.present)-Number(a.present)).map(b=>'<article class="hs-stoma'+(b.present?' is-present':' is-closed')+'"><h4><span'+link('stoma:'+b.slot)+'>'+esc(b.title)+'</span><span class="hs-stoma-st">'+esc(b.status)+'</span></h4>'+dl(b.lines)+'</article>').join('')
         :'<section class="hs-block"><p class="hs-none">No stoma recorded yet.</p></section>')
       +restShown.map(x=>'<details class="hs-block"><summary>'+esc(x[0])+'</summary>'+restHTML(x)+'</details>').join('')
