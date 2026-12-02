@@ -1134,13 +1134,16 @@
   }
   function openSource(src){
     src=String(src||'');const i=src.indexOf(':'),t=i<0?src:src.slice(0,i),v=i<0?'':src.slice(i+1);
-    const CH=global.ClinicalHistory,p=st.patient||{};
+    const context=data();if(!context||!st.built||String(st.built.c.p.id)!==st.pid)return;
+    const CH=global.ClinicalHistory,p=context.p,sourcePid=st.pid;
+    if(t==='ch'&&!context.hist.some(e=>String(e.id)===v))return;
     hideTip(true);
     if(t==='ch'){if(CH&&CH.reveal&&CH.reveal(v))return;}
     if(t==='cat'){if(CH&&CH.revealCategory)CH.revealCategory(v);return;}
     if(t==='rec'){
       if(fn('patientDashboardOpen'))global.patientDashboardOpen('history');
       setTimeout(()=>{
+        if(sourcePid!==st.pid||!data())return;
         const esc2=global.CSS&&CSS.escape?CSS.escape(v):v.replace(/"/g,'\\"');
         const el=document.querySelector('#pd-history tr[data-rec="'+esc2+'"]');
         if(!flash(el)&&/^encounter:/.test(v)&&fn('openEncounter'))global.openEncounter(p.id,v.slice(10));
