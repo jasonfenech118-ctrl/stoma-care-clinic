@@ -47,6 +47,24 @@ try {
  assert.equal(await page.locator('.hs-stoma.is-closed:visible').count(),0);
  await page.getByText('Historical stomas',{exact:true}).click();
  assert.equal(await page.locator('.hs-stoma.is-closed:visible').count(),2);
+ await page.evaluate(()=>{
+ window.patientStomaList=()=>[];
+ window.ClinicalHistory.entries=()=>[
+ {id:'a',category:'surgery',entry_date:'2026-04-01',title:'Pelvic exenteration'},
+ {id:'b',category:'consult',entry_date:'2026-05-01',title:'Chemotherapy declined',result:'Oncology review'},
+ {id:'c',category:'consult',entry_date:'2026-06-01',title:'Small bowel resection',result:'§ Indications\nEnterocutaneous fistula'},
+ {id:'d',category:'consult',entry_date:'2026-06-08',title:'Re-laparotomy',result:'§ Indications\nAnastomotic leak'},
+ {id:'e',category:'surgery',entry_date:'2027-01-01',title:'Future operation'}
+ ];
+ window.HolisticSummary.render();
+ });
+ const clinical=await page.locator('.hs-block').filter({has:page.getByRole('heading',{name:'Clinical rationale — the story so far',exact:true})}).first().innerText();
+ assert.ok(clinical.indexOf('Pelvic exenteration')<clinical.indexOf('Small bowel resection'));
+ assert.ok(clinical.indexOf('Small bowel resection')<clinical.indexOf('Re-laparotomy'));
+ assert.match(clinical,/Enterocutaneous fistula/);
+ assert.match(clinical,/Anastomotic leak/);
+ assert.doesNotMatch(clinical,/Future operation|underwent Chemotherapy declined/);
+ assert.match(clinical,/Treatment delivery, timing and any relationship to complications require confirmation/);
  assert.deepEqual(errors,[]);
  console.log('Synthetic browser integration checks passed');
 } finally {await browser.close();}
