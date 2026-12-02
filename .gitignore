@@ -3,3 +3,6 @@
 import-report/
 tools/import/__pycache__/
 supabase/.temp/
+
+# Test tooling installed by CI / locally (never committed).
+node_modules/

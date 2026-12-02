@@ -1,49 +1,34 @@
-name: Workspace prototype browser tests
+name: Stoma Roster 2027 browser tests
+# Real Chromium (Playwright) against synthetic data only — Supabase is replaced
+# by tests/workspace-2027/sbstub.js, so no test ever reaches the real database.
 on:
   pull_request:
     paths:
-      - 'prototypes/workspace-2027.html'
+      - 'prototypes/**'
+      - 'assets/workspace-2027/**'
+      - 'assets/roster-version.js'
+      - 'assets/account.js'
+      - 'assets/op-summary.js'
+      - 'index.html'
+      - 'tests/workspace-2027/**'
       - '.github/workflows/workspace-preview-tests.yml'
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
   browser:
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-node@v4
         with:
-          python-version: '3.12'
-      - run: pip install playwright==1.51.0
-      - run: python -m playwright install --with-deps chromium
-      - name: Test isolated prototype
-        run: |
-          python - <<'PY'
-          from pathlib import Path
-          from playwright.sync_api import sync_playwright, expect
-          with sync_playwright() as p:
-              browser = p.chromium.launch()
-              page = browser.new_page(viewport={"width":1280,"height":800}, reduced_motion="reduce")
-              errors = []
-              page.on("pageerror", lambda e: errors.append(str(e)))
-              page.goto(Path("prototypes/workspace-2027.html").resolve().as_uri())
-              expect(page.locator(".tile")).to_have_count(6)
-              for i in range(6):
-                  page.locator(f'[data-tile-id="{i}"] .open').click()
-                  expect(page.locator(".panel")).to_be_visible()
-                  page.get_by_role("button", name="← Dashboard", exact=True).click()
-              page.locator("#edit").click()
-              page.get_by_role("button", name="Move Patient registry later", exact=True).click()
-              assert page.locator(".tile").first.get_attribute("data-tile-id") == "1"
-              page.reload()
-              assert page.locator(".tile").first.get_attribute("data-tile-id") == "1"
-              page.locator("#reset").click()
-              assert page.locator(".tile").first.get_attribute("data-tile-id") == "0"
-              for width in [320,390,768,1024,1920]:
-                  page.set_viewport_size({"width":width,"height":800})
-                  assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
-              assert not errors, errors
-              browser.close()
-          PY
+          node-version: '20'
+      - name: Install Playwright (pinned)
+        run: npm install --no-save --no-package-lock playwright@1.51.0
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Browser tests
+        run: node tests/workspace-2027/run.cjs
