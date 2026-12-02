@@ -1,0 +1,8 @@
+# Motion design requirements
+- 120–180 ms press feedback, 180–250 ms colour changes, 250–350 ms panel transitions. Prefer transform and opacity. Use SVG rotation or compatible path interpolation for true icon morphs; use crossfade when paths are incompatible.
+- Include menu-to-close, plus-to-cross, chevron rotation, favourite fill, save pending/success/error, lock states, notification expansion, segmented controls, skeletons, drawers, command palette, shared-element transitions, drag previews, snap-to-grid and undo for safe reversible layout changes.
+- Use motion sparingly; never animate clinical warnings away or obscure text. Critical alerts persist until appropriately resolved. Respect reduced motion, keyboard navigation, focus restoration, contrast and touch targets. No colour-only status.
+- Save success only after backend confirmation; error and retry must preserve input. No optimistic clinical writes unless explicitly validated and reconciled. No sensitive information in notifications outside authorised context.
+- Use a central icon registry (e.g. Lucide if compatible with existing stack), consistent stroke and accessible labels. Inventory all existing routes, controls and permissions, including mobile and hidden states. Produce a mapping and verify parity before release.
+- Add tests for reduced motion, keyboard and touch, pending/error/success, responsive layout, permissions and regression. Use synthetic data. Do not deploy without approval.
+- Gallery implements eight reference patterns; shared-element transitions, true arbitrary path morphs, workflow snapping, full icon inventory and production integrations are requirements for Claude, not completed features in this gallery.
