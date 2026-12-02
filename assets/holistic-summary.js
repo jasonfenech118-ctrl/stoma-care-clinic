@@ -1307,8 +1307,6 @@
     const ep=(c.P||[]).find(x=>x.open),ward=ep&&ep.eps[0]?(ep.eps[0].ward||p.inpatient_ward||''):'';
     const stomas=c.stomas.filter(x=>x.present).map(stomaName);
     // The story: the latest admission and what has happened since (one page).
-    const paras=sto.paras.filter(x=>x.head!=='Background'&&x.head!=='Next');
-    let from=paras.map(x=>x.head).reduce((a,h,i)=>/· (Admission|Operation)$/.test(h)?i:a,-1);
     const story=pr.story?[{head:'Clinical rationale',html:conciseCourse(c,true)}]:[];
     return {c,p,name,age,ward,stomas,syn,story,watch:pr.watch?B0.watch:[],since:pr.since?B0.since:null,next:sto.paras.find(x=>x.head==='Next')};
   }
@@ -1366,7 +1364,7 @@
       +'<label><input type="radio" name="hs-pr-kind" value="referral"'+(pr.kind==='referral'?' checked':'')+'> Referral letter</label></div>'
       +'<div id="hs-pr-refbox"'+(pr.kind==='referral'?'':' hidden')+'><div class="fg"><label for="hs-pr-to">To</label><input id="hs-pr-to" value="'+esc(pr.to)+'" placeholder="e.g. Dietitian, Mater Dei Hospital"></div>'
       +'<div class="fg"><label for="hs-pr-why">Reason for referral</label><textarea id="hs-pr-why" rows="2" placeholder="e.g. high ileostomy output — dietary advice">'+esc(pr.why)+'</textarea></div></div>'
-      +'<div class="hs-pr-row"><label><input type="checkbox" id="hs-pr-watch"'+(pr.watch?' checked':'')+'> Watch-points</label><label><input type="checkbox" id="hs-pr-since"'+(pr.since?' checked':'')+'> Since the last clinic visit</label><label><input type="checkbox" id="hs-pr-story"'+(pr.story?' checked':'')+'> Clinical course (latest admission and since)</label></div>'
+      +'<div class="hs-pr-row"><label><input type="checkbox" id="hs-pr-watch"'+(pr.watch?' checked':'')+'> Watch-points</label><label><input type="checkbox" id="hs-pr-since"'+(pr.since?' checked':'')+'> Since the last clinic visit</label><label><input type="checkbox" id="hs-pr-story"'+(pr.story?' checked':'')+'> Concise clinical rationale</label></div>'
       +'<div class="hs-pr-preview" id="hs-pr-preview" aria-label="Preview"></div>'
       +'<div class="mact"><button class="btn-cancel" onclick="closeModal()">Close</button><button class="btn-save" onclick="HolisticSummary._prCopy(this)">📋 Copy text</button>'
       +'<button class="btn-save" onclick="HolisticSummary._prEmail()">📧 Email</button><button class="btn-save" onclick="HolisticSummary._prPrint()">🖨 Print / PDF</button></div>';
