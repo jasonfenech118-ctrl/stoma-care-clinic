@@ -1672,7 +1672,7 @@
     st.plain=[head.who,...head.lines.map(l=>l.k+': '+l.text)].filter(Boolean).join('\n')+'\n\n'
       +'CLINICAL RATIONALE\n'+txt(conciseCourse(built.c))+'\n\n'
       +(watch.length?'WATCH-POINTS\n'+watch.map(x=>'- '+txt(x.html)).join('\n')+'\n\n':'')
-      +blocks.map(b=>b.title.toUpperCase()+' — '+b.status+'\n'+b.lines.map(l=>'  '+l.k+': '+l.text).join('\n')).join('\n\n')+'\n\n'
+      +blocks.slice().sort((a,b)=>Number(b.present)-Number(a.present)).map(b=>b.title.toUpperCase()+' — '+b.status+'\n'+b.lines.map(l=>'  '+l.k+': '+l.text).join('\n')).join('\n\n')+'\n\n'
       +restShown.map(([t,lines])=>t.toUpperCase()+'\n'+lines.map(l=>'- '+(l.k&&t==='Related operations'?l.k+': ':'')+l.text).join('\n')).join('\n\n')
       +(since?'\n\nSINCE THE LAST CLINIC VISIT ('+fd(since.from)+')\n'+(since.items.length?since.items.map(x=>'- '+txt(x.html)).join('\n'):'Nothing new recorded since then.'):'');
     const restHTML=([t,lines])=>'<section class="hs-block"><h4>'+esc(t)+'</h4>'
@@ -1684,20 +1684,21 @@
       +'<button type="button" class="psm-btn" onclick="HolisticSummary.copy(this)">📋 Copy summary</button>'
       +'<button type="button" class="psm-btn" onclick="HolisticSummary.print()">🖨 Print / send</button></div>'
       +'<section class="hs-head">'+(head.who?'<div class="hs-who">'+esc(head.who)+'</div>':'')+dl(head.lines)+'</section>'
-      +watchHTML(watch)
       +conciseCourse(built.c)
-      +relationshipsHTML(built.c)
-      +patternsHTML(built.c)
-      +longitudinalHTML(built.c)
-      +nursingAnalyticsHTML(built.c)
-      +(blocks.length?blocks.slice().sort((a,b)=>Number(b.present)-Number(a.present)).map(b=>'<article class="hs-stoma'+(b.present?' is-present':' is-closed')+'"><h4><span'+link('stoma:'+b.slot)+'>'+esc(b.title)+'</span><span class="hs-stoma-st">'+esc(b.status)+'</span></h4>'+dl(b.lines)+'</article>').join('')
-        :'<section class="hs-block"><p class="hs-none">No stoma recorded yet.</p></section>')
+      +watchHTML(watch)
+      +'<section class="hs-block"><h4>Current stoma status</h4>'
+      +(blocks.some(b=>b.present)?blocks.filter(b=>b.present).map(b=>'<article class="hs-stoma is-present"><h4><span'+link('stoma:'+b.slot)+'>'+esc(b.title)+'</span><span class="hs-stoma-st">'+esc(b.status)+'</span></h4>'+dl(b.lines)+'</article>').join(''):'<p class="hs-none">No active stoma identified in the available records.</p>')
+      +'</section>'
+      +'<details class="hs-block"><summary>Clinical intelligence &amp; supporting evidence</summary>'
+      +relationshipsHTML(built.c)+patternsHTML(built.c)+longitudinalHTML(built.c)+nursingAnalyticsHTML(built.c)+'</details>'
+      +(blocks.some(b=>!b.present)?'<details class="hs-block"><summary>Historical stomas</summary>'+blocks.filter(b=>!b.present).map(b=>'<article class="hs-stoma is-closed"><h4><span'+link('stoma:'+b.slot)+'>'+esc(b.title)+'</span><span class="hs-stoma-st">'+esc(b.status)+'</span></h4>'+dl(b.lines)+'</article>').join('')+'</details>':'')
       +restShown.map(x=>'<details class="hs-block"><summary>'+esc(x[0])+'</summary>'+restHTML(x)+'</details>').join('')
       +'<details class="hs-block"><summary>Full clinical timeline &amp; source gaps</summary>'+built.sto.paras.map(p=>'<p><b>'+esc(p.head)+'</b> '+p.html+'</p>').join('')+(built.sto.gaps.length?'<p>Missing source records: '+esc(built.sto.gaps.join('; '))+'</p>':'')+'</details>'
       +(!restShown.some(([t])=>t==='Follow-up')&&since?'<section class="hs-block"><h4>Follow-up</h4>'+sinceHTML(since)+'</section>':'')
       +(!restShown.some(([t])=>t==='Bloods & investigations')&&built.c.hist.some(e=>e.category==='lab')?'<section class="hs-block"><h4>Bloods &amp; investigations</h4>'+trendsShell(built.c)+'</section>':'')
       +'</div>';
     bindLinks(h);bindCharts(h);drawCharts();
+    h.querySelectorAll('details').forEach(el=>el.addEventListener('toggle',()=>{if(el.open)requestAnimationFrame(()=>drawCharts());}));
   }
   function mount(host,patient){
     if(!host||!patient)return;
