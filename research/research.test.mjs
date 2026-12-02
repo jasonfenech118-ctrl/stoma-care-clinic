@@ -18,3 +18,16 @@ test('planned radiotherapy is only a mention',()=>{const r=validate(extract([{..
 test('negated complication requires review',()=>{const r=extractClinical({...scope,clinicalRecords:[{id,patient_id:patientId,record_date:'2026-01-12',updated_at:lab.updated_at,title:'No evidence of anastomotic leak'}]});const v=validate(r.candidates);assert.equal(v.review[0].candidate.code,'anastomotic_leak_mention');assert.ok(v.review[0].warnings.includes('confirm_actual_occurrence_and_negation'))});
 test('validation rejects foreign scope and invalid evidence',()=>{const c=extract([lab]).candidates[0];assert.equal(validate([{...c,subject_id:patientId},{...c,evidence:null}]).rejected.length,2)});
 test('validation flags unknown stoma',()=>{const c=extract([lab]).candidates[0];assert.ok(validate([{...c,stoma_uid:'DEMO'}]).review[0].warnings.includes('unknown_stoma_identifier'))});
+
+import {prepareReview} from './pipeline.mjs';
+test('unified pipeline combines sources without confirming mentions',()=>{
+ const r=prepareReview({...scope,patient:{id:patientId},history:[lab,lab,{...lab,patient_id:subjectId}],clinicalRecords:[{id,patient_id:patientId,record_date:'2026-01-12',updated_at:lab.updated_at,title:'No evidence of anastomotic leak'}]});
+ assert.equal(r.review.length,2);
+ assert.equal(r.diagnostics.historySkipped,1);
+ assert.ok(r.review.every(x=>x.candidate.verification==='unverified'));
+ assert.ok(r.review.some(x=>x.candidate.code==='anastomotic_leak_mention'));
+});
+test('unified pipeline rejects mismatched patient and invalid collections',()=>{
+ assert.throws(()=>prepareReview({...scope,patient:{id:subjectId}}),/scope mismatch/);
+ assert.throws(()=>prepareReview({...scope,patient:{id:patientId},history:null}),/Invalid source collection/);
+});
