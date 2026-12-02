@@ -142,6 +142,23 @@ try {
  const popup=await popupPromise;
  assert.match(await popup.locator('body').innerText(),/Anastomotic leak/i);
  await popup.close();
+ await page.evaluate(()=>{
+ window.clrState.patient={id:'second-demo',first_name:'Second',surname:'Synthetic'};
+ window.HolisticSummary.mount(document.querySelector('#host'),{id:'third-demo'});
+ });
+ assert.match(await page.locator('#host').innerText(),/summary unavailable/i);
+ assert.doesNotMatch(await page.locator('#host').innerText(),/Anastomotic leak/);
+ assert.equal(await page.locator('#hs-pr-preview').count(),0);
+ await page.evaluate(()=>{
+ window.clrState.patient={id:'third-demo',first_name:'Third',surname:'Synthetic'};
+ window.ClinicalHistory.entries=()=>[{id:'new-op',category:'surgery',entry_date:'2026-11-20',title:'End colostomy formation'}];
+ document.dispatchEvent(new Event('clinical-history:changed'));
+ });
+ await page.getByText('End colostomy formation',{exact:false}).first().waitFor();
+ assert.doesNotMatch(await page.locator('#host').innerText(),/Anastomotic leak/);
+ await page.evaluate(()=>window.HolisticSummary.print());
+ assert.doesNotMatch(await page.locator('#hs-pr-preview').innerText(),/Synthetic dietitian|Anastomotic leak/);
+ assert.match(await page.locator('#hs-pr-preview').innerText(),/Third Synthetic/);
  assert.deepEqual(errors,[]);
  console.log('Synthetic browser integration checks passed');
 } finally {await browser.close();}
