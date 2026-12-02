@@ -126,6 +126,22 @@ try {
  assert.match(await preview.textContent(),/Anastomotic leak/i);
  await page.locator('#hs-pr-story').uncheck();
  assert.equal(await preview.getByRole('heading',{name:'Clinical rationale',exact:true}).count(),0);
+ await page.locator('#hs-pr-story').check();
+ await page.evaluate(()=>{
+ Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async t=>{window.copiedLetter=t;}}});
+ window.openMailtoLink=url=>{window.draftUrl=url;};
+ });
+ await page.evaluate(()=>window.HolisticSummary._prCopy());
+ assert.match(await page.evaluate(()=>window.copiedLetter),/Anastomotic leak/i);
+ await page.evaluate(()=>window.HolisticSummary._prEmail());
+ const draft=await page.evaluate(()=>window.draftUrl);
+ assert.match(decodeURIComponent(draft),/Stoma care referral/);
+ assert.match(decodeURIComponent(draft),/Synthetic dietitian/);
+ const popupPromise=page.waitForEvent('popup');
+ await page.evaluate(()=>window.HolisticSummary._prPrint());
+ const popup=await popupPromise;
+ assert.match(await popup.locator('body').innerText(),/Anastomotic leak/i);
+ await popup.close();
  assert.deepEqual(errors,[]);
  console.log('Synthetic browser integration checks passed');
 } finally {await browser.close();}
