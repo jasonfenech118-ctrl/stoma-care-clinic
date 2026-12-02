@@ -65,6 +65,22 @@ try {
  assert.match(clinical,/Anastomotic leak/);
  assert.doesNotMatch(clinical,/Future operation|underwent Chemotherapy declined/);
  assert.match(clinical,/Treatment delivery, timing and any relationship to complications require confirmation/);
+ await page.evaluate(()=>{
+ window.patientStomaList=()=>[{uid:'a',slot:1,number:1,type:'End ileostomy',present:true,formed_date:'2026-01-01'}];
+ window.stomaApplianceHistory=()=>new Map([['a',[{date:'2026-11-10',appliances:['New pouch'],accessories:[],added:['New pouch'],stopped:['Old pouch']}]]]);
+ window.VisitStomaReview={rowsOf:x=>x};
+ window.clrState.appts=[
+ {id:'baseline',status:'attended',appt_date:'2026-11-08',stoma_assessment:[{uid:'a',skin:{status:'Not healthy'}}]},
+ {id:'unlinked',status:'attended',appt_date:'2026-11-11',stoma_assessment:[{type:'a',skin:{status:'Not healthy'}}]},
+ {id:'followup',status:'attended',appt_date:'2026-11-12',stoma_assessment:[{uid:'a',skin:{status:'Healthy'}}]}
+ ];
+ window.HolisticSummary.render();
+ });
+ const nursing=page.locator('details').filter({has:page.locator('summary').getByText('Nursing interventions & observed outcomes',{exact:true})}).last();
+ const nursingText=await nursing.textContent();
+ assert.match(nursingText,/08\/11\/2026 not healthy/);
+ assert.match(nursingText,/12\/11\/2026 healthy/);
+ assert.doesNotMatch(nursingText,/11\/11\/2026 not healthy/);
  assert.deepEqual(errors,[]);
  console.log('Synthetic browser integration checks passed');
 } finally {await browser.close();}
