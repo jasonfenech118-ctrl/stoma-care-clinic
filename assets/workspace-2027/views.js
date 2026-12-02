@@ -1,0 +1,291 @@
+/* ───────────────────────────────────────────────────────────────────────────
+   Stoma Roster 2027 — the six workspaces and the dashboard card summaries.
+   Read-only views over WSData. Patient data is only ever put on the page as
+   text (textContent), never as HTML. Each workspace links to the place in the
+   current version where the same record is changed.
+   ─────────────────────────────────────────────────────────────────────────── */
+window.WSViews=(()=>{
+  'use strict';
+  const U=()=>WSData.util;
+  /* ---------- tiny DOM helper (text only) ---------- */
+  function h(tag,attrs,...kids){
+    const el=document.createElement(tag);
+    if(attrs)for(const [k,v] of Object.entries(attrs)){
+      if(v==null||v===false)continue;
+      if(k==='class')el.className=v;else if(k==='text')el.textContent=v;
+      else if(k.startsWith('on')&&typeof v==='function')el.addEventListener(k.slice(2),v);
+      else if(k==='dataset')Object.assign(el.dataset,v);else el.setAttribute(k,v===true?'':String(v));
+    }
+    kids.flat(Infinity).forEach(c=>{if(c==null||c===false)return;el.append(c.nodeType?c:document.createTextNode(String(c)));});
+    return el;
+  }
+  const btn=(label,fn,cls,attrs)=>h('button',Object.assign({type:'button',class:'ws-btn '+(cls||''),onclick:fn},attrs||{}),label);
+  const chip=(t,tone)=>h('span',{class:'ws-chip'+(tone?' is-'+tone:'')},t);
+  const loading=t=>h('p',{class:'ws-note',role:'status'},t||'Loading…');
+  const empty=t=>h('p',{class:'ws-empty'},t);
+  const fail=e=>h('p',{class:'ws-alert',role:'alert'},'Could not load this from the database: '+String(e&&e.message||e));
+  const section=(title,body,open)=>h('details',{class:'ws-section',open:open!==false},h('summary',null,title),h('div',{class:'ws-body'},body));
+  const dl=pairs=>h('dl',{class:'ws-dl'},pairs.filter(p=>p[1]!=null&&p[1]!=='').map(([k,v])=>[h('dt',null,k),h('dd',null,v)]));
+  // Fill `host` when the promise resolves (or show the error).
+  function later(host,promise,draw){host.replaceChildren(loading());promise.then(v=>{host.replaceChildren(...[].concat(draw(v)));}).catch(e=>{if(String(e&&e.message)==='stale')return;host.replaceChildren(fail(e));});return host;}
+  const stomaChips=p=>p._stomas.length?p._stomas.map(s=>chip((s.type||'Type not recorded')+(s.present?'':s.superseded?' · replaced':' · closed'),s.present?'accent':'')):[chip('No stoma recorded')];
+  const latestFormed=p=>p._stomas.reduce((a,s)=>s.formed>a?s.formed:a,'');
+  const staffName=(list,id)=>{const s=list.find(x=>String(x.id)===String(id));return s?(s.full_name||s.name||''):'';};
+  const APPT={attended:['Attended','good'],did_not_attend:['Did not attend','bad'],cancelled:['Cancelled','warn'],booked:['Booked','accent']};
+  const apptChip=s=>{const a=APPT[s]||[String(s||'—'),''];return chip(a[0],a[1]);};
+  const patientLink=(ctx,p)=>h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:()=>ctx.openPatient(p.id),'aria-label':'Open the patient workspace for '+p._name},p._name);
+  const currentLink=(ctx,label,hash)=>h('a',{class:'ws-link',href:ctx.currentUrl(hash)},label);
+
+  /* ---------- dashboard cards ---------- */
+  const CARDS={
+    registry:{icon:'👥',title:'Patient registry',meta:'Every patient, their stomas and follow-up status.',
+      stats:async()=>{const {rows}=await WSData.patients();return [['Patients',rows.length],['Active follow-up',rows.filter(p=>p._status==='Active follow-up').length],['Stoma present',rows.filter(p=>p._stomas.some(s=>s.present)).length]];}},
+    handover:{icon:'🏥',title:'Clinical handover',meta:'Inpatients, ward and bed, outstanding nursing actions.',
+      stats:async()=>{const {rows}=await WSData.patients();const inp=rows.filter(p=>p.is_inpatient);
+        return [['Inpatients',inp.length],['Schedule 5 not done',inp.filter(p=>!String(p.schedule_five_permit||'').trim()).length],['Letter not done',inp.filter(p=>!String(p.discharge_letter||'').trim()).length]];}},
+    appointments:{icon:'📅',title:'Appointments',meta:'Clinic day, awaiting appointments, cancellations, sitings.',
+      stats:async()=>{const {rows}=await WSData.appointments();const t=U().today(),wk=U().addDays(t,7);
+        return [['Today',rows.filter(a=>U().iso(a.appt_date)===t&&a.status!=='cancelled').length],['Next 7 days',rows.filter(a=>{const d=U().iso(a.appt_date);return d>t&&d<=wk&&a.status!=='cancelled';}).length]];}},
+    intelligence:{icon:'📊',title:'Clinical Intelligence & Research',meta:'13 categories with defined metrics, filters and drill-down.',
+      stats:async()=>{const {rows}=await WSData.patients();const y=String(new Date().getFullYear());const st=rows.flatMap(p=>p._stomas);
+        return [['Formed '+y,st.filter(s=>s.formed.startsWith(y)).length],['Closed '+y,st.filter(s=>s.reversal.startsWith(y)).length]];}},
+    holistic:{icon:'🩺',title:'Holistic patient summary',meta:'One patient: stomas, timeline, episodes, appliances, letters, follow-up.',
+      stats:async ctx=>[['Recently opened',ctx.recent().length]]},
+    service:{icon:'🧭',title:'Service management',meta:'Workload today and this week, waiting and data quality.',
+      stats:async()=>{const [{rows:pt},{rows:ap}]=await Promise.all([WSData.patients(),WSData.appointments()]);const t=U().today(),from=U().addDays(t,-30);
+        const a=ap.filter(x=>{const d=U().iso(x.appt_date);return d>=from&&d<=t;});const att=a.filter(x=>x.status==='attended').length,dna=a.filter(x=>x.status==='did_not_attend').length;
+        return [['Inpatients',pt.filter(p=>p.is_inpatient).length],['DNA 30 days',att+dna?Math.round(100*dna/(att+dna))+'%':'—']];}}
+  };
+
+  /* ---------- 1. Patient registry ---------- */
+  function registry(ctx,state){
+    const st=Object.assign({q:'',status:'',stoma:'',consultant:'',sort:'name',page:0},state||{});
+    const list=h('div',{class:'ws-table-wrap'}),count=h('p',{class:'ws-note',role:'status','aria-live':'polite'}),pager=h('div',{class:'ws-pager'});
+    const q=h('input',{type:'search',placeholder:'Search name, ID card, consultant or locality','aria-label':'Search patients',value:st.q});
+    const status=h('select',{'aria-label':'Follow-up status'},h('option',{value:''},'All statuses'),['Active follow-up','Reversed','Deceased','Discharged'].map(s=>h('option',{value:s,selected:st.status===s},s)));
+    const stoma=h('select',{'aria-label':'Stoma'},h('option',{value:''},'Any stoma'),h('option',{value:'present',selected:st.stoma==='present'},'Stoma present'),h('option',{value:'none',selected:st.stoma==='none'},'No stoma present'));
+    const cons=h('select',{'aria-label':'Consultant'},h('option',{value:''},'All consultants'));
+    const sort=h('select',{'aria-label':'Sort'},h('option',{value:'name'},'Sort: surname'),h('option',{value:'surgery',selected:st.sort==='surgery'},'Sort: latest surgery'));
+    let rows=[];
+    function draw(){
+      const t=st.q.trim().toLowerCase();
+      let r=rows.filter(p=>(!t||p._search.includes(t))&&(!st.status||(st.status==='Discharged'?/discharg|gozo|overseas/i.test(p._status):p._status===st.status))
+        &&(!st.stoma||(st.stoma==='present')===p._stomas.some(s=>s.present))&&(!st.consultant||String(p.consultant||'').trim()===st.consultant));
+      if(st.sort==='surgery')r=r.slice().sort((a,b)=>latestFormed(b).localeCompare(latestFormed(a)));
+      const per=50,pages=Math.max(1,Math.ceil(r.length/per));st.page=Math.min(st.page,pages-1);
+      count.textContent=r.length+' of '+rows.length+' patients';
+      list.replaceChildren(r.length?h('table',{class:'ws-table'},h('thead',null,h('tr',null,['Patient','ID card','Stomas','Consultant','Latest surgery','Status'].map(c=>h('th',{scope:'col'},c)))),
+        h('tbody',null,r.slice(st.page*per,st.page*per+per).map(p=>h('tr',{class:'ws-row',tabindex:'0',onclick:()=>ctx.openPatient(p.id),onkeydown:e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();ctx.openPatient(p.id);}}},
+          h('td',null,h('strong',null,p._name)),h('td',null,p.id_card||''),h('td',null,stomaChips(p)),h('td',null,p.consultant||''),h('td',null,U().fmt(latestFormed(p))),h('td',null,p._status))))):empty('No patient matches.'));
+      pager.replaceChildren(btn('‹ Previous',()=>{st.page--;draw();},'ws-btn-sm',{disabled:st.page===0}),h('span',{class:'ws-note'},'Page '+(st.page+1)+' of '+pages),btn('Next ›',()=>{st.page++;draw();},'ws-btn-sm',{disabled:st.page>=pages-1}));
+    }
+    const upd=()=>{st.q=q.value;st.status=status.value;st.stoma=stoma.value;st.consultant=cons.value;st.sort=sort.value;st.page=0;draw();};
+    [q,status,stoma,cons,sort].forEach(el=>el.addEventListener(el===q?'input':'change',upd));
+    const body=h('div',null,loading('Loading the registry…'));
+    WSData.patients().then(({rows:r})=>{rows=r;[...new Set(r.map(p=>String(p.consultant||'').trim()).filter(Boolean))].sort().forEach(c=>cons.append(h('option',{value:c,selected:st.consultant===c},c)));body.replaceChildren(count,list,pager);draw();})
+      .catch(e=>{if(String(e.message)!=='stale')body.replaceChildren(fail(e));});
+    return {state:st,el:h('div',null,h('p',{class:'ws-note'},'Read-only. ',currentLink(ctx,'Add or change patients in the current version','')),h('div',{class:'ws-filters'},q,status,stoma,cons,sort),body)};
+  }
+
+  /* ---------- 2. Clinical handover ---------- */
+  const DOC5={'':['Not done','bad'],in_ward:['Left in ward','warn'],signed:['Signed','good'],collected:['Collected','good'],archived:['Archived','']};
+  const DOCL={'':['Not done','bad'],done:['Done','good'],collected:['Done','good']};
+  function flangeDue(recs,pid){
+    let due='';recs.filter(r=>String(r.patient_id)===String(pid)).forEach(r=>U().J(r.stoma_appliances).forEach(s=>{const d=U().iso(s&&s.flange_due);if(d&&(!due||d<due))due=d;}));return due;
+  }
+  function handover(ctx){
+    const body=h('div',null,loading('Loading inpatients…'));
+    WSData.patients().then(async({rows})=>{
+      const inp=rows.filter(p=>p.is_inpatient).sort((a,b)=>(String(a.inpatient_ward||'')+String(a.inpatient_bed||'').padStart(4,'0')).localeCompare(String(b.inpatient_ward||'')+String(b.inpatient_bed||'').padStart(4,'0')));
+      if(!inp.length){body.replaceChildren(empty('No inpatients at the moment.'));return;}
+      let recs=[];try{recs=(await WSData.records(inp.map(p=>String(p.id)))).rows;}catch(e){if(String(e.message)==='stale')return;}
+      const t=U().today(),actions=[];
+      const cards=inp.map(p=>{
+        const s5=DOC5[String(p.schedule_five_permit||'').trim()]||[String(p.schedule_five_permit),''],dl2=DOCL[String(p.discharge_letter||'').trim()]||[String(p.discharge_letter),''];
+        const fd=flangeDue(recs,p.id),since=U().iso(p.inpatient_since);
+        if(s5[0]==='Not done')actions.push([p,'Schedule 5 permit not done']);
+        if(dl2[0]==='Not done')actions.push([p,'Discharge letter not done']);
+        if(fd&&fd<=t)actions.push([p,'Flange change due '+U().fmt(fd)+(fd<t?' (overdue)':'')]);
+        return h('article',{class:'ws-stoma'},h('div',{class:'ws-panel-nav'},patientLink(ctx,p),chip((p.inpatient_ward?'Ward '+p.inpatient_ward:'Ward not recorded')+(p.inpatient_bed?' · Bed '+p.inpatient_bed:''))),
+          dl([['Admitted',since?U().fmt(since)+' · day '+(U().days(since,t)+1):'Not recorded'],['Stomas',h('span',null,stomaChips(p))],['Schedule 5 permit',chip(s5[0],s5[1])],['Discharge letter',chip(dl2[0],dl2[1])],
+            ['Flange change due',fd?U().fmt(fd):'Not recorded'],['Ward notes',p.inpatient_notes||'']]));
+      });
+      body.replaceChildren(
+        section('Outstanding nursing actions ('+actions.length+')',actions.length?h('ul',null,actions.map(([p,a])=>h('li',null,h('strong',null,p._name),' — ',a))):empty('Nothing outstanding.')),
+        section('Inpatient reviews ('+inp.length+')',cards),
+        section('Discharge planning',h('p',{class:'ws-note'},'Discharge letters and Schedule 5 permits above. Teaching, appliance choice and the discharge itself are recorded in the current version (Handover).'),false));
+    }).catch(e=>{if(String(e.message)!=='stale')body.replaceChildren(fail(e));});
+    return {el:h('div',null,h('p',{class:'ws-note'},'Read-only. ',currentLink(ctx,'Record reviews, appliances and discharges in the current version','')),body)};
+  }
+
+  /* ---------- 3. Appointments ---------- */
+  function appointments(ctx,state){
+    const st=Object.assign({date:U().today()},state||{});
+    const date=h('input',{type:'date',value:st.date,'aria-label':'Clinic day'});
+    const dayBox=h('div'),body=h('div',null,loading('Loading appointments…'));
+    let A=[],P=[],S=[];
+    const pById=id=>P.find(p=>String(p.id)===String(id));
+    function drawDay(){
+      const list=A.filter(a=>U().iso(a.appt_date)===st.date).sort((a,b)=>String(a.appt_slot||'').localeCompare(String(b.appt_slot||'')));
+      const c=k=>list.filter(a=>a.status===k).length;
+      dayBox.replaceChildren(h('p',{class:'ws-note',role:'status'},U().fmt(st.date)+': '+list.length+' appointment'+(list.length===1?'':'s')+' · attended '+c('attended')+' · did not attend '+c('did_not_attend')+' · cancelled '+c('cancelled')),
+        list.length?h('div',{class:'ws-table-wrap'},h('table',{class:'ws-table'},h('thead',null,h('tr',null,['Time','Patient','Nurse','Status'].map(x=>h('th',{scope:'col'},x)))),
+          h('tbody',null,list.map(a=>{const p=pById(a.patient_id);return h('tr',null,h('td',null,String(a.appt_slot||'').slice(0,5)),h('td',null,p?patientLink(ctx,p):'—'),h('td',null,staffName(S,a.staff_id)||(a.bank_staff_id?'Bank staff':'')),h('td',null,apptChip(a.status)));})))):empty('No appointments on this day.'));
+    }
+    const shift=n=>{st.date=U().addDays(st.date,n);date.value=st.date;drawDay();};
+    date.addEventListener('change',()=>{if(date.value){st.date=date.value;drawDay();}});
+    Promise.all([WSData.appointments(),WSData.patients(),WSData.staff().catch(()=>({rows:[]})),WSData.sitings().catch(()=>({rows:[]}))]).then(([a,p,s,si])=>{
+      A=a.rows;P=p.rows;S=s.rows;const t=U().today(),month=t.slice(0,7);
+      const future=new Set(A.filter(x=>U().iso(x.appt_date)>=t&&x.status==='booked').map(x=>String(x.patient_id)));
+      const awaiting=P.filter(x=>x._status==='Active follow-up'&&x.followup_due_month&&String(x.followup_due_month).slice(0,7)<=month&&!future.has(String(x.id)))
+        .sort((x,y)=>String(x.followup_due_month).localeCompare(String(y.followup_due_month)));
+      const cancelled=A.filter(x=>x.status==='cancelled'&&U().iso(x.appt_date)>=U().addDays(t,-30)).sort((x,y)=>U().iso(y.appt_date).localeCompare(U().iso(x.appt_date)));
+      const slots=new Map();A.filter(x=>x.status!=='cancelled'&&U().iso(x.appt_date)>=t).forEach(x=>{const who=x.staff_id||x.bank_staff_id;if(!who||!x.appt_slot)return;const k=U().iso(x.appt_date)+'|'+x.appt_slot+'|'+who;slots.set(k,(slots.get(k)||[]).concat([x]));});
+      const doubles=[...slots.values()].filter(v=>v.length>1);
+      const sit=si.rows.filter(x=>U().iso(x.session_date)>=t&&x.status!=='cancelled').sort((x,y)=>U().iso(x.session_date).localeCompare(U().iso(y.session_date)));
+      const row=(x,extra)=>h('li',null,(()=>{const p=pById(x.patient_id);return p?patientLink(ctx,p):h('span',null,'Patient not found');})(),' · ',extra);
+      body.replaceChildren(
+        section('Clinic day',[h('div',{class:'ws-filters'},btn('‹ Previous day',()=>shift(-1),'ws-btn-sm'),date,btn('Next day ›',()=>shift(1),'ws-btn-sm'),btn('Today',()=>{st.date=U().today();date.value=st.date;drawDay();},'ws-btn-sm')),dayBox]),
+        section('Awaiting an appointment ('+awaiting.length+')',[h('p',{class:'ws-note'},'Active follow-up, review due this month or earlier, and no booked appointment from today.'),
+          awaiting.length?h('ul',null,awaiting.slice(0,100).map(x=>h('li',null,patientLink(ctx,x),' · due '+String(x.followup_due_month).slice(0,7)))):empty('Nobody is waiting.')],false),
+        section('Cancelled in the last 30 days ('+cancelled.length+')',cancelled.length?h('ul',null,cancelled.slice(0,100).map(x=>row(x,U().fmt(x.appt_date)+(x.cancel_reason?' — '+x.cancel_reason:'')))):empty('No cancellations.'),false),
+        section('Possible double bookings ('+doubles.length+')',doubles.length?h('ul',null,doubles.map(v=>h('li',{class:'ws-alert'},U().fmt(v[0].appt_date)+' '+String(v[0].appt_slot).slice(0,5)+' — '+v.length+' appointments for the same nurse'))):empty('None found from today on.'),doubles.length>0),
+        section('Siting sessions ahead ('+sit.length+')',sit.length?h('ul',null,sit.slice(0,50).map(x=>h('li',null,U().fmt(x.session_date)+' · '+[x.first_name,x.surname].filter(Boolean).join(' ')+(x.siting_for?' · for '+x.siting_for:'')))):empty('No siting sessions booked.'),false));
+      drawDay();
+    }).catch(e=>{if(String(e.message)!=='stale')body.replaceChildren(fail(e));});
+    return {state:st,el:h('div',null,h('p',{class:'ws-note'},'Read-only. Booking stays in the current version, which prevents double bookings. ',currentLink(ctx,'Book or change appointments in the current version','')),body)};
+  }
+
+  /* ---------- 4. Clinical Intelligence & Research Centre ---------- */
+  function intelligence(ctx,state){
+    const st=Object.assign({cat:'overview',period:'12m'},state||{});
+    const tabs=h('div',{class:'ws-tabs',role:'tablist','aria-label':'Analytics category'});
+    const period=h('select',{'aria-label':'Reporting period'},WSMetrics.periods().map(p=>h('option',{value:p.id,selected:p.id===st.period},p.label)));
+    const grid=h('div',{role:'tabpanel'}),drill=h('div',{class:'ws-drill',hidden:true,'aria-live':'polite'});
+    const needs={patients:()=>WSData.patients().then(r=>r.rows),appointments:()=>WSData.appointments().then(r=>r.rows),history:()=>WSData.historyIndex().then(r=>r.rows),appliances:()=>WSData.applianceIndex().then(r=>r.rows)};
+    let token=0;
+    function showDrill(title,ids){
+      drill.hidden=false;
+      WSData.patients().then(({rows})=>{const set=new Set(ids.map(String));const ps=rows.filter(p=>set.has(String(p.id)));
+        drill.replaceChildren(h('h3',{tabindex:'-1'},title+' — '+ps.length+' patient'+(ps.length===1?'':'s')),ps.length?h('ul',null,ps.slice(0,200).map(p=>h('li',null,patientLink(ctx,p),' ',p.id_card||''))):empty('No patients.'),btn('Close list',()=>{drill.hidden=true;},'ws-btn-sm'));
+        drill.querySelector('h3').focus();});
+    }
+    function draw(){
+      const my=++token,cat=WSMetrics.CATS.find(c=>c.id===st.cat)||WSMetrics.CATS[0],r=WSMetrics.range(st.period);
+      tabs.querySelectorAll('[role=tab]').forEach(b=>{const on=b.dataset.cat===cat.id;b.setAttribute('aria-selected',String(on));b.tabIndex=on?0:-1;});
+      drill.hidden=true;
+      if(cat.inactive){grid.replaceChildren(h('div',{class:'ws-inactive',role:'note'},h('strong',null,cat.label+' — '),cat.inactive));return;}
+      grid.replaceChildren(loading('Calculating '+cat.label.toLowerCase()+'…'));
+      const want=[...new Set(cat.metrics.flatMap(m=>m.needs))];
+      Promise.all(want.map(k=>needs[k]())).then(vals=>{
+        if(my!==token)return;
+        const D={patients:[],appointments:[],history:[],appliances:[]};want.forEach((k,i)=>{D[k]=vals[i];});
+        grid.replaceChildren(h('div',{class:'ws-metric-grid'},cat.metrics.map(m=>{
+          let v;try{v=m.compute(D,r);}catch(e){v={value:'—',note:'Could not be calculated: '+e.message};}
+          const max=Math.max(1,...(v.series||[]).map(s=>s.value));
+          return h('article',{class:'ws-metric'},h('h3',null,m.label),
+            h('div',{class:'ws-value'},String(v.value==null?'—':v.value)),
+            v.sub||v.unit?h('div',{class:'ws-note'},[v.sub,v.unit&&!v.sub?v.unit:''].filter(Boolean).join(' ')):null,
+            v.ids&&v.ids.length?btn('List these patients',()=>showDrill(m.label,v.ids),'ws-btn-sm'):null,
+            v.series&&v.series.length?h('div',{class:'ws-bars',role:'list','aria-label':m.label+' breakdown'},v.series.map(s=>h('button',{type:'button',class:'ws-bar',role:'listitem',
+              'aria-label':s.label+': '+s.value+(s.ids&&s.ids.length?'. Show the patients.':''),onclick:()=>s.ids&&s.ids.length&&showDrill(m.label+' · '+s.label,s.ids)},
+              h('span',{class:'ws-bar-label'},s.label),h('span',{class:'ws-bar-track'},h('span',{class:'ws-bar-fill',style:'width:'+Math.max(2,Math.round(100*s.value/max))+'%'})),h('strong',null,String(s.value))))):null,
+            v.note?h('p',{class:'ws-note'},v.note):null,
+            h('details',null,h('summary',null,'Definition'),m.def+' Period: '+r.label+'.'));
+        })));
+      }).catch(e=>{if(my===token&&String(e.message)!=='stale')grid.replaceChildren(fail(e));});
+    }
+    WSMetrics.CATS.forEach(c=>{const b=h('button',{type:'button',class:'ws-tab',role:'tab',dataset:{cat:c.id},onclick:()=>{st.cat=c.id;draw();}},c.label+(c.inactive?' ·':''));tabs.append(b);});
+    tabs.addEventListener('keydown',e=>{const all=[...tabs.querySelectorAll('[role=tab]')],i=all.indexOf(document.activeElement);if(i<0)return;
+      const j=e.key==='ArrowRight'?(i+1)%all.length:e.key==='ArrowLeft'?(i-1+all.length)%all.length:e.key==='Home'?0:e.key==='End'?all.length-1:-1;
+      if(j>=0){e.preventDefault();all[j].focus();all[j].click();}});
+    period.addEventListener('change',()=>{st.period=period.value;draw();});
+    draw();
+    return {state:st,el:h('div',null,h('p',{class:'ws-note'},'Counts are worked out from the recorded fields only; open “Definition” on any metric. Predictive analytics and Research & AI are inactive. No patient data leaves this page.'),
+      tabs,h('div',{class:'ws-filters'},h('label',{class:'ws-note'},'Reporting period ',period)),grid,drill)};
+  }
+
+  /* ---------- 5. Holistic patient summary ---------- */
+  function holistic(ctx,state){
+    const st=Object.assign({pid:null,filter:''},state||{});
+    if(!st.pid){
+      const q=h('input',{type:'search',placeholder:'Search a patient by name or ID card','aria-label':'Search a patient'}),res=h('ul');
+      const recent=ctx.recent();
+      WSData.patients().then(({rows})=>{const draw=()=>{const t=q.value.trim().toLowerCase();res.replaceChildren(...(t.length<2?[]:rows.filter(p=>p._search.includes(t)).slice(0,30).map(p=>h('li',null,patientLink(ctx,p),' ',p.id_card||''))));};q.addEventListener('input',draw);
+        if(recent.length)res.before(h('div',null,h('p',{class:'ws-note'},'Recently opened'),h('ul',null,recent.map(id=>rows.find(p=>String(p.id)===String(id))).filter(Boolean).map(p=>h('li',null,patientLink(ctx,p))))));});
+      return {state:st,el:h('div',null,h('p',{class:'ws-note'},'Choose a patient.'),h('div',{class:'ws-filters'},q),res)};
+    }
+    const body=h('div',null,loading('Loading the patient…'));
+    Promise.all([WSData.patients(),WSData.patientDetail(st.pid)]).then(([{rows},d])=>{
+      const p=rows.find(x=>String(x.id)===String(st.pid));
+      if(!p){body.replaceChildren(empty('This patient is not in the registry (or is not visible to this account).'));return;}
+      ctx.setTitle(p._name);ctx.addRecent(p.id);
+      const t=U().today();
+      const appts=d.appts.slice().sort((a,b)=>U().iso(b.appt_date).localeCompare(U().iso(a.appt_date)));
+      const next=appts.filter(a=>U().iso(a.appt_date)>=t&&a.status==='booked').pop();
+      const last=appts.find(a=>a.status==='attended');
+      const eps=d.records.filter(r=>r.kind==='episode'),encs=d.records.filter(r=>r.kind!=='episode');
+      const appl=[];d.records.forEach(r=>U().J(r.stoma_appliances).forEach(s=>{const items=[].concat(s&&s.appliances||[],s&&s.accessories||[]).flatMap(v=>Array.isArray(v)?v:String(v||'').split(/[;,\n]+/)).map(v=>String(v).trim()).filter(Boolean);if(items.length)appl.push({d:U().iso(r.record_date),items,stoma:s.stoma_type||s.label||''});}));
+      // One timeline, newest first.
+      const tl=[];
+      p._stomas.forEach(s=>{if(s.formed)tl.push([s.formed,'Stoma','Stoma '+s.number+' '+(s.type||'')+' formed'+(s.operation?' — '+s.operation:'')]);
+        if(s.reversal)tl.push([s.reversal,'Stoma','Stoma '+s.number+' '+(s.type||'')+' closed / reversed']);if(s.superseded)tl.push([s.superseded,'Stoma','Stoma '+s.number+' replaced']);});
+      eps.forEach(r=>tl.push([U().iso(r.record_date),'Episode','Admitted'+(r.ward?' · '+r.ward:'')+(r.discharge_date?' → discharged '+U().fmt(r.discharge_date):(r.is_current?' (current)':''))]));
+      encs.forEach(r=>tl.push([U().iso(r.record_date),'Encounter',(r.title||r.kind||'Record')+(r.detail?' — '+String(r.detail).slice(0,120):'')]));
+      appts.forEach(a=>tl.push([U().iso(a.appt_date),'Appointment','Clinic '+(APPT[a.status]?APPT[a.status][0].toLowerCase():a.status||'')]));
+      d.letters.forEach(l=>tl.push([U().iso(l.created_at),'Letter','Discharge letter'+(l.created_by_name?' — '+l.created_by_name:'')]));
+      d.comms.forEach(c=>tl.push([U().iso(c.communication_date||c.created_at),'Correspondence',(c.subject||c.kind||'Correspondence')+(c.status?' · '+c.status:'')]));
+      d.history.filter(e=>['surgery','consult','case','imaging'].includes(e.category)).forEach(e=>{const s=e.category==='consult'||e.category==='surgery'?(window.OpSummary?OpSummary.analyse(e).sentence:'')||e.title:e.title;
+        tl.push([U().iso(e.entry_date),{surgery:'Operation',consult:'Operation note',case:'Admission (case summary)',imaging:'Imaging'}[e.category],String(s||'').slice(0,220)]);});
+      tl.sort((a,b)=>String(b[0]).localeCompare(String(a[0])));
+      const kinds=[...new Set(tl.map(x=>x[1]))];
+      const tlBox=h('ol',{class:'ws-timeline'});
+      const filter=h('select',{'aria-label':'Show in the timeline'},h('option',{value:''},'Everything'),kinds.map(k=>h('option',{value:k,selected:st.filter===k},k)));
+      const drawTl=()=>{st.filter=filter.value;const rows2=tl.filter(x=>!st.filter||x[1]===st.filter);tlBox.replaceChildren(...rows2.slice(0,200).map(x=>h('li',null,h('strong',null,x[0]?U().fmt(x[0]):'No date'),' · ',chip(x[1]),' ',x[2])));if(!rows2.length)tlBox.replaceChildren(h('li',{class:'ws-empty'},'Nothing recorded.'));};
+      filter.addEventListener('change',drawTl);
+      body.replaceChildren(
+        h('div',{class:'ws-panel-nav'},h('a',{class:'ws-btn ws-btn-primary',href:ctx.currentUrl('patient='+encodeURIComponent(p.id))},'Open the full record in the current version'),chip(p._status,p._status==='Active follow-up'?'good':'')),
+        section('Patient',dl([['Name',p._name],['ID card',p.id_card||''],['Date of birth',p.date_of_birth?U().fmt(p.date_of_birth)+(p._age!=null?' ('+p._age+' years)':''):''],['Sex',p.sex||''],['Locality',p.locality||''],['Address',p.address||''],['Telephone',p.telephone||p.phone||''],['Consultant',p.consultant||'']])),
+        section('Stomas and operations ('+p._stomas.length+')',p._stomas.length?p._stomas.map(s=>h('div',{class:'ws-stoma'+(s.present?'':' is-closed')},
+          h('strong',null,'Stoma '+s.number+' · '+(s.type||'Type not recorded')+(s.location?' · '+s.location:'')),' ',chip(s.present?'Present':s.superseded?'Replaced':'Closed',s.present?'accent':''),
+          dl([['Formed',s.formed?U().fmt(s.formed):'Date not recorded'],['Operation',s.operation],['Discharged',s.discharge?U().fmt(s.discharge):''],['Closed / reversed',s.reversal?U().fmt(s.reversal):''],['Replaced',s.superseded?U().fmt(s.superseded):'']]))):empty('No stoma recorded.')),
+        section('Clinical timeline ('+tl.length+')',[h('div',{class:'ws-filters'},filter),tlBox]),
+        section('Episodes and encounters ('+eps.length+' episodes, '+encs.length+' other records)',d.records.length?h('ul',null,d.records.slice(0,80).map(r=>h('li',null,h('strong',null,U().fmt(r.record_date)),' · ',chip(r.kind||'record'),' ',r.title||'',r.ward?' · '+r.ward:'',r.discharge_date?' → '+U().fmt(r.discharge_date):'',Array.isArray(r.versions)&&r.versions.length>1?' · '+r.versions.length+' versions':''))):empty('No episodes or encounters.'),false),
+        section('Appliance history ('+appl.length+')',appl.length?h('ul',null,appl.slice(0,60).map(a=>h('li',null,h('strong',null,U().fmt(a.d)),a.stoma?' · '+a.stoma:'',' — ',a.items.join(', ')))):empty('No appliances recorded.'),false),
+        section('Complications ('+p._comp.length+')',p._comp.length?h('ul',null,p._comp.map(k=>h('li',null,k.text,k.date?' · since '+U().fmt(k.date):'',' ',chip(k.status==='resolved'?'Resolved'+(k.resolved?' '+U().fmt(k.resolved):''):'Open',k.status==='resolved'?'good':'warn')))):empty('No complications recorded.'),false),
+        section('Correspondence and discharge letters ('+(d.comms.length+d.letters.length)+')',(d.comms.length+d.letters.length)?h('ul',null,
+          d.letters.map(l=>h('li',null,U().fmt(l.created_at),' · Discharge letter',l.created_by_name?' — '+l.created_by_name:'')),
+          d.comms.map(c=>h('li',null,U().fmt(c.communication_date||c.created_at),' · ',c.subject||c.kind||'Correspondence',c.status?' · '+c.status:''))):empty('No correspondence or letters.'),false),
+        section('Follow-up and outcome',dl([['Status',p._status],['Review due',p.followup_due_month?String(p.followup_due_month).slice(0,7):''],['Next appointment',next?U().fmt(next.appt_date)+' '+String(next.appt_slot||'').slice(0,5):'None booked'],
+          ['Last attended',last?U().fmt(last.appt_date):'—'],['Reversal date',p.reversal_date?U().fmt(p.reversal_date):''],['Date of death',p.deceased_date?U().fmt(p.deceased_date):'']])));
+      drawTl();
+    }).catch(e=>{if(String(e.message)!=='stale')body.replaceChildren(fail(e));});
+    return {state:st,el:body};
+  }
+
+  /* ---------- 6. Service management ---------- */
+  function service(ctx){
+    const body=h('div',null,loading('Loading service activity…'));
+    Promise.all([WSData.patients(),WSData.appointments(),WSData.sitings().catch(()=>({rows:[]}))]).then(([{rows:P},{rows:A},{rows:S}])=>{
+      const t=U().today(),wk=U().addDays(t,7),m30=U().addDays(t,-30),month=t.slice(0,7);
+      const live=A.filter(a=>a.status!=='cancelled');
+      const today=live.filter(a=>U().iso(a.appt_date)===t),week=live.filter(a=>{const d=U().iso(a.appt_date);return d>=t&&d<=wk;});
+      const past=A.filter(a=>{const d=U().iso(a.appt_date);return d>=m30&&d<=t;}),att=past.filter(a=>a.status==='attended').length,dna=past.filter(a=>a.status==='did_not_attend').length;
+      const future=new Set(A.filter(a=>U().iso(a.appt_date)>=t&&a.status==='booked').map(a=>String(a.patient_id)));
+      const awaiting=P.filter(p=>p._status==='Active follow-up'&&p.followup_due_month&&String(p.followup_due_month).slice(0,7)<=month&&!future.has(String(p.id))).length;
+      const sit=S.filter(s=>{const d=U().iso(s.session_date);return d>=t&&d<=U().addDays(t,14)&&s.status!=='cancelled';}).length;
+      const k=(label,value,go)=>h('div',{class:'ws-kpi'},h('b',null,String(value)),h('span',null,label),go?h('div',null,btn('Open',go,'ws-btn-sm')):null);
+      body.replaceChildren(
+        section('Today and this week',h('div',{class:'ws-kpis'},k('Inpatients now',P.filter(p=>p.is_inpatient).length,()=>ctx.open('handover')),k('Clinic today',today.length,()=>ctx.open('appointments')),
+          k('Clinic next 7 days',week.length,()=>ctx.open('appointments')),k('Sitings next 14 days',sit,()=>ctx.open('appointments')),k('Awaiting appointment',awaiting,()=>ctx.open('appointments')),
+          k('Did not attend (30 days)',att+dna?Math.round(100*dna/(att+dna))+'%':'—'))),
+        section('Reports and data quality',[h('p',{class:'ws-note'},'Activity, outcomes and data-quality checks with their definitions are in the Clinical Intelligence & Research Centre.'),
+          h('div',{class:'ws-panel-nav'},btn('Service activity',()=>ctx.open('intelligence',{cat:'service',period:'12m'})),btn('Data quality',()=>ctx.open('intelligence',{cat:'quality',period:'all'})))]),
+        section('Team and roster',h('p',{class:'ws-note'},'The roster, leave, overtime and orders stay in the current version. ',currentLink(ctx,'Open the current version',''))));
+    }).catch(e=>{if(String(e.message)!=='stale')body.replaceChildren(fail(e));});
+    return {el:body};
+  }
+
+  const VIEWS={registry,handover,appointments,intelligence,holistic,service};
+  return {h,btn,chip,CARDS,VIEWS,later};
+})();

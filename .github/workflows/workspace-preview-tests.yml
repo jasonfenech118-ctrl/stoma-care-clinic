@@ -1,0 +1,34 @@
+name: Stoma Roster 2027 browser tests
+# Real Chromium (Playwright) against synthetic data only — Supabase is replaced
+# by tests/workspace-2027/sbstub.js, so no test ever reaches the real database.
+on:
+  pull_request:
+    paths:
+      - 'prototypes/**'
+      - 'assets/workspace-2027/**'
+      - 'assets/roster-version.js'
+      - 'assets/account.js'
+      - 'assets/op-summary.js'
+      - 'index.html'
+      - 'tests/workspace-2027/**'
+      - '.github/workflows/workspace-preview-tests.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install Playwright (pinned)
+        run: npm install --no-save --no-package-lock playwright@1.51.0
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Browser tests
+        run: node tests/workspace-2027/run.cjs

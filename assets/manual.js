@@ -142,6 +142,16 @@ const MANUAL_SECTIONS=[
     ])}
     ${manNote('tip','🔎','On a computer the panel sits to the right and the app shifts across so nothing is hidden. On a phone it opens full-screen — close it to go back to your work.')}
     ${manNote('tip','📌','The whole manual is inside the app, so it always matches the version you are using. There is nothing to download.')}
+  `},
+  {id:'roster-2027',title:'Stoma Roster 2027 preview (Jason only)',keywords:'stoma roster 2027 preview new version switch workspace dashboard cards private return to current version clinical intelligence research',html:`
+    ${manWhen('You are Jason and want to try the new Stoma Roster 2027 workspace before it is introduced. Every other nurse keeps using this version and sees none of it.')}
+    ${manSteps([
+      `On your <b>Profile</b> page press <b>Switch to Stoma Roster 2027 (private preview)</b>. No second sign-in is needed; the account is checked with the server first.`,
+      `The preview is <b>read-only</b>: six cards (Patient registry, Clinical handover, Appointments, Clinical Intelligence &amp; Research, Holistic patient summary, Service management) open into workspaces. Changes are still made here — each workspace links to the right page of this version.`,
+      `<b>Edit layout</b> to move (drag, press-and-drag on a touch screen, or the arrow keys) and resize the cards; <b>Reset layout</b> puts the default back. The layout is saved for your account.`,
+      `Press <b>↩ Return to current version</b> to come back. The app remembers the version you last chose; add <code>?stay=1</code> to the address to stay on this version.`
+    ])}
+    ${manNote('auto','🔒','Signing out, an expired session or another account signing in clears the preview at once. It reads the same database with the same permissions and never writes clinical data.')}
   `}
 ]},
 
@@ -751,7 +761,7 @@ const MANUAL_SECTIONS=[
     ${manNote('tip','📝','The lines are kept on this device until you press ↺ Clear. “Approved EF” is left blank for Logistics.')}
   `}]},
 {id:'auto',title:'⚙️ Automations — what the app does for you',icon:'⚙️',color:'#e6a817',blurb:'Everything that happens automatically, in one place.',pages:[
-  {id:'writing-check',title:'Spelling & grammar check',keywords:'spelling grammar check spellcheck proofread autocorrect auto-correct correct misspellings automatically undo ctrl+z keep typos rewrite sentence suggestions dictionary british english medical words underline red orange blue textarea notes tenses irregular verbs prepositions',html:`
+  {id:'writing-check',title:'Spelling & grammar check',keywords:'spelling grammar check spellcheck proofread hartmann possessive eponym capital volvulus autocorrect auto-correct correct misspellings automatically undo ctrl+z keep typos rewrite sentence suggestions dictionary british english medical words underline red orange blue textarea notes tenses irregular verbs prepositions',html:`
     ${manWhen('You type in any note box: the visit clinical review, the discharge email, encounter and communication notes, operation findings and other free-text boxes.')}
     ${manSteps([
       `Type normally. Within a second, mistakes are underlined: <b>red</b> = spelling, <b>orange</b> = grammar, <b>blue</b> = spacing, punctuation, capitals and medicine notation (e.g. “10u” → “10 units”, “.5mg” → “0.5 mg”).`,
@@ -761,6 +771,7 @@ const MANUAL_SECTIONS=[
       `<b>Right-click</b> an underlined word (press and hold on a tablet) to choose a fix, use the rewritten sentence, <b>Ignore</b> it, or <b>Add to dictionary</b>.`
     ])}
     ${manNote('auto','✏️','A word is only changed when one correction is clearly right (tested on about 24,000 misspellings: right about 99.5% of the time); anything less sure stays underlined for you to choose. Names and words with capitals inside a sentence, words of 1–3 letters, a name after Mr or Dr, links, e-mail addresses and file names are never changed.')}
+    <p><b>Clinical words with a capital or an apostrophe</b> — a possessive is checked on its word (“Harmtann’s” → “Hartmann’s”, corrected by itself at the start of a sentence). A capitalised word inside a sentence is underlined only when it is a slip of a clinical word (“Volvsus” → “Volvulus”), so names are left alone, and it is never changed without you.</p>
     ${manH2('📚','What it checks')}
     <p><b>Spelling</b> — the full British English dictionary plus about 95,000 medical terms (conditions, procedures, anatomy and medicines) and the clinic’s own stoma words. American spellings are marked with the British form (“tumor” → “tumour”, “hemorrhage” → “haemorrhage”, “edema” → “oedema”); “-ize” words get an optional “-ise” tip.</p>
     <p><b>Grammar</b> — following a British grammar course: tenses and irregular verbs (“bringed”, “has went”, “was took”, “I seen”); agreement (“he change”, “they was”, “the bags is”, “everyone are”); <i>be / have / do</i>; conditionals and time clauses (“if he will come”); modals and verb patterns (“can to”, “advised him change”, “suggested to use”); articles and quantities (“an advice”, “few information”, “much stools”); plurals and possessives (“childs”, “bag's are”); pronouns (“me and him went”, “between you and I”); relative clauses and question order (“everything what”, “where is the clinic”); joining words (“although …, but”); comparatives and adverbs (“more better”, “healing nice”); time and place prepositions (“in Monday”, “on 2019”, “married with”); look-alike words (“quite / quiet”, “lose / loose”, “advice / advise”, “practice / practise”); punctuation, capitals and ordinals.</p>
