@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Research verification prototype</title>
+<style>body{font:16px system-ui;background:#f6f5fa;color:#242039;max-width:950px;margin:32px auto;padding:16px}article{background:white;border:1px solid #ddd7eb;border-radius:12px;padding:20px;margin:16px 0}label{display:block;margin:12px 0}input,select,textarea,button{font:inherit;padding:8px;max-width:100%;box-sizing:border-box}textarea{width:100%}button{background:#6542a6;color:white;border:0;border-radius:6px;cursor:pointer}small{color:#625b72}h1{font-size:26px}output{display:block;margin-top:12px}</style>
+<h1>Clinical research verification</h1><p><strong>Synthetic demonstration only.</strong> No authentication, live records, network requests or persistence. Decisions disappear on reload. Do not enter real patient information.</p>
+<p id="progress" aria-live="polite"></p><main id="queue"></main>
+<script type="module">
+const examples=[
+{id:'DEMO-01',code:'anastomotic_leak_mention',source:'Synthetic operative note',excerpt:'No evidence of anastomotic leak.',date:'Unknown',warning:'Confirm negation and occurrence'},
+{id:'DEMO-02',code:'radiotherapy_mention',source:'Synthetic oncology note',excerpt:'Radiotherapy planned for next month.',date:'Unknown',warning:'Planned treatment is not confirmed exposure'},
+{id:'DEMO-03',code:'parastomal_hernia_mention',source:'Synthetic clinic note',excerpt:'Parastomal hernia documented; stoma identifier not recorded.',date:'Unknown',warning:'Confirm stoma attribution and onset date'}
+];
+const decisions=new Map(),queue=document.querySelector('#queue');
+function node(tag,text){const el=document.createElement(tag);el.textContent=text;return el}
+function field(form,label,el){const l=node('label',label+' ');l.append(el);form.append(l)}
+function renderProgress(){document.querySelector('#progress').textContent=decisions.size+' of '+examples.length+' demonstration candidates reviewed'}
+for(const item of examples){
+ const a=document.createElement('article');a.append(node('h2',item.code.replaceAll('_',' ')),node('small',item.id+' | '+item.source),node('p',item.excerpt),node('p','Event date: '+item.date),node('p','Review flag: '+item.warning));
+ const f=document.createElement('form'),status=document.createElement('select');
+ for(const [v,t] of [['','Select decision'],['verified','Confirm in demonstration'],['rejected','Reject candidate'],['uncertain','Retain as uncertain']]){const o=node('option',t);o.value=v;status.append(o)}status.required=true;
+ const code=document.createElement('input');code.value=item.code;code.required=true;code.pattern='[a-z][a-z0-9_]*';
+ const date=document.createElement('input');date.type='date';
+ const stoma=document.createElement('select');for(const v of ['Unknown','Not applicable','DEMO-STOMA-A','DEMO-STOMA-B'])stoma.append(node('option',v));
+ const reason=document.createElement('textarea');reason.required=true;reason.maxLength=500;
+ field(f,'Decision',status);field(f,'Reviewed classification',code);field(f,'Confirmed event date (optional)',date);field(f,'Stoma attribution',stoma);field(f,'Reason / evidence interpretation (synthetic only)',reason);
+ const b=node('button','Record demonstration decision');b.type='submit';f.append(b);const out=document.createElement('output');f.append(out);
+ f.addEventListener('submit',e=>{e.preventDefault();if(!reason.value.trim()){out.textContent='A reason is required.';return}if(status.value==='verified'&&code.value.endsWith('_mention')){out.textContent='Confirm a specific classification rather than a mention.';return}decisions.set(item.id,{decision:status.value,code:code.value,eventDate:date.value||null,stoma:stoma.value,reason:reason.value.trim()});out.textContent='Demonstration decision recorded in memory only.';renderProgress()});
+ a.append(f);queue.append(a)
+}renderProgress();
+</script></html>
