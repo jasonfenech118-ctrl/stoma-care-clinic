@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: npm install --no-save --ignore-scripts playwright@1.51.1
+      - run: npm install --no-save --ignore-scripts playwright@1.51.1 jsdom@29.1.1
       - run: npx playwright install --with-deps chromium
       - run: node research/holistic-browser.test.mjs
       - run: node tools/tests/patient-dashboard.test.cjs
