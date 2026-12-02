@@ -1,0 +1,19 @@
+name: Research regression tests
+on:
+  push:
+    branches: [holistic-summary-concise-review]
+  pull_request:
+    paths:
+      - 'research/**'
+      - '.github/workflows/research-tests.yml'
+permissions:
+  contents: read
+jobs:
+  synthetic-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: node --test research/research.test.mjs
