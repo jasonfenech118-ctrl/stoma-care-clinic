@@ -9,7 +9,11 @@ w.isFistulaPatient=()=>false;w.normaliseFollowupStatus=s=>s||'active';w.normalis
 w.clrState={patient:{id:'p',proposed_reversal_date:'2026-12-01'},appts:[{id:'a',appt_date:'2026-11-01',status:'booked',staff:{full_name:'Nurse'}}],rows:[{id:'e',kind:'episode',record_date:'2026-09-01',title:'Admission',notes:'<script>unsafe</script>'}],encounters:[{id:'n',encounter_date:'2026-10-20',nursing_report:'Reviewed',created_by_name:'Nurse'}]};
 // Appliance panel is outside the dashboard source slice; record its invocation in this fixture.
 let appliancePanelCalls=0;w.renderAppliancesPanel=()=>{appliancePanelCalls++;};
-const appSource=fs.readFileSync(require('path').join(__dirname,'../../index.html'),'utf8');for(const name of ['encounterVersionDiff','visitReviewVersionDiff']){
+const appSource=fs.readFileSync(require('path').join(__dirname,'../../index.html'),'utf8');const groupsStart=appSource.indexOf('const DA_STOMA_GROUPS=');
+const groupsEnd=appSource.indexOf('];',groupsStart);
+assert.ok(groupsStart>=0&&groupsEnd>groupsStart,'actual stoma classification catalogue found');
+w.eval(appSource.slice(groupsStart,groupsEnd+2)+'\nwindow.DA_STOMA_GROUPS=DA_STOMA_GROUPS;');
+for(const name of ['encounterVersionDiff','visitReviewVersionDiff','daStomaGroup']){
  const start=appSource.indexOf('function '+name+'(');
  if(start>=0){const end=appSource.indexOf('\n}',start);assert.ok(end>start);w.eval(appSource.slice(start,end+2));}
 }
@@ -102,7 +106,7 @@ w.clrState.appts=[];w.clrState.rows=[];w.clrState.encounters=[];assert.match(w.p
    {name:'Salts NDAL13',system:'one',group:'Salts',bagType:'drainable',purpose:'urostomy'},
    {name:'Lentell 201108-1 (70mm trans)',system:'one',group:'Lentell',postop:true},
    {name:'Generic OnePiece',system:'one',group:'Other'}];
- w.daStomaGroup=t=>/colo/i.test(t)?'Colostomy':/ileo/i.test(t)?'Ileostomy':/uro/i.test(t)?'Urostomy':'Other';
+ // Use the real classification helper loaded above for Schedule V as well.
  const q=(rows,label)=>{const r=rows.find(x=>x[0].indexOf(label)===0);return r&&r[1];};
  // Bag-kind detection: catalogue tag wins, then name.
  assert.equal(w.s5BagKind({name:'Closed Bag 45mm'}),'closed');
