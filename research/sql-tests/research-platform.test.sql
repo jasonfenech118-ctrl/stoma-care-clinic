@@ -211,3 +211,35 @@ do $$ declare n int; begin
 end $$;
 reset role;
 select 'PASS 10 Power BI: verified, pseudonymised, suppressed; no base tables or patients' as result;
+
+-- 11. Analysis dataset, progress, relationship list and members.
+insert into auth.users(id) values ('00000000-0000-4000-8000-0000000000f6');
+insert into public.encounters(id, patient_id, encounter_date) values ('30000000-0000-4000-8000-000000000110','10000000-0000-4000-8000-000000000110','2025-05-02');
+set role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-0000000000c3',false) \gset
+do $$ declare n int; begin
+  select count(*) into n from public.research_analysis_dataset('40000000-0000-4000-8000-000000000001') where code = 'parastomal_hernia';
+  if n <> 5 then raise exception 'dataset should hold 5 verified hernias, held %', n; end if;
+  if exists(select 1 from public.research_analysis_dataset('40000000-0000-4000-8000-000000000001') where code ~ '_mention$') then raise exception 'unverified mention in dataset'; end if;
+  if not exists(select 1 from public.research_analysis_dataset('40000000-0000-4000-8000-000000000001') where code = 'parastomal_hernia' and day_offset = 0 and followup_days = 90 and event_month = '2025-02-01' and age_band = '60–69' and sex = 'Male') then raise exception 'day offset, follow-up, month or band wrong'; end if;
+  if pg_get_function_result('public.research_analysis_dataset(uuid)'::regprocedure) ~* 'patient|id_card|surname|birth|source' then raise exception 'identifier column in dataset'; end if;
+  if not exists(select 1 from public.research_progress('40000000-0000-4000-8000-000000000001') where verification = 'verified' and subjects >= 5) then raise exception 'progress counts'; end if;
+  begin perform * from public.research_relationships('40000000-0000-4000-8000-000000000001','all'); raise exception 'analyst listed relationships'; exception when insufficient_privilege then null; end;
+  begin perform * from public.research_members('40000000-0000-4000-8000-000000000001'); raise exception 'analyst listed members'; exception when insufficient_privilege then null; end;
+end $$;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-0000000000b2',false) \gset
+do $$ begin
+  begin perform * from public.research_analysis_dataset('40000000-0000-4000-8000-000000000001'); raise exception 'reviewer read the dataset'; exception when insufficient_privilege then null; end;
+  if not exists(select 1 from public.research_relationships('40000000-0000-4000-8000-000000000001','all') where kind = 'potential_contributing_factor' and verification = 'uncertain' and from_code = 'crp') then raise exception 'relationship list'; end if;
+end $$;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-0000000000f6',false) \gset
+do $$ begin
+  begin perform * from public.research_progress('40000000-0000-4000-8000-000000000001'); raise exception 'outsider saw progress'; exception when insufficient_privilege then null; end;
+end $$;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-0000000000a1',false) \gset
+do $$ begin
+  if (select count(*) from public.research_members('40000000-0000-4000-8000-000000000001')) < 5 then raise exception 'member list'; end if;
+  if not exists(select 1 from public.research_audit_log('40000000-0000-4000-8000-000000000001',1000) where action = 'analysis_read') then raise exception 'dataset read not audited'; end if;
+end $$;
+reset role;
+select 'PASS 11 analysis dataset: verified, pseudonymised, relative days, audited; progress, relationship and member lists by role' as result;

@@ -625,6 +625,76 @@ begin
   perform stoma_research.audit(p_study, 'membership_change', 'user', p_user::text, jsonb_build_object('role', p_role, 'active', p_active));
 end $$;
 
+-- Progress of a study: candidates by kind and verification (counts only; any member).
+create or replace function public.research_progress(p_study uuid)
+returns table(kind text, verification text, observations bigint, subjects bigint) language plpgsql stable security definer set search_path = '' as $$
+begin
+  perform stoma_research.require_role(p_study, array['reviewer','analyst','qualitative']);
+  return query select o.kind, o.verification, count(*), count(distinct o.subject_id) from stoma_research.observation o where o.study_id = p_study group by 1, 2 order by 1, 2;
+end $$;
+
+-- Relationships awaiting or after review (reviewers).
+create or replace function public.research_relationships(p_study uuid, p_status text default 'unverified')
+returns table(relationship_id uuid, research_code text, kind text, from_kind text, from_code text, from_date date, to_kind text, to_code text, to_date date, rationale text, verification text, created_at timestamptz)
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  perform stoma_research.require_role(p_study, array['reviewer']);
+  return query select r.id, s.research_code, r.kind, a.kind, a.code, a.event_date, b.kind, b.code, b.event_date, r.rationale, r.verification, r.created_at
+    from stoma_research.relationship r
+    join stoma_research.subject s on s.study_id = r.study_id and s.id = r.subject_id
+    join stoma_research.observation a on a.id = r.from_id
+    join stoma_research.observation b on b.id = r.to_id
+    where r.study_id = p_study and (p_status = 'all' or r.verification = p_status) order by r.created_at desc limit 500;
+end $$;
+
+-- Pseudonymised analysis dataset (analysts): verified findings only, with the
+-- reviewer's corrections applied; no patient link, no exact dates. Each
+-- subject's day 0 is the earliest verified clinical event (the index
+-- operation); follow-up ends at the latest verified finding or recorded
+-- nursing encounter, whichever is later.
+create or replace function public.research_analysis_dataset(p_study uuid)
+returns table(research_code text, age_band text, sex text, kind text, code text, event_month date, day_offset int, followup_days int, numeric_value numeric, unit text, stoma_attributed boolean)
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform stoma_research.require_role(p_study, array['analyst']);
+  perform stoma_research.audit(p_study, 'analysis_read', 'dataset', null, '{}'::jsonb);
+  return query
+  with v as (
+    select o.subject_id, o.kind, coalesce(d.corrected_code, o.code) as code, coalesce(d.corrected_event_date, o.event_date) as event_date,
+      o.numeric_value, o.unit, coalesce(d.corrected_stoma_uid, o.stoma_uid) is not null as stoma_attributed
+    from stoma_research.observation o
+    join lateral (select x.decision, x.corrected_code, x.corrected_event_date, x.corrected_stoma_uid from stoma_research.review_decision x where x.observation_id = o.id order by x.revision desc limit 1) d on true
+    where o.study_id = p_study and d.decision = 'verified'),
+  idx as (
+    select v.subject_id, coalesce(min(v.event_date) filter (where v.kind = 'clinical_event'), min(v.event_date)) as day0, max(v.event_date) as last_finding
+    from v group by v.subject_id),
+  enc as (
+    select im.subject_id, max(e.encounter_date) as last_encounter
+    from stoma_research.identity_map im join public.encounters e on e.patient_id::text = im.patient_id
+    where im.study_id = p_study group by im.subject_id)
+  select s.research_code,
+    case when p.date_of_birth is null then 'Not recorded' else (10 * floor(extract(year from age(coalesce(p.surgery_date, current_date), p.date_of_birth)) / 10))::int || '–' || (10 * floor(extract(year from age(coalesce(p.surgery_date, current_date), p.date_of_birth)) / 10) + 9)::int end,
+    case when p.sex ilike 'f%' then 'Female' when p.sex ilike 'm%' then 'Male' else 'Not recorded' end,
+    v.kind, v.code, date_trunc('month', v.event_date)::date, (v.event_date - i.day0)::int,
+    (greatest(i.last_finding, enc.last_encounter) - i.day0)::int, v.numeric_value, v.unit, v.stoma_attributed
+  from v
+  join idx i on i.subject_id = v.subject_id
+  join stoma_research.subject s on s.study_id = p_study and s.id = v.subject_id
+  join stoma_research.identity_map im on im.study_id = p_study and im.subject_id = v.subject_id
+  left join public.patients p on p.id::text = im.patient_id
+  left join enc on enc.subject_id = v.subject_id
+  order by s.research_code, v.event_date nulls last;
+end $$;
+
+-- Members of a study (administrators).
+create or replace function public.research_members(p_study uuid)
+returns table(user_id uuid, email text, role text, active boolean, added_at timestamptz) language plpgsql stable security definer set search_path = '' as $$
+begin
+  perform stoma_research.require_role(p_study, array['administrator']);
+  return query execute 'select m.user_id, ' || case when exists(select 1 from information_schema.columns where table_schema = 'auth' and table_name = 'users' and column_name = 'email') then 'u.email::text' else 'null::text' end ||
+    ', m.role, m.active, m.added_at from stoma_research.study_member m left join auth.users u on u.id = m.user_id where m.study_id = $1 order by m.role, m.added_at' using p_study;
+end $$;
+
 revoke all on function public.research_my_memberships() from public, anon;
 revoke all on function public.research_submit_candidates(uuid, text, jsonb) from public, anon;
 revoke all on function public.research_review_queue(uuid, text, int) from public, anon;
@@ -649,6 +719,14 @@ grant execute on function public.research_gt_snapshot(uuid) to authenticated;
 grant execute on function public.research_export_counts(uuid, int) to authenticated;
 grant execute on function public.research_audit_log(uuid, int) to authenticated;
 grant execute on function public.research_set_member(uuid, uuid, text, boolean) to authenticated;
+revoke all on function public.research_progress(uuid) from public, anon;
+revoke all on function public.research_relationships(uuid, text) from public, anon;
+revoke all on function public.research_analysis_dataset(uuid) from public, anon;
+revoke all on function public.research_members(uuid) from public, anon;
+grant execute on function public.research_progress(uuid) to authenticated;
+grant execute on function public.research_relationships(uuid, text) to authenticated;
+grant execute on function public.research_analysis_dataset(uuid) to authenticated;
+grant execute on function public.research_members(uuid) to authenticated;
 
 -- ── Power BI: pseudonymised, verified, read-only ──────────────────────────
 -- Connect Power BI with a LOGIN user that is a member of this role (created by

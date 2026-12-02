@@ -60,7 +60,7 @@
   const session=()=>AUTH.user&&!AUTH.expired?{user:AUTH.user,access_token:'test'}:null;
   const channel=()=>{const c={on(){return c;},subscribe(cb){try{cb&&cb('SUBSCRIBED');}catch(e){}return c;},send(){return Promise.resolve();},unsubscribe(){}};return c;};
   window.supabase={createClient(){return {
-    from:builder,rpc:async()=>({data:null,error:null}),channel,removeChannel(){},removeAllChannels(){},
+    from:builder,rpc:async(n,a)=>window.__RPC?window.__RPC(n,a||{}):({data:null,error:null}),channel,removeChannel(){},removeAllChannels(){},
     auth:{
       getSession:async()=>({data:{session:session()},error:null}),
       getUser:async()=>{if(AUTH.offline)return {data:{user:null},error:{name:'AuthRetryableFetchError',message:'Failed to fetch',status:0}};

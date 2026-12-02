@@ -14,5 +14,5 @@ run sql/research-platform.sql
 run research/sql-tests/research-platform.test.sql
 # The rollback removes everything it added and nothing else.
 run sql/research-platform-rollback.sql
-psql -X -v ON_ERROR_STOP=1 -q -d "$DB" -tAc "select case when exists(select 1 from pg_namespace where nspname in ('stoma_research','stoma_research_bi')) or exists(select 1 from pg_proc where proname like 'research\_%') or not exists(select 1 from pg_class where relname='patients') then 'FAIL rollback' else 'PASS 11 rollback removes the platform and leaves clinical tables' end" | tee /dev/stderr | grep -q '^PASS'
+psql -X -v ON_ERROR_STOP=1 -q -d "$DB" -tAc "select case when exists(select 1 from pg_namespace where nspname in ('stoma_research','stoma_research_bi')) or exists(select 1 from pg_proc where proname like 'research\_%') or not exists(select 1 from pg_class where relname='patients') then 'FAIL rollback' else 'PASS 12 rollback removes the platform and leaves clinical tables' end" | tee /dev/stderr | grep -q '^PASS'
 psql -X -qc "drop database if exists $DB"

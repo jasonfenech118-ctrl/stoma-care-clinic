@@ -18,6 +18,7 @@
 <link rel="stylesheet" href="assets/daily-attendance.css?v=2026.11.26-857"/>
 <link rel="stylesheet" href="assets/clinical-history.css?v=2026.12.01-955"/>
 <link rel="stylesheet" href="assets/holistic-summary.css?v=2026.12.02-964"/>
+<link rel="stylesheet" href="assets/research-workspace.css?v=2026.12.02-964"/>
 <script src="assets/leave-hours.js?v=2026.10.29-661"></script>
 <script src="assets/daily-attendance.js?v=2026.11.26-857"></script>
 <link rel="stylesheet" href="assets/manual.css?v=2026.12.02-964"/>
@@ -36,6 +37,7 @@
 <script defer src="assets/op-summary.js?v=2026.12.01-955"></script>
 <script defer src="assets/clinical-history.js?v=2026.12.01-958"></script>
 <script defer src="assets/holistic-summary.js?v=2026.12.02-964"></script>
+<script defer src="assets/research-workspace.js?v=2026.12.02-964"></script>
 <script defer src="assets/poyc16.js?v=2026.11.28-926"></script>
 <script defer src="assets/patient-communications.js?v=2026.11.26-895"></script>
 <link rel="stylesheet" href="assets/patient-images.css?v=2026.11.26-891"/>
@@ -2798,6 +2800,7 @@ tr.siting-dup-row td{background:#fffbeb;}
       <div class="mob-current-tab" id="mob-current-tab">Monthly Roster</div>
     </div>
     <button class="help-btn" id="help-btn" onclick="toggleManualDock()" title="Help" aria-label="Open the help"><span class="toolbar-icon" aria-hidden="true">❓</span></button>
+    <button class="rw-top-btn" id="research-btn" type="button" style="display:none" onclick="window.ResearchWorkspace&&ResearchWorkspace.open()" title="Research workspace (study members only)" aria-label="Open the research workspace"><span aria-hidden="true">🔬</span></button>
     <div class="bell-wrap">
       <button class="bell-btn" id="task-btn" onclick="event.stopPropagation();toggleTaskInputPanel()" title="Add a to-do or dated reminder" aria-label="Add a to-do or dated reminder"><span class="toolbar-icon" aria-hidden="true">📝</span><span class="bell-badge" id="task-badge">0</span></button>
     </div>
@@ -4271,6 +4274,9 @@ async function startApp(){
   if(window.ClinicOrdering)ClinicOrdering.init({db:SB,ensureXLSX,getUser:getCurrentUserForAudit});
   if(window.ClinicESRF)ClinicESRF.init({getSigner:patientSignatureName});
   if(window.ClinicPrintingPress)ClinicPrintingPress.init({getSigner:patientSignatureName});
+  // Research workspace: the 🔬 button appears only for members of a research study.
+  const rwInit=()=>window.ResearchWorkspace&&ResearchWorkspace.init({db:SB,getPatient:()=>clrState&&clrState.patient,openPatient:id=>openPatientRecord(id)});
+  if(window.ResearchWorkspace)rwInit();else window.addEventListener('DOMContentLoaded',rwInit,{once:true});
   if(surgicalPhoneStart&&(!window.ClinicPhone||ClinicPhone.phoneLayout())){document.body.classList.add('sr-phone-only');switchTab('surgical-rotation');return;}
   // Honour a direct route before any awaited startup work, so Quick Look is the
   // first app page painted instead of briefly showing the roster.

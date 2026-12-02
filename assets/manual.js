@@ -10,7 +10,7 @@
    │  change, and bump the "Updated" date in MANUAL_META. See CLAUDE.md.  │
    └─────────────────────────────────────────────────────────────────────┘
    =========================================================================== */
-const MANUAL_META={updated:'2 December 2026 — The Holistic summary opens with a two-paragraph clinical story in which every link is labelled documented, clinical suspicion, possible contributing factor or temporal association only. Oncology treatment is separated into received, planned, declined and negated.'};
+const MANUAL_META={updated:'2 December 2026 — New 🔬 Research workspace for study members: verification of extracted findings, grounded theory, Clinical Intelligence and Power BI exports. The Holistic summary opens with a two-paragraph clinical story with every link labelled by its evidence.'};
 
 /* ---- small picture helpers (crisp, printable, in-HTML) ------------------- */
 const MAN_TABS=[
@@ -760,7 +760,27 @@ const MANUAL_SECTIONS=[
     ])}
     ${manNote('tip','📝','The lines are kept on this device until you press ↺ Clear. “Approved EF” is left blank for Logistics.')}
   `}]},
+{id:'research',title:'Research workspace',icon:'🔬',color:'#0f766e',blurb:'Verified research data, grounded theory and Clinical Intelligence — study members only.',pages:[
+  {id:'research-workspace',title:'Research workspace (🔬)',keywords:'research study verification verify candidate finding reviewer analyst qualitative administrator grounded theory coding codes memo negative case theoretical sampling proposition constant comparison axial categories clinical intelligence dashboard incidence prevalence survival kaplan meier log-rank odds ratio regression correlation clustering process mining pathway statistical process control p-chart anomalies hypotheses power bi export data dictionary audit members pseudonymised',html:`
+    ${manWhen('You are a named member of an approved research study. Everyone else never sees the 🔬 button.')}
+    <p class="man-lede">The 🔬 button sits next to ❓ in the top bar. It opens a full-screen workspace for one study; what you see depends on your study role (reviewer, analyst, qualitative researcher or administrator), and the database checks that role on every action.</p>
+    ${manH2('✅','Verification (reviewers)')}
+    ${manSteps([
+      `Open the patient's record first, then 🔬 → <b>Find candidates in …'s record</b>. The app reads that patient's hospital records, clinical reviews, encounters and appointments on this device and lists possible findings (complication and treatment <i>mentions</i>, operations, laboratory values, nursing encounters).`,
+      `<b>Send to the review queue</b>. The study stores only a pseudonymised code (S-XXXXXXXX), the finding and a pointer to the source record — never a copy of the note.`,
+      `For each candidate: <b>Show evidence</b> (read live from the record, with the words highlighted), then <b>Review</b> → Verified, Rejected or Uncertain with a written rationale. To verify a “mention”, give the specific clinical code (e.g. parastomal_hernia). Every decision is a new revision; <b>History</b> shows them all.`,
+      `Tick two findings of the same subject to <b>propose a relationship</b> (temporal association only, documented indication or causation, clinical suspicion, possible contributing factor, hypothesis); review it under <b>Relationships</b>. Causation and contributing factors can be verified only after both findings are verified.`
+    ])}
+    ${manH2('🧩','Grounded theory (qualitative researchers)')}
+    <p>Codebook by stage (open, focused, axial, theoretical) with definitions and include/exclude rules — every revision is kept. Add <b>pseudonymised</b> excerpts (ID card numbers, e-mails and phone numbers are refused), apply codes, use <b>Compare excerpts</b> for constant comparison, group codes into categories and relate categories, write memos, record negative cases and theoretical-sampling decisions, and build propositions with supporting, contradicting or qualifying evidence. <b>Suggest codes</b> proposes recurring wording on this device (no outside AI); each suggestion is labelled and does nothing until a researcher accepts it. Analysts see this read-only.</p>
+    ${manH2('📈','Clinical Intelligence (analysts)')}
+    <p>Built only from <b>verified</b>, pseudonymised findings: who is included (the denominator) and what is missing; period prevalence and incidence rates with 95% intervals; time to first complication (Kaplan–Meier, log-rank); exposure–outcome associations (odds ratios, Fisher p and Benjamini–Hochberg q); adjusted associations (logistic regression, only with 10 events per term); laboratory correlations and improbable values; pathways and common sequences; a monthly p-chart with control-limit signals; nursing interventions; quality indicators; exploratory groups; and hypotheses to test. Counts of 1–4 subjects are withheld.</p>
+    ${manNote('warn','⚠️','Associations are not causes and the hypotheses are for testing, not conclusions. Predictive and prescriptive analytics stay switched off until the study is authorised and a model has been validated.')}
+    ${manH2('📤','Power BI, exports and audit')}
+    <p><b>Power BI & exports</b> explains the read-only Power BI views, offers the data dictionary and the verified counts (cells under 5 withheld) as CSV. <b>Audit & members</b> (administrators) shows the append-only audit trail and lets you add or change members. Closing the workspace, signing out or switching account clears everything from the screen.</p>
+  `}]},
 {id:'auto',title:'⚙️ Automations — what the app does for you',icon:'⚙️',color:'#e6a817',blurb:'Everything that happens automatically, in one place.',pages:[
+  {id:'research-auto',title:'Research workspace: what happens by itself',keywords:'research automatic membership button extraction pseudonymised audit suppression clears',html:`<p>The 🔬 button appears only when the database says you belong to a study, and disappears when you sign out or another account signs in (the workspace closes and clears). Every research action is written to the study's audit trail. Dashboard numbers are recalculated from verified findings each time the tab opens, with counts of 1–4 subjects withheld. Nothing is extracted or sent until a reviewer presses the button.</p>`},
   {id:'writing-check',title:'Spelling & grammar check',keywords:'spelling grammar check spellcheck proofread hartmann possessive eponym capital volvulus autocorrect auto-correct correct misspellings automatically undo ctrl+z keep typos rewrite sentence suggestions dictionary british english medical words underline red orange blue textarea notes tenses irregular verbs prepositions',html:`
     ${manWhen('You type in any note box: the visit clinical review, the discharge email, encounter and communication notes, operation findings and other free-text boxes.')}
     ${manSteps([

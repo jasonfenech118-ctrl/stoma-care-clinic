@@ -1,4 +1,4 @@
-name: Holistic summary browser tests
+name: Holistic summary and research workspace browser tests
 on:
   push:
     branches: [holistic-summary-concise-review]
@@ -8,6 +8,8 @@ on:
       - 'assets/holistic-summary.css'
       - 'assets/clinical-history.js'
       - 'assets/op-summary.js'
+      - 'assets/research-workspace.js'
+      - 'assets/research-workspace.css'
       - 'index.html'
       - 'research/**'
       - '.github/workflows/holistic-browser-tests.yml'
@@ -16,7 +18,7 @@ permissions:
 jobs:
   browser:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
@@ -26,4 +28,5 @@ jobs:
       - run: node research/holistic-browser.test.mjs
       - run: node research/holistic-release1.test.mjs
       - run: node research/holistic-app.test.mjs
+      - run: node research/research-workspace.test.mjs
       - run: node tools/tests/patient-dashboard.test.cjs
