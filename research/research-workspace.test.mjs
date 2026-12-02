@@ -88,9 +88,9 @@ try{
       ok(/not stored in the research database/.test(await herniaCard.innerText()),W+' evidence is not copied');
       await herniaCard.locator('[data-act=decide]').click();
       await herniaCard.locator('input[value=verified]').check();await herniaCard.locator('input[name=code]').fill('parastomal_hernia_mention');
-      await herniaCard.locator('textarea[name=rationale]').fill('Hernia documented at clinic review');await herniaCard.locator('form button').click();
+      await herniaCard.locator('textarea[name=rationale]').fill('Hernia documented at clinic review');await herniaCard.locator('form button:not([type=button])').click();
       await untilStatus(page,/specific clinical code/,W+' a mention cannot be verified');
-      await herniaCard.locator('input[name=code]').fill('parastomal_hernia');await herniaCard.locator('form button').click();
+      await herniaCard.locator('input[name=code]').fill('parastomal_hernia');await herniaCard.locator('form button:not([type=button])').click();
       await untilStatus(page,/revision 1/,W+' verified as revision 1');
       await shot(page,'verification',W);
       await page.waitForFunction(()=>!/parastomal hernia mention/.test(document.getElementById('rw-queue').textContent));
@@ -106,7 +106,7 @@ try{
       await page.click('[data-tab=relations]');await page.waitForSelector('#rw-rels .rw-obs');
       ok(/Temporal association only/.test(await page.locator('#rw-rels').innerText()),W+' relationship listed with its class');
       await page.locator('#rw-rels input[value=uncertain]').first().check();await page.locator('#rw-rels input[name=rationale]').first().fill('Order of events unclear');
-      await page.locator('#rw-rels form button').first().click();await untilStatus(page,/Saved/,W+' relationship reviewed');
+      await page.locator('#rw-rels form button:not([type=button])').first().click();await untilStatus(page,/Saved/,W+' relationship reviewed');
       ok(await noSideways(page),W+' no sideways scroll (reviewer)');
       await page.keyboard.press('Escape');ok(!(await page.locator('#rw-overlay').count()),W+' Escape closes and clears the workspace');
       // switching to another account closes it and hides the button
@@ -122,37 +122,37 @@ try{
       const t=await tabs(page);ok(t.length===1&&/Grounded theory/.test(t[0]),W+' qualitative role sees grounded theory only');
       const exForm=page.locator('form[data-entity=excerpt]');
       await page.locator('#rw-gt-excerpts > summary').click();
-      await exForm.locator('textarea[name=body]').fill('Patient 1234567M says the bag leaks at night.');await exForm.locator('button').click();
+      await exForm.locator('textarea[name=body]').fill('Patient 1234567M says the bag leaks at night.');await exForm.locator('button:not([type=button])').click();
       await untilStatus(page,/identifier/,W+' excerpt with an ID card number refused');
       for(const b of ['The bag leaks at night and I wake up wet.','Night leaks make me scared to sleep away from home.','Since the convex bag the leaks at night stopped.']){
-        await page.locator('form[data-entity=excerpt] textarea[name=body]').fill(b);await page.locator('form[data-entity=excerpt] input[name=source_label]').fill('Interview, participant');await page.locator('form[data-entity=excerpt] button').click();await untilStatus(page,/Saved/,W+' excerpt saved');}
+        await page.locator('form[data-entity=excerpt] textarea[name=body]').fill(b);await page.locator('form[data-entity=excerpt] input[name=source_label]').fill('Interview, participant');await page.locator('form[data-entity=excerpt] button:not([type=button])').click();await untilStatus(page,/Saved/,W+' excerpt saved');}
       await page.locator('#rw-gt-excerpts > summary').click({trial:true}).catch(()=>{});
       const codeForm=page.locator('form[data-entity=code]').last();
-      await codeForm.locator('input[name=label]').fill('Fear of night leaks');await codeForm.locator('textarea[name=definition]').fill('Worry about leakage during sleep');await codeForm.locator('button').click();
+      await codeForm.locator('input[name=label]').fill('Fear of night leaks');await codeForm.locator('textarea[name=definition]').fill('Worry about leakage during sleep');await codeForm.locator('button:not([type=button])').click();
       await untilStatus(page,/Saved/,W+' code added');
       if(!(await page.locator('#rw-gt-excerpts').evaluate(d=>d.open)))await page.locator('#rw-gt-excerpts > summary').click();
-      await page.locator('form[data-entity=assignment]').first().locator('button').click();await untilStatus(page,/Saved/,W+' code applied to an excerpt');
+      await page.locator('form[data-entity=assignment]').first().locator('button:not([type=button])').click();await untilStatus(page,/Saved/,W+' code applied to an excerpt');
       await page.click('[data-act=gt-suggest]');await untilStatus(page,/suggestions? added/,W+' automated suggestions added');
       ok(/Automated suggestion — needs researcher verification/.test(await page.locator('#rw-gt-codes').innerText()),W+' suggestions clearly labelled');
       await page.locator('[data-act=gt-accept]').first().click();await untilStatus(page,/Accepted/,W+' a suggestion accepted by the researcher');
       await page.locator('[data-act=gt-compare]').first().click();await page.waitForSelector('.rw-compare');
       ok(await page.locator('.rw-compare blockquote').count()>=1,W+' constant comparison shows coded excerpts side by side');
       if(!(await page.locator('#rw-gt-categories').evaluate(d=>d.open)))await page.locator('#rw-gt-categories > summary').click();
-      for(const c of ['Night-time vulnerability','Appliance trust']){await page.locator('form[data-entity=category] input[name=label]').fill(c);await page.locator('form[data-entity=category] button').click();await untilStatus(page,/Saved/,W+' category saved');}
-      await page.locator('form[data-entity=category_code] button').click();await untilStatus(page,/Saved/,W+' code placed in a category');
-      await page.locator('form[data-entity=category_link] select[name=to]').selectOption({index:1});await page.locator('form[data-entity=category_link] button').click();await untilStatus(page,/Saved/,W+' categories related (axial coding)');
+      for(const c of ['Night-time vulnerability','Appliance trust']){await page.locator('form[data-entity=category] input[name=label]').fill(c);await page.locator('form[data-entity=category] button:not([type=button])').click();await untilStatus(page,/Saved/,W+' category saved');}
+      await page.locator('form[data-entity=category_code] button:not([type=button])').click();await untilStatus(page,/Saved/,W+' code placed in a category');
+      await page.locator('form[data-entity=category_link] select[name=to]').selectOption({index:1});await page.locator('form[data-entity=category_link] button:not([type=button])').click();await untilStatus(page,/Saved/,W+' categories related (axial coding)');
       if(!(await page.locator('#rw-gt-memos').evaluate(d=>d.open)))await page.locator('#rw-gt-memos > summary').click();
-      await page.locator('form[data-entity=memo] input[name=title]').fill('Night as a threat');await page.locator('form[data-entity=memo] textarea').fill('Leaks at night shape where people are willing to sleep.');await page.locator('form[data-entity=memo] button').click();await untilStatus(page,/Saved/,W+' memo saved');
+      await page.locator('form[data-entity=memo] input[name=title]').fill('Night as a threat');await page.locator('form[data-entity=memo] textarea').fill('Leaks at night shape where people are willing to sleep.');await page.locator('form[data-entity=memo] button:not([type=button])').click();await untilStatus(page,/Saved/,W+' memo saved');
       if(!(await page.locator('#rw-gt-negative').evaluate(d=>d.open)))await page.locator('#rw-gt-negative > summary').click();
-      await page.locator('form[data-entity=negative_case] textarea').fill('Leaks stopped after a convex appliance, so fear faded.');await page.locator('form[data-entity=negative_case] button').click();await untilStatus(page,/Saved/,W+' negative case saved');
+      await page.locator('form[data-entity=negative_case] textarea').fill('Leaks stopped after a convex appliance, so fear faded.');await page.locator('form[data-entity=negative_case] button:not([type=button])').click();await untilStatus(page,/Saved/,W+' negative case saved');
       if(!(await page.locator('#rw-gt-sampling').evaluate(d=>d.open)))await page.locator('#rw-gt-sampling > summary').click();
-      await page.locator('form[data-entity=sampling] input[name=category_gap]').fill('Appliance trust in urostomy');await page.locator('form[data-entity=sampling] textarea').fill('Only colostomy voices so far');await page.locator('form[data-entity=sampling] button').click();await untilStatus(page,/Saved/,W+' sampling decision saved');
+      await page.locator('form[data-entity=sampling] input[name=category_gap]').fill('Appliance trust in urostomy');await page.locator('form[data-entity=sampling] textarea').fill('Only colostomy voices so far');await page.locator('form[data-entity=sampling] button:not([type=button])').click();await untilStatus(page,/Saved/,W+' sampling decision saved');
       if(!(await page.locator('#rw-gt-props').evaluate(d=>d.open)))await page.locator('#rw-gt-props > summary').click();
-      await page.locator('form[data-entity=proposition]').last().locator('textarea').fill('Trust in the appliance reduces night-time fear.');await page.locator('form[data-entity=proposition]').last().locator('button').click();await untilStatus(page,/Saved/,W+' proposition saved');
-      await page.locator('form[data-entity=proposition_evidence] button').first().click();await untilStatus(page,/Saved/,W+' evidence linked to the proposition');
+      await page.locator('form[data-entity=proposition]').last().locator('textarea').fill('Trust in the appliance reduces night-time fear.');await page.locator('form[data-entity=proposition]').last().locator('button:not([type=button])').click();await untilStatus(page,/Saved/,W+' proposition saved');
+      await page.locator('form[data-entity=proposition_evidence] button:not([type=button])').first().click();await untilStatus(page,/Saved/,W+' evidence linked to the proposition');
       ok(/1 supports/.test(await page.locator('#rw-gt-props').innerText()),W+' proposition shows its supporting evidence');
       await shot(page,'grounded-theory',W);
-      await page.locator('form[data-entity=code]').last().locator('input[name=label]').fill('=SUM(1,2)');await page.locator('form[data-entity=code]').last().locator('button').click();await untilStatus(page,/Saved/,W+' code with a formula-like label saved');
+      await page.locator('form[data-entity=code]').last().locator('input[name=label]').fill('=SUM(1,2)');await page.locator('form[data-entity=code]').last().locator('button:not([type=button])').click();await untilStatus(page,/Saved/,W+' code with a formula-like label saved');
       const dl=page.waitForEvent('download');await page.click('[data-act=gt-codebook]');const cb=await dl;ok(/codebook\.csv$/.test(cb.suggestedFilename()),W+' codebook downloads');
       const cbText=fs.readFileSync(await cb.path(),'utf8');ok(/'=SUM\(1,2\)/.test(cbText)&&!/(^|,)"?=SUM/m.test(cbText),W+' formula-like cells are neutralised in CSV downloads');
       ok(await page.evaluate(()=>ResearchWorkspace._csvCell('-5')==='-5'&&ResearchWorkspace._csvCell('@x')==="'@x"),W+' negative numbers kept, @ cells neutralised');
@@ -187,7 +187,7 @@ try{
       ok(/analysis_read/.test(await page.locator('#rw-audit').innerText()),W+' dataset reads are in the audit trail');
       ok(/reviewer@example\.test/.test(await page.locator('#rw-members').innerText()),W+' members listed');
       await page.fill('form[data-form=member] input[name=user]',USERS.administrator);await page.locator('form[data-form=member] input[name=active]').uncheck();
-      await page.click('form[data-form=member] button');await untilStatus(page,/cannot remove your own access/,W+' administrator cannot remove their own access');
+      await page.click('form[data-form=member] button:not([type=button])');await untilStatus(page,/cannot remove your own access/,W+' administrator cannot remove their own access');
       ok(!errors.filter(e=>!/supabase|realtime|channel/i.test(e)).length,W+' no page errors (administrator)');await ctx.close();}
   }
   console.log('Research workspace checks passed ('+n+' assertions)');
