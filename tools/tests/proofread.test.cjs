@@ -6,8 +6,8 @@ const path=require('node:path');
 const vm=require('node:vm');
 const src=fs.readFileSync(path.join(__dirname,'../../assets/proofread.js'),'utf8');
 // The module assigns window.Proofread and attaches a document click listener on load.
-const win={};
-const ctx=vm.createContext({window:win,document:{addEventListener(){},createElement:()=>({style:{},appendChild(){}}),body:{appendChild(){}}},alert(){}});
+const win={addEventListener(){},removeEventListener(){}};
+const ctx=vm.createContext({window:win,URL,document:{addEventListener(){},createElement:()=>({style:{},appendChild(){}}),body:{appendChild(){}},baseURI:'http://localhost/'},location:{href:'http://localhost/'},alert(){}});
 vm.runInContext(src,ctx);
 const check=win.Proofread.check;
 const find=(text,original,suggestion)=>check(text).find(i=>i.original===original&&i.suggestion===suggestion);

@@ -10,7 +10,7 @@
    │  change, and bump the "Updated" date in MANUAL_META. See CLAUDE.md.  │
    └─────────────────────────────────────────────────────────────────────┘
    =========================================================================== */
-const MANUAL_META={updated:'2 December 2026 — The 📷 Add picture button was removed from the Appointments & episodes rows. A row that already has pictures still shows 🖼 n pictures.'};
+const MANUAL_META={updated:'2 December 2026 — Spelling now corrects possessive clinical eponyms (“Harmtann’s” → “Hartmann’s”) and underlines capitalised slips of clinical words inside a sentence (“Volvsus” → “Volvulus”).'};
 
 /* ---- small picture helpers (crisp, printable, in-HTML) ------------------- */
 const MAN_TABS=[
@@ -751,7 +751,7 @@ const MANUAL_SECTIONS=[
     ${manNote('tip','📝','The lines are kept on this device until you press ↺ Clear. “Approved EF” is left blank for Logistics.')}
   `}]},
 {id:'auto',title:'⚙️ Automations — what the app does for you',icon:'⚙️',color:'#e6a817',blurb:'Everything that happens automatically, in one place.',pages:[
-  {id:'writing-check',title:'Spelling & grammar check',keywords:'spelling grammar check spellcheck proofread autocorrect auto-correct correct misspellings automatically undo ctrl+z keep typos rewrite sentence suggestions dictionary british english medical words underline red orange blue textarea notes tenses irregular verbs prepositions',html:`
+  {id:'writing-check',title:'Spelling & grammar check',keywords:'spelling grammar check spellcheck proofread hartmann possessive eponym capital volvulus autocorrect auto-correct correct misspellings automatically undo ctrl+z keep typos rewrite sentence suggestions dictionary british english medical words underline red orange blue textarea notes tenses irregular verbs prepositions',html:`
     ${manWhen('You type in any note box: the visit clinical review, the discharge email, encounter and communication notes, operation findings and other free-text boxes.')}
     ${manSteps([
       `Type normally. Within a second, mistakes are underlined: <b>red</b> = spelling, <b>orange</b> = grammar, <b>blue</b> = spacing, punctuation, capitals and medicine notation (e.g. “10u” → “10 units”, “.5mg” → “0.5 mg”).`,
@@ -761,6 +761,7 @@ const MANUAL_SECTIONS=[
       `<b>Right-click</b> an underlined word (press and hold on a tablet) to choose a fix, use the rewritten sentence, <b>Ignore</b> it, or <b>Add to dictionary</b>.`
     ])}
     ${manNote('auto','✏️','A word is only changed when one correction is clearly right (tested on about 24,000 misspellings: right about 99.5% of the time); anything less sure stays underlined for you to choose. Names and words with capitals inside a sentence, words of 1–3 letters, a name after Mr or Dr, links, e-mail addresses and file names are never changed.')}
+    <p><b>Clinical words with a capital or an apostrophe</b> — a possessive is checked on its word (“Harmtann’s” → “Hartmann’s”, corrected by itself at the start of a sentence). A capitalised word inside a sentence is underlined only when it is a slip of a clinical word (“Volvsus” → “Volvulus”), so names are left alone, and it is never changed without you.</p>
     ${manH2('📚','What it checks')}
     <p><b>Spelling</b> — the full British English dictionary plus about 95,000 medical terms (conditions, procedures, anatomy and medicines) and the clinic’s own stoma words. American spellings are marked with the British form (“tumor” → “tumour”, “hemorrhage” → “haemorrhage”, “edema” → “oedema”); “-ize” words get an optional “-ise” tip.</p>
     <p><b>Grammar</b> — following a British grammar course: tenses and irregular verbs (“bringed”, “has went”, “was took”, “I seen”); agreement (“he change”, “they was”, “the bags is”, “everyone are”); <i>be / have / do</i>; conditionals and time clauses (“if he will come”); modals and verb patterns (“can to”, “advised him change”, “suggested to use”); articles and quantities (“an advice”, “few information”, “much stools”); plurals and possessives (“childs”, “bag's are”); pronouns (“me and him went”, “between you and I”); relative clauses and question order (“everything what”, “where is the clinic”); joining words (“although …, but”); comparatives and adverbs (“more better”, “healing nice”); time and place prepositions (“in Monday”, “on 2019”, “married with”); look-alike words (“quite / quiet”, “lose / loose”, “advice / advise”, “practice / practise”); punctuation, capitals and ordinals.</p>

@@ -48,6 +48,14 @@ async function engineUrl() {
   return URL.createObjectURL(new Blob([bytes], { type: 'application/wasm' }));
 }
 
+// Eponyms of the clinic's word list: written with a capital, but clinical words
+// (a slip near one is most likely that word), not people's names.
+const EPONYMS = new Set(['hartmann', 'whipple', 'pfannenstiel', 'crohn', 'hirschsprung', 'hickman']);
+const POSSESSIVE = /^([A-Za-z]{3,})(['\u2019]s)$/;
+function splitWord(typed) { const m = POSSESSIVE.exec(typed); return m ? { stem: m[1], tail: m[2] } : { stem: typed, tail: '' }; }
+// A correction written the way the note needs it: eponyms and capitalised words keep their capital.
+function shape(fix, typed) { return EPONYMS.has(String(fix).toLowerCase()) || /^[A-Z]/.test(typed) ? fix.charAt(0).toUpperCase() + fix.slice(1) : fix; }
+
 // How unusual each word list's words are, for ranking corrections (0 = everyday).
 const LIST_RARE = { 'clinical-words.txt': 0.2, 'medical-words.txt': 0.9, 'medical-terms.txt': 1.8, 'british-extra.txt': 2.2, app: 1.0, mine: 0.5 };
 async function startCorrector(words, groups) {
@@ -60,7 +68,8 @@ async function startCorrector(words, groups) {
     const r = LIST_RARE[g.name] != null ? LIST_RARE[g.name] : 2.2;
     for (let i = g.start; i < g.end && i < words.length; i++) {
       const w = words[i];
-      if (/^[A-Z]/.test(w)) c.add(w, Math.max(r, 1.2));        // names, places and brands count as less usual
+      if (g.name === 'clinical-words.txt' && EPONYMS.has(w.toLowerCase())) c.add(w, 0.6, true);   // Hartmann's, Crohn's: clinical words
+      else if (/^[A-Z]/.test(w)) c.add(w, Math.max(r, 1.2));        // names, places and brands count as less usual
       else c.add(w, r, g.name === 'clinical-words.txt' || g.name === 'mine');
     }
   });
@@ -87,7 +96,13 @@ async function start(words, groups) {
 // Auto-correct one word: lower-case words of 4+ letters (or a capitalised first
 // word of a sentence) that neither our lists nor the engine know, and only when
 // one correction is clearly the best. Returns the correction in lower case.
+// A possessive (Harmtann's) is corrected on its stem and keeps its 's.
 async function correctWord(word, context) {
+  const parts = splitWord(String(word || ''));
+  const fix = await correctStem(parts.stem, context);
+  return fix ? shape(fix, parts.stem) + parts.tail : null;
+}
+async function correctStem(word, context) {
   const typed = String(word || ''), w = typed.toLowerCase();
   const capital = typed !== w;
   if (!corrector || !linter || !/^[a-z]{4,}$/.test(w) || (capital && !/^[A-Z][a-z]+$/.test(typed)) || corrector.has(w)) return null;
@@ -117,6 +132,29 @@ function plain(lint) {
   return out;
 }
 
+// The engine's own dictionary has no clinic words, so for an unknown word it
+// often has nothing to offer (Harmtann's, Volvsus). Add the corrector's nearest
+// words (within two typing slips, clinic words ranked first), and mark a word
+// whose nearest match is a clinic word: the app then checks it even when it is
+// written with a capital in mid-sentence (where it would otherwise be taken for a name).
+function enrich(text, lints) {
+  if (!corrector) return lints;
+  const ctx = new Set((String(text).toLowerCase().match(/[a-z]{4,}/g) || []).slice(0, 400));
+  lints.forEach((l) => {
+    if (l.kind !== 'Spelling' && l.kind !== 'Typo') return;
+    const typed = String(text).slice(l.start, l.end), parts = splitWord(typed), ls = parts.stem.toLowerCase();
+    if (!/^[a-z]{4,}$/.test(ls) || corrector.has(ls)) return;
+    const own = (l.suggestions || []).filter((x) => x.kind === 0).map((x) => String(x.text).replace(/['\u2019]s$/i, ''));
+    const list = corrector.candidates(ls, own, undefined, ctx).filter((c) => c.slip <= 2.05).slice(0, 4);
+    if (!list.length) return;
+    const ours = list.map((c) => ({ text: shape(c.word, parts.stem) + parts.tail, kind: 0 }));
+    const seen = new Set();
+    l.suggestions = ours.concat(l.suggestions || []).filter((x) => { const k = x.kind + '|' + x.text; if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 6);
+    l.clinic = !!(list[0].clinic && ls.length >= 5);
+  });
+  return lints;
+}
+
 let queue = Promise.resolve();
 self.onmessage = (event) => {
   const msg = event.data || {};
@@ -139,7 +177,7 @@ self.onmessage = (event) => {
         // dedup off: with it on, a lint over a whole sentence hides the spelling
         // mistakes inside it; overlaps are sorted out in the app instead
         const lints = await linter.lint(String(msg.text || ''), { language: 'plaintext', dedup: false });
-        const out = lints.map(plain);
+        const out = enrich(String(msg.text || ''), lints.map(plain));
         lints.forEach(l => { try { l.free(); } catch (e) {} });
         self.postMessage({ type: 'lints', id: msg.id, text: msg.text, lints: out });
       }

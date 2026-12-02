@@ -1403,7 +1403,7 @@
         if(base!==original&&(accepted.has(base.toLowerCase())||/^[a-z]+$/i.test(base)&&base.length>2&&!/['\u2019]/.test(base)&&accepted.size<1000))return;
         if(/\d/.test(original))return;                                     // 2mg, 3x
         if(/^[A-Z]{2,}$/.test(original)||/[A-Z]/.test(original.slice(1)))return;   // NBM, SenSura
-        if(/^[A-Z]/.test(original)&&!sentenceStart(text,start))return;     // names / places mid-sentence
+        if(/^[A-Z]/.test(original)&&!sentenceStart(text,start)&&!l.clinic)return;   // names / places mid-sentence (unless it is a slip of a clinic word: Volvsus)
         if(accepted.has(original.toLowerCase())&&original.toLowerCase()===original)return;
         if(original.toLowerCase()==='o'&&/^\s*['\u2019]?\s*clock/i.test(text.slice(end)))return;  // "3 o clock" — own rule below
       }else if((l.kind==='Capitalization'||l.kind==='WordChoice')&&acceptedExact.has(original.trim())){
@@ -2257,10 +2257,11 @@
     // the full checker's sure corrections: plain lower-case words, or the
     // capitalised first word of a sentence (judged more strictly: it may be a name)
     const lw=w.toLowerCase();
-    if(!(/^[a-z]{4,}$/.test(w)||(/^[A-Z][a-z]{4,}$/.test(w)&&sentenceStart(text,start)))||!/[aeiouy]/.test(lw))return null;
+    const stem=w.replace(/['\u2019]s$/,'');                  // a possessive is judged on its stem (Harmtann's)
+    if(!(/^[a-z]{4,}$/.test(stem)||(/^[A-Z][a-z]{4,}$/.test(stem)&&sentenceStart(text,start)))||!/[aeiouy]/.test(lw))return null;
     if(boundary==='.'&&w.length<=5)return null;              // may be a short form (appt., obs.)
     if(TITLE_BEFORE.test(text.slice(Math.max(0,start-12),start)))return null;
-    if(accepted.has(lw)||myDict.has(lw)||noAuto.has(lw))return null;
+    if(accepted.has(lw)||myDict.has(lw)||noAuto.has(lw)||(stem!==w&&accepted.has(stem.toLowerCase())))return null;
     return {guess:lw};
   }
   function guessCase(w,fix){return /^[A-Z]/.test(fix)?fix:keepCase(w,fix);}
