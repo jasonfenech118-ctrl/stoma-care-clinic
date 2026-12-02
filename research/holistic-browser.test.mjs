@@ -151,7 +151,11 @@ try {
  assert.equal(await page.locator('#hs-pr-preview').count(),0);
  await page.evaluate(()=>{
  window.clrState.patient={id:'third-demo',first_name:'Third',surname:'Synthetic'};
- window.ClinicalHistory.entries=()=>[{id:'new-op',category:'surgery',entry_date:'2026-11-20',title:'End colostomy formation'}];
+ window.ClinicalHistory.entries=()=>[
+ {id:'new-op',patient_id:'third-demo',category:'surgery',entry_date:'2026-11-20',title:'End colostomy formation'},
+ {id:'foreign-op',patient_id:'print-demo',category:'surgery',entry_date:'2026-11-21',title:'Foreign operation sentinel'}];
+ window.clrState.rows=[{id:'foreign-row',patient_id:'print-demo',kind:'admission',title:'Foreign admission sentinel',record_date:'2026-11-22'}];
+ window.clrState.appts=[{id:'foreign-appt',patient_id:'print-demo',appt_date:'2026-11-23',status:'attended',notes:'Foreign appointment sentinel'}];
  document.dispatchEvent(new Event('clinical-history:changed'));
  });
  await page.getByText('End colostomy formation',{exact:false}).first().waitFor();
@@ -159,11 +163,14 @@ try {
  await page.evaluate(()=>window.HolisticSummary.print());
  assert.doesNotMatch(await page.locator('#hs-pr-preview').innerText(),/Synthetic dietitian|Anastomotic leak/);
  assert.match(await page.locator('#hs-pr-preview').innerText(),/Third Synthetic/);
+ assert.doesNotMatch(await page.locator('#host').textContent(),/Foreign (operation|admission|appointment) sentinel/);
+ assert.doesNotMatch(await page.locator('#hs-pr-preview').textContent(),/Foreign (operation|admission|appointment) sentinel/);
  await page.evaluate(()=>{
  window.revealedSources=[];
  window.ClinicalHistory.reveal=id=>{window.revealedSources.push(id);return true;};
  window.HolisticSummary.openSource('ch:new-op');
  window.HolisticSummary.openSource('ch:op');
+ window.HolisticSummary.openSource('ch:foreign-op');
  window.clrState.patient={id:'different-patient'};
  window.HolisticSummary.openSource('ch:new-op');
  });
