@@ -81,6 +81,29 @@ try {
  assert.match(nursingText,/08\/11\/2026 not healthy/);
  assert.match(nursingText,/12\/11\/2026 healthy/);
  assert.doesNotMatch(nursingText,/11\/11\/2026 not healthy/);
+ await page.evaluate(()=>{
+ window.patientStomaList=()=>[];
+ window.clrState.appts=[];
+ window.stomaApplianceHistory=()=>new Map();
+ const lab=(id,date,result,unit)=>({id,category:'lab',entry_date:date,title:'CRP',result,lab_unit:unit});
+ window.ClinicalHistory.entries=()=>[
+ {id:'op',category:'surgery',entry_date:'2026-11-10',title:'Small bowel resection'},
+ lab('pre','2026-11-08','20','mg/L'),
+ lab('qualified','2026-11-09','<5','mg/L'),
+ lab('same','2026-11-10','999','mg/L'),
+ lab('wrongunit','2026-11-11','3','mg/dL'),
+ lab('missing','2026-11-11','888',''),
+ lab('post','2026-11-12','50','mg/L'),
+ lab('future','2027-01-01','777','mg/L')
+ ];
+ window.HolisticSummary.render();
+ });
+ const biochemical=page.locator('details').filter({has:page.locator('summary').getByText('Biochemical changes around clinical events',{exact:true})}).last();
+ const bioText=await biochemical.textContent();
+ assert.match(bioText,/20 mg\/L/);
+ assert.match(bioText,/50 mg\/L/);
+ assert.match(bioText,/change \+30 mg\/L/);
+ assert.doesNotMatch(bioText,/999|888|777|<5|3 mg\/dL/);
  assert.deepEqual(errors,[]);
  console.log('Synthetic browser integration checks passed');
 } finally {await browser.close();}
