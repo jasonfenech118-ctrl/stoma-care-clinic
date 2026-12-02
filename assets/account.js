@@ -9,7 +9,48 @@ window.ClinicAccount=(()=>{
   // Access Audit here, and the roster Overtime / Time-in-Lieu sections.
   const isAdminEmail=()=>{const e=String(user?.email||'').trim().toLowerCase();return e==='jacqueline.sammut@gov.mt'||/jacqueline\.?sammut/.test(e);};
   const isAdmin=()=>isJason()||isAdminEmail();
+
+  /* Stoma Roster 2027 — private preview, Jason's account only.
+     The button appears on Jason's profile page only, and the switch is checked
+     again with the server (the account id, never the name) at the moment it is
+     pressed. The preferred version is remembered for the account; with 2027
+     preferred, signing in opens the preview (add ?stay=1 to stay here). The
+     preview page checks the account again itself and loads nothing for anyone
+     else. Other nurses never see any of this. */
+  let previewEpoch=0,redirectChecked=false;
+  const RV=()=>window.RosterVersion;
+  function removePreview(){previewEpoch++;$('roster-2027-switch')?.remove();}
+  function installPreview(){
+    if(!isJason()||!RV()||!RV().isAllowed(user)||$('roster-2027-switch'))return;
+    const b=document.createElement('button');b.id='roster-2027-switch';b.type='button';b.className='btn-save';
+    b.textContent='Switch to Stoma Roster 2027 (private preview)';
+    b.style.cssText='display:block;margin:16px 0;';
+    b.onclick=()=>switchTo2027(b);
+    $('profile-audit-tools')?.before(b);
+  }
+  async function switchTo2027(btn){
+    const epoch=++previewEpoch,status=$('profile-status');
+    if(btn)btn.disabled=true;
+    try{
+      const {data,error}=await SB.auth.getUser();
+      if(epoch!==previewEpoch)return;
+      if(error||!RV()||!RV().isAllowed(data?.user)){if(status)status.textContent='The 2027 preview is not available for this account.';return;}
+      RV().write(data.user.id,{version:'2027'});
+      await RV().toAccount(SB,data.user.id,0);
+      if(epoch!==previewEpoch)return;
+      location.href=RV().PAGE_2027;
+    }catch(e){if(epoch===previewEpoch&&status)status.textContent='Could not open the 2027 preview. Please try again.';}
+    finally{if(btn)btn.disabled=false;}
+  }
+  // On sign-in only: open the preview when the account prefers it.
+  function maybeOpen2027(){
+    if(redirectChecked)return;redirectChecked=true;
+    if(!isJason()||!RV()||!RV().isAllowed(user))return;
+    if(/[?&]stay=1\b/.test(location.search))return;
+    if(RV().fromAccount(user).version==='2027')location.replace(RV().PAGE_2027);
+  }
   function clear(){
+    removePreview();
     window.ClinicAccess?.stop();
     user=null;request++;offset=0;
     $('login-audit-button').hidden=true;
@@ -28,6 +69,8 @@ window.ClinicAccount=(()=>{
     if(error||!data?.user)return;
     user=data.user;
     window.ClinicAccess?.start(SB,user.id);
+    installPreview();
+    maybeOpen2027();
     $('profile-email').textContent=user.email||'';
     $('profile-name').value=user.user_metadata?.full_name||'';
     $('login-audit-button').hidden=!isAdmin();

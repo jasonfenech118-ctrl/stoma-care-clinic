@@ -10,7 +10,7 @@
    │  change, and bump the "Updated" date in MANUAL_META. See CLAUDE.md.  │
    └─────────────────────────────────────────────────────────────────────┘
    =========================================================================== */
-const MANUAL_META={updated:'2 December 2026 — Spelling now corrects possessive clinical eponyms (“Harmtann’s” → “Hartmann’s”) and underlines capitalised slips of clinical words inside a sentence (“Volvsus” → “Volvulus”).'};
+const MANUAL_META={updated:'2 December 2026 — Jason’s Profile page has a private, read-only Stoma Roster 2027 preview switch; every other nurse keeps this version unchanged. Spelling corrects possessive eponyms (“Harmtann’s” → “Hartmann’s”) and underlines capitalised slips of clinical words (“Volvsus” → “Volvulus”).'};
 
 /* ---- small picture helpers (crisp, printable, in-HTML) ------------------- */
 const MAN_TABS=[
@@ -142,6 +142,16 @@ const MANUAL_SECTIONS=[
     ])}
     ${manNote('tip','🔎','On a computer the panel sits to the right and the app shifts across so nothing is hidden. On a phone it opens full-screen — close it to go back to your work.')}
     ${manNote('tip','📌','The whole manual is inside the app, so it always matches the version you are using. There is nothing to download.')}
+  `},
+  {id:'roster-2027',title:'Stoma Roster 2027 preview (Jason only)',keywords:'stoma roster 2027 preview new version switch workspace dashboard cards private return to current version clinical intelligence research',html:`
+    ${manWhen('You are Jason and want to try the new Stoma Roster 2027 workspace before it is introduced. Every other nurse keeps using this version and sees none of it.')}
+    ${manSteps([
+      `On your <b>Profile</b> page press <b>Switch to Stoma Roster 2027 (private preview)</b>. No second sign-in is needed; the account is checked with the server first.`,
+      `The preview is <b>read-only</b>: six cards (Patient registry, Clinical handover, Appointments, Clinical Intelligence &amp; Research, Holistic patient summary, Service management) open into workspaces. Changes are still made here — each workspace links to the right page of this version.`,
+      `<b>Edit layout</b> to move (drag, press-and-drag on a touch screen, or the arrow keys) and resize the cards; <b>Reset layout</b> puts the default back. The layout is saved for your account.`,
+      `Press <b>↩ Return to current version</b> to come back. The app remembers the version you last chose; add <code>?stay=1</code> to the address to stay on this version.`
+    ])}
+    ${manNote('auto','🔒','Signing out, an expired session or another account signing in clears the preview at once. It reads the same database with the same permissions and never writes clinical data.')}
   `}
 ]},
 

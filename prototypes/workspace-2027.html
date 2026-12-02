@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Stoma Roster 2027</title>
+<link rel="stylesheet" href="../assets/workspace-2027/ws.css?v=2027.0.1">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.3"></script>
+<script src="../assets/roster-version.js?v=2027.0.1"></script>
+<script src="../assets/op-summary.js?v=2027.0.1"></script>
+<script src="../assets/workspace-2027/data.js?v=2027.0.1"></script>
+<script src="../assets/workspace-2027/metrics.js?v=2027.0.1"></script>
+<script src="../assets/workspace-2027/views.js?v=2027.0.1"></script>
+<script src="../assets/workspace-2027/app.js?v=2027.0.1" defer></script>
+</head>
+<body>
+<a class="skip-link" href="#workspace">Skip to workspace</a>
+<header class="ws-top">
+  <div class="ws-brand"><span class="ws-logo" aria-hidden="true">◎</span><div><strong>Stoma Roster 2027</strong><span class="ws-sub">Private preview · read-only · MDH Stoma Care Clinic</span></div></div>
+  <div class="ws-top-actions">
+    <span id="ws-user" class="ws-user" hidden></span>
+    <button type="button" id="ws-return" class="ws-btn ws-btn-light">↩ Return to current version</button>
+  </div>
+</header>
+<main id="main">
+  <section id="ws-gate" class="ws-gate" role="status" aria-live="polite"><p>Checking your sign-in…</p></section>
+  <div id="ws-app" hidden>
+    <div class="ws-toolbar" role="group" aria-label="Dashboard layout controls">
+      <button type="button" id="edit" class="ws-btn" aria-pressed="false">Edit layout</button>
+      <button type="button" id="reset" class="ws-btn">Reset layout</button>
+      <span class="ws-data-note" id="ws-data-note"></span>
+    </div>
+    <div id="workspace" tabindex="-1" role="region" aria-label="Clinical workspace"></div>
+    <p id="status" class="ws-status" role="status" aria-live="polite" aria-atomic="true"></p>
+  </div>
+</main>
+</body>
+</html>
