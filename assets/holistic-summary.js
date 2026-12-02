@@ -1307,7 +1307,7 @@
     // The story: the latest admission and what has happened since (one page).
     const paras=sto.paras.filter(x=>x.head!=='Background'&&x.head!=='Next');
     let from=paras.map(x=>x.head).reduce((a,h,i)=>/· (Admission|Operation)$/.test(h)?i:a,-1);
-    const story=pr.story?paras.slice(from<0?Math.max(0,paras.length-2):from):[];
+    const story=pr.story?[{head:'Clinical rationale',html:conciseCourse(c,true)}]:[];
     return {c,p,name,age,ward,stomas,syn,story,watch:pr.watch?B0.watch:[],since:pr.since?B0.since:null,next:sto.paras.find(x=>x.head==='Next')};
   }
   function letterHTML(L){
@@ -1321,7 +1321,7 @@
     const syn=L.syn.sentences.filter(x=>!['Next'].includes(x.k)).map(x=>'<tr><th>'+esc(x.k)+'</th><td>'+fullHTML(x.html)+'</td></tr>').join('');
     const watch=L.watch.length?'<h3>Watch-points</h3><ul class="lt-list">'+L.watch.map(x=>'<li>'+x.html+'</li>').join('')+'</ul>':'';
     const since=L.since?'<h3>Since the last clinic visit ('+esc(fd(L.since.from))+')</h3>'+(L.since.items.length?'<ul class="lt-list">'+L.since.items.map(x=>'<li>'+fullHTML(x.html)+'</li>').join('')+'</ul>':'<p>Nothing new recorded since then.</p>'):'';
-    const story=L.story.length?'<h3>Clinical course</h3>'+L.story.map(x=>'<p class="lt-par"><b>'+esc(x.head)+'.</b> '+fullHTML(x.html).replace(/<span class="hs-ev[^"]*"[^>]*>/g,'<span>')+'</p>').join(''):'';
+    const story=L.story.length?'<h3>Clinical rationale</h3>'+L.story.map(x=>fullHTML(x.html)).join(''):'';
     const next=L.next?'<h3>Next</h3><p>'+L.next.html+'</p>':'';
     const sign='<p class="lt-sign">'+(pr.by?esc(pr.by)+'<br>':'')+'Stoma Care Nurse, Stoma Care Clinic, Mater Dei Hospital<br>'+esc(typeof STOMA_CARE_EMAIL!=='undefined'?STOMA_CARE_EMAIL:'')+'</p>';
     if(pr.kind==='referral')
@@ -1635,28 +1635,29 @@
       (n.teaching.length?'<ul>'+n.teaching.slice(-10).reverse().map(t=>'<li>'+link(t.src,fd(t.date)+' — '+t.done+' of '+t.total+' checklist steps documented as achieved')+'</li>').join('')+'</ul>':'<p>No teaching checklist observations recorded.</p>')+
       '<p class="hs-none">Checklist completion is not proof of independent self-care. Leakage frequency and wear time require separately structured observations.</p></details>';
   }
-  function conciseCourse(c){
+  function conciseCourse(c,bodyOnly=false){
     const pmh=latestList(cases(c),'Past medical history');
     const bg=pmh?pmh.lines.slice(0,4).map(x=>one(trimDot(x),100)).join('; '):'';
     const ops=surgeryEvents(c).filter(o=>o.date&&o.date<=today()&&(o.procs.length||o.stoma.length));
     const selected=ops.length>4?[ops[0],...ops.slice(-3)]:ops;
     const sentences=selected.map(o=>{
-      const proc=one(uniq(o.procs)[0]||o.stoma.join('; '),150);
+      const proc=one(uniq(o.procs).join('; ')||o.stoma.join('; '),220);
       const note=c.hist.find(h=>h.category==='consult'&&'ch:'+h.id===o.refC);
       const ind=one(note?String(sec(note,'Indications')||'').split('\n')[0].trim():'',100);
       const stomas=uniq(o.stoma).join('; ');
+      const findings=one(note?String(sec(note,'Operation findings')||sec(note,'Findings')||'').split('\n')[0].trim():'',140);
       return '<span class="hs-link" tabindex="0" data-src="'+esc(opRef(o)||'panel:stomas')+'">'+
         'On '+esc(fd(o.date))+', the patient underwent '+esc(proc)+
         (ind&&!norm(proc).includes(norm(ind))?' for '+esc(ind):'')+
-        (stomas&&!norm(proc).includes(norm(stomas))?'; '+esc(one(stomas,100)):'')+'.</span>';
+        (stomas&&!norm(proc).includes(norm(stomas))?'; '+esc(one(stomas,100)):'')+'.'+(findings?' Operative findings: '+esc(findings)+'.':'')+'</span>';
     });
     const text=(bg?'Background: '+esc(bg)+'. ':'')+sentences.slice(0,Math.ceil(sentences.length/2)).join(' ');
     const tail=sentences.slice(Math.ceil(sentences.length/2)).join(' ');
-    return '<section class="hs-block"><h4>Clinical rationale — the story so far</h4>'+
-      '<p>'+(text||'Insufficient documented clinical history to summarise.')+'</p>'+
+    const body='<p>'+(text||'Insufficient documented clinical history to summarise.')+'</p>'+
       (tail?'<p>'+tail+'</p>':'')+
       (ops.length>4?'<p class="hs-none">Earlier operations are available in the full timeline.</p>':'')+
-      '<p class="hs-none">Sequence and recorded indications are shown; temporal association alone does not establish causation.</p></section>';
+      '<p class="hs-none">Sequence and recorded indications are shown; temporal association alone does not establish causation.</p>';
+    return bodyOnly?body:'<section class="hs-block"><h4>Clinical rationale — the story so far</h4>'+body+'</section>';
   }
   function render(){
     const h=st.host;if(!h||!document.body.contains(h))return;
