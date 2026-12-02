@@ -104,6 +104,28 @@ try {
  assert.match(bioText,/50 mg\/L/);
  assert.match(bioText,/change \+30 mg\/L/);
  assert.doesNotMatch(bioText,/999|888|777|<5|3 mg\/dL/);
+ await page.route('https://synthetic.invalid/**',route=>route.fulfill({status:200,contentType:'text/html',body:'<main id="host"></main><div id="mb"></div>'}));
+ await page.goto('https://synthetic.invalid/');
+ await page.evaluate(()=>{
+ window.TODAY='2026-12-01';
+ window.clrState={patient:{id:'print-demo',first_name:'Synthetic',surname:'Patient'},rows:[],appts:[],encounters:[]};
+ window.patientStomaList=()=>[];
+ window.ClinicalHistory={entries:()=>[{id:'op',category:'consult',entry_date:'2026-11-10',title:'Re-laparotomy',result:'§ Indications\nAnastomotic leak'}]};
+ });
+ await page.addScriptTag({path:'assets/holistic-summary.js'});
+ await page.evaluate(()=>window.HolisticSummary.mount(document.querySelector('#host'),window.clrState.patient));
+ await page.evaluate(()=>window.HolisticSummary.print());
+ const preview=page.locator('#hs-pr-preview');
+ assert.match(await preview.textContent(),/Clinical rationale/);
+ assert.match(await preview.textContent(),/Anastomotic leak/i);
+ await page.locator('input[name="hs-pr-kind"][value="referral"]').check();
+ await page.locator('#hs-pr-to').fill('Synthetic dietitian');
+ await page.locator('#hs-pr-why').fill('Synthetic referral reason');
+ assert.match(await preview.textContent(),/Synthetic dietitian/);
+ assert.match(await preview.textContent(),/Synthetic referral reason/);
+ assert.match(await preview.textContent(),/Anastomotic leak/i);
+ await page.locator('#hs-pr-story').uncheck();
+ assert.equal(await preview.getByRole('heading',{name:'Clinical rationale',exact:true}).count(),0);
  assert.deepEqual(errors,[]);
  console.log('Synthetic browser integration checks passed');
 } finally {await browser.close();}
