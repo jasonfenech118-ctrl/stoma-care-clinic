@@ -17,3 +17,5 @@ jobs:
         with:
           persist-credentials: false
       - run: node --test research/research.test.mjs
+
+      - run: node --check assets/holistic-summary.js
