@@ -54,17 +54,20 @@ const JASON={id:'dd084e24-e851-4243-883d-f6404299585c',email:'jason.test@example
     // A co-administrator whose login email is not recognised still sees the
     // Overtime / TIL sections when the server-set flag (app_metadata) is on;
     // the same flag in user_metadata (which a nurse can edit) does nothing.
-    for(const [meta,want] of [[{app_metadata:{clinic_admin:true}},true],[{user_metadata:{full_name:'Test Jackie',clinic_admin:true}},false]]){
-      const c2=await browser.newContext({viewport:{width:1400,height:900}});
+    // A regular nurse (not an administrator) also sees the whole month's lists,
+    // but not the add forms or delete buttons.
+    {const c2=await browser.newContext({viewport:{width:1400,height:900}});
       await c2.route(/^https?:\/\/(?!127\.0\.0\.1)/,r=>{if(/supabase-js/.test(r.request().url()))return r.fulfill({path:path.join(ROOT,'tests/workspace-2027/sbstub.js'),contentType:'text/javascript'});return r.abort();});
-      await c2.addInitScript(([db,user])=>{window.__DB=db;window.__AUTH={user};},[fixtures(TODAY),Object.assign({id:'00000000-0000-4000-8000-0000000000ab',email:'jackie.test@example.test',user_metadata:{full_name:'Test Jackie'}},meta)]);
+      await c2.addInitScript(([db,user])=>{window.__DB=db;window.__AUTH={user};},[fixtures(TODAY),{id:'00000000-0000-4000-8000-0000000000ab',email:'nurse.test@example.test',user_metadata:{full_name:'Test Nurse'}}]);
       const p2=await c2.newPage();
       await p2.goto(BASE+'/index.html?stay=1');
-      await p2.waitForFunction(()=>document.querySelectorAll('#rt tbody tr').length>3,null,{timeout:20000});await p2.waitForTimeout(800);
-      const shown=await p2.evaluate(()=>!document.getElementById('roster-ot-list').hidden&&!document.getElementById('roster-til-list').hidden);
-      assert.equal(shown,want,(want?'server flag: sections shown':'user-editable flag: sections stay hidden'));n++;
-      await c2.close();
-    }
+      await p2.waitForFunction(()=>document.querySelectorAll('#ot-tbody tr').length>1,null,{timeout:20000});
+      assert.equal(await p2.isVisible('#roster-ot-list'),true,'nurse sees the overtime list');n++;
+      assert.equal(await p2.isVisible('#roster-til-list'),true,'nurse sees the TIL list');n++;
+      assert.equal(await p2.$$eval('#ot-tbody tr',r=>r.length),ot,'nurse sees the whole month');n++;
+      assert.equal(await p2.$$eval('#ot-tbody button[title=Delete],#til-tbody button[title=Delete]',b=>b.length),0,'no delete buttons for a nurse');n++;
+      assert.equal(await p2.isHidden('#roster-ot-bar'),true,'no add form for a nurse');n++;
+      await c2.close();}
     console.log('Roster overtime / TIL month list checks passed ('+n+' assertions; '+ot+' overtime, '+til+' TIL entries)');
   }finally{await browser.close();server.kill();}
 })().catch(e=>{console.error(e);process.exit(1);});

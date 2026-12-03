@@ -21,7 +21,7 @@
 <link rel="stylesheet" href="assets/research-workspace.css?v=2026.12.02-966"/>
 <script src="assets/leave-hours.js?v=2026.10.29-661"></script>
 <script src="assets/daily-attendance.js?v=2026.11.26-857"></script>
-<link rel="stylesheet" href="assets/manual.css?v=2026.12.03-968"/>
+<link rel="stylesheet" href="assets/manual.css?v=2026.12.03-969"/>
 <link rel="stylesheet" href="assets/account.css?v=2026.11.01-691">
 <script src="assets/app-access.js?v=2026.10.18-579"></script>
 <script src="assets/update-register.js?v=2026.11.28-934"></script>
@@ -29,7 +29,7 @@
 <script src="assets/account.js?v=2026.12.03-968"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.11.21-834"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.03-968"></script>
+<script src="assets/manual.js?v=2026.12.03-969"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.10.10-504"/>
 <script src="assets/audit-restore.js?v=2026.10.10-504"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.11.26-895"/>
@@ -179,6 +179,7 @@ body:has(.mo.open) #new-build-bar{z-index:999;}
 .btn-til-off{padding:8px 18px;background:#7c3aed;color:white;border:none;border-radius:7px;font-size:12px;font-weight:700;cursor:pointer;font-family:'Inter',sans-serif;white-space:nowrap;align-self:flex-end;}
 .btn-til-in{padding:8px 18px;background:#0891b2;color:white;border:none;border-radius:7px;font-size:12px;font-weight:700;cursor:pointer;font-family:'Inter',sans-serif;white-space:nowrap;align-self:flex-end;margin-left:4px;}
 .info-note{font-size:11px;color:var(--muted);padding:2px 4px 8px;}
+.ot-bar[hidden],.info-note[hidden]{display:none;}
 
 /* MONTH NAV */
 .mnav{display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap;}
@@ -4223,7 +4224,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.03-968';
+const APP_BUILD='2026.12.03-969';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -5189,15 +5190,17 @@ function goToday(){curMonth=new Date();curMonth.setDate(1);selectedJumpDate=null
 function canManageRosterOTTIL(){
   try{return !!(window.ClinicAccount&&window.ClinicAccount.isAdmin&&window.ClinicAccount.isAdmin());}catch(e){return false;}
 }
+// Every nurse sees the Overtime / TIL lists, rows and times; only the
+// administrators get the add forms and the delete buttons.
 function applyRosterOTTILVisibility(){
-  const show=canManageRosterOTTIL();
-  ['roster-ot-bar','roster-ot-note','roster-til-bar','roster-til-note','roster-ot-list','roster-til-list']
-    .forEach(id=>{const el=document.getElementById(id);if(el)el.hidden=!show;});
+  const admin=canManageRosterOTTIL();
+  ['roster-ot-bar','roster-ot-note','roster-til-bar','roster-til-note']
+    .forEach(id=>{const el=document.getElementById(id);if(el)el.hidden=!admin;});
+  ['roster-ot-list','roster-til-list'].forEach(id=>{const el=document.getElementById(id);if(el)el.hidden=false;});
 }
 async function renderRoster(){
   applyRosterOTTILVisibility();
-  // Non-admins may see the roster grid, but not the OT/TIL times (on hover).
-  const otTilTimesVisible=canManageRosterOTTIL();
+  const otTilTimesVisible=true;
   const y=curMonth.getFullYear(),m=curMonth.getMonth(),days=dim(y,m);
   document.getElementById('mlbl').textContent=curMonth.toLocaleDateString('en-MT',{month:'long',year:'numeric'});
 
@@ -5372,7 +5375,7 @@ function renderOTList(bd,markDate){
     const name=isCore?(b.display_name||b.staff?.full_name||'Core Staff'):(b.bank_staff?.full_name||'Unknown');
     const typeBadge=isCore?'<span style="margin-left:6px;padding:2px 7px;border-radius:10px;background:#e8f5f4;color:#0d7377;font-size:10px;font-weight:800;">Core staff OT</span>':'<span style="margin-left:6px;padding:2px 7px;border-radius:10px;background:#fff8e1;color:#856404;font-size:10px;font-weight:800;">Extra OT</span>';
     const delAction=b.source==='core_leave'?`delCoreOT('${b.id}')`:`delOT('${b.id}')`;
-    return`<tr class="${markDate&&b.work_date===markDate?'ot-row-sel':''}"><td><strong>${htmlSafe(name)}</strong>${typeBadge}</td><td>${dayLabel}${hol?' 🇲🇹':''}</td><td>${start}</td><td>${end}</td><td><span class="ot-badge">${hrs}</span></td><td><button title="Delete" onclick="${delAction}" style="padding:4px 8px;border-radius:6px;font-size:10px;font-weight:700;cursor:pointer;border:none;background:#f8d7da;color:#721c24;">🗑</button></td></tr>`;
+    return`<tr class="${markDate&&b.work_date===markDate?'ot-row-sel':''}"><td><strong>${htmlSafe(name)}</strong>${typeBadge}</td><td>${dayLabel}${hol?' 🇲🇹':''}</td><td>${start}</td><td>${end}</td><td><span class="ot-badge">${hrs}</span></td><td>${canManageRosterOTTIL()?`<button title="Delete" onclick="${delAction}" style="padding:4px 8px;border-radius:6px;font-size:10px;font-weight:700;cursor:pointer;border:none;background:#f8d7da;color:#721c24;">🗑</button>`:''}</td></tr>`;
   }).join('');
 }
 
@@ -5396,7 +5399,7 @@ async function renderTILList(data,markDate){
     const hrs=calcHourLabel(startT,untilT);
     const nm=r.display_name||r.staff?.full_name||r.bank_staff?.full_name||'Unknown';
     const delAction=(r.source==='bank_til'||r.source==='core_bank_til')?`delBankTIL('${r.id}')`:`delTIL('${r.id}')`;
-    return`<tr class="${markDate&&dateKey===markDate?'til-row-sel':''}"><td><strong>${htmlSafe(nm)}</strong>${isCore?'<span style="margin-left:6px;padding:2px 7px;border-radius:10px;background:#e8f5f4;color:#0d7377;font-size:10px;font-weight:800;">Core staff TIL</span>':''}</td><td>${dayLabel}</td><td><span class="til-badge" style="${typeCls}padding:3px 10px;border-radius:12px;font-size:11px;font-weight:700;">${badgeLabel}</span></td><td>${startT}</td><td>${untilT}</td><td><span class="til-badge">${hrs}</span></td><td><button title="Delete" onclick="${delAction}" style="padding:4px 8px;border-radius:6px;font-size:10px;font-weight:700;cursor:pointer;border:none;background:#f8d7da;color:#721c24;">🗑</button></td></tr>`;
+    return`<tr class="${markDate&&dateKey===markDate?'til-row-sel':''}"><td><strong>${htmlSafe(nm)}</strong>${isCore?'<span style="margin-left:6px;padding:2px 7px;border-radius:10px;background:#e8f5f4;color:#0d7377;font-size:10px;font-weight:800;">Core staff TIL</span>':''}</td><td>${dayLabel}</td><td><span class="til-badge" style="${typeCls}padding:3px 10px;border-radius:12px;font-size:11px;font-weight:700;">${badgeLabel}</span></td><td>${startT}</td><td>${untilT}</td><td><span class="til-badge">${hrs}</span></td><td>${canManageRosterOTTIL()?`<button title="Delete" onclick="${delAction}" style="padding:4px 8px;border-radius:6px;font-size:10px;font-weight:700;cursor:pointer;border:none;background:#f8d7da;color:#721c24;">🗑</button>`:''}</td></tr>`;
   }).join('');
 }
 

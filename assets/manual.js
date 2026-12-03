@@ -10,7 +10,7 @@
    │  change, and bump the "Updated" date in MANUAL_META. See CLAUDE.md.  │
    └─────────────────────────────────────────────────────────────────────┘
    =========================================================================== */
-const MANUAL_META={updated:'3 December 2026 — Jacqueline is recognised as an administrator by a flag on her account, whatever her login email. The Overtime and Time in Lieu lists show the whole month.'};
+const MANUAL_META={updated:'3 December 2026 — Every nurse now sees the Overtime and Time in Lieu lists and times on the Monthly Roster (whole month); adding and deleting stays with the administrators.'};
 
 /* ---- small picture helpers (crisp, printable, in-HTML) ------------------- */
 const MAN_TABS=[
@@ -685,7 +685,7 @@ const MANUAL_SECTIONS=[
     ${manNote('tip','🗓️','Each nurse has a default rotation that fills the roster automatically; clicking a day cell records an exception over it. <b>Tracey Galea</b> is on <b>Shift A — 2 days on, 1 day off — from 8 October 2026</b>. To bring a nurse in on an off day, use <b>⏰ Add OT Nurse</b> (enter the name, date and the start/finish time) — the overtime shows as <b>OT</b> on that day and in the Overtime list.')}
     ${manNote('tip','📋','The <b>Overtime Nurses</b> and <b>Time in Lieu</b> lists under the roster always show the <b>whole month</b> by date. Picking a day with <b>Jump to</b> highlights that day’s entries instead of hiding the rest.')}
     ${manNote('auto','⚙️','A nurse on overtime gets a booking column on that day in the <b>Daily Clinic</b>, the <b>postop follow-up booking</b> and the <b>siting</b> picker alike. A core nurse is always <b>one column</b>, even if their OT was also entered on the Overtime list under a slightly different spelling (e.g. “Tracy” / “Tracey” with the same surname). A <b>cancelled</b> OT entry stays in the OT audit but no longer adds a column; any patient already booked under it stays in that nurse’s own column (so the slot is still shown as taken).')}
-    ${manNote('auto','🔒','All <b>Overtime</b> and <b>Time in Lieu (TIL)</b> detail on the Monthly Roster is shown <b>only to the administrators (Jason and Jacqueline)</b>: the two add forms, the monthly <b>Overtime Nurses</b> and <b>Time in Lieu</b> lists, the stacked <b>Overtime Staff</b> / <b>TIL Staff</b> grid rows, and the <b>OT/TIL start–finish times</b> on a day’s hover tip. Everyone still sees the core roster grid with the OT/TIL tags, just without the times. If Jacqueline does not see them, her account needs the administrator flag set once in Supabase (sql/add-clinic-admin-flag.sql).')}
+    ${manNote('auto','👀','Every nurse sees the <b>Overtime Nurses</b> and <b>Time in Lieu</b> lists, the <b>Overtime Staff</b> / <b>TIL Staff</b> rows and the OT/TIL times. Only the administrators (Jason and Jacqueline) have the two add forms and the delete buttons.')}
   `},
   {id:'attendance',title:'Daily Attendance & Records',keywords:'daily attendance sick sickness calendar roster sign in present records history til cancelled overtime cancelled removed',html:`
     ${manMap('calendar')}
