@@ -10,7 +10,7 @@
    │  change, and bump the "Updated" date in MANUAL_META. See CLAUDE.md.  │
    └─────────────────────────────────────────────────────────────────────┘
    =========================================================================== */
-const MANUAL_META={updated:'2 December 2026 — Everything new is tested behind Jason’s Stoma Roster 2027 button: the 2027 workspace, a new Holistic summary and the Research workspace. Every other nurse, and Jason after pressing Return, keeps this version unchanged.'};
+const MANUAL_META={updated:'3 December 2026 — The Overtime Nurses and Time in Lieu lists under the Monthly Roster now always list the whole month, with the selected day highlighted.'};
 
 /* ---- small picture helpers (crisp, printable, in-HTML) ------------------- */
 const MAN_TABS=[
@@ -683,6 +683,7 @@ const MANUAL_SECTIONS=[
     </ul>
     ${manNote('tip','🌴','Select the nurse’s date on the Monthly Roster and choose <b>Annual Leave</b>. Choose <b>Full day</b> or <b>Number of hours</b>. For hours, enter the duration (e.g. <b>2</b> or <b>2.5</b>) and the start time, or enter <b>Leave starts from</b> and <b>Leave ends at</b>; the duration and finish time stay in sync, then save. Hours use quarter-hour steps and must finish by midnight on the same date. The roster shows <b>L</b> with the hours; reopen the cell to change them. Choosing Day duty clears the leave booking.')}
     ${manNote('tip','🗓️','Each nurse has a default rotation that fills the roster automatically; clicking a day cell records an exception over it. <b>Tracey Galea</b> is on <b>Shift A — 2 days on, 1 day off — from 8 October 2026</b>. To bring a nurse in on an off day, use <b>⏰ Add OT Nurse</b> (enter the name, date and the start/finish time) — the overtime shows as <b>OT</b> on that day and in the Overtime list.')}
+    ${manNote('tip','📋','The <b>Overtime Nurses</b> and <b>Time in Lieu</b> lists under the roster always show the <b>whole month</b> by date. Picking a day with <b>Jump to</b> highlights that day’s entries instead of hiding the rest.')}
     ${manNote('auto','⚙️','A nurse on overtime gets a booking column on that day in the <b>Daily Clinic</b>, the <b>postop follow-up booking</b> and the <b>siting</b> picker alike. A core nurse is always <b>one column</b>, even if their OT was also entered on the Overtime list under a slightly different spelling (e.g. “Tracy” / “Tracey” with the same surname). A <b>cancelled</b> OT entry stays in the OT audit but no longer adds a column; any patient already booked under it stays in that nurse’s own column (so the slot is still shown as taken).')}
     ${manNote('auto','🔒','All <b>Overtime</b> and <b>Time in Lieu (TIL)</b> detail on the Monthly Roster is shown <b>only to the administrators (Jason and Jacqueline)</b>: the two add forms, the monthly <b>Overtime Nurses</b> and <b>Time in Lieu</b> lists, the stacked <b>Overtime Staff</b> / <b>TIL Staff</b> grid rows, and the <b>OT/TIL start–finish times</b> on a day’s hover tip. Everyone still sees the core roster grid with the OT/TIL tags, just without the times.')}
   `},

@@ -1,0 +1,55 @@
+// Monthly Roster: the Overtime Nurses and Time in Lieu lists show the whole
+// month; Jump to highlights a day instead of hiding the rest. Synthetic data
+// only (tests/workspace-2027/fixtures.js), Supabase replaced by the test stub.
+// Run: node tools/tests/roster-ot-month-list.browser.cjs
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+const http=require('node:http');
+const {spawn}=require('node:child_process');
+const path=require('node:path');
+const ROOT=path.resolve(__dirname,'../..'),PORT=8798,BASE='http://127.0.0.1:'+PORT;
+const fixtures=require(path.join(ROOT,'tests/workspace-2027/fixtures.js'));
+const d=new Date(),TODAY=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const JASON={id:'dd084e24-e851-4243-883d-f6404299585c',email:'jason.test@example.test',user_metadata:{full_name:'Test Jason'}};
+(async()=>{
+  const server=spawn('python3',['-m','http.server',String(PORT),'--bind','127.0.0.1','--directory',ROOT],{stdio:'ignore'});
+  await new Promise((res,rej)=>{const t0=Date.now();(function ping(){http.get(BASE+'/build.json',r=>{r.resume();res();}).on('error',()=>Date.now()-t0>10000?rej(new Error('no server')):setTimeout(ping,150));})();});
+  const browser=await chromium.launch();let n=0;const ok=(c,m)=>{assert.ok(c,m);n++;};
+  try{
+    const db=fixtures(TODAY);
+    const ctx=await browser.newContext({viewport:{width:1400,height:900}});
+    await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/,r=>{if(/supabase-js/.test(r.request().url()))return r.fulfill({path:path.join(ROOT,'tests/workspace-2027/sbstub.js'),contentType:'text/javascript'});return r.abort();});
+    await ctx.addInitScript(([db,user])=>{window.__DB=db;window.__AUTH={user};},[db,JASON]);
+    const page=await ctx.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
+    await page.goto(BASE+'/index.html?stay=1');
+    await page.waitForFunction(()=>document.querySelectorAll('#rt tbody tr').length>3,null,{timeout:20000});
+    await page.waitForFunction(()=>!/^\s*$/.test(document.getElementById('ot-list-label').textContent),null,{timeout:10000});
+    // Expected: every overtime entry of the month (core leave records and bank
+    // assignments that are not TIL and not cancelled), and every TIL entry.
+    const ym=TODAY.slice(0,7),isTil=x=>/^TIL-(Off|In)/.test(String(x||''));
+    const ot=db.leave_records.filter(r=>r.leave_type==='overtime'&&r.start_date.startsWith(ym)&&!isTil(r.notes)).length
+      +db.bank_staff_assignments.filter(b=>b.work_date.startsWith(ym)&&b.status!=='cancelled'&&!isTil(b.notes)).length;
+    const til=db.leave_records.filter(r=>r.leave_type==='overtime'&&r.start_date.startsWith(ym)&&isTil(r.notes)).length
+      +db.bank_staff_assignments.filter(b=>b.work_date.startsWith(ym)&&b.status!=='cancelled'&&isTil(b.notes)).length;
+    const rows=sel=>page.$$eval(sel+' tr',r=>r.filter(x=>!x.querySelector('.empty')).length);
+    // On opening, today is the selected day: the lists still hold the whole month.
+    assert.equal(await page.evaluate(()=>selectedJumpDate),TODAY);n++;
+    assert.equal(await rows('#ot-tbody'),ot,'all of the month\'s overtime listed on opening');n++;
+    assert.equal(await rows('#til-tbody'),til,'all of the month\'s TIL listed on opening');n++;
+    const month=new Date(TODAY+'T12:00:00').toLocaleDateString('en-MT',{month:'long',year:'numeric'});
+    ok((await page.textContent('#ot-list-label')).startsWith(month),'label names the month');
+    // Jump to the day of a core nurse's overtime: highlighted, nothing hidden.
+    const day=db.leave_records.find(r=>r.leave_type==='overtime'&&!isTil(r.notes)).start_date;
+    await page.fill('#jump-date',day);await page.evaluate(()=>jumpToDate());
+    await page.waitForFunction(d=>document.getElementById('ot-list-label').textContent.includes('highlighted')&&document.querySelectorAll('#ot-tbody tr.ot-row-sel').length>0,day,{timeout:10000});
+    assert.equal(await rows('#ot-tbody'),ot,'still the whole month after Jump to');n++;
+    ok(await page.$$eval('#ot-tbody tr.ot-row-sel',r=>r.length===1&&/Test Nurse Two/.test(r[0].textContent)),'that day\'s overtime is highlighted');
+    // Clear: the month, nothing highlighted.
+    await page.evaluate(()=>clearJumpDate());
+    await page.waitForFunction(()=>!document.getElementById('ot-list-label').textContent.includes('highlighted'),null,{timeout:10000});
+    assert.equal(await rows('#ot-tbody'),ot,'whole month after Clear');n++;
+    assert.equal(await page.$$eval('#ot-tbody tr.ot-row-sel',r=>r.length),0,'nothing highlighted after Clear');n++;
+    assert.deepEqual(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'page errors');
+    console.log('Roster overtime / TIL month list checks passed ('+n+' assertions; '+ot+' overtime, '+til+' TIL entries)');
+  }finally{await browser.close();server.kill();}
+})().catch(e=>{console.error(e);process.exit(1);});

@@ -21,7 +21,7 @@
 <link rel="stylesheet" href="assets/research-workspace.css?v=2026.12.02-966"/>
 <script src="assets/leave-hours.js?v=2026.10.29-661"></script>
 <script src="assets/daily-attendance.js?v=2026.11.26-857"></script>
-<link rel="stylesheet" href="assets/manual.css?v=2026.12.02-966"/>
+<link rel="stylesheet" href="assets/manual.css?v=2026.12.03-967"/>
 <link rel="stylesheet" href="assets/account.css?v=2026.11.01-691">
 <script src="assets/app-access.js?v=2026.10.18-579"></script>
 <script src="assets/update-register.js?v=2026.11.28-934"></script>
@@ -29,7 +29,7 @@
 <script src="assets/account.js?v=2026.12.02-966"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.11.21-834"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.02-966"></script>
+<script src="assets/manual.js?v=2026.12.03-967"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.10.10-504"/>
 <script src="assets/audit-restore.js?v=2026.10.10-504"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.11.26-895"/>
@@ -236,6 +236,8 @@ body:has(.mo.open) #new-build-bar{z-index:999;}
 .ot-table th{text-align:left;padding:9px 14px;font-size:10px;font-weight:700;color:var(--muted);letter-spacing:.5px;text-transform:uppercase;border-bottom:1px solid var(--border);background:#fafafa;}
 .ot-table td{padding:10px 14px;font-size:13px;border-bottom:1px solid var(--border);}
 .ot-table tr:last-child td{border-bottom:none;}
+.ot-table tr.ot-row-sel td{background:#fff8e1;}
+.ot-table tr.til-row-sel td{background:#eef2ff;}
 .ot-badge{display:inline-block;padding:3px 10px;border-radius:12px;font-size:11px;font-weight:700;background:#fff8e1;color:#856404;}
 .til-badge{display:inline-block;padding:3px 10px;border-radius:12px;font-size:11px;font-weight:800;background:#eef2ff;color:#3730a3;border:1px solid #c7d2fe;}
 
@@ -4221,7 +4223,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.02-966';
+const APP_BUILD='2026.12.03-967';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -5173,8 +5175,6 @@ function clearJumpDate(){
   selectedJumpDate=null;
   document.getElementById('jump-date').value='';
   renderRoster();
-  renderOTList(null);
-  renderTILList(null);
 }
 
 // ROSTER
@@ -5333,7 +5333,6 @@ async function renderRoster(){
   html+='</tbody>';
   document.getElementById('rt').innerHTML=html;
 
-  // If jump date selected, filter OT/TIL lists to that date; otherwise show full month
   const coreOTList=[
     ...coreOTData.map(r=>({...r,source:'core_leave',work_date:r.start_date,shift_start:(parseNoteTimeRange(r.notes)?.start||'07:00'),shift_end:(parseNoteTimeRange(r.notes)?.end||''),display_name:r.staff?.full_name||'Core Staff'})),
     ...bankCoreOT.map(b=>({...b,source:'core_bank',display_name:b.core_staff?.full_name||b.bank_staff?.full_name||'Core Staff'}))
@@ -5345,20 +5344,21 @@ async function renderRoster(){
   ];
   const visibleTIL=[...coreTILList,...otherTILLeave,...bankTilData];
 
-  if(selectedJumpDate){
-    renderOTList(visibleOT.filter(b=>b.work_date===selectedJumpDate),selectedJumpDate);
-    renderTILList(visibleTIL.filter(t=>(t.work_date||t.start_date)===selectedJumpDate),selectedJumpDate);
-  }else{
-    renderOTList(visibleOT,null);
-    renderTILList(visibleTIL,null);
-  }
+  // Both lists always show the WHOLE month (by date), so every nurse's overtime
+  // and TIL for the month is listed; a selected day is highlighted, not filtered.
+  renderOTList(visibleOT,selectedJumpDate);
+  renderTILList(visibleTIL,selectedJumpDate);
 }
 
-function renderOTList(bd,filterDate){
-  const label=filterDate?fmtLabel(filterDate):curMonth.toLocaleDateString('en-MT',{month:'long',year:'numeric'});
-  document.getElementById('ot-list-label').textContent=filterDate?`— ${label}`:label;
+// The month's overtime, by date; rows on the selected day (markDate) are highlighted.
+function rosterListLabel(markDate){
+  const month=curMonth.toLocaleDateString('en-MT',{month:'long',year:'numeric'});
+  return markDate?`${month} · ${fmtLabel(markDate)} highlighted`:month;
+}
+function renderOTList(bd,markDate){
+  document.getElementById('ot-list-label').textContent=rosterListLabel(markDate);
   const tbody=document.getElementById('ot-tbody');
-  if(!bd||!bd.length){tbody.innerHTML='<tr><td colspan="6" class="empty">No overtime nurses</td></tr>';return;}
+  if(!bd||!bd.length){tbody.innerHTML='<tr><td colspan="6" class="empty">No overtime this month</td></tr>';return;}
   const sorted=[...bd].sort((a,b)=>String(a.work_date||'').localeCompare(String(b.work_date||'')));
   tbody.innerHTML=sorted.map(b=>{
     const times=parseNoteTimeRange(b.notes);
@@ -5372,15 +5372,14 @@ function renderOTList(bd,filterDate){
     const name=isCore?(b.display_name||b.staff?.full_name||'Core Staff'):(b.bank_staff?.full_name||'Unknown');
     const typeBadge=isCore?'<span style="margin-left:6px;padding:2px 7px;border-radius:10px;background:#e8f5f4;color:#0d7377;font-size:10px;font-weight:800;">Core staff OT</span>':'<span style="margin-left:6px;padding:2px 7px;border-radius:10px;background:#fff8e1;color:#856404;font-size:10px;font-weight:800;">Extra OT</span>';
     const delAction=b.source==='core_leave'?`delCoreOT('${b.id}')`:`delOT('${b.id}')`;
-    return`<tr><td><strong>${htmlSafe(name)}</strong>${typeBadge}</td><td>${dayLabel}${hol?' 🇲🇹':''}</td><td>${start}</td><td>${end}</td><td><span class="ot-badge">${hrs}</span></td><td><button title="Delete" onclick="${delAction}" style="padding:4px 8px;border-radius:6px;font-size:10px;font-weight:700;cursor:pointer;border:none;background:#f8d7da;color:#721c24;">🗑</button></td></tr>`;
+    return`<tr class="${markDate&&b.work_date===markDate?'ot-row-sel':''}"><td><strong>${htmlSafe(name)}</strong>${typeBadge}</td><td>${dayLabel}${hol?' 🇲🇹':''}</td><td>${start}</td><td>${end}</td><td><span class="ot-badge">${hrs}</span></td><td><button title="Delete" onclick="${delAction}" style="padding:4px 8px;border-radius:6px;font-size:10px;font-weight:700;cursor:pointer;border:none;background:#f8d7da;color:#721c24;">🗑</button></td></tr>`;
   }).join('');
 }
 
-async function renderTILList(data,filterDate){
-  const label=filterDate?fmtLabel(filterDate):curMonth.toLocaleDateString('en-MT',{month:'long',year:'numeric'});
-  document.getElementById('til-list-label').textContent=filterDate?`— ${label}`:label;
+async function renderTILList(data,markDate){
+  document.getElementById('til-list-label').textContent=rosterListLabel(markDate);
   const tbody=document.getElementById('til-tbody');
-  if(!data||!data.length){tbody.innerHTML='<tr><td colspan="7" class="empty">No TIL records</td></tr>';return;}
+  if(!data||!data.length){tbody.innerHTML='<tr><td colspan="7" class="empty">No TIL records this month</td></tr>';return;}
   const sorted=[...data].sort((a,b)=>String(a.work_date||a.start_date||'').localeCompare(String(b.work_date||b.start_date||'')));
   tbody.innerHTML=sorted.map(r=>{
     const dateKey=r.work_date||r.start_date;
@@ -5397,7 +5396,7 @@ async function renderTILList(data,filterDate){
     const hrs=calcHourLabel(startT,untilT);
     const nm=r.display_name||r.staff?.full_name||r.bank_staff?.full_name||'Unknown';
     const delAction=(r.source==='bank_til'||r.source==='core_bank_til')?`delBankTIL('${r.id}')`:`delTIL('${r.id}')`;
-    return`<tr><td><strong>${htmlSafe(nm)}</strong>${isCore?'<span style="margin-left:6px;padding:2px 7px;border-radius:10px;background:#e8f5f4;color:#0d7377;font-size:10px;font-weight:800;">Core staff TIL</span>':''}</td><td>${dayLabel}</td><td><span class="til-badge" style="${typeCls}padding:3px 10px;border-radius:12px;font-size:11px;font-weight:700;">${badgeLabel}</span></td><td>${startT}</td><td>${untilT}</td><td><span class="til-badge">${hrs}</span></td><td><button title="Delete" onclick="${delAction}" style="padding:4px 8px;border-radius:6px;font-size:10px;font-weight:700;cursor:pointer;border:none;background:#f8d7da;color:#721c24;">🗑</button></td></tr>`;
+    return`<tr class="${markDate&&dateKey===markDate?'til-row-sel':''}"><td><strong>${htmlSafe(nm)}</strong>${isCore?'<span style="margin-left:6px;padding:2px 7px;border-radius:10px;background:#e8f5f4;color:#0d7377;font-size:10px;font-weight:800;">Core staff TIL</span>':''}</td><td>${dayLabel}</td><td><span class="til-badge" style="${typeCls}padding:3px 10px;border-radius:12px;font-size:11px;font-weight:700;">${badgeLabel}</span></td><td>${startT}</td><td>${untilT}</td><td><span class="til-badge">${hrs}</span></td><td><button title="Delete" onclick="${delAction}" style="padding:4px 8px;border-radius:6px;font-size:10px;font-weight:700;cursor:pointer;border:none;background:#f8d7da;color:#721c24;">🗑</button></td></tr>`;
   }).join('');
 }
 
