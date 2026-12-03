@@ -4,11 +4,16 @@ window.ClinicAccount=(()=>{
   let user=null,offset=0,request=0;
   const $=id=>document.getElementById(id);
   const isJason=()=>user?.id===JASON_ID;
-  // Jacqueline Sammut is a co-administrator (matched by her account email, since
-  // her user id is not hard-coded). isAdmin() gates the admin tools — the App
-  // Access Audit here, and the roster Overtime / Time-in-Lieu sections.
+  // Jacqueline Sammut is a co-administrator. She is recognised by her account
+  // email, or — whatever her login email is — by the administrator flag set
+  // once in Supabase (sql/add-clinic-admin-flag.sql). That flag lives in the
+  // account's app_metadata, which only the server can change (a nurse can edit
+  // her own display name / user_metadata, never app_metadata). isAdmin() gates
+  // the admin tools: the App Access Audit, the roster Overtime / Time-in-Lieu
+  // sections, Daily Attendance date browsing, pictures and email linking.
   const isAdminEmail=()=>{const e=String(user?.email||'').trim().toLowerCase();return e==='jacqueline.sammut@gov.mt'||/jacqueline\.?sammut/.test(e);};
-  const isAdmin=()=>isJason()||isAdminEmail();
+  const isAdminFlag=()=>user?.app_metadata?.clinic_admin===true;
+  const isAdmin=()=>isJason()||isAdminEmail()||isAdminFlag();
 
   /* Stoma Roster 2027 — private preview, Jason's account only.
      The button appears on Jason's profile page only, and the switch is checked
