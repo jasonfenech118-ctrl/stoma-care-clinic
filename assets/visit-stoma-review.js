@@ -256,7 +256,8 @@
     ops.sort((a,b)=>b.date.localeCompare(a.date)||rank(a)-rank(b));
     const latestOp=ops[0]||null;
     const alsoSameDay=latestOp?ops.filter(o=>o!==latestOp&&o.date===latestOp.date).map(o=>[o.what,o.text].filter(Boolean).join(' — ')):[];
-    const stomaBlock=(st,title,extra)=>'<div class="pd-identity-surgery">'+(title?'<div class="pd-surg-title">'+htmlSafe(title)+'</div>':'')+field('Consultant',st.consultant)+field('Surgery date (performed)',st.formed_date?fmtShortDate(st.formed_date):'')+field('Stoma type',st.type)+field('Operation performed',operation(st))+(extra||'')+field('Current appliance & accessories',st.present===false?'Stoma no longer present':applianceFor(st.uid))+'</div>';
+    // Earlier stomas leave out the appliance: it belongs with the latest operation.
+    const stomaBlock=(st,title,extra,noAppliance)=>'<div class="pd-identity-surgery">'+(title?'<div class="pd-surg-title">'+htmlSafe(title)+'</div>':'')+field('Consultant',st.consultant)+field('Surgery date (performed)',st.formed_date?fmtShortDate(st.formed_date):'')+field('Stoma type',st.type)+field('Operation performed',operation(st))+(extra||'')+(noAppliance?'':field('Current appliance & accessories',st.present===false?'Stoma no longer present':applianceFor(st.uid)))+'</div>';
     const earlier=sorted.filter(st=>st!==latestStoma);
     const opBlock=latestOp?'<div class="pd-identity-surgery pd-latest-op"><div class="pd-surg-title">Latest operation</div>'
       +field('Date',fmtShortDate(latestOp.date))+field('Operation',[latestOp.what,latestOp.text].filter(Boolean).join(' — '))
@@ -267,7 +268,7 @@
     const surgical=surgeries.length
       ? (sameEvent?'':opBlock)+stomaBlock(latestStoma,(sameEvent?'Latest operation & stoma':'Latest stoma')+(latestStoma.present?'':' (no stoma present now)'),
           sameEvent&&alsoSameDay.length?field('Also in this operation',alsoSameDay.join('; ')):'')
-        +(earlier.length?'<details class="pd-earlier-stomas"><summary>Earlier stomas ('+earlier.length+')</summary>'+earlier.map(st=>stomaBlock(st,'')).join('')+'</details>':'')
+        +(earlier.length?'<details class="pd-earlier-stomas"><summary>Earlier stomas ('+earlier.length+')</summary>'+earlier.map(st=>stomaBlock(st,'','',true)).join('')+'</details>':'')
       : field('Surgery date (performed)',p.surgery_date?fmtShortDate(p.surgery_date):'')+field('Stoma type',p.stoma_type)+field('Operation performed',p.procedure_performed||p.findings)+field('Current appliance & accessories',latestAppliance());
     const fuSum=window.patientFollowupSummary&&String(window.patientFollowupSummary.patientId)===String(p.id)?window.patientFollowupSummary.items:[];
     const followupFields=fuSum.map(it=>'<div class="pd-identity-field pd-fu-field'+(it.tone?' pd-fu-'+it.tone:'')+'"><dt>'+htmlSafe(it.label)+'</dt><dd>'+htmlSafe(it.value)+'</dd></div>').join('');
