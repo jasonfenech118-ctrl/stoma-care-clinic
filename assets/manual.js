@@ -143,13 +143,12 @@ const MANUAL_SECTIONS=[
     ${manNote('tip','🔎','On a computer the panel sits to the right and the app shifts across so nothing is hidden. On a phone it opens full-screen — close it to go back to your work.')}
     ${manNote('tip','📌','The whole manual is inside the app, so it always matches the version you are using. There is nothing to download.')}
   `},
-  {id:'roster-2027',title:'Stoma Roster 2027 preview (Jason only)',keywords:'stoma roster 2027 preview new version switch workspace sidebar overview command centre search ctrl k alerts theme dark designer layout publish roll back roster inventory return to current version',html:`
+  {id:'roster-2027',title:'Stoma Roster 2027 preview (Jason only)',previewOnly:true,keywords:'stoma roster 2027 preview new version switch workspace sidebar overview command centre search ctrl k alerts theme dark roster inventory return to current version',html:`
     ${manWhen('You are Jason and want to try the new Stoma Roster 2027 workspace before it is introduced. Every other nurse keeps using this version and sees none of it.')}
     ${manSteps([
       `On your <b>Profile</b> page press <b>Switch to Stoma Roster 2027 (private preview)</b>. No second sign-in is needed; the account is checked with the server first.`,
-      `The preview is <b>read-only</b>. The side menu (bottom bar and <b>More</b> on a phone) opens Overview, Patients, Appointments, Clinical care, Staff roster, Inventory, Analytics, Administration and Designer. Changes are still made here: <b>New</b> and the “in Classic” buttons open the right page of this version.`,
+      `The preview is <b>read-only</b>. The side menu (bottom bar and <b>More</b> on a phone) opens Overview, Patients, Appointments, Clinical care, Staff roster, Inventory, Analytics and Administration. Changes are still made here: <b>New</b> and the “in Classic” buttons open the right page of this version.`,
       `<b>Search</b> (Ctrl+K or /) finds pages, patients by name or ID card, appointments, staff and product codes; <b>Alerts</b> lists flange changes, Schedule V, letters, double bookings and pending follow-ups; <b>Theme</b> switches light or dark.`,
-      `<b>Designer</b> arranges the overview and the patient pathway (layout only): drag the boxes or use the arrow keys, then <b>Preview</b>, <b>Publish</b> (kept only once the server confirms) or put back an earlier version.`,
       `<b>Testing mode.</b> While 2027 is your chosen version, the patient records you open from it (or with <code>?stay=1</code>) show the features being tested: the <b>new Holistic summary</b> (a two-paragraph story with every link labelled documented, clinical suspicion, possible contributing factor or temporal association; oncology received, planned, declined or negated; each present stoma with its appliances) and the <b>🔬 Research workspace</b>. A lilac “Testing mode” strip shows when it is on; nobody else sees these.`,
       `Press <b>Return to the current version</b> in the side menu to come back. The app remembers the version you last chose; add <code>?stay=1</code> to the address to stay on this version.`
     ])}
@@ -763,7 +762,7 @@ const MANUAL_SECTIONS=[
     ])}
     ${manNote('tip','📝','The lines are kept on this device until you press ↺ Clear. “Approved EF” is left blank for Logistics.')}
   `}]},
-{id:'research',title:'Research workspace',icon:'🔬',color:'#0f766e',blurb:'Verified research data, grounded theory and Clinical Intelligence — study members only.',pages:[
+{id:'research',previewOnly:true,title:'Research workspace',icon:'🔬',color:'#0f766e',blurb:'Verified research data, grounded theory and Clinical Intelligence — study members only.',pages:[
   {id:'research-workspace',title:'Research workspace (🔬)',keywords:'research study verification verify candidate finding reviewer analyst qualitative administrator grounded theory coding codes memo negative case theoretical sampling proposition constant comparison axial categories clinical intelligence dashboard incidence prevalence survival kaplan meier log-rank odds ratio regression correlation clustering process mining pathway statistical process control p-chart anomalies hypotheses power bi export data dictionary audit members pseudonymised',html:`
     ${manWhen('You are a named member of an approved research study. While it is being tested it appears only in Jason’s testing mode (Stoma Roster 2027 chosen with the Profile button); everyone else never sees the 🔬 button.')}
     <p class="man-lede">The 🔬 button sits next to ❓ in the top bar. It opens a full-screen workspace for one study; what you see depends on your study role (reviewer, analyst, qualitative researcher or administrator), and the database checks that role on every action.</p>
@@ -783,7 +782,7 @@ const MANUAL_SECTIONS=[
     <p><b>Power BI & exports</b> explains the read-only Power BI views, offers the data dictionary and the verified counts (cells under 5 withheld) as CSV. <b>Audit & members</b> (administrators) shows the append-only audit trail and lets you add or change members. Closing the workspace, signing out or switching account clears everything from the screen.</p>
   `}]},
 {id:'auto',title:'⚙️ Automations — what the app does for you',icon:'⚙️',color:'#e6a817',blurb:'Everything that happens automatically, in one place.',pages:[
-  {id:'research-auto',title:'Research workspace: what happens by itself',keywords:'research automatic membership button extraction pseudonymised audit suppression clears',html:`<p>The 🔬 button appears only when the database says you belong to a study, and disappears when you sign out or another account signs in (the workspace closes and clears). Every research action is written to the study's audit trail. Dashboard numbers are recalculated from verified findings each time the tab opens, with counts of 1–4 subjects withheld. Nothing is extracted or sent until a reviewer presses the button.</p>`},
+  {id:'research-auto',previewOnly:true,title:'Research workspace: what happens by itself',keywords:'research automatic membership button extraction pseudonymised audit suppression clears',html:`<p>The 🔬 button appears only when the database says you belong to a study, and disappears when you sign out or another account signs in (the workspace closes and clears). Every research action is written to the study's audit trail. Dashboard numbers are recalculated from verified findings each time the tab opens, with counts of 1–4 subjects withheld. Nothing is extracted or sent until a reviewer presses the button.</p>`},
   {id:'writing-check',title:'Spelling & grammar check',keywords:'spelling grammar check spellcheck proofread hartmann possessive eponym capital volvulus autocorrect auto-correct correct misspellings automatically undo ctrl+z keep typos rewrite sentence suggestions dictionary british english medical words underline red orange blue textarea notes tenses irregular verbs prepositions',html:`
     ${manWhen('You type in any note box: the visit clinical review, the discharge email, encounter and communication notes, operation findings and other free-text boxes.')}
     ${manSteps([
@@ -933,19 +932,29 @@ const MANUAL_SECTIONS=[
 /* ---- render + search ----------------------------------------------------- */
 let manualState={sec:null,pg:null};
 
+function manualVisibleSections(){
+  const showPreview=window.ClinicAccount?.isJason?.()===true;
+  return MANUAL_SECTIONS.filter(s=>showPreview||!s.previewOnly)
+    .map(s=>({...s,pages:s.pages.filter(p=>showPreview||!p.previewOnly)}));
+}
+function manualResetAccount(){
+  manualState={sec:null,pg:null};
+  closeManualDock();
+  document.getElementById(MANUAL_HOST)?.replaceChildren();
+}
 function manualAllPages(){
   const out=[];
-  MANUAL_SECTIONS.forEach(s=>s.pages.forEach(p=>out.push({sec:s,pg:p})));
+  manualVisibleSections().forEach(s=>s.pages.forEach(p=>out.push({sec:s,pg:p})));
   return out;
 }
-function manualFindColor(secId){const s=MANUAL_SECTIONS.find(x=>x.id===secId);return s?s.color:'#0d7377';}
+function manualFindColor(secId){const s=manualVisibleSections().find(x=>x.id===secId);return s?s.color:'#0d7377';}
 
 let MANUAL_HOST='manual-dock-body';
 function renderManual(hostId){
   if(hostId)MANUAL_HOST=hostId;
   const host=document.getElementById(MANUAL_HOST);
   if(!host)return;
-  const side=MANUAL_SECTIONS.map(s=>{
+  const side=manualVisibleSections().map(s=>{
     const open=manualState.sec===s.id;
     const pages=s.pages.map(p=>{
       const active=open&&manualState.pg===p.id;
@@ -975,7 +984,7 @@ function manHexA(hex,a){const m=String(hex||'').match(/^#?([0-9a-fA-F]{6})$/);if
   const n=parseInt(m[1],16);return `rgba(${(n>>16)&255},${(n>>8)&255},${n&255},${a})`;}
 
 function manualToggle(secId){
-  const s=MANUAL_SECTIONS.find(x=>x.id===secId);
+  const s=manualVisibleSections().find(x=>x.id===secId);
   if(manualState.sec===secId){manualState.sec=null;manualState.pg=null;}   // collapse
   else{manualState.sec=secId;manualState.pg=s&&s.pages[0]?s.pages[0].id:null;} // open + first page
   renderManual();
@@ -987,7 +996,7 @@ function manualRenderMain(){
   const main=document.getElementById('man-main');
   if(!main)return;
   if(!manualState.sec||!manualState.pg){main.innerHTML=manualHome();return;}
-  const s=MANUAL_SECTIONS.find(x=>x.id===manualState.sec);
+  const s=manualVisibleSections().find(x=>x.id===manualState.sec);
   const p=s&&s.pages.find(x=>x.id===manualState.pg);
   if(!s||!p){main.innerHTML=manualHome();return;}
   main.style.setProperty('--man-accent',s.color);
@@ -997,7 +1006,7 @@ function manualRenderMain(){
     <div class="man-foot">MDH Stoma Care Clinic · Help · updated ${htmlSafe(MANUAL_META.updated)}${typeof APP_BUILD!=='undefined'?' · build v'+htmlSafe(APP_BUILD):''}</div>`;
 }
 function manualHome(){
-  const cards=MANUAL_SECTIONS.filter(s=>s.id!=='start').map(s=>`
+  const cards=manualVisibleSections().filter(s=>s.id!=='start').map(s=>`
     <div class="man-home-card" style="--sec:${s.color};" onclick="manualGo('${s.id}','${s.pages[0].id}')">
       <h3>${s.icon} ${htmlSafe(s.title)}</h3><p>${htmlSafe(s.blurb)}</p></div>`).join('');
   return `<div class="man-crumb">Welcome</div>

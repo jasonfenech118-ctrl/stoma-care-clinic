@@ -56,6 +56,8 @@ window.ClinicAccount=(()=>{
   }
   function clear(){
     removePreview();
+    if(typeof manualResetAccount==='function')manualResetAccount();
+    const testingBanner=$('sr-testing-banner');if(testingBanner)testingBanner.hidden=true;
     window.ClinicAccess?.stop();
     user=null;request++;offset=0;
     $('login-audit-button').hidden=true;

@@ -209,8 +209,7 @@ window.WSViews2=(()=>{
       h('div',{class:'v2-w-6'},card('',h('h2',null,'Administration in the current version'),h('div',{class:'v2-toolbar'},classicLink(ctx,'Audit Trail','audit-trail'),classicLink(ctx,'App Access Audit','login-audit'),classicLink(ctx,'Annual Report','annual-report'),classicLink(ctx,'Data Analysis','data-analysis')),
         h('p',{class:'ws-note'},'Audit retention and login restrictions are those of the current version; the preview does not change them.'))),
       h('div',{class:'v2-w-6'},card('',h('h2',null,'This device'),h('p',null,'The preview keeps only your layout, theme and the ids of recently opened or starred patients on this device (no clinical details).'),
-        h('button',{type:'button',class:'ws-btn',onclick:()=>{ctx.clearRecent();ctx.toast('Recent and favourite patients cleared on this device.');}},I('trash'),'Clear recent and favourite patients'))),
-      ctx.canDesign?h('div',{class:'v2-w-12'},card('',h('h2',null,'Layout designer'),h('p',null,'Arrange the overview and the patient pathway. Layout only — it never changes clinical rules, access or data.'),h('button',{type:'button',class:'ws-btn ws-btn-primary',onclick:()=>ctx.open('designer')},I('designer'),'Open the designer'))):null)};
+        h('button',{type:'button',class:'ws-btn',onclick:()=>{ctx.clearRecent();ctx.toast('Recent and favourite patients cleared on this device.');}},I('trash'),'Clear recent and favourite patients'))))}
   }
 
   return {overview,care,roster,inventory,analytics,admin,alerts,figures,WIDGETS};

@@ -28,22 +28,20 @@
     {id:'roster',label:'Staff roster',icon:'roster',keys:'roster shifts overtime til change of duty attendance staff on duty'},
     {id:'inventory',label:'Inventory',icon:'inventory',keys:'orders mml catalogue products codes appliances esrf'},
     {id:'analytics',label:'Analytics',icon:'analytics',keys:'intelligence research metrics reports service activity data quality'},
-    {id:'admin',label:'Administration',icon:'admin',keys:'account audit access preview switch settings'},
-    {id:'designer',label:'Designer',icon:'designer',keys:'layout designer arrange overview pathway',designer:true}];
+    {id:'admin',label:'Administration',icon:'admin',keys:'account audit access preview switch settings'}];
   const TITLES=Object.assign(Object.fromEntries(NAV.map(n=>[n.id,n.label])),{patient:'Patient'});
   const LEDE={overview:'',patients:'Every patient, their stomas and follow-up status.',appointments:'Clinic day, awaiting appointments, cancellations, sitings.',care:'Inpatients, outstanding nursing actions, surgical rotation and complications.',
     roster:'Shifts by month, week or day, with the same codes as the current roster.',inventory:'The weekly stores order catalogue and this week’s order.',analytics:'Defined metrics with filters and drill-down; predictive analytics inactive.',
-    admin:'Account, preview and the administration pages of the current version.',designer:'Arrange the overview and the patient pathway (layout only).',patient:''};
+    admin:'Account, preview and the administration pages of the current version.',patient:''};
   // Old 2027 V1 links keep working.
   const ALIAS={registry:'patients',holistic:'patient',handover:'care',intelligence:'analytics',service:'analytics',dashboard:'overview'};
   const BOTTOM=['overview','patients','appointments','care'];
-  let SB=null,user=null,lockedFor='',lastCheck=0,current=null,previewCfg=null,lastFocus=null;
+  let SB=null,user=null,lockedFor='',lastCheck=0,current=null,lastFocus=null;
   const stack=[],pageCache=new Map();
   const status=t=>{$('status').textContent=t||'';};
   const h=(...a)=>V.h(...a);
   const isAdminUser=u=>!!u&&(RV.isAllowed(u)||/jacqueline\.?sammut/i.test(String(u.email||'')));
-  const canDesign=()=>!!user&&RV.isAllowed(user);
-  const navItems=()=>NAV.filter(n=>!n.designer||canDesign());
+  const navItems=()=>NAV;
 
   /* ---------- leaving / access (same rules as V1) ---------- */
   const currentUrl=hash=>'../index.html?stay=1'+(hash?'#'+hash:'');
@@ -65,16 +63,17 @@
     if(lockedFor===reason)return;
     lockedFor=reason;
     try{WSData.wipe();}catch(e){}
-    pageCache.clear();stack.length=0;current=null;user=null;previewCfg=null;palIndex=null;
+    pageCache.clear();stack.length=0;current=null;user=null;palIndex=null;
     closeOverlays();try{if($('v2-palette').open)$('v2-palette').close();if($('v2-confirm').open)$('v2-confirm').close();}catch(e){}
     $('workspace').replaceChildren();status('');$('ws-data-note').replaceChildren();$('v2-crumbs').textContent='';$('v2-results').replaceChildren();
     $('ws-user').hidden=true;$('ws-user').textContent='';$('v2-alert-count').hidden=true;
     if(reason==='not-authorised'){
-      gate('Private preview',(RV&&!RV.ENABLED?'Stoma Roster 2027 is switched off at the moment.':'Stoma Roster 2027 is not available for this account.')+' Taking you to the current Stoma Roster…',[h('a',{class:'ws-btn ws-btn-primary',href:'../index.html?stay=1'},'Go now')]);
+      document.title='Stoma Roster';
+      gate('Stoma Roster','Returning to Stoma Roster…',[h('a',{class:'ws-btn ws-btn-primary',href:'../index.html?stay=1'},'Continue')]);
       setTimeout(()=>location.replace('../index.html?stay=1'),1500);
-    }else if(reason==='switched')gate('Account changed','Another account signed in on this device, so the preview was closed and cleared.',[signInLink()]);
+    }else if(reason==='switched')gate('Account changed','Sign in again to continue.',[signInLink()]);
     else if(reason==='unavailable')gate('Cannot load','The page could not load what it needs (no connection?). Check the connection and reload.',[h('button',{type:'button',class:'ws-btn ws-btn-primary',onclick:()=>location.reload()},'Reload')]);
-    else gate('You are signed out','Sign in to the Stoma Care Clinic to continue. Nothing from the preview is left on screen.',[signInLink()]);
+    else gate('You are signed out','Sign in to the Stoma Care Clinic to continue.',[signInLink()]);
   }
   const authFailed=e=>!!e&&(e.status===401||e.status===403||/jwt|session|token|not.*auth|missing/i.test(String(e.message||''))&&!/fetch|network/i.test(String(e.name||'')+String(e.message||'')));
   async function verify(){
@@ -128,7 +127,7 @@
     history.replaceState(null,'',location.pathname+location.search);
     current=null;stack.length=0;
     show({id:'overview',params:{},key:keyOf('overview',{})},true);
-    if(m){const id=ALIAS[m[1]]||m[1];if(routes[id]&&id!=='overview'&&(id!=='designer'||canDesign()))open(id,m[2]&&id==='patient'?{pid:decodeURIComponent(m[2])}:(m[1]==='service'?{mode:'service'}:{}));}
+    if(m){const id=ALIAS[m[1]]||m[1];if(routes[id]&&id!=='overview')open(id,m[2]&&id==='patient'?{pid:decodeURIComponent(m[2])}:(m[1]==='service'?{mode:'service'}:{}));}
     refreshAlerts();
   }
 
@@ -147,7 +146,7 @@
     open:(id,params)=>open(id,params||{}),
     openPatient:pid=>open('patient',{pid:String(pid)}),
     currentUrl,classic:classicUrl,
-    get isAdmin(){return isAdminUser(user);},get canDesign(){return canDesign();},
+    get isAdmin(){return isAdminUser(user);},
     user:()=>user||{},
     recent:()=>user?listGet('sr2027-recent:'+user.id).slice(0,5):[],
     addRecent:pid=>{if(!user)return;const k='sr2027-recent:'+user.id;localSet(k,JSON.stringify([String(pid)].concat(listGet(k).filter(x=>x!==String(pid))).slice(0,5)));},
@@ -156,18 +155,7 @@
     toggleFav:pid=>{if(!user)return false;const k='sr2027-fav:'+user.id,l=listGet(k),on=!l.includes(String(pid));localSet(k,JSON.stringify(on?[String(pid)].concat(l).slice(0,20):l.filter(x=>x!==String(pid))));pageCache.delete(keyOf('overview',{}));return on;},
     clearRecent:()=>{if(!user)return;try{localStorage.removeItem('sr2027-recent:'+user.id);localStorage.removeItem('sr2027-fav:'+user.id);}catch(e){}pageCache.delete(keyOf('overview',{}));},
     setTitle:t=>{const el=$('workspace').querySelector('h1');if(el&&t){el.textContent=t;document.title=t+' · Stoma Roster 2027';$('v2-crumbs').textContent='Workspace / '+(current&&current.id==='patient'?'Patients / ':'')+t;}},
-    layout:()=>D.resolve(previewCfg||designOf().published||D.DEFAULT),
-    design:()=>designOf(),
-    // Drafts: saved on this device at once and on the account shortly after.
-    // Publish / roll back (confirm): the result is only kept if the server
-    // confirms the account save; otherwise this device goes back to what it had.
-    saveDesign:async(design,confirm)=>{if(!user)return false;const uid=user.id,before=RV.read(uid).design;
-      RV.write(uid,{design:D.cleanDesign(design)});pageCache.delete(keyOf('overview',{}));
-      if(!confirm){RV.toAccount(SB,uid);return true;}
-      const ok=await RV.toAccount(SB,uid,0);
-      if(!ok&&user&&user.id===uid){RV.write(uid,{design:before||{}});pageCache.delete(keyOf('overview',{}));}
-      return ok;},
-    previewDesign:cfg=>{previewCfg=cfg;pageCache.delete(keyOf('overview',{}));if(cfg){open('overview',{});toast('Previewing the draft layout. Publish it in the designer, or stop the preview.');}},
+    layout:()=>D.resolve(designOf().published||D.DEFAULT),
     toast,confirm:confirmBox,returnToClassic:returnToCurrent,refreshData
   };
   const designOf=()=>D.cleanDesign(user?RV.fromAccount(user).design:null);
@@ -182,14 +170,12 @@
     roster:p=>V2.roster(ctx,p),
     inventory:p=>V2.inventory(ctx,p),
     analytics:p=>V2.analytics(ctx,p),
-    admin:()=>V2.admin(ctx),
-    designer:()=>canDesign()?D.view(ctx):{el:h('p',{class:'ws-alert'},'The designer is available to Jason’s account only.')}
+    admin:()=>V2.admin(ctx)
   };
   const keyOf=(id,params)=>id+'|'+JSON.stringify(params||{});
   function open(id,params,fromPop){
     id=ALIAS[id]||id;
     if(!user||!routes[id])return;
-    if(id==='designer'&&!canDesign())return;
     const key=keyOf(id,params);
     if(current&&current.key===key)return;
     if(current){stash();stack.push(current);if(stack.length>50)stack.shift();}
@@ -225,9 +211,7 @@
       const fav=h('button',{type:'button',class:'ws-btn ws-btn-sm v2-fav','aria-pressed':String(on),onclick:()=>{const now=ctx.toggleFav(entry.params.pid);fav.setAttribute('aria-pressed',String(now));fav.lastChild.textContent=now?'Favourite':'Add to favourites';toast(now?'Added to favourites (this account).':'Removed from favourites.');}},I('star'),h('span',null,on?'Favourite':'Add to favourites'));
       head.append(fav);
     }
-    const banner=entry.id==='overview'&&previewCfg?h('div',{class:'v2-banner',role:'status'},h('span',null,h('strong',null,'Previewing the draft layout. '),'Nothing is published yet.'),
-      h('span',{class:'v2-toolbar',style:'margin:0'},h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:()=>open('designer',{})},'Back to the designer'),h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:()=>{previewCfg=null;const k=current;current=null;show(k);}},'Stop preview'))):null;
-    return h('section',{class:'v2-page v2-enter','aria-labelledby':'v2-h1'},head,banner,
+    return h('section',{class:'v2-page v2-enter','aria-labelledby':'v2-h1'},head,
       h('h1',{id:'v2-h1',tabindex:'-1'},title),
       LEDE[entry.id]?h('p',{class:'v2-lede'},LEDE[entry.id]):null,
       view.el);
@@ -236,6 +220,11 @@
     if(!user)return;
     stash();
     const s=e.state;
+    if(s?.ws&&!Object.hasOwn(routes,s.ws)){
+      history.replaceState(null,'',location.pathname+location.search);
+      stack.length=0;
+      return show({id:'overview',params:{},key:keyOf('overview',{})});
+    }
     const entry=s&&s.ws?{id:s.ws,params:s.params||{}}:{id:'overview',params:{}};
     entry.key=keyOf(entry.id,entry.params);
     const i=stack.map(x=>x.key).lastIndexOf(entry.key);
@@ -397,6 +386,6 @@
   }
 
   // Exposed for the automated browser tests only (no data, no access).
-  window.WS2027={_recheck:()=>recheck(true),_resolve:D.resolve,_recover:D.recover,_state:()=>({signedIn:!!user,current:current&&current.id,stack:stack.map(x=>x.id),locked:lockedFor,previewing:!!previewCfg})};
+  window.WS2027={_recheck:()=>recheck(true),_resolve:D.resolve,_recover:D.recover,_state:()=>({signedIn:!!user,current:current&&current.id,stack:stack.map(x=>x.id),locked:lockedFor})};
   boot();
 })();
