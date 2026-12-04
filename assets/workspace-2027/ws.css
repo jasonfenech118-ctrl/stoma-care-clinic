@@ -173,16 +173,18 @@ dialog.v2-palette[open]{animation:v2-pop var(--t-drawer) var(--ease)}
 .v2-roster .v2-sect th{background:var(--surface-2);text-align:left;font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
 .v2-code{display:inline-grid;place-items:center;min-width:34px;height:30px;border-radius:8px;border:1px solid var(--line-strong);font-weight:700;font-size:12.5px;background:var(--surface);color:var(--ink);line-height:1.05}
 .v2-code small{display:block;font-size:9px;font-weight:600}
-.v2-code.c-D{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
-.v2-code.c-OT{background:#9a3f07;border-color:#9a3f07;color:#fff}
-.v2-code.c-S{background:var(--bad-soft);color:var(--bad);border-color:var(--bad)}
-.v2-code.c-L{background:#e0f2f1;color:#0b5f62;border-color:#11777b}
-.v2-code.c-TOL,.v2-code.c-TIL{background:#ece6fb;color:#3b2d80;border-color:#7864c5}
-.v2-code.c-M,.v2-code.c-St{background:#e8eefb;color:#1e3a8a;border-color:#94a3c8}
-.v2-code.is-cod{outline:2px dashed var(--teal);outline-offset:1px}
-:root[data-theme="dark"] .v2-code.c-L{background:#12393b;color:#9fe3e5}
-:root[data-theme="dark"] .v2-code.c-TOL,:root[data-theme="dark"] .v2-code.c-TIL{background:#2d2650;color:#e4ddff}
-:root[data-theme="dark"] .v2-code.c-M,:root[data-theme="dark"] .v2-code.c-St{background:#1d2a4a;color:#c8d6ff}
+/* Use the Classic Staff roster badge colours in both preview themes. */
+.v2-code.c-D{background:#1a2e4a;color:#ffffff;border-color:#1a2e4a}
+.v2-code.c-R{background:#f3f4f6;color:#4b5563;border-color:#d1d5db}
+.v2-code.c-S{background:#dc2626;color:#ffffff;border-color:#dc2626}
+.v2-code.c-M{background:#db2777;color:#ffffff;border-color:#db2777}
+.v2-code.c-St{background:#2563eb;color:#ffffff;border-color:#2563eb}
+.v2-code.c-OT{background:#f59e0b;color:#172033;border-color:#f59e0b}
+.v2-code.c-L{background:#16a34a;color:#101a14;border-color:#16a34a}
+.v2-code.c-TOL{background:#7c3aed;color:#ffffff;border-color:#5b21b6}
+.v2-code.c-TIL{background:#0891b2;color:#101a24;border-color:#0891b2}
+.v2-code.is-cod-in{background:#0284c7;color:#071322;border-color:#38bdf8}
+.v2-code.is-cod-off{background:#b45309;color:#ffffff;border-color:#f59e0b}
 .v2-legend{display:flex;flex-wrap:wrap;gap:8px 14px;margin:10px 0;font-size:13px;color:var(--muted)}
 .v2-legend>span{display:inline-flex;align-items:center;gap:6px}
 .v2-daycards{display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr))}
