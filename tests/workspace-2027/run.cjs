@@ -438,6 +438,9 @@ function startServer(){
     const classic=await page.evaluate(()=>{const out={};let sect='';document.querySelectorAll('#rt tbody tr').forEach(tr=>{if(tr.classList.contains('sr')){sect=tr.textContent.trim().toLowerCase();return;}
       const name=tr.querySelector('.td-name');if(!name)return;
       out[sect+'|'+name.childNodes[0].textContent.trim()]=[...tr.querySelectorAll('td')].slice(2).map(td=>{const c=td.querySelector('.cod-code')||td.querySelector('.dchip');const t=(c&&c.childNodes[0]?c.childNodes[0].textContent:'').trim();return t==='·'?'':t;});});return out;});
+    const classicFills=await page.$$eval('#page-roster .legend .ld',xs=>
+      Object.fromEntries(xs.map(x=>[x.textContent.trim(),getComputedStyle(x).backgroundColor])));
+    eq(Object.keys(classicFills).length,11,'all Classic legend fills sampled');
     await ctx.close();
     ({page,ctx}=await newPage());await page.goto(PAGE+'#roster');await page.waitForSelector('.v2-roster tbody tr[data-staff]',{timeout:15000});
     const v2=await page.evaluate(()=>{const out={};let sect='';document.querySelectorAll('.v2-roster tbody tr').forEach(tr=>{if(tr.classList.contains('v2-sect')){sect=tr.textContent.trim().toLowerCase();return;}
@@ -449,9 +452,23 @@ function startServer(){
     assert(await page.$('.v2-code.is-cod'),'change of duty marked');
     const legend=await page.textContent('.v2-legend');['Day','Rest / off','Sick','Annual leave','TIL off','Change of duty in'].forEach(w=>assert(legend.includes(w),'legend '+w));
     eq(await page.$$eval('.v2-roster tbody .v2-code .sr-only',x=>x.every(s=>s.textContent.trim().length>0)),true,'every cell has words, not only colour');
+    const colours=()=>page.evaluate(()=>{
+      const fill=el=>getComputedStyle(el).backgroundColor;
+      const legend=Object.fromEntries([...document.querySelectorAll('.v2-legend .v2-code')].map(el=>[el.dataset.shade,fill(el)]));
+      const cells=[...document.querySelectorAll(':is(.v2-roster,.v2-daycard) .v2-code[data-shade]:not([data-shade=""])')];
+      const mismatches=cells.filter(el=>legend[el.dataset.shade]!==fill(el)).map(el=>el.dataset.shade);
+      return {legend,mismatches};
+    });
+    eq(await colours(),{legend:classicFills,mismatches:[]},'Classic fills match preview legend and month badges');
+    for(const dir of ['in','off'])assert(await page.$('.v2-roster .v2-code[data-shade="COD-'+dir+'"]'),'real fixture exercises both COD fills');
+    await page.click('#v2-theme');
+    eq(await colours(),{legend:classicFills,mismatches:[]},'Classic colours stay fixed in dark mode');
+    await page.click('#v2-theme');
     await shot(page,'desktop-roster');
     await page.click('.v2-seg [data-view="week"]');await until(()=>page.$$eval('.v2-roster thead th',x=>x.length===8),3000,'week shows 7 days');
+    eq(await colours(),{legend:classicFills,mismatches:[]},'week badges match');
     await page.click('.v2-seg [data-view="day"]');await page.waitForSelector('.v2-daycard');
+    eq(await colours(),{legend:classicFills,mismatches:[]},'day badges match');
     assert(/on duty/.test(await wsText(page)),'on duty count');
     await page.click('summary:has-text("Daily attendance")');await until(()=>wsText(page).then(t=>/SL/.test(t)),3000,'daily attendance');
     assert(await page.getAttribute('a:has-text("Edit in Classic")','href')==='../index.html?stay=1#tab=roster','edit link');

@@ -150,7 +150,7 @@ window.WSViews2=(()=>{
       else{st.day=U().addDays(st.day,st.view==='week'?7*n:n);st.y=+st.day.slice(0,4);st.m=+st.day.slice(5,7)-1;}
       draw();
     }
-    const codeEl=c=>h('span',{class:'v2-code c-'+(c.code||'none')+(c.cod?' is-cod':''),dataset:{code:c.code||''},title:(c.label||'')+(c.vacationHours?' · '+c.vacationHours+'h':'')+(c.cod?' · '+c.cod.label+' '+U().fmt(c.cod.date):'')+(c.times?' · '+c.times:'')},
+    const codeEl=c=>h('span',{class:'v2-code'+(c.cod?' is-cod':''),dataset:{code:c.code||'',shade:c.cod?.label||c.code||''},title:(c.label||'')+(c.vacationHours?' · '+c.vacationHours+'h':'')+(c.cod?' · '+c.cod.label+' '+U().fmt(c.cod.date):'')+(c.times?' · '+c.times:'')},
       h('span',{'aria-hidden':'true'},c.code||'·',c.vacationHours?h('small',null,c.vacationHours+'h'):null),h('span',{class:'sr-only'},(c.label||'Not rostered')+(c.vacationHours?', '+c.vacationHours+' hours':'')+(c.cod?', '+c.cod.label+' '+U().fmt(c.cod.date):'')));
     const DN=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
     function grid(month,days){
@@ -180,7 +180,7 @@ window.WSViews2=(()=>{
     return {state:st,el:h('div',null,
       h('div',{class:'v2-toolbar'},seg,h('button',{type:'button',class:'ws-btn ws-btn-sm','aria-label':'Previous',onclick:()=>move(-1)},I('chevronLeft')),label,h('button',{type:'button',class:'ws-btn ws-btn-sm','aria-label':'Next',onclick:()=>move(1)},I('chevronRight')),
         h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:()=>{const t=thisMonth();st.y=t.y;st.m=t.m;st.day=U().today();draw();}},'Today'),classicLink(ctx,'Edit in Classic','roster')),
-      h('div',{class:'v2-legend','aria-label':'Shift legend'},WSRoster.LEGEND.map(([c,l])=>h('span',null,h('span',{class:'v2-code c-'+(c.startsWith('COD')?'none is-cod':c),'aria-hidden':'true'},c.replace('COD-','')),l))),
+      h('div',{class:'v2-legend','aria-label':'Shift legend'},WSRoster.LEGEND.map(([c,l])=>h('span',null,h('span',{class:'v2-code'+(c.startsWith('COD-')?' is-cod':''),dataset:{shade:c},'aria-hidden':'true'},c),l))),
       h('p',{class:'ws-note'},'Read-only. Codes follow the same rules as the current roster (patterns, overtime, TIL, change of duty, vacation hours). Overtime and TIL rows and times are shown to administrators only.'),
       body)};
   }
