@@ -183,7 +183,7 @@ function startServer(){
     const {page,ctx}=await newPage();await openWs(page);await go(page,'patients');
     await page.fill('input[aria-label="Search patients"]','Person0');await page.selectOption('select[aria-label="Follow-up status"]','Active follow-up');
     const count=await page.textContent('#workspace .v2-page [role=status]');
-    await page.click('.ws-row >> nth=0');await page.waitForSelector('text=Open the full record in the current version');
+    await page.click('.ws-row >> nth=0');await page.waitForSelector('text=Open the full record in Classic');
     await page.click('.v2-back');await page.waitForSelector('input[aria-label="Search patients"]');
     eq(await page.inputValue('input[aria-label="Search patients"]'),'Person0','search kept');
     eq(await page.textContent('#workspace .v2-page [role=status]'),count,'filtered list kept');
@@ -209,7 +209,7 @@ function startServer(){
   await test('phone: bottom navigation and More sheet (no scaled-down desktop)',async()=>{
     const {page,ctx,errors}=await newPage({viewport:{width:390,height:844},mobile:true,touch:true});await openWs(page);
     assert(await page.isHidden('.v2-side'),'no sidebar on a phone');assert(await page.isVisible('#v2-bottom'),'bottom navigation');
-    eq(await page.$$eval('#v2-bottom button',b=>b.map(x=>x.textContent.trim())),['Overview','Patients','Appointments','Clinical care','More'],'bottom items');
+    eq(await page.$$eval('#v2-bottom button',b=>b.map(x=>x.textContent.trim())),['Today','Patients','Appointments','Handover','More'],'bottom items');
     await page.click('#v2-more-btn');await page.waitForSelector('#v2-more:not([hidden])');
     eq(await page.getAttribute('#v2-more-btn','aria-expanded'),'true','More expanded');
     await page.keyboard.press('Escape');await until(()=>page.isHidden('#v2-more'),2000,'Escape closes More');
@@ -230,6 +230,38 @@ function startServer(){
   });
 
   /* ===== search, theme, alerts, quick actions ===== */
+  await test('Today puts daily work first on mobile and Handover opens the inpatient list directly',async()=>{
+    const {page,ctx}=await newPage({viewport:{width:390,height:844},touch:true,mobile:true});await openWs(page);
+    eq(await page.textContent('#v2-h1'),'Today','Today heading');
+    eq(await page.$$eval('#workspace [data-widget]',w=>w.map(x=>x.dataset.widget)),['priority','clinic','recent','kpis','pathway'],'daily work before figures');
+    eq(await page.textContent('[data-widget="priority"] h2'),'Needs action','clear name');
+    eq(await page.textContent('[data-widget="clinic"] h2'),'Next appointments','next bookings');
+    assert(await page.isHidden('#v2-search'),'no duplicate search on phone');
+    await page.click('#v2-find-patient');await page.waitForSelector('#v2-palette[open]');
+    assert(/name or ID card/i.test(await page.getAttribute('#v2-q','aria-label')),'patient search label');
+    await page.fill('#v2-q','9000005T');await until(()=>page.textContent('#v2-results').then(t=>/Test Person05/.test(t)),3000,'patient found');
+    eq(await page.$$eval('#v2-results .v2-kind',x=>[...new Set(x.map(y=>y.textContent))]),['Patient'],'patient results only');
+    await page.getByRole('button',{name:'Close search'}).click();await until(()=>page.isHidden('#v2-palette'),2000,'close search');
+    await page.click('#v2-bottom [data-nav="care"]');
+    await page.waitForSelector('button[aria-pressed="true"]:has-text("Inpatient handover")');
+    await page.getByRole('button',{name:'Surgical rotation',exact:true}).click();
+    await page.waitForSelector('button[aria-pressed="true"]:has-text("Surgical rotation")');
+    await page.click('#v2-bottom [data-nav="care"]');
+    await page.waitForSelector('button[aria-pressed="true"]:has-text("Inpatient handover")');
+    await ctx.close();
+  });
+  await test('Today shows upcoming bookings in order and keeps earlier appointments available',async()=>{
+    const {page,ctx}=await newPage();
+    await page.clock.setFixedTime(new Date(TODAY+'T06:30:00Z'));await openWs(page);
+    const clinic=page.locator('[data-widget="clinic"]');
+    eq(await clinic.locator('.v2-item button').allTextContents(),['Test Person08','Test Person09'],'first two booked slots');
+    await page.clock.setFixedTime(new Date(TODAY+'T12:00:00Z'));await page.reload();
+    await clinic.getByText('No more booked appointments today.').waitFor();
+    assert(!(await clinic.locator('details').getAttribute('open')),'earlier items are folded');
+    await clinic.locator('summary').click();
+    eq(await clinic.locator('details .v2-item button').allTextContents(),['Test Person08','Test Person09'],'earlier patients remain available');
+    await ctx.close();
+  });
   await test('search: Ctrl+K, patients by ID card, staff, product codes and pages; arrow keys and Enter; nothing in the address bar',async()=>{
     const {page,ctx}=await newPage();await openWs(page);
     await page.focus('#v2-search');await page.keyboard.press('Control+k');await page.waitForSelector('#v2-palette[open]');
@@ -275,6 +307,7 @@ function startServer(){
     await page.click('#v2-new');eq(await page.getAttribute('#v2-new','aria-expanded'),'true','expanded (plus turns into a cross)');
     const links=await page.$$eval('#v2-new-menu a',a=>a.map(x=>x.getAttribute('href')));
     assert(links.includes('../index.html?stay=1#tab=add-patient')&&links.includes('../index.html?stay=1#tab=roster')&&links.every(h=>/^\.\.\/index\.html\?stay=1#tab=[a-z-]+$/.test(h)),'deep links: '+links);
+    assert(await page.$$eval('#v2-new-menu a',a=>a.every(x=>x.textContent.endsWith(' in Classic'))),'destination stated before tapping');
     eq(await page.evaluate(()=>document.activeElement.closest('#v2-new-menu')!==null),true,'focus moves into the menu');
     await page.keyboard.press('ArrowDown');await page.keyboard.press('Escape');
     await until(()=>page.isHidden('#v2-new-menu'),2000,'Escape closes');eq(await page.evaluate(()=>document.activeElement.id),'v2-new','focus restored');await ctx.close();
@@ -325,12 +358,12 @@ function startServer(){
     assert(/2 appointments/.test(t),'today has 2 appointments');await ctx.close();
   });
   await test('patient profile: stomas, timeline, records, letters, link to the full record, favourite',async()=>{
-    const {page,ctx}=await newPage();await page.goto(PAGE+'#holistic=p5');await page.waitForSelector('text=Open the full record in the current version');
+    const {page,ctx}=await newPage();await page.goto(PAGE+'#holistic=p5');await page.waitForSelector('text=Open the full record in Classic');
     const t=await wsText(page);
     assert(/Stomas and operations \(2\)/.test(t),'two stomas');assert(/Mucus Fistula/.test(t),'later stoma');
     assert(/Discharge letter/.test(t)&&/Test letter to GP/.test(t),'letters and correspondence');
     assert(/loop ileostomy/i.test(t),'operation note in the clinic wording');
-    eq(await page.getAttribute('text=Open the full record in the current version','href'),'../index.html?stay=1#patient=p5','link to the full record');
+    eq(await page.getAttribute('text=Open the full record in Classic','href'),'../index.html?stay=1#patient=p5','link to the full record');
     await page.selectOption('select[aria-label="Show in the timeline"]','Stoma');
     const items=await page.$$eval('.ws-timeline li',l=>l.map(x=>x.textContent));assert(items.length&&items.every(x=>/Stoma/.test(x)),'timeline filter');
     await page.click('.v2-fav');eq(await page.getAttribute('.v2-fav','aria-pressed'),'true','starred');
@@ -424,7 +457,7 @@ function startServer(){
     await page.keyboard.press('End');eq(await page.getAttribute('[role=tab][aria-selected=true]','data-cat'),'quality','End');
     await page.keyboard.press('Escape');await until(()=>page.evaluate(()=>WS2027._state().current==='overview'),3000,'Escape goes back');
     await page.focus('#v2-nav [data-nav="patients"]');await page.keyboard.press('Enter');await page.waitForSelector('.ws-row');await page.focus('.ws-row');await page.keyboard.press('Enter');
-    await page.waitForSelector('text=Open the full record in the current version');await ctx.close();
+    await page.waitForSelector('text=Open the full record in Classic');await ctx.close();
   });
   await test('accessibility checks on every view (names, labels, headings, ids, landmarks, touch targets)',async()=>{
     const {page,ctx}=await newPage();await openWs(page);
@@ -479,7 +512,7 @@ function startServer(){
     await go(page,'analytics');for(const c of ['overview','demographics','surgical','complications','appliances','investigations','nursing','service','quality']){await page.click('[role=tab][data-cat="'+c+'"]');await page.waitForTimeout(120);}
     await go(page,'care');for(const t of ['Surgical rotation','Open complications'])await page.click('.v2-seg button:has-text("'+t+'")');
     await go(page,'roster');for(const v of ['week','day','month'])await page.click('.v2-seg [data-view="'+v+'"]');
-    await go(page,'patients');await page.waitForSelector('.ws-row');await page.click('.ws-row >> nth=4');await page.waitForSelector('text=Open the full record in the current version');
+    await go(page,'patients');await page.waitForSelector('.ws-row');await page.click('.ws-row >> nth=4');await page.waitForSelector('text=Open the full record in Classic');
     await page.click('#v2-alerts');await page.waitForSelector('.v2-alert-item');await page.keyboard.press('Escape');
     await page.keyboard.press('Control+k');await page.keyboard.type('Test');await page.waitForTimeout(300);await page.keyboard.press('Escape');
     const ops=await page.evaluate(()=>[...new Set(window.__queries.map(q=>q.op))]);eq(ops,['select'],'only SELECT queries');

@@ -84,7 +84,7 @@ window.WSViews=(()=>{
     const body=h('div',null,loading('Loading the registry…'));
     WSData.patients().then(({rows:r})=>{rows=r;[...new Set(r.map(p=>String(p.consultant||'').trim()).filter(Boolean))].sort().forEach(c=>cons.append(h('option',{value:c,selected:st.consultant===c},c)));body.replaceChildren(count,list,pager);draw();})
       .catch(e=>{if(String(e.message)!=='stale')body.replaceChildren(fail(e));});
-    return {state:st,el:h('div',null,h('p',{class:'ws-note'},'Read-only. ',currentLink(ctx,'Add or change patients in the current version','tab=patients')),h('div',{class:'ws-filters'},q,status,stoma,cons,sort),body)};
+    return {state:st,el:h('div',null,h('p',{class:'ws-note'},'Read-only. ',currentLink(ctx,'Add or edit patients in Classic','tab=patients')),h('div',{class:'ws-filters'},q,status,stoma,cons,sort),body)};
   }
 
   /* ---------- 2. Clinical handover ---------- */
@@ -115,7 +115,7 @@ window.WSViews=(()=>{
         section('Inpatient reviews ('+inp.length+')',cards),
         section('Discharge planning',h('p',{class:'ws-note'},'Discharge letters and Schedule 5 permits above. Teaching, appliance choice and the discharge itself are recorded in the current version (Handover).'),false));
     }).catch(e=>{if(String(e.message)!=='stale')body.replaceChildren(fail(e));});
-    return {el:h('div',null,h('p',{class:'ws-note'},'Read-only. ',currentLink(ctx,'Record reviews, appliances and discharges in the current version','tab=handover')),body)};
+    return {el:h('div',null,h('p',{class:'ws-note'},'Read-only. ',currentLink(ctx,'Record reviews, appliances and discharges in Classic','tab=handover')),body)};
   }
 
   /* ---------- 3. Appointments ---------- */
@@ -153,7 +153,7 @@ window.WSViews=(()=>{
         section('Siting sessions ahead ('+sit.length+')',sit.length?h('ul',null,sit.slice(0,50).map(x=>h('li',null,U().fmt(x.session_date)+' · '+[x.first_name,x.surname].filter(Boolean).join(' ')+(x.siting_for?' · for '+x.siting_for:'')))):empty('No siting sessions booked.'),false));
       drawDay();
     }).catch(e=>{if(String(e.message)!=='stale')body.replaceChildren(fail(e));});
-    return {state:st,el:h('div',null,h('p',{class:'ws-note'},'Read-only. Booking stays in the current version, which prevents double bookings. ',currentLink(ctx,'Book or change appointments in the current version','tab=appointments')),body)};
+    return {state:st,el:h('div',null,h('p',{class:'ws-note'},'Read-only. Booking stays in the current version, which prevents double bookings. ',currentLink(ctx,'Book or change appointments in Classic','tab=appointments')),body)};
   }
 
   /* ---------- 4. Clinical Intelligence & Research Centre ---------- */
@@ -244,7 +244,7 @@ window.WSViews=(()=>{
       const drawTl=()=>{st.filter=filter.value;const rows2=tl.filter(x=>!st.filter||x[1]===st.filter);tlBox.replaceChildren(...rows2.slice(0,200).map(x=>h('li',null,h('strong',null,x[0]?U().fmt(x[0]):'No date'),' · ',chip(x[1]),' ',x[2])));if(!rows2.length)tlBox.replaceChildren(h('li',{class:'ws-empty'},'Nothing recorded.'));};
       filter.addEventListener('change',drawTl);
       body.replaceChildren(
-        h('div',{class:'ws-panel-nav'},h('a',{class:'ws-btn ws-btn-primary',href:ctx.currentUrl('patient='+encodeURIComponent(p.id))},'Open the full record in the current version'),chip(p._status,p._status==='Active follow-up'?'good':'')),
+        h('div',{class:'ws-panel-nav'},h('a',{class:'ws-btn ws-btn-primary',href:ctx.currentUrl('patient='+encodeURIComponent(p.id))},'Open the full record in Classic'),chip(p._status,p._status==='Active follow-up'?'good':'')),
         section('Patient',dl([['Name',p._name],['ID card',p.id_card||''],['Date of birth',p.date_of_birth?U().fmt(p.date_of_birth)+(p._age!=null?' ('+p._age+' years)':''):''],['Sex',p.sex||''],['Locality',p.locality||''],['Address',p.address||''],['Telephone',p.telephone||p.phone||''],['Consultant',p.consultant||'']])),
         section('Stomas and operations ('+p._stomas.length+')',p._stomas.length?p._stomas.map(s=>h('div',{class:'ws-stoma'+(s.present?'':' is-closed')},
           h('strong',null,'Stoma '+s.number+' · '+(s.type||'Type not recorded')+(s.location?' · '+s.location:'')),' ',chip(s.present?'Present':s.superseded?'Replaced':'Closed',s.present?'accent':''),
@@ -281,7 +281,7 @@ window.WSViews=(()=>{
           k('Did not attend (30 days)',att+dna?Math.round(100*dna/(att+dna))+'%':'—'))),
         section('Reports and data quality',[h('p',{class:'ws-note'},'Activity, outcomes and data-quality checks with their definitions are in the Clinical Intelligence & Research Centre.'),
           h('div',{class:'ws-panel-nav'},btn('Service activity',()=>ctx.open('intelligence',{cat:'service',period:'12m'})),btn('Data quality',()=>ctx.open('intelligence',{cat:'quality',period:'all'})))]),
-        section('Team and roster',h('p',{class:'ws-note'},'The roster, leave, overtime and orders stay in the current version. ',currentLink(ctx,'Open the current version',''))));
+        section('Team and roster',h('p',{class:'ws-note'},'The roster, leave, overtime and orders stay in the current version. ',currentLink(ctx,'Open Classic',''))));
     }).catch(e=>{if(String(e.message)!=='stale')body.replaceChildren(fail(e));});
     return {el:body};
   }
