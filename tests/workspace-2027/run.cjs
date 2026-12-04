@@ -59,11 +59,20 @@ async function openWs(page,url){
   if(!url||!/#/.test(url))await page.waitForSelector('[data-metric="appointments"]',{timeout:8000});
 }
 const mobileView=page=>page.evaluate(()=>matchMedia('(max-width:760px)').matches);
+const ROUTE_PAGES={patients:'patients',appointments:'appointments',care:'handover',roster:'roster',inventory:'ordering',analytics:'analytics',admin:'admin'};
 async function go(page,id){
-  if(await mobileView(page)){
-    const b=page.locator('#v2-bottom [data-nav="'+id+'"]');
-    if(await b.count())await b.click();else{await page.click('#v2-more-btn');await page.click('#v2-more [data-nav="'+id+'"]');}
-  }else await page.click('#v2-nav [data-nav="'+id+'"]');
+  const mobile=await mobileView(page),shortcut=page.locator('#v2-bottom [data-nav="'+id+'"]');
+  if(mobile&&await shortcut.count())await shortcut.click();
+  else{
+    if(mobile)await page.click('#v2-menu-btn');
+    if(id==='overview')await page.click('#v2-nav [data-area="today"]');
+    else{
+      const item=page.locator('#v2-nav [data-area-page="'+ROUTE_PAGES[id]+'"]');
+      const group=item.locator('xpath=ancestor::div[contains(@class,"v2-area-group")]').locator('[data-area]');
+      if(await group.getAttribute('aria-expanded')==='false')await group.click();
+      await item.click();
+    }
+  }
   await until(()=>page.evaluate(id=>window.WS2027._state().current===id,id),4000,'open '+id);
 }
 const noHScroll=page=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1);
@@ -100,7 +109,7 @@ function startServer(){
   /* ===== access and sessions ===== */
   await test('loads for Jason without errors; the overview shows the real figures',async()=>{
     const {page,errors,ctx,db}=await newPage();await openWs(page);
-    eq(await page.$$eval('#v2-nav [data-nav]',b=>b.map(x=>x.dataset.nav)),ROUTES,'sidebar workspaces');
+    eq(await page.locator('#v2-nav [data-area]').count(),10,'all sidebar sections');
     const fig=id=>page.textContent('[data-metric="'+id+'"] strong');
     eq(await fig('appointments'),String(db.appointments.filter(a=>a.appt_date===TODAY&&a.status!=='cancelled').length),'appointments today');
     eq(await fig('inpatients'),String(db.patients.filter(p=>p.is_inpatient).length),'inpatient reviews');
@@ -173,7 +182,7 @@ function startServer(){
     for(const id of ROUTES.slice(1)){
       await go(page,id);
       eq(await page.evaluate(()=>document.activeElement&&document.activeElement.id),'v2-h1','focus on the workspace heading');
-      eq(await page.getAttribute('#v2-nav [aria-current="page"]','data-nav'),id,'current page marked');
+      eq(await page.getAttribute('#v2-nav [aria-current="page"]','data-area-page'),ROUTE_PAGES[id],'current page marked');
       assert((await page.textContent('#v2-crumbs')).startsWith('Workspace / '),'breadcrumbs');
       eq(await page.$$eval('#workspace > .v2-page',x=>x.length),1,'one page on screen');
     }
@@ -206,17 +215,18 @@ function startServer(){
       await page.goBack();await until(()=>page.evaluate(()=>WS2027._state().current==='overview'),3000,'Back reaches the overview from '+hash);await ctx.close();
     }
   });
-  await test('phone: bottom navigation and More sheet (no scaled-down desktop)',async()=>{
+  await test('phone: bottom navigation and left drawer (no scaled-down desktop)',async()=>{
     const {page,ctx,errors}=await newPage({viewport:{width:390,height:844},mobile:true,touch:true});await openWs(page);
     assert(await page.isHidden('.v2-side'),'no sidebar on a phone');assert(await page.isVisible('#v2-bottom'),'bottom navigation');
-    eq(await page.$$eval('#v2-bottom button',b=>b.map(x=>x.textContent.trim())),['Today','Patients','Appointments','Handover','More'],'bottom items');
-    await page.click('#v2-more-btn');await page.waitForSelector('#v2-more:not([hidden])');
-    eq(await page.getAttribute('#v2-more-btn','aria-expanded'),'true','More expanded');
-    await page.keyboard.press('Escape');await until(()=>page.isHidden('#v2-more'),2000,'Escape closes More');
-    eq(await page.evaluate(()=>document.activeElement.id),'v2-more-btn','focus back on More');
-    await page.click('#v2-more-btn');await page.click('#v2-more [data-nav="roster"]');await until(()=>page.evaluate(()=>WS2027._state().current==='roster'),3000,'roster from More');
-    eq(await page.getAttribute('#v2-more-btn','aria-current'),'page','More marked while a More page is open');
-    assert(await page.isVisible('.v2-daycard'),'roster shows the day view on a phone');
+    eq(await page.$$eval('#v2-bottom button',b=>b.map(x=>x.textContent.trim())),['Today','Patients','Appointments','Handover','Menu'],'bottom items');
+    await page.click('#v2-menu-btn');await page.waitForSelector('#v2-sidebar[aria-modal="true"]');
+    eq(await page.getAttribute('#v2-menu-btn','aria-expanded'),'true','menu expanded');
+    await page.keyboard.press('Escape');await until(()=>page.isHidden('#v2-sidebar'),2000,'Escape closes the drawer');
+    eq(await page.evaluate(()=>document.activeElement.id),'v2-menu-btn','focus back on Menu');
+    await go(page,'roster');
+    assert(await page.isHidden('#v2-sidebar'),'drawer closes on selection');
+    eq(await page.getAttribute('#v2-menu-btn','aria-current'),'page','Menu is marked on pages without a shortcut');
+    assert(await page.isVisible('.v2-daycard'),'roster keeps the existing day view on a phone');
     await shot(page,'mobile-roster');
     await go(page,'overview');await shot(page,'mobile-overview');
     eq(errors,[],'page errors');await ctx.close();
@@ -225,52 +235,59 @@ function startServer(){
     const {page,ctx}=await newPage();await openWs(page);
     await page.click('#v2-collapse');assert(await page.evaluate(()=>document.documentElement.classList.contains('v2-collapsed')),'collapsed');
     eq(await page.getAttribute('#v2-collapse','aria-expanded'),'false','state announced');
-    eq(await page.$eval('#v2-nav [data-nav="patients"]',b=>b.textContent.trim()),'Patients','label still the accessible name');
+    eq(await page.$eval('#v2-nav [data-area="patients"]',b=>b.textContent.trim()),'Registry','label still the accessible name');
     await page.reload();await page.waitForSelector('#v2-h1');assert(await page.evaluate(()=>document.documentElement.classList.contains('v2-collapsed')),'remembered');await ctx.close();
   });
 
   /* ===== search, theme, alerts, quick actions ===== */
-  await test('Classic area tabs stay visible, retain every Classic destination, and highlight the current section',async()=>{
+  await test('Classic subgroups expand in the left pane with every original destination and a clear selection',async()=>{
     const source=fs.readFileSync(path.join(ROOT,'index.html'),'utf8');
     const spec=source.slice(source.indexOf('const TAB_GROUPS=['),source.indexOf('const TAB_LABELS='));
     const classic=vm.runInNewContext(spec+'; TAB_GROUPS');
     for(const device of [{viewport:{width:980,height:850}},{viewport:{width:390,height:844},touch:true,mobile:true}]){
       const {page,ctx}=await newPage(device);await openWs(page);
-      const bar=page.locator('#v2-area-tabs');
-      eq(await bar.locator('[data-area]').evaluateAll(t=>t.map(x=>x.dataset.area)),['today',...classic.map(g=>g.key),'admin'],'all area names in familiar order');
-      await page.locator('[data-area="appointments"]').click();
-      assert(await page.isVisible('#v2-area-pages'),'appointment dropdown opened');
-      const clinic=page.locator('[data-area-page="appointments"]');
-      await clinic.click();
-      eq(await page.getAttribute('[data-area="appointments"]','aria-current'),'location','visible appointment tab is active');
+      const side=page.locator('#v2-sidebar'),bar=side.locator('#v2-nav');
+      const group=id=>bar.locator('[data-area="'+id+'"]');
+      const item=id=>bar.locator('[data-area-page="'+id+'"]');
+      const openMenu=async()=>{if(device.mobile)await page.click('#v2-menu-btn');};
+      const expand=async id=>{if(await group(id).getAttribute('aria-expanded')==='false')await group(id).click();};
+      await openMenu();
+      eq(Math.round((await side.boundingBox()).x),0,'navigation opens from the left');
+      eq(await page.locator('.v2-main [data-area]').count(),0,'no duplicate tabs across the top');
+      eq(await bar.locator('[data-area]').evaluateAll(t=>t.map(x=>x.dataset.area)),['today',...classic.map(g=>g.key),'admin'],'Classic order');
+      await expand('appointments');
+      assert(await item('appointments').isVisible(),'Daily Clinic expands inside Appointments');
+      await item('appointments').click();
       eq(await page.textContent('#v2-area-current'),'Appointments / Daily Clinic','named current page');
-      const active=await page.locator('[data-area="appointments"]').evaluate(e=>getComputedStyle(e).backgroundColor);
-      const inactive=await page.locator('[data-area="patients"]').evaluate(e=>getComputedStyle(e).backgroundColor);
+      await openMenu();
+      eq(await item('appointments').getAttribute('aria-current'),'page','the exact active page is highlighted');
+      const active=await group('appointments').evaluate(e=>getComputedStyle(e).backgroundColor);
+      const inactive=await group('patients').evaluate(e=>getComputedStyle(e).backgroundColor);
       assert(active!==inactive,'active and inactive fills differ');
-      for(const group of classic){
-        await page.locator('[data-area="'+group.key+'"]').click();
-        const drop=page.locator('#v2-area-pages');
-        for(const item of group.pages){
-          const option=drop.locator('[data-area-page="'+item.tab+'"]');
-          eq(await option.count(),1,item.label+' is discoverable');
-          assert((await option.textContent()).includes(item.label),'original label: '+item.label);
+      for(const section of classic){
+        await expand(section.key);
+        const drop=bar.locator('#v2-group-'+section.key);
+        assert(await drop.isVisible(),section.label+' expands in the left pane');
+        for(const entry of section.pages){
+          const option=drop.locator('[data-area-page="'+entry.tab+'"]');
+          eq(await option.count(),1,entry.label+' is discoverable');
+          assert((await option.textContent()).includes(entry.label),'original label: '+entry.label);
           if(await option.evaluate(e=>e.tagName==='A'))
-            eq(await option.getAttribute('href'),'../index.html?stay=1#tab='+item.tab,'correct Classic path');
+            eq(await option.getAttribute('href'),'../index.html?stay=1#tab='+entry.tab,'correct Classic path');
         }
-        eq(await page.getAttribute('[data-area="appointments"]','aria-current'),'location','browsing another dropdown does not change location');
-        await page.keyboard.press('Escape');
-        await page.waitForSelector('#v2-area-pages',{state:'hidden'});
+        eq(await group('appointments').getAttribute('aria-current'),'location','browsing another group does not change location');
+        await group(section.key).click();
+        assert(await drop.isHidden(),'group collapses on second press');
       }
-      await page.locator('[data-area="appointments"]').click();
-      eq(await clinic.getAttribute('aria-current'),'page','open dropdown marks the exact page');
-      await page.locator('[data-area-page="awaiting"]').click();
+      await expand('appointments');
+      await item('awaiting').click();
       eq(await page.textContent('#v2-area-current'),'Appointments / Awaiting an appointment','current subpage shown');
       await page.waitForSelector('details[open] > summary:has-text("Awaiting an appointment")');
       await page.goBack();
       eq(await page.textContent('#v2-area-current'),'Appointments / Daily Clinic','back restores location');
-      await page.locator('[data-area="surgical-rotation"]').click();await page.locator('[data-area-page="surgical-rotation"]').click();
+      await openMenu();await expand('surgical-rotation');await item('surgical-rotation').click();
       await page.waitForSelector('[data-care-tab="rotation"][aria-pressed="true"]');
-      eq(await page.getAttribute('[data-area="surgical-rotation"]','aria-current'),'location','rotation highlighted separately');
+      eq(await group('surgical-rotation').getAttribute('aria-current'),'location','rotation highlighted separately');
       await ctx.close();
     }
   });
@@ -475,8 +492,8 @@ function startServer(){
     await page.keyboard.press('Escape');
     await ctx.close();
     const mobile=await newPage({viewport:{width:390,height:844},touch:true,mobile:true});await openWs(mobile.page);
-    await mobile.page.click('#v2-more-btn');await mobile.page.waitForSelector('#v2-more:not([hidden])');
-    eq(await mobile.page.locator('#v2-more [data-nav="designer"]').count(),0,'no phone tab');
+    await mobile.page.click('#v2-menu-btn');await mobile.page.waitForSelector('#v2-sidebar[aria-modal="true"]');
+    eq(await mobile.page.locator('#v2-sidebar [data-nav="designer"]').count(),0,'no phone tab');
     await mobile.ctx.close();
   });
 
@@ -495,11 +512,13 @@ function startServer(){
   await test('keyboard only: skip link, sidebar, Escape back, tabs with arrow keys',async()=>{
     const {page,ctx}=await newPage();await openWs(page);
     await page.keyboard.press('Tab');eq(await page.evaluate(()=>document.activeElement.className),'skip-link','skip link first');
+    await page.focus('#v2-nav [data-area="audit"]');await page.keyboard.press('Enter');
     await page.focus('#v2-nav [data-nav="analytics"]');await page.keyboard.press('Enter');await page.waitForSelector('[role=tab]');
     await page.focus('[role=tab][aria-selected=true]');await page.keyboard.press('ArrowRight');
     eq(await page.getAttribute('[role=tab][aria-selected=true]','data-cat'),'demographics','arrow moves the tab');
     await page.keyboard.press('End');eq(await page.getAttribute('[role=tab][aria-selected=true]','data-cat'),'quality','End');
     await page.keyboard.press('Escape');await until(()=>page.evaluate(()=>WS2027._state().current==='overview'),3000,'Escape goes back');
+    await page.focus('#v2-nav [data-area="patients"]');await page.keyboard.press('Enter');
     await page.focus('#v2-nav [data-nav="patients"]');await page.keyboard.press('Enter');await page.waitForSelector('.ws-row');await page.focus('.ws-row');await page.keyboard.press('Enter');
     await page.waitForSelector('text=Open the full record in Classic');await ctx.close();
   });
@@ -538,7 +557,7 @@ function startServer(){
     eq(await page.evaluate(()=>document.getAnimations().length),0,'no animation when reduced');await ctx.close();
     ({page,ctx}=await newPage({motion:'no-preference'}));await openWs(page);
     await page.click('#v2-alerts');assert(await page.evaluate(()=>document.getElementById('v2-alerts-drawer').getAnimations().length>0),'drawer slides in');
-    await page.keyboard.press('Escape');await page.click('#v2-nav [data-nav="patients"]');
+    await page.keyboard.press('Escape');await go(page,'patients');
     assert(await page.evaluate(()=>document.querySelector('.v2-page').getAnimations().length>0),'page enters');
     await page.waitForTimeout(450);eq(await page.evaluate(()=>getComputedStyle(document.querySelector('.v2-page')).transform),'none','animation ends in place');await ctx.close();
   });

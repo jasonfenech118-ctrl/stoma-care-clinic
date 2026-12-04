@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
 <title>Stoma Roster</title>
-<link rel="stylesheet" href="../assets/workspace-2027/ws.css?v=2027.2.4">
+<link rel="stylesheet" href="../assets/workspace-2027/ws.css?v=2027.2.5">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.3"></script>
 <script src="../assets/roster-version.js?v=2027.2.1"></script>
 <script src="../assets/op-summary.js?v=2027.2.0"></script>
@@ -18,15 +18,16 @@
 <script src="../assets/workspace-2027/views.js?v=2027.2.4"></script>
 <script src="../assets/workspace-2027/views2.js?v=2027.2.4"></script>
 <script src="../assets/workspace-2027/designer.js?v=2027.2.0"></script>
-<script src="../assets/workspace-2027/app.js?v=2027.2.4" defer></script>
+<script src="../assets/workspace-2027/app.js?v=2027.2.5" defer></script>
 </head>
 <body>
 <a class="skip-link" href="#workspace">Skip to the workspace</a>
 <section id="ws-gate" class="ws-gate" role="status" aria-live="polite"><p>Checking your sign-in…</p></section>
 <div id="ws-app" hidden>
-  <aside class="v2-side" aria-label="Stoma Roster 2027">
+  <aside id="v2-sidebar" class="v2-side" aria-label="Stoma Roster navigation">
     <div class="v2-brand"><strong>Stoma Roster</strong><small>Clinical workspace / 2027</small></div>
-    <nav id="v2-nav" class="v2-nav" aria-label="Workspaces"></nav>
+    <button type="button" id="v2-side-close" class="ws-btn" aria-label="Close navigation">Close</button>
+    <nav id="v2-nav" class="v2-nav" aria-label="All Stoma Roster sections"></nav>
     <div class="v2-side-foot">
       <p>Preview · read-only</p>
       <button type="button" id="v2-collapse" class="ws-btn ws-btn-sm v2-collapse-btn" aria-expanded="true" aria-label="Collapse the side menu"><svg class="ws-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 6-6 6 6 6"/></svg><span class="v2-foot-label">Collapse menu</span></button>
@@ -42,18 +43,13 @@
       <span id="ws-user" class="sr-only" hidden></span>
     </header>
     <div id="v2-new-menu" class="v2-menu" role="menu" aria-label="New (opens the current version)" hidden></div>
-    <nav id="v2-area-nav" aria-label="All Stoma Roster sections">
-      <div id="v2-area-tabs" class="v2-area-tabs"></div>
-      <p class="v2-area-location"><strong>Current tab:</strong> <span id="v2-area-current"></span></p>
-      <div id="v2-area-pages" class="v2-area-pages" hidden></div>
-    </nav>
+    <p class="v2-area-location"><strong>Current tab:</strong> <span id="v2-area-current"></span></p>
     <p id="v2-crumbs" class="v2-crumbs"></p>
     <div id="ws-data-note" class="v2-datanote"></div>
     <main id="workspace" tabindex="-1" aria-label="Workspace"></main>
     <p id="status" class="ws-status sr-only" role="status" aria-live="polite" aria-atomic="true"></p>
   </div>
   <nav id="v2-bottom" class="v2-bottom" aria-label="Workspaces (phone)"></nav>
-  <div id="v2-more" class="v2-drawer" role="dialog" aria-modal="true" aria-labelledby="v2-more-h" hidden></div>
   <aside id="v2-alerts-drawer" class="v2-drawer" role="dialog" aria-modal="true" aria-labelledby="v2-alerts-h" hidden></aside>
 </div>
 <dialog id="v2-palette" class="v2-palette" aria-label="Search">
