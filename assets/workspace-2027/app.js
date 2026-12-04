@@ -473,7 +473,7 @@
   /* ---------- data note / refresh ---------- */
   function dataNote(){
     const t=new Date().toLocaleTimeString('en-MT',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Malta'});
-    $('ws-data-note').replaceChildren(h('span',{class:'v2-preview-dot','aria-hidden':'true'}),'Read-only preview · data loaded '+t+' ',h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:refreshData},I('refresh'),'Refresh data'));
+    $('ws-data-note').replaceChildren(WSIcons.svg('stomaPouch','v2-clinic-mark'),'Read-only preview · data loaded '+t+' ',h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:refreshData},I('refresh'),'Refresh data'));
   }
   function refreshData(){
     if(!user)return;

@@ -561,12 +561,12 @@ function startServer(){
     assert(await page.evaluate(()=>document.querySelector('.v2-page').getAnimations().length>0),'page enters');
     await page.waitForTimeout(450);eq(await page.evaluate(()=>getComputedStyle(document.querySelector('.v2-page')).transform),'none','animation ends in place');await ctx.close();
   });
-  await test('motion: mobile groups and buttons animate, the preview dot is decorative, and Motion can be switched off',async()=>{
+  await test('motion: mobile groups and buttons animate, the clinic mark fades in once, and Motion can be switched off',async()=>{
     const {page,ctx}=await newPage({viewport:{width:390,height:844},mobile:true,touch:true,motion:'no-preference'});
     await openWs(page);
-    const dot=page.locator('.v2-preview-dot');
-    eq(await dot.getAttribute('aria-hidden'),'true','the dot is decorative');
-    eq(await dot.evaluate(el=>getComputedStyle(el,'::after').animationName),'v2-dot-blink','quiet blink');
+    const mark=page.locator('.v2-clinic-mark[data-icon="stomaPouch"]');
+    eq(await mark.getAttribute('aria-hidden'),'true','the pouch mark is decorative');
+    eq(await mark.evaluate(el=>{const c=getComputedStyle(el);return [c.animationName,c.animationIterationCount];}),['v2-clinic-appear','1'],'one brief clinic mark entrance, no loop');
     await page.locator('#v2-bottom [data-nav="appointments"]').evaluate(el=>el.click());
     eq(await page.textContent('#v2-area-current'),'Appointments / Daily Clinic','page selected immediately');
     assert(await page.locator('#v2-bottom [data-nav="appointments"]').evaluate(el=>getComputedStyle(el).transitionProperty.includes('background-color')),'selected colour eases');
@@ -579,7 +579,7 @@ function startServer(){
     eq(await toggle.getAttribute('aria-checked'),'false','Space disables motion');
     eq(await page.evaluate(()=>document.getAnimations().length),0,'app motion stops immediately');
     await page.reload();await page.waitForSelector('#v2-h1');
-    eq(await dot.evaluate(el=>getComputedStyle(el,'::after').animationName),'none','off preference remembered across reloads');
+    eq(await mark.evaluate(el=>getComputedStyle(el).animationName),'none','off preference remembered across reloads');
     await page.click('#v2-menu-btn');
     await toggle.click();
     eq(await toggle.getAttribute('aria-checked'),'true','motion can be turned back on');
