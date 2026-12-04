@@ -561,6 +561,34 @@ function startServer(){
     assert(await page.evaluate(()=>document.querySelector('.v2-page').getAnimations().length>0),'page enters');
     await page.waitForTimeout(450);eq(await page.evaluate(()=>getComputedStyle(document.querySelector('.v2-page')).transform),'none','animation ends in place');await ctx.close();
   });
+  await test('motion: mobile groups and buttons animate, the preview dot is decorative, and Motion can be switched off',async()=>{
+    const {page,ctx}=await newPage({viewport:{width:390,height:844},mobile:true,touch:true,motion:'no-preference'});
+    await openWs(page);
+    const dot=page.locator('.v2-preview-dot');
+    eq(await dot.getAttribute('aria-hidden'),'true','the dot is decorative');
+    eq(await dot.evaluate(el=>getComputedStyle(el,'::after').animationName),'v2-dot-blink','quiet blink');
+    await page.locator('#v2-bottom [data-nav="appointments"]').evaluate(el=>el.click());
+    eq(await page.textContent('#v2-area-current'),'Appointments / Daily Clinic','page selected immediately');
+    assert(await page.locator('#v2-bottom [data-nav="appointments"]').evaluate(el=>getComputedStyle(el).transitionProperty.includes('background-color')),'selected colour eases');
+    await page.click('#v2-menu-btn');
+    await page.locator('[data-area="calendar"]').evaluate(el=>el.click());
+    assert(await page.locator('#v2-group-calendar').evaluate(el=>el.getAnimations().some(a=>a.animationName==='v2-unfold')),'group opens with motion');
+    const toggle=page.getByRole('switch',{name:'Interface motion'});
+    eq(await toggle.getAttribute('aria-checked'),'true','motion is on');
+    await toggle.focus();await page.keyboard.press('Space');
+    eq(await toggle.getAttribute('aria-checked'),'false','Space disables motion');
+    eq(await page.evaluate(()=>document.getAnimations().length),0,'app motion stops immediately');
+    await page.reload();await page.waitForSelector('#v2-h1');
+    eq(await dot.evaluate(el=>getComputedStyle(el,'::after').animationName),'none','off preference remembered across reloads');
+    await page.click('#v2-menu-btn');
+    await toggle.click();
+    eq(await toggle.getAttribute('aria-checked'),'true','motion can be turned back on');
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await until(()=>toggle.isDisabled(),2000,'device reduced-motion preference takes priority');
+    eq(await toggle.getAttribute('aria-checked'),'false','device preference is reflected in the switch');
+    eq(await page.evaluate(()=>document.getAnimations().length),0,'device preference stops all motion');
+    await ctx.close();
+  });
   await test('Europe/Malta dates and times, whatever the computer’s own time zone',async()=>{
     const {page,ctx}=await newPage({timezone:'Pacific/Auckland',locale:'en-US'});await openWs(page);
     const note=await page.textContent('#ws-data-note');const malta=new Date().toLocaleTimeString('en-MT',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Malta'});
