@@ -21,29 +21,58 @@
   const RV=window.RosterVersion,V=window.WSViews,V2=window.WSViews2,D=window.WSDesigner,I=n=>WSIcons.svg(n);
   const CONFIG={url:'https://gkixdimdmechujeqzfkl.supabase.co',key:'sb_publishable_o3y-iFcJ80dKRfrHA3mHuw_XI2qqjvS'};
   const NAV=[
-    {id:'overview',label:'Overview',icon:'overview',keys:'dashboard command centre home today'},
+    {id:'overview',label:'Today',icon:'overview',keys:'overview dashboard command centre home today'},
     {id:'patients',label:'Patients',icon:'patients',keys:'registry register patient list search stoma'},
     {id:'appointments',label:'Appointments',icon:'appointments',keys:'clinic day booking follow-up siting cancellations calendar'},
-    {id:'care',label:'Clinical care',icon:'care',keys:'handover inpatients ward schedule v flange complications surgical rotation'},
+    {id:'care',label:'Clinical care',mobileLabel:'Handover',icon:'care',keys:'handover inpatients ward schedule v flange complications surgical rotation'},
     {id:'roster',label:'Staff roster',icon:'roster',keys:'roster shifts overtime til change of duty attendance staff on duty'},
     {id:'inventory',label:'Inventory',icon:'inventory',keys:'orders mml catalogue products codes appliances esrf'},
     {id:'analytics',label:'Analytics',icon:'analytics',keys:'intelligence research metrics reports service activity data quality'},
-    {id:'admin',label:'Administration',icon:'admin',keys:'account audit access preview switch settings'},
-    {id:'designer',label:'Designer',icon:'designer',keys:'layout designer arrange overview pathway',designer:true}];
+    {id:'admin',label:'Administration',icon:'admin',keys:'account audit access preview switch settings'}];
   const TITLES=Object.assign(Object.fromEntries(NAV.map(n=>[n.id,n.label])),{patient:'Patient'});
   const LEDE={overview:'',patients:'Every patient, their stomas and follow-up status.',appointments:'Clinic day, awaiting appointments, cancellations, sitings.',care:'Inpatients, outstanding nursing actions, surgical rotation and complications.',
     roster:'Shifts by month, week or day, with the same codes as the current roster.',inventory:'The weekly stores order catalogue and this week’s order.',analytics:'Defined metrics with filters and drill-down; predictive analytics inactive.',
-    admin:'Account, preview and the administration pages of the current version.',designer:'Arrange the overview and the patient pathway (layout only).',patient:''};
+    admin:'Account, preview and the administration pages of the current version.',patient:''};
   // Old 2027 V1 links keep working.
   const ALIAS={registry:'patients',holistic:'patient',handover:'care',intelligence:'analytics',service:'analytics',dashboard:'overview'};
   const BOTTOM=['overview','patients','appointments','care'];
-  let SB=null,user=null,lockedFor='',lastCheck=0,current=null,previewCfg=null,lastFocus=null;
+  // Same area names, colours, order and page labels as the Classic tab map.
+  // Destinations without a 2027 workspace explicitly open Classic.
+  const AREAS=[
+    ['today','Today','#6d28d9','overview', [['overview','Today','overview']]],
+    ['calendar','Clinic Calendar','#7c3aed','roster',[
+      ['roster','Monthly Roster','roster'],['daily-attendance','Daily Attendance'],['attendance-records','Attendance Records'],['cod','Change of Duty']]],
+    ['appointments','Appointments','#2563eb','appointments',[
+      ['appointments','Daily Clinic','appointments'],['staff-audit','Follow-up Planning'],['ot-followup','Overtime Follow-ups'],
+      ['awaiting','Awaiting an appointment','appointments',{section:'awaiting'}],['cancelled','Cancelled appointments','appointments',{section:'cancelled'}]]],
+    ['siting','Siting','#0891b2','care',[
+      ['siting','Siting Session'],['stomaperformed','Performed Stoma'],['nostoma','No Stomas Performed'],['siting-cancelled','Cancelled Stoma Appointments']]],
+    ['handover','Handover','#ea580c','care',[
+      ['handover','Handover','care',{tab:'handover'}],['postop','Postop Discharges'],['snapshots','Archived Handover'],
+      ['complications','Open complications','care',{tab:'complications'}]]],
+    ['ordering','Orders','#b45309','inventory',[
+      ['ordering','Weekly MML','inventory'],['esrf','ESRF'],['printing-press','Printing Press']]],
+    ['surgical-rotation','Surgical Rotation','#6d28d9','care',[
+      ['surgical-rotation','Surgical Rotation','care',{tab:'rotation'}]]],
+    ['patients','Registry','#16a34a','patients',[
+      ['patients','Patient Registry','patients'],['new-patients','New Patients'],['add-patient','Add Patient'],['update-register','Update Register'],
+      ['duplicates','Needs Checking'],['fistulas','Fistulas & Bagging'],['operated-outside-mdh','Operated Outside MDH']]],
+    ['audit','Audit & Reports','#dc2626','analytics',[
+      ['data-analysis','Data Analysis'],['annual-report','Annual Report'],['registry-map','Map'],['dntu-policy','DNTU'],['audit-trail','Audit Trail'],
+      ['analytics','Analytics','analytics']]],
+    ['admin','Administration','#475569','admin',[
+      ['admin','Administration','admin'],['profile','My Profile'],['login-audit','App Access Audit']]]
+  ];
+  const AREA_BY_ROUTE={overview:'today',roster:'calendar',appointments:'appointments',care:'handover',inventory:'ordering',patients:'patients',patient:'patients',analytics:'audit',admin:'admin'};
+  const DEFAULT_PAGE={overview:'overview',roster:'roster',appointments:'appointments',care:'handover',inventory:'ordering',patients:'patients',patient:'patients',analytics:'analytics',admin:'admin'};
+  let areaOpen=null,lastActiveArea=null,sideOpen=false;
+  const phone=matchMedia('(max-width:760px)'), reduce=matchMedia('(prefers-reduced-motion: reduce)');
+  let SB=null,user=null,lockedFor='',lastCheck=0,current=null,lastFocus=null;
   const stack=[],pageCache=new Map();
   const status=t=>{$('status').textContent=t||'';};
   const h=(...a)=>V.h(...a);
   const isAdminUser=u=>!!u&&(RV.isAllowed(u)||/jacqueline\.?sammut/i.test(String(u.email||'')));
-  const canDesign=()=>!!user&&RV.isAllowed(user);
-  const navItems=()=>NAV.filter(n=>!n.designer||canDesign());
+  const navItems=()=>NAV;
 
   /* ---------- leaving / access (same rules as V1) ---------- */
   const currentUrl=hash=>'../index.html?stay=1'+(hash?'#'+hash:'');
@@ -65,16 +94,17 @@
     if(lockedFor===reason)return;
     lockedFor=reason;
     try{WSData.wipe();}catch(e){}
-    pageCache.clear();stack.length=0;current=null;user=null;previewCfg=null;palIndex=null;
+    pageCache.clear();stack.length=0;current=null;user=null;palIndex=null;
     closeOverlays();try{if($('v2-palette').open)$('v2-palette').close();if($('v2-confirm').open)$('v2-confirm').close();}catch(e){}
-    $('workspace').replaceChildren();status('');$('ws-data-note').replaceChildren();$('v2-crumbs').textContent='';$('v2-results').replaceChildren();
+    areaOpen=null;lastActiveArea=null;$('v2-nav').replaceChildren();$('workspace').replaceChildren();status('');$('ws-data-note').replaceChildren();$('v2-crumbs').textContent='';$('v2-results').replaceChildren();
     $('ws-user').hidden=true;$('ws-user').textContent='';$('v2-alert-count').hidden=true;
     if(reason==='not-authorised'){
-      gate('Private preview',(RV&&!RV.ENABLED?'Stoma Roster 2027 is switched off at the moment.':'Stoma Roster 2027 is not available for this account.')+' Taking you to the current Stoma Roster…',[h('a',{class:'ws-btn ws-btn-primary',href:'../index.html?stay=1'},'Go now')]);
+      document.title='Stoma Roster';
+      gate('Stoma Roster','Returning to Stoma Roster…',[h('a',{class:'ws-btn ws-btn-primary',href:'../index.html?stay=1'},'Continue')]);
       setTimeout(()=>location.replace('../index.html?stay=1'),1500);
-    }else if(reason==='switched')gate('Account changed','Another account signed in on this device, so the preview was closed and cleared.',[signInLink()]);
+    }else if(reason==='switched')gate('Account changed','Sign in again to continue.',[signInLink()]);
     else if(reason==='unavailable')gate('Cannot load','The page could not load what it needs (no connection?). Check the connection and reload.',[h('button',{type:'button',class:'ws-btn ws-btn-primary',onclick:()=>location.reload()},'Reload')]);
-    else gate('You are signed out','Sign in to the Stoma Care Clinic to continue. Nothing from the preview is left on screen.',[signInLink()]);
+    else gate('You are signed out','Sign in to the Stoma Care Clinic to continue.',[signInLink()]);
   }
   const authFailed=e=>!!e&&(e.status===401||e.status===403||/jwt|session|token|not.*auth|missing/i.test(String(e.message||''))&&!/fetch|network/i.test(String(e.name||'')+String(e.message||'')));
   async function verify(){
@@ -120,15 +150,16 @@
     $('ws-user').textContent=u.email||'';$('ws-user').hidden=!u.email;
     $('ws-gate').hidden=true;$('ws-app').hidden=false;
     applyTheme(localTheme());
-    const collapsed=localGet('sr2027-collapsed:'+u.id)==='1'&&!matchMedia('(max-width:760px)').matches;
-    document.documentElement.classList.toggle('v2-collapsed',collapsed);$('v2-collapse').setAttribute('aria-expanded',String(!collapsed));
-    buildNav();dataNote();
+    applyMotion();
+    buildNav();
+    setCollapsed(!phone.matches&&localGet('sr2027-collapsed:'+u.id)==='1',false);
+    dataNote();
     if(!wired){wired=true;wire();}
     const m=/^#([a-z]+)(?:=(.+))?$/.exec(location.hash);
     history.replaceState(null,'',location.pathname+location.search);
     current=null;stack.length=0;
     show({id:'overview',params:{},key:keyOf('overview',{})},true);
-    if(m){const id=ALIAS[m[1]]||m[1];if(routes[id]&&id!=='overview'&&(id!=='designer'||canDesign()))open(id,m[2]&&id==='patient'?{pid:decodeURIComponent(m[2])}:(m[1]==='service'?{mode:'service'}:{}));}
+    if(m){const id=ALIAS[m[1]]||m[1];if(routes[id]&&id!=='overview')open(id,m[2]&&id==='patient'?{pid:decodeURIComponent(m[2])}:(m[1]==='service'?{mode:'service'}:{}));}
     refreshAlerts();
   }
 
@@ -137,6 +168,15 @@
   const localSet=(k,v)=>{try{localStorage.setItem(k,v);}catch(e){}};
   const listGet=k=>{try{const a=JSON.parse(localGet(k)||'[]');return Array.isArray(a)?a.filter(x=>typeof x==='string').slice(0,20):[];}catch(e){return [];}};
   const localTheme=()=>{const t=localGet('sr2027-theme');return t==='dark'||t==='light'?t:(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');};
+  const motionKey=()=> 'sr2027-motion:'+user?.id;
+  function applyMotion(){
+    const on=!reduce.matches&&localGet(motionKey())!=='off';
+    document.documentElement.dataset.motion=on?'on':'off';
+    const control=$('v2-motion');
+    control.disabled=reduce.matches;
+    control.setAttribute('aria-checked',String(on));
+    $('v2-motion-state').textContent=on?'On':reduce.matches?'Off (device)':'Off';
+  }
   function applyTheme(t){
     document.documentElement.dataset.theme=t;
     const b=$('v2-theme');if(b){b.setAttribute('aria-pressed',String(t==='dark'));b.replaceChildren(I(t==='dark'?'sun':'moon'),h('span',{class:'v2-btn-label'},'Theme'));b.setAttribute('aria-label','Dark theme');}
@@ -146,8 +186,11 @@
   const ctx={
     open:(id,params)=>open(id,params||{}),
     openPatient:pid=>open('patient',{pid:String(pid)}),
+    findPatient:()=>openPalette('patient'),
+    navigationChanged:markAreas,
+    openHandover,
     currentUrl,classic:classicUrl,
-    get isAdmin(){return isAdminUser(user);},get canDesign(){return canDesign();},
+    get isAdmin(){return isAdminUser(user);},
     user:()=>user||{},
     recent:()=>user?listGet('sr2027-recent:'+user.id).slice(0,5):[],
     addRecent:pid=>{if(!user)return;const k='sr2027-recent:'+user.id;localSet(k,JSON.stringify([String(pid)].concat(listGet(k).filter(x=>x!==String(pid))).slice(0,5)));},
@@ -156,18 +199,7 @@
     toggleFav:pid=>{if(!user)return false;const k='sr2027-fav:'+user.id,l=listGet(k),on=!l.includes(String(pid));localSet(k,JSON.stringify(on?[String(pid)].concat(l).slice(0,20):l.filter(x=>x!==String(pid))));pageCache.delete(keyOf('overview',{}));return on;},
     clearRecent:()=>{if(!user)return;try{localStorage.removeItem('sr2027-recent:'+user.id);localStorage.removeItem('sr2027-fav:'+user.id);}catch(e){}pageCache.delete(keyOf('overview',{}));},
     setTitle:t=>{const el=$('workspace').querySelector('h1');if(el&&t){el.textContent=t;document.title=t+' · Stoma Roster 2027';$('v2-crumbs').textContent='Workspace / '+(current&&current.id==='patient'?'Patients / ':'')+t;}},
-    layout:()=>D.resolve(previewCfg||designOf().published||D.DEFAULT),
-    design:()=>designOf(),
-    // Drafts: saved on this device at once and on the account shortly after.
-    // Publish / roll back (confirm): the result is only kept if the server
-    // confirms the account save; otherwise this device goes back to what it had.
-    saveDesign:async(design,confirm)=>{if(!user)return false;const uid=user.id,before=RV.read(uid).design;
-      RV.write(uid,{design:D.cleanDesign(design)});pageCache.delete(keyOf('overview',{}));
-      if(!confirm){RV.toAccount(SB,uid);return true;}
-      const ok=await RV.toAccount(SB,uid,0);
-      if(!ok&&user&&user.id===uid){RV.write(uid,{design:before||{}});pageCache.delete(keyOf('overview',{}));}
-      return ok;},
-    previewDesign:cfg=>{previewCfg=cfg;pageCache.delete(keyOf('overview',{}));if(cfg){open('overview',{});toast('Previewing the draft layout. Publish it in the designer, or stop the preview.');}},
+    layout:()=>D.resolve(designOf().published||D.DEFAULT),
     toast,confirm:confirmBox,returnToClassic:returnToCurrent,refreshData
   };
   const designOf=()=>D.cleanDesign(user?RV.fromAccount(user).design:null);
@@ -182,14 +214,12 @@
     roster:p=>V2.roster(ctx,p),
     inventory:p=>V2.inventory(ctx,p),
     analytics:p=>V2.analytics(ctx,p),
-    admin:()=>V2.admin(ctx),
-    designer:()=>canDesign()?D.view(ctx):{el:h('p',{class:'ws-alert'},'The designer is available to Jason’s account only.')}
+    admin:()=>V2.admin(ctx)
   };
   const keyOf=(id,params)=>id+'|'+JSON.stringify(params||{});
   function open(id,params,fromPop){
     id=ALIAS[id]||id;
     if(!user||!routes[id])return;
-    if(id==='designer'&&!canDesign())return;
     const key=keyOf(id,params);
     if(current&&current.key===key)return;
     if(current){stash();stack.push(current);if(stack.length>50)stack.shift();}
@@ -197,13 +227,19 @@
     if(!fromPop)history.pushState({ws:id,params:entry.params},'','#'+id+(entry.params.pid?'='+encodeURIComponent(entry.params.pid):''));
     show(entry);
   }
+  function openHandover(){
+    const params={tab:'handover'},key=keyOf('care',params);
+    pageCache.delete(key);
+    if(current?.key===key)return show(current);
+    open('care',params);
+  }
   function stash(){
     if(!current)return;
     const el=$('workspace').firstElementChild;
     if(el&&el.classList.contains('v2-page'))pageCache.set(current.key,{el,scroll:window.scrollY});
   }
   function show(entry,initial){
-    current=entry;closeOverlays();
+    current=entry;document.documentElement.dataset.workspace=entry.id;closeOverlays();
     const cached=entry.id==='overview'?null:pageCache.get(entry.key);
     let page;
     if(cached){page=cached.el;$('workspace').replaceChildren(page);requestAnimationFrame(()=>window.scrollTo(0,cached.scroll||0));}
@@ -212,7 +248,7 @@
     $('v2-crumbs').textContent='Workspace / '+(entry.id==='patient'?'Patients / ':'')+title;
     document.title=title+' · Stoma Roster 2027';
     const back=page.querySelector('.v2-back');if(back)back.hidden=!stack.length;
-    markNav(entry.id==='patient'?'patients':entry.id);
+    markAreas();
     if(!initial){const h1=page.querySelector('h1');h1.focus({preventScroll:true});}
   }
   function build(entry){
@@ -225,9 +261,7 @@
       const fav=h('button',{type:'button',class:'ws-btn ws-btn-sm v2-fav','aria-pressed':String(on),onclick:()=>{const now=ctx.toggleFav(entry.params.pid);fav.setAttribute('aria-pressed',String(now));fav.lastChild.textContent=now?'Favourite':'Add to favourites';toast(now?'Added to favourites (this account).':'Removed from favourites.');}},I('star'),h('span',null,on?'Favourite':'Add to favourites'));
       head.append(fav);
     }
-    const banner=entry.id==='overview'&&previewCfg?h('div',{class:'v2-banner',role:'status'},h('span',null,h('strong',null,'Previewing the draft layout. '),'Nothing is published yet.'),
-      h('span',{class:'v2-toolbar',style:'margin:0'},h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:()=>open('designer',{})},'Back to the designer'),h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:()=>{previewCfg=null;const k=current;current=null;show(k);}},'Stop preview'))):null;
-    return h('section',{class:'v2-page v2-enter','aria-labelledby':'v2-h1'},head,banner,
+    return h('section',{class:'v2-page v2-enter','aria-labelledby':'v2-h1'},head,
       h('h1',{id:'v2-h1',tabindex:'-1'},title),
       LEDE[entry.id]?h('p',{class:'v2-lede'},LEDE[entry.id]):null,
       view.el);
@@ -236,6 +270,11 @@
     if(!user)return;
     stash();
     const s=e.state;
+    if(s?.ws&&!Object.hasOwn(routes,s.ws)){
+      history.replaceState(null,'',location.pathname+location.search);
+      stack.length=0;
+      return show({id:'overview',params:{},key:keyOf('overview',{})});
+    }
     const entry=s&&s.ws?{id:s.ws,params:s.params||{}}:{id:'overview',params:{}};
     entry.key=keyOf(entry.id,entry.params);
     const i=stack.map(x=>x.key).lastIndexOf(entry.key);
@@ -245,32 +284,106 @@
     const h1=$('workspace').querySelector('h1');if(h1)h1.focus({preventScroll:true});
   }
 
-  /* ---------- navigation: sidebar, bottom bar, More ---------- */
-  function navButton(n){
-    return h('button',{type:'button',dataset:{nav:n.id},onclick:()=>{closeOverlays();open(n.id,{});}},I(n.icon),h('span',{class:'v2-nav-label'},n.label));
+  /* ---------- Classic navigation groups, shared by desktop and phone ---------- */
+  function activeArea(){
+    const id=current?.id,el=$('workspace');
+    const care=el.querySelector('[data-care-tab][aria-pressed="true"]')?.dataset.careTab||current?.params?.tab;
+    if(id==='care'&&care==='rotation')return ['surgical-rotation','surgical-rotation'];
+    if(id==='care'&&care==='complications')return ['handover','complications'];
+    if(id==='appointments'&&current.params?.section)return ['appointments',current.params.section];
+    return [AREA_BY_ROUTE[id]||'today',DEFAULT_PAGE[id]||'overview'];
+  }
+  function markAreas(){
+    const [active,page]=activeArea(),area=AREAS.find(a=>a[0]===active);
+    if(active!==lastActiveArea){
+      areaOpen=active==='today'?null:active;
+      lastActiveArea=active;
+    }
+    const nav=$('v2-nav');
+    nav.querySelectorAll('[data-area]').forEach(b=>{
+      if(b.dataset.area===active)b.setAttribute('aria-current',active==='today'?'page':'location');else b.removeAttribute('aria-current');
+      if(!b.hasAttribute('aria-controls'))return;
+      const expanded=b.dataset.area===areaOpen&&!document.documentElement.classList.contains('v2-collapsed');
+      b.setAttribute('aria-expanded',String(expanded));
+      $(b.getAttribute('aria-controls')).hidden=!expanded;
+    });
+    $('v2-area-current').textContent=area[1]+(area[4].length===1?'':' / '+(area[4].find(x=>x[0]===page)?.[1]||area[4][0][1]));
+    nav.querySelectorAll('[data-area-page]').forEach(b=>{
+      if(b.dataset.areaPage===page)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
+    });
+    document.documentElement.style.setProperty('--v2-active-area',area[2]);
+    markNav(current?.id==='patient'?'patients':current?.id);
+  }
+  function chooseAreaRoute(route,params){
+    const wasOpen=sideOpen;
+    closeOverlays();
+    if(route==='care'&&params?.tab==='handover')return openHandover();
+    const key=keyOf(route,params||{});
+    if(route==='care')pageCache.delete(key);
+    if(current?.key===key){
+      if(route==='care')return show(current);
+      if(wasOpen)$('v2-h1')?.focus({preventScroll:true});
+      return;
+    }
+    open(route,params||{});
+  }
+  function setCollapsed(on,save=true){
+    document.documentElement.classList.toggle('v2-collapsed',on);
+    $('v2-collapse').setAttribute('aria-expanded',String(!on));
+    $('v2-collapse').setAttribute('aria-label',on?'Expand the side menu':'Collapse the side menu');
+    if(save&&user)localSet('sr2027-collapsed:'+user.id,on?'1':'0');
+    markAreas();
+  }
+  function toggleGroup(id){
+    if(document.documentElement.classList.contains('v2-collapsed')){
+      areaOpen=id;
+      return setCollapsed(false);
+    }
+    areaOpen=areaOpen===id?null:id;
+    markAreas();
   }
   function buildNav(){
-    $('v2-nav').replaceChildren(...navItems().map(navButton));
-    const more=h('button',{type:'button',id:'v2-more-btn','aria-haspopup':'dialog','aria-expanded':'false','aria-controls':'v2-more',onclick:()=>toggleMore()},I('more'),h('span',null,'More'));
-    $('v2-bottom').replaceChildren(...BOTTOM.map(id=>{const n=NAV.find(x=>x.id===id);return h('button',{type:'button',dataset:{nav:id},onclick:()=>{closeOverlays();open(id,{});}},I(n.icon),h('span',null,n.label));}),more);
-    if(current)markNav(current.id==='patient'?'patients':current.id);
+    $('v2-nav').replaceChildren(...AREAS.map(([id,label,color,icon,pages])=>{
+      const listId='v2-group-'+id;
+      const button=h('button',{type:'button',class:'v2-area-tab',dataset:{area:id,...(id==='today'?{nav:'overview'}:{})},
+        'aria-expanded':id==='today'?undefined:'false','aria-controls':id==='today'?undefined:listId,
+        onclick:()=>id==='today'?chooseAreaRoute('overview'):toggleGroup(id)},
+        I(NAV.find(n=>n.id===icon).icon),h('span',{class:'v2-nav-label'},label),id==='today'?null:I('chevronDown'));
+      return h('div',{class:'v2-area-group',style:'--area-color:'+color},button,id==='today'?null:
+        h('ul',{id:listId,class:'v2-area-links',hidden:true},pages.map(([key,label,route,params])=>
+          h('li',null,route
+            ?h('button',{type:'button',class:'v2-area-choice',dataset:{areaPage:key,nav:route},onclick:()=>chooseAreaRoute(route,params)},label)
+            :h('a',{class:'v2-area-choice',dataset:{areaPage:key},href:classicUrl(key)},label,h('span',{class:'v2-classic-tag'},'in Classic'))))));
+    }));
+    const menu=h('button',{type:'button',id:'v2-menu-btn','aria-haspopup':'dialog','aria-expanded':'false','aria-controls':'v2-sidebar',onclick:()=>toggleSidebar()},I('more'),h('span',null,'Menu'));
+    $('v2-bottom').replaceChildren(...BOTTOM.map(id=>{const n=NAV.find(x=>x.id===id);return h('button',{type:'button',dataset:{nav:id},onclick:()=>chooseAreaRoute(id,id==='care'?{tab:'handover'}:null)},I(n.icon),h('span',null,n.mobileLabel||n.label));}),menu);
+    markAreas();
   }
   function markNav(id){
-    document.querySelectorAll('[data-nav]').forEach(b=>{if(b.dataset.nav===id)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
-    const more=$('v2-more-btn');if(more){if(!BOTTOM.includes(id))more.setAttribute('aria-current','page');else more.removeAttribute('aria-current');}
+    $('v2-bottom').querySelectorAll('[data-nav]').forEach(b=>{if(b.dataset.nav===id)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
+    const menu=$('v2-menu-btn');if(menu){if(id&&!BOTTOM.includes(id))menu.setAttribute('aria-current','page');else menu.removeAttribute('aria-current');}
   }
-  function toggleMore(force){
-    const opening=force!=null?force:$('v2-more').hidden;
-    closeOverlays(opening?'more':null);
+  function setSidebarOpen(on){
+    sideOpen=on;
+    const side=$('v2-sidebar');
+    document.documentElement.classList.toggle('v2-side-open',on);
+    $('v2-menu-btn')?.setAttribute('aria-expanded',String(on));
+    if(on){side.setAttribute('role','dialog');side.setAttribute('aria-modal','true');}
+    else{side.removeAttribute('role');side.removeAttribute('aria-modal');}
+    document.querySelectorAll('.v2-main,#v2-bottom,.skip-link').forEach(el=>{el.inert=on;});
+  }
+  function toggleSidebar(){
+    if(!phone.matches)return;
+    const opening=!sideOpen;
+    closeOverlays();
     if(!opening){restoreFocus();return;}
-    lastFocus=$('v2-more-btn');
-    const sheet=$('v2-more');sheet.hidden=false;$('v2-more-btn').setAttribute('aria-expanded','true');
-    sheet.replaceChildren(h('div',{class:'v2-drawer-head'},h('h2',{id:'v2-more-h'},'More'),h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:()=>toggleMore(false),'aria-label':'Close the menu'},I('close'))),
-      h('nav',{class:'v2-menu',style:'position:static;box-shadow:none;border:0;animation:none;padding:0','aria-labelledby':'v2-more-h'},navItems().filter(n=>!BOTTOM.includes(n.id)).map(n=>h('button',{type:'button',dataset:{nav:n.id},onclick:()=>{closeOverlays();open(n.id,{});}},I(n.icon),n.label)),
-        h('button',{type:'button',onclick:returnToCurrent},I('back'),'Return to the current version')));
-    scrim(()=>toggleMore(false));
-    if(current)markNav(current.id==='patient'?'patients':current.id);
-    sheet.querySelector('nav button').focus();
+    lastFocus=$('v2-menu-btn');
+    const [active]=activeArea();
+    areaOpen=active==='today'?null:active;
+    setSidebarOpen(true);
+    markAreas();
+    scrim(toggleSidebar);
+    $('v2-side-close').focus();
   }
 
   /* ---------- overlays: New menu, alerts drawer, More sheet, confirm ---------- */
@@ -279,7 +392,7 @@
   function closeOverlays(except){
     if(except!=='new'&&$('v2-new-menu')&&!$('v2-new-menu').hidden){$('v2-new-menu').hidden=true;$('v2-new').setAttribute('aria-expanded','false');}
     if(except!=='alerts'&&$('v2-alerts-drawer')&&!$('v2-alerts-drawer').hidden){$('v2-alerts-drawer').hidden=true;$('v2-alerts').setAttribute('aria-expanded','false');}
-    if(except!=='more'&&$('v2-more')&&!$('v2-more').hidden){$('v2-more').hidden=true;const b=$('v2-more-btn');if(b)b.setAttribute('aria-expanded','false');}
+    if(sideOpen)setSidebarOpen(false);
     if(scrimEl){scrimEl.remove();scrimEl=null;}
   }
   function restoreFocus(){if(lastFocus&&document.body.contains(lastFocus))try{lastFocus.focus();}catch(e){}lastFocus=null;}
@@ -288,7 +401,7 @@
     const m=$('v2-new-menu'),opening=m.hidden;closeOverlays(opening?'new':null);
     if(!opening){restoreFocus();return;}
     lastFocus=$('v2-new');m.hidden=false;$('v2-new').setAttribute('aria-expanded','true');
-    m.replaceChildren(h('p',{class:'v2-menu-note'},'Changes are made in the current version. These open the right page there.'),...QUICK.map(([l,tab])=>h('a',{href:classicUrl(tab),role:'menuitem'},I('external'),l)));
+    m.replaceChildren(h('p',{class:'v2-menu-note'},'Changes are made in the current version. These open the right page there.'),...QUICK.map(([l,tab])=>h('a',{href:classicUrl(tab),role:'menuitem'},I('external'),l+' in Classic')));
     m.querySelector('a').focus();
   }
   function toggleAlerts(){
@@ -318,7 +431,7 @@
   function toast(t){const el=$('v2-island');el.textContent=t;el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),3500);status(t);}
 
   /* ---------- search (pages, patients, appointments, staff, product codes) ---------- */
-  let palIndex=null,palSel=0,palItems=[];
+  let palIndex=null,palSel=0,palItems=[],palScope='all',palRequest=0;
   async function buildIndex(){
     const items=navItems().map(n=>({kind:'Page',label:n.label,text:(n.label+' '+n.keys).toLowerCase(),go:()=>open(n.id,{})}));
     const [p,a,s]=await Promise.all([WSData.patients().catch(()=>({rows:[]})),WSData.appointments().catch(()=>({rows:[]})),WSData.staff().catch(()=>({rows:[]}))]);
@@ -330,22 +443,27 @@
     const O=window.ClinicOrdering;if(O)[].concat(O.PART1||[],O.PART2||[]).forEach(x=>{if(x.code)items.push({kind:'Product',label:x.code+' · '+x.desc,text:(x.code+' '+x.desc).toLowerCase(),go:()=>open('inventory',{q:x.code,part:(O.PART2||[]).includes(x)?2:1})});});
     return items;
   }
-  function openPalette(){
+  function openPalette(scope='all'){
     if(!user)return;
     closeOverlays();lastFocus=document.activeElement;
-    const d=$('v2-palette'),input=$('v2-q');input.value='';$('v2-results').replaceChildren();
+    const d=$('v2-palette'),input=$('v2-q');
+    palScope=scope==='patient'?'patient':'all';palItems=[];
+    d.setAttribute('aria-label',palScope==='patient'?'Find a patient':'Search');
+    input.setAttribute('aria-label',palScope==='patient'?'Patient name or ID card':'Search');
+    input.placeholder=palScope==='patient'?'Name or ID card':'Search patients, appointments, staff, codes or pages';
+    input.value='';$('v2-results').replaceChildren();
     if(!d.open)d.showModal();input.focus();
     if(!palIndex)palIndex=buildIndex().catch(()=>[]);
     filterPalette();
   }
   async function filterPalette(){
-    const q=$('v2-q').value.trim().toLowerCase(),idx=await palIndex,ul=$('v2-results');
-    if(q!==$('v2-q').value.trim().toLowerCase())return;   // a newer keystroke is being handled
-    if(!q){palItems=idx.filter(x=>x.kind==='Page');}
-    else{const words=q.split(/\s+/);const hit=idx.filter(x=>words.every(w=>x.text.includes(w)));
+    const request=++palRequest,scope=palScope,q=$('v2-q').value.trim().toLowerCase(),idx=await palIndex,ul=$('v2-results');
+    if(request!==palRequest||!user||!$('v2-palette').open)return;
+    if(!q){palItems=scope==='patient'?[]:idx.filter(x=>x.kind==='Page');}
+    else{const words=q.split(/\s+/);const hit=idx.filter(x=>(scope!=='patient'||x.kind==='Patient')&&words.every(w=>x.text.includes(w)));
       const by={};hit.forEach(x=>{(by[x.kind]=by[x.kind]||[]).push(x);});palItems=['Page','Patient','Appointment','Staff','Product'].flatMap(k=>(by[k]||[]).slice(0,6));}
     palSel=0;
-    ul.replaceChildren(...(palItems.length?palItems.map((x,i)=>h('li',{role:'option',id:'v2-opt-'+i,'aria-selected':String(i===0),onclick:()=>choose(i),onmousemove:()=>select(i)},h('span',null,x.label),h('span',{class:'v2-kind'},x.kind))):[h('li',{class:'v2-empty'},'No match.')]));
+    ul.replaceChildren(...(palItems.length?palItems.map((x,i)=>h('li',{role:'option',id:'v2-opt-'+i,'aria-selected':String(i===0),onclick:()=>choose(i),onmousemove:()=>select(i)},h('span',null,x.label),h('span',{class:'v2-kind'},x.kind))):[h('li',{class:'v2-empty'},scope==='patient'&&!q?'Enter a patient name or ID card.':'No match.')]));
     if(palItems.length)$('v2-q').setAttribute('aria-activedescendant','v2-opt-0');else $('v2-q').removeAttribute('aria-activedescendant');
     $('v2-palette-count').textContent=palItems.length+' result'+(palItems.length===1?'':'s');
   }
@@ -355,7 +473,7 @@
   /* ---------- data note / refresh ---------- */
   function dataNote(){
     const t=new Date().toLocaleTimeString('en-MT',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Malta'});
-    $('ws-data-note').replaceChildren(I('lock'),'Read-only preview · data loaded '+t+' ',h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:refreshData},I('refresh'),'Refresh data'));
+    $('ws-data-note').replaceChildren(WSIcons.svg('stomaPouch','v2-clinic-mark'),'Read-only preview · data loaded '+t+' ',h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:refreshData},I('refresh'),'Refresh data'));
   }
   function refreshData(){
     if(!user)return;
@@ -367,8 +485,22 @@
   /* ---------- wiring ---------- */
   function wire(){
     $('ws-return').addEventListener('click',returnToCurrent);
-    $('v2-collapse').addEventListener('click',()=>{const on=!document.documentElement.classList.contains('v2-collapsed');document.documentElement.classList.toggle('v2-collapsed',on);$('v2-collapse').setAttribute('aria-expanded',String(!on));if(user)localSet('sr2027-collapsed:'+user.id,on?'1':'0');});
-    $('v2-search').addEventListener('click',openPalette);
+    $('v2-motion').addEventListener('click',()=>{
+      if(!user||reduce.matches)return;
+      const on=$('v2-motion').getAttribute('aria-checked')==='true';
+      localSet(motionKey(),on?'off':'on');
+      applyMotion();
+    });
+    reduce.addEventListener('change',()=>{if(user)applyMotion();});
+    $('v2-collapse').addEventListener('click',()=>setCollapsed(!document.documentElement.classList.contains('v2-collapsed')));
+    $('v2-side-close').addEventListener('click',toggleSidebar);
+    $('v2-sidebar').addEventListener('keydown',e=>{
+      if(!sideOpen||e.key!=='Tab')return;
+      const items=[...$('v2-sidebar').querySelectorAll('button,a[href]')].filter(el=>el.getClientRects().length);
+      const edge=e.shiftKey?items[0]:items.at(-1);
+      if(edge===document.activeElement){e.preventDefault();(e.shiftKey?items.at(-1):items[0])?.focus();}
+    });
+    $('v2-search').addEventListener('click',()=>openPalette());
     $('v2-theme').addEventListener('click',()=>{const t=document.documentElement.dataset.theme==='dark'?'light':'dark';localSet('sr2027-theme',t);applyTheme(t);toast(t==='dark'?'Dark theme.':'Light theme.');});
     $('v2-alerts').addEventListener('click',toggleAlerts);
     $('v2-new').addEventListener('click',toggleNew);
@@ -378,6 +510,7 @@
       else if(e.key==='ArrowUp'){e.preventDefault();if(palItems.length)select((palSel-1+palItems.length)%palItems.length);}
       else if(e.key==='Enter'){e.preventDefault();choose(palSel);}
     });
+    $('v2-palette-close').addEventListener('click',()=>$('v2-palette').close());
     $('v2-palette').addEventListener('close',()=>{restoreFocus();});
     $('v2-palette').addEventListener('click',e=>{if(e.target===$('v2-palette'))$('v2-palette').close();});
     window.addEventListener('popstate',onPop);
@@ -386,17 +519,19 @@
       if(!user)return;
       if(((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k')||(e.key==='/'&&!typing&&!document.querySelector('dialog[open]'))){e.preventDefault();openPalette();return;}
       if(e.key==='Escape'){
-        if(!$('v2-new-menu').hidden||!$('v2-alerts-drawer').hidden||!$('v2-more').hidden){e.preventDefault();closeOverlays();restoreFocus();return;}
+        if(sideOpen){e.preventDefault();toggleSidebar();return;}
+        if($('v2-palette').open){e.preventDefault();$('v2-palette').close();return;}
+        if(!$('v2-new-menu').hidden||!$('v2-alerts-drawer').hidden){e.preventDefault();closeOverlays();restoreFocus();return;}
         if(!e.defaultPrevented&&!typing&&!document.querySelector('dialog[open]')&&stack.length)history.back();
       }
     });
     $('v2-new-menu').addEventListener('keydown',e=>{const items=[...$('v2-new-menu').querySelectorAll('a')],i=items.indexOf(document.activeElement);
       if(e.key==='ArrowDown'){e.preventDefault();items[(i+1)%items.length].focus();}if(e.key==='ArrowUp'){e.preventDefault();items[(i-1+items.length)%items.length].focus();}});
     $('v2-new-menu').addEventListener('focusout',e=>{if(!$('v2-new-menu').hidden&&e.relatedTarget&&!$('v2-new-menu').contains(e.relatedTarget)&&e.relatedTarget!==$('v2-new'))closeOverlays();});
-    window.addEventListener('resize',()=>{if(matchMedia('(max-width:760px)').matches)document.documentElement.classList.remove('v2-collapsed');});
+    phone.addEventListener('change',()=>{if(sideOpen){closeOverlays();$('v2-sidebar').querySelector('[aria-current]')?.focus();}if(user)setCollapsed(!phone.matches&&localGet('sr2027-collapsed:'+user.id)==='1',false);});
   }
 
   // Exposed for the automated browser tests only (no data, no access).
-  window.WS2027={_recheck:()=>recheck(true),_resolve:D.resolve,_recover:D.recover,_state:()=>({signedIn:!!user,current:current&&current.id,stack:stack.map(x=>x.id),locked:lockedFor,previewing:!!previewCfg})};
+  window.WS2027={_recheck:()=>recheck(true),_resolve:D.resolve,_recover:D.recover,_state:()=>({signedIn:!!user,current:current&&current.id,stack:stack.map(x=>x.id),locked:lockedFor})};
   boot();
 })();

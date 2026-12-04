@@ -45,6 +45,7 @@ window.WSIcons=(()=>{
     link:'<path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/>',
     trash:'<path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13"/>',
     filter:'<path d="M3.5 5h17l-6.5 8v6l-4 1.5V13z"/>',
+    stomaPouch:'<path d="M12 2.8c-4.1 0-7.5 3-7.5 7.5 0 3.9 1.7 6.4 4.7 7.7v3.2h5.6V18c3-1.3 4.7-3.8 4.7-7.7 0-4.5-3.4-7.5-7.5-7.5z"/><circle cx="12" cy="8.6" r="2.4"/><path d="M9.2 18h5.6"/>',
     sidebar:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9.5 4v16"/>'
   };
   // An <svg> element (or its markup) for an icon name.

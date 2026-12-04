@@ -2,8 +2,7 @@
 // Synthetic data only (tests/workspace-2027/fixtures.js). Supabase is replaced
 // by tests/workspace-2027/sbstub.js; nothing reaches the real database.
 //   node tests/workspace-2027/run.cjs            (needs: npm i playwright)
-// Every V1 behaviour that still applies is tested here against the V2 controls
-// (the V1 dashboard-card layout editing moved into the V2 designer).
+// Covers the current preview and the Classic app with synthetic records.
 'use strict';
 const {chromium}=require('playwright');
 const fs=require('fs'),vm=require('vm');
@@ -19,7 +18,7 @@ const JASON={id:'dd084e24-e851-4243-883d-f6404299585c',email:'jason.test@example
 const OTHER={id:'00000000-0000-4000-8000-000000000099',email:'nurse.test@example.test',user_metadata:{full_name:'Test Nurse'}};
 const PAGE=BASE+'/prototypes/workspace-2027.html';
 const PREF='sr2027-pref:'+JASON.id;
-const ROUTES=['overview','patients','appointments','care','roster','inventory','analytics','admin','designer'];
+const ROUTES=['overview','patients','appointments','care','roster','inventory','analytics','admin'];
 const SHOTS=process.env.WS_SHOTS||'';
 
 /* ---------- tiny harness ---------- */
@@ -60,11 +59,20 @@ async function openWs(page,url){
   if(!url||!/#/.test(url))await page.waitForSelector('[data-metric="appointments"]',{timeout:8000});
 }
 const mobileView=page=>page.evaluate(()=>matchMedia('(max-width:760px)').matches);
+const ROUTE_PAGES={patients:'patients',appointments:'appointments',care:'handover',roster:'roster',inventory:'ordering',analytics:'analytics',admin:'admin'};
 async function go(page,id){
-  if(await mobileView(page)){
-    const b=page.locator('#v2-bottom [data-nav="'+id+'"]');
-    if(await b.count())await b.click();else{await page.click('#v2-more-btn');await page.click('#v2-more [data-nav="'+id+'"]');}
-  }else await page.click('#v2-nav [data-nav="'+id+'"]');
+  const mobile=await mobileView(page),shortcut=page.locator('#v2-bottom [data-nav="'+id+'"]');
+  if(mobile&&await shortcut.count())await shortcut.click();
+  else{
+    if(mobile)await page.click('#v2-menu-btn');
+    if(id==='overview')await page.click('#v2-nav [data-area="today"]');
+    else{
+      const item=page.locator('#v2-nav [data-area-page="'+ROUTE_PAGES[id]+'"]');
+      const group=item.locator('xpath=ancestor::div[contains(@class,"v2-area-group")]').locator('[data-area]');
+      if(await group.getAttribute('aria-expanded')==='false')await group.click();
+      await item.click();
+    }
+  }
   await until(()=>page.evaluate(id=>window.WS2027._state().current===id,id),4000,'open '+id);
 }
 const noHScroll=page=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1);
@@ -96,12 +104,12 @@ function startServer(){
 
 (async()=>{
   await startServer();
-  browser=await chromium.launch();
+  browser=await chromium.launch(process.env.WS_CHROMIUM_PATH?{executablePath:process.env.WS_CHROMIUM_PATH}:{});
 
   /* ===== access and sessions ===== */
   await test('loads for Jason without errors; the overview shows the real figures',async()=>{
     const {page,errors,ctx,db}=await newPage();await openWs(page);
-    eq(await page.$$eval('#v2-nav [data-nav]',b=>b.map(x=>x.dataset.nav)),ROUTES,'sidebar workspaces');
+    eq(await page.locator('#v2-nav [data-area]').count(),10,'all sidebar sections');
     const fig=id=>page.textContent('[data-metric="'+id+'"] strong');
     eq(await fig('appointments'),String(db.appointments.filter(a=>a.appt_date===TODAY&&a.status!=='cancelled').length),'appointments today');
     eq(await fig('inpatients'),String(db.patients.filter(p=>p.is_inpatient).length),'inpatient reviews');
@@ -118,8 +126,9 @@ function startServer(){
     const {page,ctx}=await newPage({user:OTHER});
     await page.route(/index\.html/,r=>r.fulfill({body:'<!doctype html><title>current</title><p>current version</p>',contentType:'text/html'}));
     await page.goto(PAGE);
-    await until(()=>page.textContent('#ws-gate').then(t=>/Private preview/.test(t)),4000,'refusal shown');
+    await until(()=>page.textContent('#ws-gate').then(t=>/Returning to Stoma Roster/.test(t)),4000,'refusal shown');
     eq(await page.$$eval('#v2-nav [data-nav]',c=>c.length),0,'no navigation built');
+    assert(!/2027|preview/i.test((await page.title())+' '+await bodyText(page)),'no preview branding');
     eq(await page.evaluate(()=>window.__queries.length),0,'no database query made');
     await page.waitForURL(/index\.html\?stay=1/,{timeout:5000});await ctx.close();
   });
@@ -156,7 +165,7 @@ function startServer(){
     const {page,ctx}=await newPage();await page.route(/index\.html/,r=>r.fulfill({body:'ok',contentType:'text/html'}));await openWs(page);
     await page.evaluate(()=>document.getElementById('v2-search').click());await page.waitForSelector('#v2-palette[open]');
     await page.evaluate(o=>window.__authEmit('SIGNED_IN',{user:o}),OTHER);
-    await until(()=>page.textContent('#ws-gate').then(t=>/Private preview/.test(t)),2000,'closed for other account');
+    await until(()=>page.textContent('#ws-gate').then(t=>/Returning to Stoma Roster/.test(t)),2000,'closed for other account');
     assert(!/Test Person/.test(await bodyText(page)),'no data left');eq(await page.evaluate(()=>document.getElementById('v2-palette').open),false,'search closed');await ctx.close();
   });
   await test('data that arrives after sign-out is discarded',async()=>{
@@ -173,7 +182,7 @@ function startServer(){
     for(const id of ROUTES.slice(1)){
       await go(page,id);
       eq(await page.evaluate(()=>document.activeElement&&document.activeElement.id),'v2-h1','focus on the workspace heading');
-      eq(await page.getAttribute('#v2-nav [aria-current="page"]','data-nav'),id,'current page marked');
+      eq(await page.getAttribute('#v2-nav [aria-current="page"]','data-area-page'),ROUTE_PAGES[id],'current page marked');
       assert((await page.textContent('#v2-crumbs')).startsWith('Workspace / '),'breadcrumbs');
       eq(await page.$$eval('#workspace > .v2-page',x=>x.length),1,'one page on screen');
     }
@@ -183,7 +192,7 @@ function startServer(){
     const {page,ctx}=await newPage();await openWs(page);await go(page,'patients');
     await page.fill('input[aria-label="Search patients"]','Person0');await page.selectOption('select[aria-label="Follow-up status"]','Active follow-up');
     const count=await page.textContent('#workspace .v2-page [role=status]');
-    await page.click('.ws-row >> nth=0');await page.waitForSelector('text=Open the full record in the current version');
+    await page.click('.ws-row >> nth=0');await page.waitForSelector('text=Open the full record in Classic');
     await page.click('.v2-back');await page.waitForSelector('input[aria-label="Search patients"]');
     eq(await page.inputValue('input[aria-label="Search patients"]'),'Person0','search kept');
     eq(await page.textContent('#workspace .v2-page [role=status]'),count,'filtered list kept');
@@ -206,17 +215,18 @@ function startServer(){
       await page.goBack();await until(()=>page.evaluate(()=>WS2027._state().current==='overview'),3000,'Back reaches the overview from '+hash);await ctx.close();
     }
   });
-  await test('phone: bottom navigation and More sheet (no scaled-down desktop)',async()=>{
+  await test('phone: bottom navigation and left drawer (no scaled-down desktop)',async()=>{
     const {page,ctx,errors}=await newPage({viewport:{width:390,height:844},mobile:true,touch:true});await openWs(page);
     assert(await page.isHidden('.v2-side'),'no sidebar on a phone');assert(await page.isVisible('#v2-bottom'),'bottom navigation');
-    eq(await page.$$eval('#v2-bottom button',b=>b.map(x=>x.textContent.trim())),['Overview','Patients','Appointments','Clinical care','More'],'bottom items');
-    await page.click('#v2-more-btn');await page.waitForSelector('#v2-more:not([hidden])');
-    eq(await page.getAttribute('#v2-more-btn','aria-expanded'),'true','More expanded');
-    await page.keyboard.press('Escape');await until(()=>page.isHidden('#v2-more'),2000,'Escape closes More');
-    eq(await page.evaluate(()=>document.activeElement.id),'v2-more-btn','focus back on More');
-    await page.click('#v2-more-btn');await page.click('#v2-more [data-nav="roster"]');await until(()=>page.evaluate(()=>WS2027._state().current==='roster'),3000,'roster from More');
-    eq(await page.getAttribute('#v2-more-btn','aria-current'),'page','More marked while a More page is open');
-    assert(await page.isVisible('.v2-daycard'),'roster shows the day view on a phone');
+    eq(await page.$$eval('#v2-bottom button',b=>b.map(x=>x.textContent.trim())),['Today','Patients','Appointments','Handover','Menu'],'bottom items');
+    await page.click('#v2-menu-btn');await page.waitForSelector('#v2-sidebar[aria-modal="true"]');
+    eq(await page.getAttribute('#v2-menu-btn','aria-expanded'),'true','menu expanded');
+    await page.keyboard.press('Escape');await until(()=>page.isHidden('#v2-sidebar'),2000,'Escape closes the drawer');
+    eq(await page.evaluate(()=>document.activeElement.id),'v2-menu-btn','focus back on Menu');
+    await go(page,'roster');
+    assert(await page.isHidden('#v2-sidebar'),'drawer closes on selection');
+    eq(await page.getAttribute('#v2-menu-btn','aria-current'),'page','Menu is marked on pages without a shortcut');
+    assert(await page.isVisible('.v2-daycard'),'roster keeps the existing day view on a phone');
     await shot(page,'mobile-roster');
     await go(page,'overview');await shot(page,'mobile-overview');
     eq(errors,[],'page errors');await ctx.close();
@@ -225,11 +235,94 @@ function startServer(){
     const {page,ctx}=await newPage();await openWs(page);
     await page.click('#v2-collapse');assert(await page.evaluate(()=>document.documentElement.classList.contains('v2-collapsed')),'collapsed');
     eq(await page.getAttribute('#v2-collapse','aria-expanded'),'false','state announced');
-    eq(await page.$eval('#v2-nav [data-nav="patients"]',b=>b.textContent.trim()),'Patients','label still the accessible name');
+    eq(await page.$eval('#v2-nav [data-area="patients"]',b=>b.textContent.trim()),'Registry','label still the accessible name');
     await page.reload();await page.waitForSelector('#v2-h1');assert(await page.evaluate(()=>document.documentElement.classList.contains('v2-collapsed')),'remembered');await ctx.close();
   });
 
   /* ===== search, theme, alerts, quick actions ===== */
+  await test('Classic subgroups expand in the left pane with every original destination and a clear selection',async()=>{
+    const source=fs.readFileSync(path.join(ROOT,'index.html'),'utf8');
+    const spec=source.slice(source.indexOf('const TAB_GROUPS=['),source.indexOf('const TAB_LABELS='));
+    const classic=vm.runInNewContext(spec+'; TAB_GROUPS');
+    for(const device of [{viewport:{width:980,height:850}},{viewport:{width:390,height:844},touch:true,mobile:true}]){
+      const {page,ctx}=await newPage(device);await openWs(page);
+      const side=page.locator('#v2-sidebar'),bar=side.locator('#v2-nav');
+      const group=id=>bar.locator('[data-area="'+id+'"]');
+      const item=id=>bar.locator('[data-area-page="'+id+'"]');
+      const openMenu=async()=>{if(device.mobile)await page.click('#v2-menu-btn');};
+      const expand=async id=>{if(await group(id).getAttribute('aria-expanded')==='false')await group(id).click();};
+      await openMenu();
+      eq(Math.round((await side.boundingBox()).x),0,'navigation opens from the left');
+      eq(await page.locator('.v2-main [data-area]').count(),0,'no duplicate tabs across the top');
+      eq(await bar.locator('[data-area]').evaluateAll(t=>t.map(x=>x.dataset.area)),['today',...classic.map(g=>g.key),'admin'],'Classic order');
+      await expand('appointments');
+      assert(await item('appointments').isVisible(),'Daily Clinic expands inside Appointments');
+      await item('appointments').click();
+      eq(await page.textContent('#v2-area-current'),'Appointments / Daily Clinic','named current page');
+      await openMenu();
+      eq(await item('appointments').getAttribute('aria-current'),'page','the exact active page is highlighted');
+      const active=await group('appointments').evaluate(e=>getComputedStyle(e).backgroundColor);
+      const inactive=await group('patients').evaluate(e=>getComputedStyle(e).backgroundColor);
+      assert(active!==inactive,'active and inactive fills differ');
+      for(const section of classic){
+        await expand(section.key);
+        const drop=bar.locator('#v2-group-'+section.key);
+        assert(await drop.isVisible(),section.label+' expands in the left pane');
+        for(const entry of section.pages){
+          const option=drop.locator('[data-area-page="'+entry.tab+'"]');
+          eq(await option.count(),1,entry.label+' is discoverable');
+          assert((await option.textContent()).includes(entry.label),'original label: '+entry.label);
+          if(await option.evaluate(e=>e.tagName==='A'))
+            eq(await option.getAttribute('href'),'../index.html?stay=1#tab='+entry.tab,'correct Classic path');
+        }
+        eq(await group('appointments').getAttribute('aria-current'),'location','browsing another group does not change location');
+        await group(section.key).click();
+        assert(await drop.isHidden(),'group collapses on second press');
+      }
+      await expand('appointments');
+      await item('awaiting').click();
+      eq(await page.textContent('#v2-area-current'),'Appointments / Awaiting an appointment','current subpage shown');
+      await page.waitForSelector('details[open] > summary:has-text("Awaiting an appointment")');
+      await page.goBack();
+      eq(await page.textContent('#v2-area-current'),'Appointments / Daily Clinic','back restores location');
+      await openMenu();await expand('surgical-rotation');await item('surgical-rotation').click();
+      await page.waitForSelector('[data-care-tab="rotation"][aria-pressed="true"]');
+      eq(await group('surgical-rotation').getAttribute('aria-current'),'location','rotation highlighted separately');
+      await ctx.close();
+    }
+  });
+  await test('Today puts daily work first on mobile and Handover opens the inpatient list directly',async()=>{
+    const {page,ctx}=await newPage({viewport:{width:390,height:844},touch:true,mobile:true});await openWs(page);
+    eq(await page.textContent('#v2-h1'),'Today','Today heading');
+    eq(await page.$$eval('#workspace [data-widget]',w=>w.map(x=>x.dataset.widget)),['priority','clinic','recent','kpis','pathway'],'daily work before figures');
+    eq(await page.textContent('[data-widget="priority"] h2'),'Needs action','clear name');
+    eq(await page.textContent('[data-widget="clinic"] h2'),'Next appointments','next bookings');
+    assert(await page.isHidden('#v2-search'),'no duplicate search on phone');
+    await page.click('#v2-find-patient');await page.waitForSelector('#v2-palette[open]');
+    assert(/name or ID card/i.test(await page.getAttribute('#v2-q','aria-label')),'patient search label');
+    await page.fill('#v2-q','9000005T');await until(()=>page.textContent('#v2-results').then(t=>/Test Person05/.test(t)),3000,'patient found');
+    eq(await page.$$eval('#v2-results .v2-kind',x=>[...new Set(x.map(y=>y.textContent))]),['Patient'],'patient results only');
+    await page.getByRole('button',{name:'Close search'}).click();await until(()=>page.isHidden('#v2-palette'),2000,'close search');
+    await page.click('#v2-bottom [data-nav="care"]');
+    await page.waitForSelector('button[aria-pressed="true"]:has-text("Inpatient handover")');
+    await page.getByRole('button',{name:'Surgical rotation',exact:true}).click();
+    await page.waitForSelector('button[aria-pressed="true"]:has-text("Surgical rotation")');
+    await page.click('#v2-bottom [data-nav="care"]');
+    await page.waitForSelector('button[aria-pressed="true"]:has-text("Inpatient handover")');
+    await ctx.close();
+  });
+  await test('Today shows upcoming bookings in order and keeps earlier appointments available',async()=>{
+    const {page,ctx}=await newPage();
+    await page.clock.setFixedTime(new Date(TODAY+'T06:30:00Z'));await openWs(page);
+    const clinic=page.locator('[data-widget="clinic"]');
+    eq(await clinic.locator('.v2-item button').allTextContents(),['Test Person08','Test Person09'],'first two booked slots');
+    await page.clock.setFixedTime(new Date(TODAY+'T12:00:00Z'));await page.reload();
+    await clinic.getByText('No more booked appointments today.').waitFor();
+    assert(!(await clinic.locator('details').getAttribute('open')),'earlier items are folded');
+    await clinic.locator('summary').click();
+    eq(await clinic.locator('details .v2-item button').allTextContents(),['Test Person08','Test Person09'],'earlier patients remain available');
+    await ctx.close();
+  });
   await test('search: Ctrl+K, patients by ID card, staff, product codes and pages; arrow keys and Enter; nothing in the address bar',async()=>{
     const {page,ctx}=await newPage();await openWs(page);
     await page.focus('#v2-search');await page.keyboard.press('Control+k');await page.waitForSelector('#v2-palette[open]');
@@ -275,6 +368,7 @@ function startServer(){
     await page.click('#v2-new');eq(await page.getAttribute('#v2-new','aria-expanded'),'true','expanded (plus turns into a cross)');
     const links=await page.$$eval('#v2-new-menu a',a=>a.map(x=>x.getAttribute('href')));
     assert(links.includes('../index.html?stay=1#tab=add-patient')&&links.includes('../index.html?stay=1#tab=roster')&&links.every(h=>/^\.\.\/index\.html\?stay=1#tab=[a-z-]+$/.test(h)),'deep links: '+links);
+    assert(await page.$$eval('#v2-new-menu a',a=>a.every(x=>x.textContent.endsWith(' in Classic'))),'destination stated before tapping');
     eq(await page.evaluate(()=>document.activeElement.closest('#v2-new-menu')!==null),true,'focus moves into the menu');
     await page.keyboard.press('ArrowDown');await page.keyboard.press('Escape');
     await until(()=>page.isHidden('#v2-new-menu'),2000,'Escape closes');eq(await page.evaluate(()=>document.activeElement.id),'v2-new','focus restored');await ctx.close();
@@ -325,12 +419,12 @@ function startServer(){
     assert(/2 appointments/.test(t),'today has 2 appointments');await ctx.close();
   });
   await test('patient profile: stomas, timeline, records, letters, link to the full record, favourite',async()=>{
-    const {page,ctx}=await newPage();await page.goto(PAGE+'#holistic=p5');await page.waitForSelector('text=Open the full record in the current version');
+    const {page,ctx}=await newPage();await page.goto(PAGE+'#holistic=p5');await page.waitForSelector('text=Open the full record in Classic');
     const t=await wsText(page);
     assert(/Stomas and operations \(2\)/.test(t),'two stomas');assert(/Mucus Fistula/.test(t),'later stoma');
     assert(/Discharge letter/.test(t)&&/Test letter to GP/.test(t),'letters and correspondence');
     assert(/loop ileostomy/i.test(t),'operation note in the clinic wording');
-    eq(await page.getAttribute('text=Open the full record in the current version','href'),'../index.html?stay=1#patient=p5','link to the full record');
+    eq(await page.getAttribute('text=Open the full record in Classic','href'),'../index.html?stay=1#patient=p5','link to the full record');
     await page.selectOption('select[aria-label="Show in the timeline"]','Stoma');
     const items=await page.$$eval('.ws-timeline li',l=>l.map(x=>x.textContent));assert(items.length&&items.every(x=>/Stoma/.test(x)),'timeline filter');
     await page.click('.v2-fav');eq(await page.getAttribute('.v2-fav','aria-pressed'),'true','starred');
@@ -344,6 +438,9 @@ function startServer(){
     const classic=await page.evaluate(()=>{const out={};let sect='';document.querySelectorAll('#rt tbody tr').forEach(tr=>{if(tr.classList.contains('sr')){sect=tr.textContent.trim().toLowerCase();return;}
       const name=tr.querySelector('.td-name');if(!name)return;
       out[sect+'|'+name.childNodes[0].textContent.trim()]=[...tr.querySelectorAll('td')].slice(2).map(td=>{const c=td.querySelector('.cod-code')||td.querySelector('.dchip');const t=(c&&c.childNodes[0]?c.childNodes[0].textContent:'').trim();return t==='·'?'':t;});});return out;});
+    const classicFills=await page.$$eval('#page-roster .legend .ld',xs=>
+      Object.fromEntries(xs.map(x=>[x.textContent.trim(),getComputedStyle(x).backgroundColor])));
+    eq(Object.keys(classicFills).length,11,'all Classic legend fills sampled');
     await ctx.close();
     ({page,ctx}=await newPage());await page.goto(PAGE+'#roster');await page.waitForSelector('.v2-roster tbody tr[data-staff]',{timeout:15000});
     const v2=await page.evaluate(()=>{const out={};let sect='';document.querySelectorAll('.v2-roster tbody tr').forEach(tr=>{if(tr.classList.contains('v2-sect')){sect=tr.textContent.trim().toLowerCase();return;}
@@ -355,9 +452,23 @@ function startServer(){
     assert(await page.$('.v2-code.is-cod'),'change of duty marked');
     const legend=await page.textContent('.v2-legend');['Day','Rest / off','Sick','Annual leave','TIL off','Change of duty in'].forEach(w=>assert(legend.includes(w),'legend '+w));
     eq(await page.$$eval('.v2-roster tbody .v2-code .sr-only',x=>x.every(s=>s.textContent.trim().length>0)),true,'every cell has words, not only colour');
+    const colours=()=>page.evaluate(()=>{
+      const fill=el=>getComputedStyle(el).backgroundColor;
+      const legend=Object.fromEntries([...document.querySelectorAll('.v2-legend .v2-code')].map(el=>[el.dataset.shade,fill(el)]));
+      const cells=[...document.querySelectorAll(':is(.v2-roster,.v2-daycard) .v2-code[data-shade]:not([data-shade=""])')];
+      const mismatches=cells.filter(el=>legend[el.dataset.shade]!==fill(el)).map(el=>el.dataset.shade);
+      return {legend,mismatches};
+    });
+    eq(await colours(),{legend:classicFills,mismatches:[]},'Classic fills match preview legend and month badges');
+    for(const dir of ['in','off'])assert(await page.$('.v2-roster .v2-code[data-shade="COD-'+dir+'"]'),'real fixture exercises both COD fills');
+    await page.click('#v2-theme');
+    eq(await colours(),{legend:classicFills,mismatches:[]},'Classic colours stay fixed in dark mode');
+    await page.click('#v2-theme');
     await shot(page,'desktop-roster');
     await page.click('.v2-seg [data-view="week"]');await until(()=>page.$$eval('.v2-roster thead th',x=>x.length===8),3000,'week shows 7 days');
+    eq(await colours(),{legend:classicFills,mismatches:[]},'week badges match');
     await page.click('.v2-seg [data-view="day"]');await page.waitForSelector('.v2-daycard');
+    eq(await colours(),{legend:classicFills,mismatches:[]},'day badges match');
     assert(/on duty/.test(await wsText(page)),'on duty count');
     await page.click('summary:has-text("Daily attendance")');await until(()=>wsText(page).then(t=>/SL/.test(t)),3000,'daily attendance');
     assert(await page.getAttribute('a:has-text("Edit in Classic")','href')==='../index.html?stay=1#tab=roster','edit link');
@@ -385,80 +496,22 @@ function startServer(){
     await page.click('[role=alert] >> text=Try again');await page.waitForSelector('.v2-roster');await ctx.close();
   });
 
-  /* ===== designer (Jason only, layout only) ===== */
-  await test('designer: drag snaps to the grid, keyboard moves, size, hide, undo/redo; draft kept',async()=>{
-    const {page,ctx,errors}=await newPage();await openWs(page);await go(page,'designer');await page.waitForSelector('[data-node="clinic"]');
-    const before=await nodePos(page,'clinic');
-    const from=await center(page,'[data-node="clinic"]');
-    await page.mouse.move(from.x,from.y);await page.mouse.down();for(let i=1;i<=8;i++)await page.mouse.move(from.x+i*9,from.y+i*12);await page.mouse.up();
-    const after=await nodePos(page,'clinic');assert((after.x!==before.x||after.y!==before.y)&&after.x%24===0&&after.y%24===0,'moved and snapped: '+JSON.stringify(after));
-    eq((await pref(page)).design.draft.overview.find(n=>n.id==='clinic').x,after.x/24,'draft saved');
-    await page.focus('[data-node="priority"]');const p0=await nodePos(page,'priority');await page.keyboard.press('ArrowDown');await page.keyboard.press('Shift+ArrowRight');
-    const p1=await nodePos(page,'priority');eq([p1.x-p0.x,p1.y-p0.y],[96,24],'arrow keys move one / four steps');
-    await page.click('[data-node="hero"]');await page.click('[aria-label="Size of Welcome"] button:has-text("Medium")');
-    eq(await page.getAttribute('[data-node="hero"]','data-w'),'2','size changed');
-    await page.click('button:has-text("Hide it")');assert(await page.$('[data-node="hero"].is-hidden'),'hidden');
-    await page.click('button[aria-label="Undo"]');assert(!(await page.$('[data-node="hero"].is-hidden')),'undo');
-    await page.click('button[aria-label="Redo"]');assert(await page.$('[data-node="hero"].is-hidden'),'redo');
-    await until(()=>page.evaluate(()=>document.querySelectorAll('.v2-edges line').length===4),2000,'reading-order connectors between the 5 shown widgets');
-    await page.click('.v2-seg [data-mode="flow"]');await page.waitForSelector('[data-node="register"]');
-    await until(()=>page.evaluate(()=>document.querySelectorAll('.v2-edges line').length===3),2000,'pathway arrows');
-    await page.click('[data-node="followup"]');await page.click('[data-connect="register"]');
-    await until(()=>page.evaluate(()=>document.querySelectorAll('.v2-edges line').length===4),2000,'arrow added');
-    await shot(page,'desktop-designer');
-    await page.reload();await page.waitForSelector('#v2-h1');await go(page,'designer');await page.waitForSelector('[data-node="hero"]');
-    assert(await page.$('[data-node="hero"].is-hidden'),'draft survives a reload');
-    eq(errors,[],'page errors');await ctx.close();
-  });
-  await test('designer: preview, publish only after the server confirms, failure keeps the draft, roll back',async()=>{
-    const {page,ctx}=await newPage();await openWs(page);await go(page,'designer');await page.waitForSelector('[data-node="hero"]');
-    await page.click('[data-node="hero"]');await page.click('button:has-text("Hide it")');
-    await page.click('button:has-text("Preview on the overview")');await until(()=>page.evaluate(()=>WS2027._state().current==='overview'),3000,'preview opens the overview');
-    assert(await page.isVisible('.v2-banner'),'preview banner');eq(await page.$('[data-widget="hero"]'),null,'draft applied in the preview');
-    await page.click('.v2-banner >> text=Back to the designer');await page.waitForSelector('[data-node="hero"]');
-    await page.evaluate(()=>{window.__FAILMETA=1;});
-    await page.click('.v2-save');await until(()=>page.getAttribute('.v2-save','data-state').then(s=>s==='error'),4000,'error state');
-    assert(/Not published/.test(await page.textContent('.v2-save')),'says it was not published');
-    assert((await pref(page)).design.draft,'draft kept after a failure');
-    const writes=await page.evaluate(()=>window.__metaWrites||0);
-    await page.click('.v2-save');await until(()=>page.getAttribute('.v2-save','data-state').then(s=>s==='saved'),4000,'saved after the server confirmed');
-    assert((await page.evaluate(()=>window.__metaWrites))>writes,'written to the account');
-    assert(await page.evaluate(()=>!!window.__AUTH.user.user_metadata.sr2027.design.published),'published on the account');
-    await go(page,'overview');eq(await page.$('[data-widget="hero"]'),null,'published layout in use');assert(!(await page.isVisible('.v2-banner')),'no preview banner');
-    await go(page,'designer');await page.waitForSelector('[data-node="hero"]');
-    await page.click('[data-node="hero"]');await page.click('button:has-text("Show it")');await page.click('.v2-save');
-    await until(()=>page.getAttribute('.v2-save','data-state').then(s=>s==='saved'),4000,'second publish');
-    await until(()=>page.$$eval('button:has-text("Put this version back")',b=>b.length>=1),2000,'version list');
-    await page.click('button:has-text("Put this version back") >> nth=0');await page.waitForSelector('#v2-confirm[open]');
-    await page.click('#v2-confirm button:has-text("Yes, continue")');
-    await until(()=>page.evaluate(()=>{const d=window.__AUTH.user.user_metadata.sr2027.design;return d.published.overview.find(n=>n.id==='hero').hidden===true;}),4000,'rolled back to the version with the welcome hidden');
+  await test('Designer is removed from navigation, Administration, search and old links; the patient pathway stays',async()=>{
+    const {page,ctx}=await newPage();await openWs(page,PAGE+'#designer');
+    eq(await page.evaluate(()=>WS2027._state().current),'overview','old link falls back safely');
+    await page.waitForSelector('[data-widget="pathway"]');
+    eq(await page.locator('[data-nav="designer"]').count(),0,'no desktop tab');
+    await go(page,'admin');
+    assert(!/layout designer|open the designer/i.test(await wsText(page)),'no admin shortcut');
+    await page.click('#v2-search');await page.fill('#v2-q','designer');
+    await page.waitForTimeout(300);
+    assert(!/Layout designer|Open Designer/i.test(await page.textContent('#v2-results')),'no search shortcut');
+    await page.keyboard.press('Escape');
     await ctx.close();
-  });
-  await test('designer: touch drag moves a box; a tiny or cancelled touch does not',async()=>{
-    const {page,ctx}=await newPage({touch:true,mobile:true,viewport:{width:820,height:1000}});await openWs(page);await go(page,'designer');await page.waitForSelector('[data-node="kpis"]');
-    const p0=await nodePos(page,'kpis'),c=await center(page,'[data-node="kpis"]');
-    await touchDrag(page,c,{x:c.x+60,y:c.y+80},8);
-    const p1=await nodePos(page,'kpis');assert(p1.x!==p0.x||p1.y!==p0.y,'touch drag moved it');
-    const c2=await center(page,'[data-node="kpis"]');await touchDrag(page,c2,{x:c2.x+3,y:c2.y+2},2);eq(await nodePos(page,'kpis'),p1,'tiny gesture ignored');
-    await touchDrag(page,c2,{x:c2.x+80,y:c2.y+80},6,true);eq(await nodePos(page,'kpis'),p1,'cancelled gesture ignored');await ctx.close();
-  });
-  await test('designer: published layout follows the account to another device; corrupted data falls back safely',async()=>{
-    const design={published:{version:3,overview:[{id:'priority',x:0,y:0,w:3},{id:'kpis',x:0,y:3,w:3},{id:'hero',x:0,y:6,w:3},{id:'clinic',x:0,y:9,w:2},{id:'recent',x:11,y:9,w:2},{id:'pathway',x:0,y:12,w:2}],flow:{nodes:[{id:'register',x:0,y:0}],edges:[]}}};
-    let {page,ctx}=await newPage({user:{...JASON,user_metadata:{full_name:'Test Jason',sr2027:{version:'2027',design,at:Date.now()}}}});await openWs(page);
-    eq(await page.$$eval('[data-widget]',w=>w.map(x=>x.dataset.widget)),['priority','kpis','hero','clinic','recent','pathway'],'order from the account');await ctx.close();
-    ({page,ctx}=await newPage({storage:{[PREF]:JSON.stringify({version:'2027',at:Date.now(),design:{published:{version:3,overview:'broken',flow:7},draft:{nonsense:true}}})}}));
-    const errors=[];page.on('pageerror',e=>errors.push(e.message));await openWs(page);
-    eq(await page.$$eval('[data-widget]',w=>w.map(x=>x.dataset.widget)),['hero','kpis','clinic','priority','recent','pathway'],'default layout');
-    eq(await page.evaluate(()=>WS2027._recover({version:3,overview:[{id:'evil<script>',x:1,y:1,w:9}],flow:{nodes:[],edges:[['a','b']]}}).repaired),true,'unknown ids dropped');
-    eq(errors,[],'no errors');await ctx.close();
-  });
-  await test('designer is for Jason’s account only and changes nothing clinical',async()=>{
-    const src=fs.readFileSync(path.join(ROOT,'assets/workspace-2027/designer.js'),'utf8');
-    assert(!/\.from\(|\.rpc\(|insert|update\(|delete\(|upsert/.test(src.replace(/updateUser/g,'')),'designer has no database calls');
-    const {page,ctx}=await newPage();await openWs(page);await go(page,'designer');await page.waitForSelector('[data-node="clinic"]');
-    await page.focus('[data-node="clinic"]');await page.keyboard.press('ArrowRight');await page.click('.v2-save');
-    await until(()=>page.getAttribute('.v2-save','data-state').then(s=>s==='saved'),4000,'published');
-    eq(await page.evaluate(()=>[...new Set(window.__queries.map(q=>q.op))]),['select'],'only SELECT queries; the layout is account metadata');await ctx.close();
+    const mobile=await newPage({viewport:{width:390,height:844},touch:true,mobile:true});await openWs(mobile.page);
+    await mobile.page.click('#v2-menu-btn');await mobile.page.waitForSelector('#v2-sidebar[aria-modal="true"]');
+    eq(await mobile.page.locator('#v2-sidebar [data-nav="designer"]').count(),0,'no phone tab');
+    await mobile.ctx.close();
   });
 
   /* ===== responsive, keyboard, accessibility, motion ===== */
@@ -476,13 +529,15 @@ function startServer(){
   await test('keyboard only: skip link, sidebar, Escape back, tabs with arrow keys',async()=>{
     const {page,ctx}=await newPage();await openWs(page);
     await page.keyboard.press('Tab');eq(await page.evaluate(()=>document.activeElement.className),'skip-link','skip link first');
+    await page.focus('#v2-nav [data-area="audit"]');await page.keyboard.press('Enter');
     await page.focus('#v2-nav [data-nav="analytics"]');await page.keyboard.press('Enter');await page.waitForSelector('[role=tab]');
     await page.focus('[role=tab][aria-selected=true]');await page.keyboard.press('ArrowRight');
     eq(await page.getAttribute('[role=tab][aria-selected=true]','data-cat'),'demographics','arrow moves the tab');
     await page.keyboard.press('End');eq(await page.getAttribute('[role=tab][aria-selected=true]','data-cat'),'quality','End');
     await page.keyboard.press('Escape');await until(()=>page.evaluate(()=>WS2027._state().current==='overview'),3000,'Escape goes back');
+    await page.focus('#v2-nav [data-area="patients"]');await page.keyboard.press('Enter');
     await page.focus('#v2-nav [data-nav="patients"]');await page.keyboard.press('Enter');await page.waitForSelector('.ws-row');await page.focus('.ws-row');await page.keyboard.press('Enter');
-    await page.waitForSelector('text=Open the full record in the current version');await ctx.close();
+    await page.waitForSelector('text=Open the full record in Classic');await ctx.close();
   });
   await test('accessibility checks on every view (names, labels, headings, ids, landmarks, touch targets)',async()=>{
     const {page,ctx}=await newPage();await openWs(page);
@@ -519,9 +574,37 @@ function startServer(){
     eq(await page.evaluate(()=>document.getAnimations().length),0,'no animation when reduced');await ctx.close();
     ({page,ctx}=await newPage({motion:'no-preference'}));await openWs(page);
     await page.click('#v2-alerts');assert(await page.evaluate(()=>document.getElementById('v2-alerts-drawer').getAnimations().length>0),'drawer slides in');
-    await page.keyboard.press('Escape');await page.click('#v2-nav [data-nav="patients"]');
+    await page.keyboard.press('Escape');await go(page,'patients');
     assert(await page.evaluate(()=>document.querySelector('.v2-page').getAnimations().length>0),'page enters');
     await page.waitForTimeout(450);eq(await page.evaluate(()=>getComputedStyle(document.querySelector('.v2-page')).transform),'none','animation ends in place');await ctx.close();
+  });
+  await test('motion: mobile groups and buttons animate, the clinic mark fades in once, and Motion can be switched off',async()=>{
+    const {page,ctx}=await newPage({viewport:{width:390,height:844},mobile:true,touch:true,motion:'no-preference'});
+    await openWs(page);
+    const mark=page.locator('.v2-clinic-mark[data-icon="stomaPouch"]');
+    eq(await mark.getAttribute('aria-hidden'),'true','the pouch mark is decorative');
+    eq(await mark.evaluate(el=>{const c=getComputedStyle(el);return [c.animationName,c.animationIterationCount];}),['v2-clinic-appear','1'],'one brief clinic mark entrance, no loop');
+    await page.locator('#v2-bottom [data-nav="appointments"]').evaluate(el=>el.click());
+    eq(await page.textContent('#v2-area-current'),'Appointments / Daily Clinic','page selected immediately');
+    assert(await page.locator('#v2-bottom [data-nav="appointments"]').evaluate(el=>getComputedStyle(el).transitionProperty.includes('background-color')),'selected colour eases');
+    await page.click('#v2-menu-btn');
+    await page.locator('[data-area="calendar"]').evaluate(el=>el.click());
+    assert(await page.locator('#v2-group-calendar').evaluate(el=>el.getAnimations().some(a=>a.animationName==='v2-unfold')),'group opens with motion');
+    const toggle=page.getByRole('switch',{name:'Interface motion'});
+    eq(await toggle.getAttribute('aria-checked'),'true','motion is on');
+    await toggle.focus();await page.keyboard.press('Space');
+    eq(await toggle.getAttribute('aria-checked'),'false','Space disables motion');
+    eq(await page.evaluate(()=>document.getAnimations().length),0,'app motion stops immediately');
+    await page.reload();await page.waitForSelector('#v2-h1');
+    eq(await mark.evaluate(el=>getComputedStyle(el).animationName),'none','off preference remembered across reloads');
+    await page.click('#v2-menu-btn');
+    await toggle.click();
+    eq(await toggle.getAttribute('aria-checked'),'true','motion can be turned back on');
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await until(()=>toggle.isDisabled(),2000,'device reduced-motion preference takes priority');
+    eq(await toggle.getAttribute('aria-checked'),'false','device preference is reflected in the switch');
+    eq(await page.evaluate(()=>document.getAnimations().length),0,'device preference stops all motion');
+    await ctx.close();
   });
   await test('Europe/Malta dates and times, whatever the computer’s own time zone',async()=>{
     const {page,ctx}=await newPage({timezone:'Pacific/Auckland',locale:'en-US'});await openWs(page);
@@ -533,11 +616,11 @@ function startServer(){
   /* ===== safety and performance ===== */
   await test('read-only: browsing everything only ever reads',async()=>{
     const {page,ctx}=await newPage();await openWs(page);
-    for(const id of ROUTES.filter(r=>r!=='designer')){await go(page,id);await page.waitForTimeout(250);}
+    for(const id of ROUTES){await go(page,id);await page.waitForTimeout(250);}
     await go(page,'analytics');for(const c of ['overview','demographics','surgical','complications','appliances','investigations','nursing','service','quality']){await page.click('[role=tab][data-cat="'+c+'"]');await page.waitForTimeout(120);}
     await go(page,'care');for(const t of ['Surgical rotation','Open complications'])await page.click('.v2-seg button:has-text("'+t+'")');
     await go(page,'roster');for(const v of ['week','day','month'])await page.click('.v2-seg [data-view="'+v+'"]');
-    await go(page,'patients');await page.waitForSelector('.ws-row');await page.click('.ws-row >> nth=4');await page.waitForSelector('text=Open the full record in the current version');
+    await go(page,'patients');await page.waitForSelector('.ws-row');await page.click('.ws-row >> nth=4');await page.waitForSelector('text=Open the full record in Classic');
     await page.click('#v2-alerts');await page.waitForSelector('.v2-alert-item');await page.keyboard.press('Escape');
     await page.keyboard.press('Control+k');await page.keyboard.type('Test');await page.waitForTimeout(300);await page.keyboard.press('Escape');
     const ops=await page.evaluate(()=>[...new Set(window.__queries.map(q=>q.op))]);eq(ops,['select'],'only SELECT queries');
@@ -549,7 +632,7 @@ function startServer(){
     await page.route(/roster-version\.js/,r=>r.fulfill({body:off,contentType:'text/javascript'}));
     await page.route(/index\.html/,r=>r.fulfill({body:'ok',contentType:'text/html'}));
     await page.goto(PAGE);
-    await until(()=>page.textContent('#ws-gate').then(t=>/switched off/.test(t)),4000,'switched-off message');
+    await until(()=>page.textContent('#ws-gate').then(t=>/Returning to Stoma Roster/.test(t)),4000,'generic return message');
     eq(await page.evaluate(()=>window.__queries.length),0,'no data read');await ctx.close();
   });
   await test('performance: 4,000 patients and 20,000 appointments stay responsive; slow network shows loading',async()=>{
@@ -581,6 +664,26 @@ function startServer(){
     assert(/index\.html/.test(page.url()),'still on the current version');
     eq(await page.evaluate(()=>!!document.getElementById('roster-2027-switch')),false,'no switch button');
     eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'no page errors');await ctx.close();
+  });
+  await test('Classic Help hides 2027 and testing features from the team, including another administrator',async()=>{
+    for(const user of [OTHER,{...OTHER,app_metadata:{clinic_admin:true}}]){
+      const {page,ctx}=await newPage({user});await page.goto(CURRENT+'?stay=1');
+      await page.waitForFunction(()=>document.getElementById('profile-email')?.textContent?.length>0);
+      assert(await page.evaluate(()=>!document.getElementById('roster-2027-switch')),'no switch');
+      assert(await page.isHidden('#sr-testing-banner'),'no banner');
+      await page.evaluate(()=>{openManualDock();manualSearch('2027');});
+      assert(!/Stoma Roster 2027 preview|Research workspace/.test(await page.textContent('#manual-dock-body')),'no private Help entries or results');
+      await page.evaluate(()=>manualGo('start','roster-2027'));
+      assert(!/Switch to Stoma Roster 2027/.test(await page.textContent('#man-main')),'private Help page cannot be opened');
+      await ctx.close();
+    }
+    const {page,ctx}=await newPage();await page.goto(CURRENT+'?stay=1');
+    await page.waitForSelector('#roster-2027-switch',{state:'attached'});
+    await page.evaluate(()=>openManualDock());
+    assert(/Stoma Roster 2027 preview/.test(await page.textContent('#manual-dock-body')),'Jason still sees private Help');
+    await page.evaluate(()=>ClinicAccount.clear());
+    eq(await page.textContent('#manual-dock-body'),'','Help content cleared on sign-out');
+    await ctx.close();
   });
   await test('current version: Jason gets the switch; it remembers 2027 and opens it',async()=>{
     const {page,ctx}=await newPage();await page.goto(CURRENT+'?stay=1');

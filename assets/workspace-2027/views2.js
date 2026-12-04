@@ -12,7 +12,7 @@ window.WSViews2=(()=>{
   const fail=e=>h('p',{class:'ws-alert',role:'alert'},'Could not load this from the database: '+String(e&&e.message||e)+'. ',h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:ev=>{ev.target.closest('[data-retry]')&&ev.target.closest('[data-retry]').__retry&&ev.target.closest('[data-retry]').__retry();}},'Try again'));
   const stale=e=>String(e&&e.message)==='stale';
   const card=(cls,...kids)=>h('section',{class:'v2-card '+(cls||'')},...kids);
-  const classicLink=(ctx,label,tab)=>h('a',{class:'ws-btn ws-btn-sm',href:ctx.classic(tab)},I('external'),label);
+  const classicLink=(ctx,label,tab)=>h('a',{class:'ws-btn ws-btn-sm',href:ctx.classic(tab)},I('external'),label.endsWith(' in Classic')?label:label+' in Classic');
   // Fill `host` from a promise; a failure offers "Try again" (input and state kept).
   function load(host,make,draw){
     host.dataset.retry='1';
@@ -56,29 +56,56 @@ window.WSViews2=(()=>{
     const grid=h('div',{class:'v2-grid'});
     const size=w=>w===3?'v2-w-12':w===1?'v2-w-4':'v2-w-6';
     const holder={};
-    layout.overview.filter(x=>!x.hidden&&WIDGETS[x.id]).forEach(x=>{const el=h('div',{class:size(x.w),dataset:{widget:x.id}});holder[x.id]=el;grid.append(el);});
-    if(holder.hero)holder.hero.append(h('div',{class:'v2-hero'},h('small',null,'MDH Stoma Care Clinic · read-only preview'),h('h2',null,'Clinical command centre'),
-      h('p',null,isoLong(U().today())+'. Your clinic, organised around the work that matters.'),h('button',{type:'button',class:'ws-btn',onclick:()=>ctx.open('appointments')},"Open today's clinic",I('chevronRight'))));
+    const settings=new Map(layout.overview.map(x=>[x.id,x]));
+    grid.append(h('section',{class:'v2-card v2-w-12 v2-today-search','aria-label':'Find a patient'},
+      h('div',null,h('p',{class:'v2-today-date'},isoLong(U().today())),h('h2',null,'Find a patient')),
+      h('button',{type:'button',id:'v2-find-patient',class:'ws-btn ws-btn-primary','aria-haspopup':'dialog',onclick:ctx.findPatient},I('search'),'Search by name or ID card')));
+    for(const id of ['priority','clinic','recent','kpis','pathway']){
+      const x=settings.get(id),essential=id==='priority'||id==='clinic';
+      if(!essential&&(!x||x.hidden))continue;
+      const el=h('div',{class:essential?'v2-w-6':size(x.w),dataset:{widget:id}});
+      holder[id]=el;grid.append(el);
+    }
     const metric=(label,value,foot,go,id)=>h('button',{type:'button',class:'v2-card v2-metric',dataset:{metric:id},onclick:go,'aria-label':label+': '+value+'. '+foot},h('span',{class:'v2-mlabel'},label),h('strong',null,String(value)),h('span',{class:'v2-mfoot'},foot+' →'));
     if(holder.kpis){holder.kpis.append(h('div',{class:'v2-grid'},['a','b','c','d'].map(k=>h('div',{class:'v2-w-3'},h('div',{class:'v2-card v2-metric'},skel(2))))));}
-    if(holder.clinic)holder.clinic.append(card('',h('h2',null,"Today's clinic"),skel()));
-    if(holder.priority)holder.priority.append(card('',h('h2',null,'Priority work'),skel()));
+    if(holder.clinic)holder.clinic.append(card('',h('h2',null,'Next appointments'),skel()));
+    if(holder.priority)holder.priority.append(card('',h('h2',null,'Needs action'),skel()));
     if(holder.recent)holder.recent.append(card('',h('h2',null,'Recent and favourite patients'),skel(2)));
     if(holder.pathway){const flow=layout.flow;holder.pathway.append(card('',h('h2',null,'Patient pathway'),h('div',{class:'v2-flow'},flow.nodes.map((n,i)=>[i?h('span',{class:'v2-arrow','aria-hidden':'true'},'→'):null,h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:()=>ctx.open(n.target)},n.label)])),
       h('p',{class:'ws-note'},'Layout only: the steps open the matching workspace.')));}
     figures(ctx).then(f=>{
       if(holder.kpis)holder.kpis.replaceChildren(h('div',{class:'v2-grid'},
         h('div',{class:'v2-w-3'},metric('Appointments today',f.today.length,'Open appointments',()=>ctx.open('appointments'),'appointments')),
-        h('div',{class:'v2-w-3'},metric('Inpatient reviews',f.inp.length,'Open clinical care',()=>ctx.open('care'),'inpatients')),
+        h('div',{class:'v2-w-3'},metric('Inpatient reviews',f.inp.length,'Open handover',ctx.openHandover,'inpatients')),
         h('div',{class:'v2-w-3'},metric('Awaiting follow-up',f.awaiting.length,'Open appointments',()=>ctx.open('appointments',{section:'awaiting'}),'awaiting')),
         h('div',{class:'v2-w-3'},metric('Staff on duty',f.duty?f.duty.length:'—',f.duty?'Open staff roster':'Roster not readable',()=>ctx.open('roster',{view:'day'}),'duty'))));
-      if(holder.clinic){const pById=id=>f.P.find(p=>String(p.id)===String(id));
-        holder.clinic.replaceChildren(card('',h('h2',null,"Today's clinic"),f.today.length?f.today.slice(0,8).map(a=>{const p=pById(a.patient_id);return h('div',{class:'v2-item'},
-          h('span',null,String(a.appt_slot||'').slice(0,5)+' · ',p?h('button',{type:'button',class:'ws-btn ws-btn-sm ws-btn-ghost',onclick:()=>ctx.openPatient(p.id)},p._name):'Patient not found'),V.chip(({booked:'Booked',attended:'Attended',did_not_attend:'Did not attend'})[a.status]||String(a.status||''),'accent'));}):h('p',{class:'ws-empty'},'No appointments today.'),
-          f.today.length>8?h('p',{class:'ws-note'},(f.today.length-8)+' more in Appointments.'):null));}
-      if(holder.priority){const row=(label,n,go)=>h('div',{class:'v2-item'},h('span',null,label,' ',h('span',{class:'v2-tag'},String(n))),h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:go,'aria-label':'Open '+label},'Open →'));
-        holder.priority.replaceChildren(card('',h('h2',null,'Priority work'),row('Schedule V permits not done',f.sched5.length,()=>ctx.open('care')),row('Discharge letters not done',f.letters.length,()=>ctx.open('care')),
-          row('Flange change reminders',f.flange.length,()=>ctx.open('care')),row('Pending follow-ups',f.awaiting.length,()=>ctx.open('appointments',{section:'awaiting'})),row('Possible double bookings',f.doubles.length,()=>ctx.open('appointments'))));}
+      if(holder.clinic){
+        const byId=new Map(f.P.map(p=>[String(p.id),p]));
+        const now=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Malta',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date());
+        const slot=a=>String(a.appt_slot||'').slice(0,5);
+        const next=f.today.filter(a=>a.status==='booked'&&/^\d{2}:\d{2}$/.test(slot(a))&&slot(a)>=now);
+        const row=a=>{const p=byId.get(String(a.patient_id));return h('div',{class:'v2-item'},
+          h('span',null,slot(a)?slot(a)+' · ':'',p?h('button',{type:'button',class:'ws-btn ws-btn-sm ws-btn-ghost',onclick:()=>ctx.openPatient(p.id)},p._name):'Patient not found'),
+          V.chip(({booked:'Booked',attended:'Attended',did_not_attend:'Did not attend'})[a.status]||String(a.status||''),'accent'));};
+        const shown=next.slice(0,5),earlier=f.today.filter(a=>!next.includes(a));
+        holder.clinic.replaceChildren(card('',h('h2',null,'Next appointments'),
+          shown.length?shown.map(row):h('p',{class:'ws-empty'},f.today.length?'No more booked appointments today.':'No appointments today.'),
+          earlier.length?h('details',{class:'v2-today-earlier'},h('summary',null,'Other appointments today ('+earlier.length+')'),earlier.slice(0,5).map(row)):null,
+          h('button',{type:'button',class:'ws-btn ws-btn-sm v2-today-list',onclick:()=>ctx.open('appointments',{date:f.t})},"View today’s appointments",I('chevronRight'))));
+      }
+      if(holder.priority){
+        const tasks=[
+          ['Possible double bookings',f.doubles.length,()=>ctx.open('appointments')],
+          ['Flange changes due or overdue',f.flange.length,ctx.openHandover],
+          ['Schedule V permits not done',f.sched5.length,ctx.openHandover],
+          ['Discharge letters not done',f.letters.length,ctx.openHandover],
+          ['Pending follow-ups',f.awaiting.length,()=>ctx.open('appointments',{section:'awaiting'})]
+        ].filter(([,n])=>n>0);
+        const row=([label,n,go])=>h('button',{type:'button',class:'ws-btn v2-today-action',onclick:go},
+          h('span',null,label),h('span',{class:'v2-tag'},String(n)),I('chevronRight'));
+        holder.priority.replaceChildren(card('',h('h2',null,'Needs action'),
+          tasks.length?tasks.map(row):h('p',{class:'ws-empty'},'No outstanding items flagged here.')));
+      }
       if(holder.recent){const ids=[...new Set([...ctx.favourites(),...ctx.recent()])];const ps=ids.map(id=>f.P.find(p=>String(p.id)===String(id))).filter(Boolean);
         holder.recent.replaceChildren(card('',h('h2',null,'Recent and favourite patients'),ps.length?ps.slice(0,8).map(p=>h('div',{class:'v2-item'},h('button',{type:'button',class:'ws-btn ws-btn-sm ws-btn-ghost',onclick:()=>ctx.openPatient(p.id)},p._name),ctx.isFav(p.id)?h('span',{class:'v2-tag'},'Favourite'):h('span',{class:'ws-note'},'Recent'))):h('p',{class:'ws-empty'},'Patients you open or star appear here (this account only).')));}
     }).catch(e=>{if(!stale(e))grid.prepend(h('div',{class:'v2-w-12'},fail(e)));});
@@ -90,7 +117,7 @@ window.WSViews2=(()=>{
     const st=Object.assign({tab:'handover'},state||{});
     const body=h('div');
     const tabs=[['handover','Inpatient handover'],['rotation','Surgical rotation'],['complications','Open complications']];
-    const seg=h('div',{class:'v2-seg',role:'group','aria-label':'Clinical care view'},tabs.map(([id,l])=>h('button',{type:'button','aria-pressed':String(st.tab===id),onclick:()=>{st.tab=id;seg.querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',String(tabs[i][0]===id)));draw();}},l)));
+    const seg=h('div',{class:'v2-seg',role:'group','aria-label':'Clinical care view'},tabs.map(([id,l])=>h('button',{type:'button',dataset:{careTab:id},'aria-pressed':String(st.tab===id),onclick:()=>{st.tab=id;seg.querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',String(tabs[i][0]===id)));draw();ctx.navigationChanged();}},l)));
     function draw(){
       if(st.tab==='handover')body.replaceChildren(V.VIEWS.handover(ctx).el);
       else if(st.tab==='rotation')body.replaceChildren(load(h('div'),()=>WSData.rotation(),r=>{
@@ -123,7 +150,7 @@ window.WSViews2=(()=>{
       else{st.day=U().addDays(st.day,st.view==='week'?7*n:n);st.y=+st.day.slice(0,4);st.m=+st.day.slice(5,7)-1;}
       draw();
     }
-    const codeEl=c=>h('span',{class:'v2-code c-'+(c.code||'none')+(c.cod?' is-cod':''),dataset:{code:c.code||''},title:(c.label||'')+(c.vacationHours?' · '+c.vacationHours+'h':'')+(c.cod?' · '+c.cod.label+' '+U().fmt(c.cod.date):'')+(c.times?' · '+c.times:'')},
+    const codeEl=c=>h('span',{class:'v2-code'+(c.cod?' is-cod':''),dataset:{code:c.code||'',shade:c.cod?.label||c.code||''},title:(c.label||'')+(c.vacationHours?' · '+c.vacationHours+'h':'')+(c.cod?' · '+c.cod.label+' '+U().fmt(c.cod.date):'')+(c.times?' · '+c.times:'')},
       h('span',{'aria-hidden':'true'},c.code||'·',c.vacationHours?h('small',null,c.vacationHours+'h'):null),h('span',{class:'sr-only'},(c.label||'Not rostered')+(c.vacationHours?', '+c.vacationHours+' hours':'')+(c.cod?', '+c.cod.label+' '+U().fmt(c.cod.date):'')));
     const DN=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
     function grid(month,days){
@@ -153,7 +180,7 @@ window.WSViews2=(()=>{
     return {state:st,el:h('div',null,
       h('div',{class:'v2-toolbar'},seg,h('button',{type:'button',class:'ws-btn ws-btn-sm','aria-label':'Previous',onclick:()=>move(-1)},I('chevronLeft')),label,h('button',{type:'button',class:'ws-btn ws-btn-sm','aria-label':'Next',onclick:()=>move(1)},I('chevronRight')),
         h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:()=>{const t=thisMonth();st.y=t.y;st.m=t.m;st.day=U().today();draw();}},'Today'),classicLink(ctx,'Edit in Classic','roster')),
-      h('div',{class:'v2-legend','aria-label':'Shift legend'},WSRoster.LEGEND.map(([c,l])=>h('span',null,h('span',{class:'v2-code c-'+(c.startsWith('COD')?'none is-cod':c),'aria-hidden':'true'},c.replace('COD-','')),l))),
+      h('div',{class:'v2-legend','aria-label':'Shift legend'},WSRoster.LEGEND.map(([c,l])=>h('span',null,h('span',{class:'v2-code'+(c.startsWith('COD-')?' is-cod':''),dataset:{shade:c},'aria-hidden':'true'},c),l))),
       h('p',{class:'ws-note'},'Read-only. Codes follow the same rules as the current roster (patterns, overtime, TIL, change of duty, vacation hours). Overtime and TIL rows and times are shown to administrators only.'),
       body)};
   }
@@ -209,8 +236,7 @@ window.WSViews2=(()=>{
       h('div',{class:'v2-w-6'},card('',h('h2',null,'Administration in the current version'),h('div',{class:'v2-toolbar'},classicLink(ctx,'Audit Trail','audit-trail'),classicLink(ctx,'App Access Audit','login-audit'),classicLink(ctx,'Annual Report','annual-report'),classicLink(ctx,'Data Analysis','data-analysis')),
         h('p',{class:'ws-note'},'Audit retention and login restrictions are those of the current version; the preview does not change them.'))),
       h('div',{class:'v2-w-6'},card('',h('h2',null,'This device'),h('p',null,'The preview keeps only your layout, theme and the ids of recently opened or starred patients on this device (no clinical details).'),
-        h('button',{type:'button',class:'ws-btn',onclick:()=>{ctx.clearRecent();ctx.toast('Recent and favourite patients cleared on this device.');}},I('trash'),'Clear recent and favourite patients'))),
-      ctx.canDesign?h('div',{class:'v2-w-12'},card('',h('h2',null,'Layout designer'),h('p',null,'Arrange the overview and the patient pathway. Layout only — it never changes clinical rules, access or data.'),h('button',{type:'button',class:'ws-btn ws-btn-primary',onclick:()=>ctx.open('designer')},I('designer'),'Open the designer'))):null)};
+        h('button',{type:'button',class:'ws-btn',onclick:()=>{ctx.clearRecent();ctx.toast('Recent and favourite patients cleared on this device.');}},I('trash'),'Clear recent and favourite patients'))))}
   }
 
   return {overview,care,roster,inventory,analytics,admin,alerts,figures,WIDGETS};
