@@ -301,3 +301,21 @@ dialog.v2-palette[open]{animation:v2-pop var(--t-drawer) var(--ease)}
 .v2-today-earlier summary{cursor:pointer;min-height:44px;align-content:center;color:var(--ink)}
 .v2-today-list{margin-top:10px}
 @media(max-width:760px){[data-workspace="overview"] #v2-search{display:none}.v2-today-search .ws-btn{width:100%;justify-content:center}}
+
+/* Classic area tabs: keep every group name visible, with a clear location marker. */
+#v2-area-nav{margin:12px 0 10px}
+.v2-area-tabs,.v2-area-links{display:flex;flex-wrap:wrap;gap:6px;min-width:0}
+.v2-area-tab,.v2-area-choice{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit;font-weight:650;font-size:13px;text-align:left;text-decoration:none;cursor:pointer}
+.v2-area-tab .ws-icon,.v2-area-choice .ws-icon{width:15px;height:15px;flex-shrink:0}
+.v2-area-tab:hover,.v2-area-choice:hover,.v2-area-tab[aria-expanded="true"]{border-color:var(--area-color,var(--accent));background:var(--selection)}
+.v2-area-tab[aria-current="location"]{background:color-mix(in srgb,var(--area-color),#000 34%);border-color:var(--area-color);color:#fff;font-weight:750;box-shadow:inset 0 -3px 0 #fff}
+.v2-area-choice[aria-current="page"]{background:var(--selection);border-color:var(--accent);font-weight:750}
+.v2-area-location{margin:7px 0;color:var(--ink);font-size:13px}
+.v2-area-location strong{color:var(--muted)}
+.v2-area-pages{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px;margin-top:8px}
+.v2-area-pages[hidden]{display:none}
+.v2-area-title{display:block;margin:0 0 6px}
+.v2-classic-tag{font-size:11px;color:var(--muted);white-space:nowrap}
+.v2-nav [aria-current="page"],:root[data-theme="dark"] .v2-nav [aria-current="page"],.v2-bottom [aria-current="page"]{background:color-mix(in srgb,var(--v2-active-area,var(--accent)),#000 34%);color:#fff;box-shadow:inset 3px 0 0 #fff;font-weight:750}
+@media(max-width:760px){.v2-area-tab,.v2-area-choice{gap:4px;padding-inline:8px}.v2-area-tab .ws-icon:first-child{display:none}.v2-bottom [aria-current="page"]{box-shadow:inset 0 -3px 0 #fff}}
+@media(forced-colors:active){.v2-area-tab[aria-current="location"],.v2-area-choice[aria-current="page"]{outline:2px solid Highlight}}

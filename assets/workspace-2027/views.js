@@ -147,8 +147,8 @@ window.WSViews=(()=>{
       body.replaceChildren(
         section('Clinic day',[h('div',{class:'ws-filters'},btn('‹ Previous day',()=>shift(-1),'ws-btn-sm'),date,btn('Next day ›',()=>shift(1),'ws-btn-sm'),btn('Today',()=>{st.date=U().today();date.value=st.date;drawDay();},'ws-btn-sm')),dayBox]),
         section('Awaiting an appointment ('+awaiting.length+')',[h('p',{class:'ws-note'},'Active follow-up, review due this month or earlier, and no booked appointment from today.'),
-          awaiting.length?h('ul',null,awaiting.slice(0,100).map(x=>h('li',null,patientLink(ctx,x),' · due '+String(x.followup_due_month).slice(0,7)))):empty('Nobody is waiting.')],false),
-        section('Cancelled in the last 30 days ('+cancelled.length+')',cancelled.length?h('ul',null,cancelled.slice(0,100).map(x=>row(x,U().fmt(x.appt_date)+(x.cancel_reason?' — '+x.cancel_reason:'')))):empty('No cancellations.'),false),
+          awaiting.length?h('ul',null,awaiting.slice(0,100).map(x=>h('li',null,patientLink(ctx,x),' · due '+String(x.followup_due_month).slice(0,7)))):empty('Nobody is waiting.')],st.section==='awaiting'),
+        section('Cancelled in the last 30 days ('+cancelled.length+')',cancelled.length?h('ul',null,cancelled.slice(0,100).map(x=>row(x,U().fmt(x.appt_date)+(x.cancel_reason?' — '+x.cancel_reason:'')))):empty('No cancellations.'),st.section==='cancelled'),
         section('Possible double bookings ('+doubles.length+')',doubles.length?h('ul',null,doubles.map(v=>h('li',{class:'ws-alert'},U().fmt(v[0].appt_date)+' '+String(v[0].appt_slot).slice(0,5)+' — '+v.length+' appointments for the same nurse'))):empty('None found from today on.'),doubles.length>0),
         section('Siting sessions ahead ('+sit.length+')',sit.length?h('ul',null,sit.slice(0,50).map(x=>h('li',null,U().fmt(x.session_date)+' · '+[x.first_name,x.surname].filter(Boolean).join(' ')+(x.siting_for?' · for '+x.siting_for:'')))):empty('No siting sessions booked.'),false));
       drawDay();

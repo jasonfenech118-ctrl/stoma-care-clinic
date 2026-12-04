@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
 <title>Stoma Roster</title>
-<link rel="stylesheet" href="../assets/workspace-2027/ws.css?v=2027.2.3">
+<link rel="stylesheet" href="../assets/workspace-2027/ws.css?v=2027.2.4">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.3"></script>
 <script src="../assets/roster-version.js?v=2027.2.1"></script>
 <script src="../assets/op-summary.js?v=2027.2.0"></script>
@@ -15,10 +15,10 @@
 <script src="../assets/workspace-2027/data.js?v=2027.2.0"></script>
 <script src="../assets/workspace-2027/metrics.js?v=2027.2.0"></script>
 <script src="../assets/workspace-2027/roster.js?v=2027.2.0"></script>
-<script src="../assets/workspace-2027/views.js?v=2027.2.3"></script>
-<script src="../assets/workspace-2027/views2.js?v=2027.2.3"></script>
+<script src="../assets/workspace-2027/views.js?v=2027.2.4"></script>
+<script src="../assets/workspace-2027/views2.js?v=2027.2.4"></script>
 <script src="../assets/workspace-2027/designer.js?v=2027.2.0"></script>
-<script src="../assets/workspace-2027/app.js?v=2027.2.3" defer></script>
+<script src="../assets/workspace-2027/app.js?v=2027.2.4" defer></script>
 </head>
 <body>
 <a class="skip-link" href="#workspace">Skip to the workspace</a>
@@ -42,6 +42,11 @@
       <span id="ws-user" class="sr-only" hidden></span>
     </header>
     <div id="v2-new-menu" class="v2-menu" role="menu" aria-label="New (opens the current version)" hidden></div>
+    <nav id="v2-area-nav" aria-label="All Stoma Roster sections">
+      <div id="v2-area-tabs" class="v2-area-tabs"></div>
+      <p class="v2-area-location"><strong>Current tab:</strong> <span id="v2-area-current"></span></p>
+      <div id="v2-area-pages" class="v2-area-pages" hidden></div>
+    </nav>
     <p id="v2-crumbs" class="v2-crumbs"></p>
     <div id="ws-data-note" class="v2-datanote"></div>
     <main id="workspace" tabindex="-1" aria-label="Workspace"></main>

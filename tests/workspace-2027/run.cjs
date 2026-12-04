@@ -230,6 +230,50 @@ function startServer(){
   });
 
   /* ===== search, theme, alerts, quick actions ===== */
+  await test('Classic area tabs stay visible, retain every Classic destination, and highlight the current section',async()=>{
+    const source=fs.readFileSync(path.join(ROOT,'index.html'),'utf8');
+    const spec=source.slice(source.indexOf('const TAB_GROUPS=['),source.indexOf('const TAB_LABELS='));
+    const classic=vm.runInNewContext(spec+'; TAB_GROUPS');
+    for(const device of [{viewport:{width:980,height:850}},{viewport:{width:390,height:844},touch:true,mobile:true}]){
+      const {page,ctx}=await newPage(device);await openWs(page);
+      const bar=page.locator('#v2-area-tabs');
+      eq(await bar.locator('[data-area]').evaluateAll(t=>t.map(x=>x.dataset.area)),['today',...classic.map(g=>g.key),'admin'],'all area names in familiar order');
+      await page.locator('[data-area="appointments"]').click();
+      assert(await page.isVisible('#v2-area-pages'),'appointment dropdown opened');
+      const clinic=page.locator('[data-area-page="appointments"]');
+      await clinic.click();
+      eq(await page.getAttribute('[data-area="appointments"]','aria-current'),'location','visible appointment tab is active');
+      eq(await page.textContent('#v2-area-current'),'Appointments / Daily Clinic','named current page');
+      const active=await page.locator('[data-area="appointments"]').evaluate(e=>getComputedStyle(e).backgroundColor);
+      const inactive=await page.locator('[data-area="patients"]').evaluate(e=>getComputedStyle(e).backgroundColor);
+      assert(active!==inactive,'active and inactive fills differ');
+      for(const group of classic){
+        await page.locator('[data-area="'+group.key+'"]').click();
+        const drop=page.locator('#v2-area-pages');
+        for(const item of group.pages){
+          const option=drop.locator('[data-area-page="'+item.tab+'"]');
+          eq(await option.count(),1,item.label+' is discoverable');
+          assert((await option.textContent()).includes(item.label),'original label: '+item.label);
+          if(await option.evaluate(e=>e.tagName==='A'))
+            eq(await option.getAttribute('href'),'../index.html?stay=1#tab='+item.tab,'correct Classic path');
+        }
+        eq(await page.getAttribute('[data-area="appointments"]','aria-current'),'location','browsing another dropdown does not change location');
+        await page.keyboard.press('Escape');
+        await page.waitForSelector('#v2-area-pages',{state:'hidden'});
+      }
+      await page.locator('[data-area="appointments"]').click();
+      eq(await clinic.getAttribute('aria-current'),'page','open dropdown marks the exact page');
+      await page.locator('[data-area-page="awaiting"]').click();
+      eq(await page.textContent('#v2-area-current'),'Appointments / Awaiting an appointment','current subpage shown');
+      await page.waitForSelector('details[open] > summary:has-text("Awaiting an appointment")');
+      await page.goBack();
+      eq(await page.textContent('#v2-area-current'),'Appointments / Daily Clinic','back restores location');
+      await page.locator('[data-area="surgical-rotation"]').click();await page.locator('[data-area-page="surgical-rotation"]').click();
+      await page.waitForSelector('[data-care-tab="rotation"][aria-pressed="true"]');
+      eq(await page.getAttribute('[data-area="surgical-rotation"]','aria-current'),'location','rotation highlighted separately');
+      await ctx.close();
+    }
+  });
   await test('Today puts daily work first on mobile and Handover opens the inpatient list directly',async()=>{
     const {page,ctx}=await newPage({viewport:{width:390,height:844},touch:true,mobile:true});await openWs(page);
     eq(await page.textContent('#v2-h1'),'Today','Today heading');

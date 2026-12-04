@@ -117,7 +117,7 @@ window.WSViews2=(()=>{
     const st=Object.assign({tab:'handover'},state||{});
     const body=h('div');
     const tabs=[['handover','Inpatient handover'],['rotation','Surgical rotation'],['complications','Open complications']];
-    const seg=h('div',{class:'v2-seg',role:'group','aria-label':'Clinical care view'},tabs.map(([id,l])=>h('button',{type:'button','aria-pressed':String(st.tab===id),onclick:()=>{st.tab=id;seg.querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',String(tabs[i][0]===id)));draw();}},l)));
+    const seg=h('div',{class:'v2-seg',role:'group','aria-label':'Clinical care view'},tabs.map(([id,l])=>h('button',{type:'button',dataset:{careTab:id},'aria-pressed':String(st.tab===id),onclick:()=>{st.tab=id;seg.querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',String(tabs[i][0]===id)));draw();ctx.navigationChanged();}},l)));
     function draw(){
       if(st.tab==='handover')body.replaceChildren(V.VIEWS.handover(ctx).el);
       else if(st.tab==='rotation')body.replaceChildren(load(h('div'),()=>WSData.rotation(),r=>{

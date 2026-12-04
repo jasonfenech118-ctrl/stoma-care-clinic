@@ -36,6 +36,36 @@
   // Old 2027 V1 links keep working.
   const ALIAS={registry:'patients',holistic:'patient',handover:'care',intelligence:'analytics',service:'analytics',dashboard:'overview'};
   const BOTTOM=['overview','patients','appointments','care'];
+  // Same area names, colours, order and page labels as the Classic tab map.
+  // Destinations without a 2027 workspace explicitly open Classic.
+  const AREAS=[
+    ['today','Today','#6d28d9','overview', [['overview','Today','overview']]],
+    ['calendar','Clinic Calendar','#7c3aed','roster',[
+      ['roster','Monthly Roster','roster',{view:'month'}],['daily-attendance','Daily Attendance'],['attendance-records','Attendance Records'],['cod','Change of Duty']]],
+    ['appointments','Appointments','#2563eb','appointments',[
+      ['appointments','Daily Clinic','appointments'],['staff-audit','Follow-up Planning'],['ot-followup','Overtime Follow-ups'],
+      ['awaiting','Awaiting an appointment','appointments',{section:'awaiting'}],['cancelled','Cancelled appointments','appointments',{section:'cancelled'}]]],
+    ['siting','Siting','#0891b2','care',[
+      ['siting','Siting Session'],['stomaperformed','Performed Stoma'],['nostoma','No Stomas Performed'],['siting-cancelled','Cancelled Stoma Appointments']]],
+    ['handover','Handover','#ea580c','care',[
+      ['handover','Handover','care',{tab:'handover'}],['postop','Postop Discharges'],['snapshots','Archived Handover'],
+      ['complications','Open complications','care',{tab:'complications'}]]],
+    ['ordering','Orders','#b45309','inventory',[
+      ['ordering','Weekly MML','inventory'],['esrf','ESRF'],['printing-press','Printing Press']]],
+    ['surgical-rotation','Surgical Rotation','#6d28d9','care',[
+      ['surgical-rotation','Surgical Rotation','care',{tab:'rotation'}]]],
+    ['patients','Registry','#16a34a','patients',[
+      ['patients','Patient Registry','patients'],['new-patients','New Patients'],['add-patient','Add Patient'],['update-register','Update Register'],
+      ['duplicates','Needs Checking'],['fistulas','Fistulas & Bagging'],['operated-outside-mdh','Operated Outside MDH']]],
+    ['audit','Audit & Reports','#dc2626','analytics',[
+      ['data-analysis','Data Analysis'],['annual-report','Annual Report'],['registry-map','Map'],['dntu-policy','DNTU'],['audit-trail','Audit Trail'],
+      ['analytics','Analytics','analytics']]],
+    ['admin','Administration','#475569','admin',[
+      ['admin','Administration','admin'],['profile','My Profile'],['login-audit','App Access Audit']]]
+  ];
+  const AREA_BY_ROUTE={overview:'today',roster:'calendar',appointments:'appointments',care:'handover',inventory:'ordering',patients:'patients',patient:'patients',analytics:'audit',admin:'admin'};
+  const DEFAULT_PAGE={overview:'overview',roster:'roster',appointments:'appointments',care:'handover',inventory:'ordering',patients:'patients',patient:'patients',analytics:'analytics',admin:'admin'};
+  let areaOpen=null,areaFocus=null;
   let SB=null,user=null,lockedFor='',lastCheck=0,current=null,lastFocus=null;
   const stack=[],pageCache=new Map();
   const status=t=>{$('status').textContent=t||'';};
@@ -65,7 +95,7 @@
     try{WSData.wipe();}catch(e){}
     pageCache.clear();stack.length=0;current=null;user=null;palIndex=null;
     closeOverlays();try{if($('v2-palette').open)$('v2-palette').close();if($('v2-confirm').open)$('v2-confirm').close();}catch(e){}
-    $('workspace').replaceChildren();status('');$('ws-data-note').replaceChildren();$('v2-crumbs').textContent='';$('v2-results').replaceChildren();
+    closeArea();$('workspace').replaceChildren();status('');$('ws-data-note').replaceChildren();$('v2-crumbs').textContent='';$('v2-results').replaceChildren();
     $('ws-user').hidden=true;$('ws-user').textContent='';$('v2-alert-count').hidden=true;
     if(reason==='not-authorised'){
       document.title='Stoma Roster';
@@ -121,7 +151,7 @@
     applyTheme(localTheme());
     const collapsed=localGet('sr2027-collapsed:'+u.id)==='1'&&!matchMedia('(max-width:760px)').matches;
     document.documentElement.classList.toggle('v2-collapsed',collapsed);$('v2-collapse').setAttribute('aria-expanded',String(!collapsed));
-    buildNav();dataNote();
+    buildNav();buildAreaNav();dataNote();
     if(!wired){wired=true;wire();}
     const m=/^#([a-z]+)(?:=(.+))?$/.exec(location.hash);
     history.replaceState(null,'',location.pathname+location.search);
@@ -146,6 +176,7 @@
     open:(id,params)=>open(id,params||{}),
     openPatient:pid=>open('patient',{pid:String(pid)}),
     findPatient:()=>openPalette('patient'),
+    navigationChanged:markAreas,
     openHandover,
     currentUrl,classic:classicUrl,
     get isAdmin(){return isAdminUser(user);},
@@ -197,7 +228,7 @@
     if(el&&el.classList.contains('v2-page'))pageCache.set(current.key,{el,scroll:window.scrollY});
   }
   function show(entry,initial){
-    current=entry;document.documentElement.dataset.workspace=entry.id;closeOverlays();
+    current=entry;document.documentElement.dataset.workspace=entry.id;closeOverlays();closeArea();
     const cached=entry.id==='overview'?null:pageCache.get(entry.key);
     let page;
     if(cached){page=cached.el;$('workspace').replaceChildren(page);requestAnimationFrame(()=>window.scrollTo(0,cached.scroll||0));}
@@ -206,7 +237,7 @@
     $('v2-crumbs').textContent='Workspace / '+(entry.id==='patient'?'Patients / ':'')+title;
     document.title=title+' · Stoma Roster 2027';
     const back=page.querySelector('.v2-back');if(back)back.hidden=!stack.length;
-    markNav(entry.id==='patient'?'patients':entry.id);
+    markNav(entry.id==='patient'?'patients':entry.id);markAreas();
     if(!initial){const h1=page.querySelector('h1');h1.focus({preventScroll:true});}
   }
   function build(entry){
@@ -240,6 +271,69 @@
     else if(!s||!s.ws){stack.length=0;show(entry);}
     else{if(current)stack.push(current);show(entry);}
     const h1=$('workspace').querySelector('h1');if(h1)h1.focus({preventScroll:true});
+  }
+
+  /* ---------- Classic area tabs and their dropdowns ---------- */
+  function activeArea(){
+    const id=current?.id,el=$('workspace');
+    const care=el.querySelector('[data-care-tab][aria-pressed="true"]')?.dataset.careTab||current?.params?.tab;
+    if(id==='care'&&care==='rotation')return ['surgical-rotation','surgical-rotation'];
+    if(id==='care'&&care==='complications')return ['handover','complications'];
+    if(id==='appointments'&&current.params?.section)return ['appointments',current.params.section];
+    return [AREA_BY_ROUTE[id]||'today',DEFAULT_PAGE[id]||'overview'];
+  }
+  function markAreas(){
+    const [active,page]=activeArea(),area=AREAS.find(a=>a[0]===active);
+    const tabs=$('v2-area-tabs');
+    tabs.querySelectorAll('[data-area]').forEach(b=>{
+      if(b.dataset.area===active)b.setAttribute('aria-current','location');else b.removeAttribute('aria-current');
+      if(b.hasAttribute('aria-expanded'))b.setAttribute('aria-expanded',String(b.dataset.area===areaOpen));
+    });
+    $('v2-area-current').textContent=area[1]+(area[4].length===1?'':' / '+(area[4].find(x=>x[0]===page)?.[1]||area[4][0][1]));
+    $('v2-area-pages').querySelectorAll('[data-area-page]').forEach(b=>{
+      if(areaOpen===active&&b.dataset.areaPage===page)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
+    });
+    document.documentElement.style.setProperty('--v2-active-area',area[2]);
+  }
+  function closeArea(ret=false){
+    if(!areaOpen)return false;
+    areaOpen=null;$('v2-area-pages').hidden=true;markAreas();
+    if(ret)areaFocus?.focus();
+    areaFocus=null;
+    return true;
+  }
+  function chooseAreaRoute(route,params){
+    closeArea();
+    if(route==='care'&&params?.tab==='handover')return openHandover();
+    if(route==='care'){
+      const key=keyOf(route,params);pageCache.delete(key);
+      if(current?.key===key)return show(current);
+    }
+    open(route,params||{});
+  }
+  function toggleArea(area,button){
+    const [id,label,color,,pages]=area;
+    if(id==='today'){closeArea();return open('overview',{});}
+    if(areaOpen===id){closeArea(true);return;}
+    closeOverlays();
+    areaOpen=id;areaFocus=button;
+    const drop=$('v2-area-pages');
+    drop.hidden=false;
+    drop.replaceChildren(h('strong',{class:'v2-area-title'},label),h('div',{class:'v2-area-links'},pages.map(([key,label,route,params])=>
+      route?h('button',{type:'button',class:'v2-area-choice',dataset:{areaPage:key},onclick:()=>chooseAreaRoute(route,params)},label)
+        :h('a',{class:'v2-area-choice',dataset:{areaPage:key},href:classicUrl(key)},label,h('span',{class:'v2-classic-tag'},'in Classic')))));
+    markAreas();
+    drop.querySelector('.v2-area-choice')?.focus();
+  }
+  function buildAreaNav(){
+    $('v2-area-tabs').replaceChildren(...AREAS.map(area=>{
+      const [id,label,color,icon]=area;
+      return h('button',{type:'button',class:'v2-area-tab',dataset:{area:id},style:'--area-color:'+color,
+        'aria-expanded':id==='today'?undefined:'false','aria-controls':id==='today'?undefined:'v2-area-pages',
+        onclick:e=>toggleArea(area,e.currentTarget)},I(NAV.find(n=>n.id===icon).icon),h('span',null,label),
+        id==='today'?null:I('chevronDown'));
+    }));
+    markAreas();
   }
 
   /* ---------- navigation: sidebar, bottom bar, More ---------- */
@@ -380,6 +474,7 @@
       else if(e.key==='ArrowUp'){e.preventDefault();if(palItems.length)select((palSel-1+palItems.length)%palItems.length);}
       else if(e.key==='Enter'){e.preventDefault();choose(palSel);}
     });
+    document.addEventListener('click',e=>{if(areaOpen&&!e.target.closest('#v2-area-nav'))closeArea();});
     $('v2-palette-close').addEventListener('click',()=>$('v2-palette').close());
     $('v2-palette').addEventListener('close',()=>{restoreFocus();});
     $('v2-palette').addEventListener('click',e=>{if(e.target===$('v2-palette'))$('v2-palette').close();});
@@ -389,6 +484,7 @@
       if(!user)return;
       if(((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k')||(e.key==='/'&&!typing&&!document.querySelector('dialog[open]'))){e.preventDefault();openPalette();return;}
       if(e.key==='Escape'){
+        if(closeArea(true)){e.preventDefault();return;}
         if($('v2-palette').open){e.preventDefault();$('v2-palette').close();return;}
         if(!$('v2-new-menu').hidden||!$('v2-alerts-drawer').hidden||!$('v2-more').hidden){e.preventDefault();closeOverlays();restoreFocus();return;}
         if(!e.defaultPrevented&&!typing&&!document.querySelector('dialog[open]')&&stack.length)history.back();
