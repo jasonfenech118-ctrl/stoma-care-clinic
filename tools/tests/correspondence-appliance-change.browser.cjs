@@ -77,12 +77,12 @@ const JASON={id:'dd084e24-e851-4243-883d-f6404299585c',email:'jason.test@example
         return{data:{...row,...args.p_payload,parent_id:null,version:(row.version||1)+1,id:args.p_record_id,patient_id:args.p_patient_id,kind:args.p_kind},error:null};};
       return loadClinicalRecords('p2');});
     await page.evaluate(()=>PatientCommunications.open('community','c1'));
-    await page.fill('#pc-form textarea[name=notes]','Edited note before the appliance');
+    await page.fill('#pc-notes-rich','Edited note before the appliance');
     await page.click('#pc-form button:has-text("keep or change")');
     await page.waitForFunction(()=>typeof visitWizard!=='undefined'&&visitWizard&&visitWizard.pending.onDone,null,{timeout:10000});
     await page.click('#mb button:has-text("Keep same appliance")');
     await page.waitForSelector('#pc-form',{timeout:10000});
-    assert.equal(await page.inputValue('#pc-form textarea[name=notes]'),'Edited note before the appliance','typed text kept');n++;
+    assert.equal(await page.textContent('#pc-notes-rich'),'Edited note before the appliance','typed text kept');n++;
     assert.ok(/kept the same/.test(await page.textContent('#pc-appliance-summary')),'choice shown in the form');n++;
     assert.equal((await page.evaluate(()=>window.__DB.clinical_records.length)),0,'nothing saved before the form');n++;
     await page.click('#pc-save');
@@ -97,7 +97,7 @@ const JASON={id:'dd084e24-e851-4243-883d-f6404299585c',email:'jason.test@example
     await page.waitForFunction(()=>typeof visitWizard!=='undefined'&&visitWizard&&visitWizard.pending.onDone,null,{timeout:10000});
     await page.evaluate(()=>{const st=visitWizard.stomas[0];visitWizard.rows[st.uid]={uid:st.uid,code:st.code,short:st.shortLabel||'',stoma_type:st.typeLabel||'',appliances:['Test Corrected Bag'],accessories:[],flange_due:''};return commitVisitFromWizard();});
     await page.waitForSelector('#pc-form',{timeout:10000});
-    await page.fill('#pc-form textarea[name=notes]','Second edit');
+    await page.fill('#pc-notes-rich','Second edit');
     await page.click('#pc-save');
     await page.waitForFunction(()=>window.__DB.clinical_records[0].appliances.some(e=>e.appliances.includes('Test Corrected Bag')),null,{timeout:10000});
     assert.equal(await page.evaluate(()=>window.__DB.clinical_records.filter(r=>r.kind==='appliance').length),1,'one entry, not two');
@@ -110,6 +110,41 @@ const JASON={id:'dd084e24-e851-4243-883d-f6404299585c',email:'jason.test@example
     await page.click('#mb button:has-text("Back to correspondence")');
     await page.waitForSelector('#pc-form',{timeout:10000});n++;
     await page.evaluate(()=>PatientCommunications.cancel());
+    // Bold / italic / underline / colour in the communication text: shown
+    // formatted in the editor, saved as markers, shown formatted afterwards.
+    let saved=null;
+    await page.evaluate(()=>{const rpc=SB.rpc;SB.rpc=async(name,args)=>{if(name==='save_patient_communication')window.__savedNotes=args.p_payload.notes;return rpc(name,args);};});
+    await page.evaluate(()=>PatientCommunications.open('community','c1'));
+    assert.equal(await page.locator('.pc-rich-toolbar .pc-fmt').count(),3,'B I U buttons');
+    assert.equal(await page.locator('.pc-rich-toolbar .pc-swatch').count(),6,'colour swatches');n++;
+    await page.fill('#pc-notes-rich','Plain start ');
+    const sel=async text=>page.evaluate(t=>{const ed=document.getElementById('pc-notes-rich');ed.focus();
+      const walker=document.createTreeWalker(ed,NodeFilter.SHOW_TEXT);let node;while((node=walker.nextNode())){const i=node.nodeValue.indexOf(t);if(i>=0){const r=document.createRange();r.setStart(node,i);r.setEnd(node,i+t.length);const s=getSelection();s.removeAllRanges();s.addRange(r);return true;}}return false;},text);
+    await page.click('#pc-notes-rich');await page.keyboard.press('End');
+    await page.keyboard.type('bold words italic words underlined words red words');
+    assert.ok(await sel('bold words'));await page.click('.pc-rich-toolbar [data-pc-cmd=bold]');
+    assert.ok(await sel('italic words'));await page.click('.pc-rich-toolbar [data-pc-cmd=italic]');
+    assert.ok(await sel('underlined words'));await page.click('.pc-rich-toolbar [data-pc-cmd=underline]');
+    assert.ok(await sel('red words'));await page.click('.pc-rich-toolbar .pc-swatch[aria-label="Red text"]');
+    const store=await page.evaluate(()=>document.querySelector('#pc-form textarea[name=notes]').value);
+    assert.ok(/\*\*bold words\*\*/.test(store),'bold stored: '+store);
+    assert.ok(/(^|[^*])\*italic words\*/.test(store),'italic stored: '+store);
+    assert.ok(/__underlined words__/.test(store),'underline stored: '+store);
+    assert.ok(/\{red\}red words\{\/red\}/.test(store),'colour stored: '+store);n++;
+    assert.ok(!/\*\*|__|\{red\}/.test(await page.textContent('#pc-notes-rich')),'no markers visible in the editor');n++;
+    await page.click('#pc-save');
+    await page.waitForFunction(()=>!!window.__savedNotes,null,{timeout:10000});
+    saved=await page.evaluate(()=>window.__savedNotes);
+    assert.ok(/\*\*bold words\*\*/.test(saved)&&/\{red\}red words\{\/red\}/.test(saved),'saved with formatting');n++;
+    await page.waitForFunction(()=>!document.getElementById('mo')?.classList.contains('open'),null,{timeout:10000});
+    await page.evaluate(()=>{PatientCommunications.focus&&PatientCommunications.focus('c1');});
+    const shown=await page.evaluate(()=>{const n=[...document.querySelectorAll('.pc-notes')].map(x=>x.innerHTML).find(h=>/bold words/.test(h));return n||'';});
+    assert.ok(/<b>bold words<\/b>/.test(shown)&&/<i>italic words<\/i>/.test(shown)&&/<u>underlined words<\/u>/.test(shown)&&/color:\s*#dc2626|rgb\(220, 38, 38\)/.test(shown),'shown formatted: '+shown);n++;
+    // Reopening shows formatting, not markers, and does not count as a change.
+    await page.evaluate(()=>PatientCommunications.open('community','c1'));
+    assert.ok(await page.locator('#pc-notes-rich b').count()>=1,'reopened formatted');
+    page.once('dialog',dl=>{throw new Error('unexpected discard prompt: '+dl.message());});
+    await page.evaluate(()=>PatientCommunications.cancel());n++;
     assert.deepEqual(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'page errors');
     console.log('Correspondence appliance change checks passed ('+n+' assertions)');
   }finally{await browser.close();server.kill();}

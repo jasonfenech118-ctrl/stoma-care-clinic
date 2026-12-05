@@ -531,7 +531,17 @@
       if(tag==='b'||tag==='strong')s+=inner?'**'+inner+'**':'';
       else if(tag==='i'||tag==='em')s+=inner?'*'+inner+'*':'';
       else if(tag==='u')s+=inner?'__'+inner+'__':'';
-      else if(tag==='span'||tag==='font'){const col=colourKeyOf(ch);s+=col?'{'+col+'}'+inner+'{/'+col+'}':inner;}
+      else if(tag==='span'||tag==='font'){
+        // Chrome's styleWithCSS writes bold/italic/underline as span styles, not
+        // tags: read those too, or the formatting is silently lost on save.
+        let out=inner;const st=ch.style||{};
+        if(out){
+          if(/^(bold|[6-9]00)$/.test(String(st.fontWeight||'')))out='**'+out+'**';
+          if(String(st.fontStyle||'')==='italic')out='*'+out+'*';
+          if(/underline/.test(String(st.textDecoration||st.textDecorationLine||'')))out='__'+out+'__';
+          const col=colourKeyOf(ch);if(col)out='{'+col+'}'+out+'{/'+col+'}';
+        }
+        s+=out;}
       else if(tag==='div'||tag==='p'||tag==='li'){if(s&&!s.endsWith('\n'))s+='\n';s+=inner;}
       else s+=inner;
     });return s;};

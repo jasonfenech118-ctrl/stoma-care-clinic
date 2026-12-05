@@ -85,7 +85,7 @@
       ${record.service ? `<div><strong>Community service:</strong> ${esc(record.service)}</div>` : ''}
       <div><strong>Contact:</strong> ${esc(record.contact_name)}</div>
       <div><strong>Subject:</strong> ${esc(record.subject)}</div>
-      <div class="pc-notes">${esc(record.notes)}</div>
+      <div class="pc-notes">${richNotes(record.notes)}</div>
       ${record.followup_action || record.followup_date ? `<div class="pc-followup"><strong>Follow-up:</strong> ${esc(record.followup_action)}${record.followup_date ? ' · ' + esc(date(record.followup_date)) : ''}</div>` : ''}
     </div>`;
   }
@@ -249,8 +249,67 @@
   function optionHTML(values, selected, labels) {
     return values.map(v => `<option value="${esc(v)}"${v === selected ? ' selected' : ''}>${esc(labels ? labels(v) : v)}</option>`).join('');
   }
+  // ── Formatting for the communication text ───────────────────────────────
+  // Same storage as the visit review: **bold**, *italic*, __underline__ and
+  // {red}…{/red} markers, so the profile table, Holistic summary and exports
+  // read it the same way. The editor shows the formatting, never the markers.
+  const NOTE_COLOURS = {red: '#dc2626', orange: '#d97706', green: '#16a34a', blue: '#2563eb', purple: '#7c3aed'};
+  function markersHTML(text) {
+    const V = global.VisitStomaReview;
+    if (V && V.markersToHtml) return V.markersToHtml(text || '');
+    return esc(text || '').replace(/\n/g, '<br>');
+  }
+  function richNotes(text) {return markersHTML(text);}
+  function richToolbarHTML() {
+    const btn = (cmd, label, title) => `<button type="button" class="pc-fmt" data-pc-cmd="${cmd}" title="${title}" aria-label="${title}" onmousedown="event.preventDefault()" onclick="PatientCommunications.format('${cmd}')">${label}</button>`;
+    const swatch = (key, hex, name) => `<button type="button" class="pc-swatch" style="--sw:${hex}" title="${name} text" aria-label="${name} text" onmousedown="event.preventDefault()" onclick="PatientCommunications.colour('${key}')"></button>`;
+    return `<div class="pc-rich-toolbar" role="toolbar" aria-label="Text formatting">${btn('bold', '<b>B</b>', 'Bold')}${btn('italic', '<i>I</i>', 'Italic')}${btn('underline', '<u>U</u>', 'Underline')}
+      <span class="pc-swatches" aria-label="Font colour"><span class="pc-sw-cap">Colour</span>${swatch('', '#172b4d', 'Normal (black)')}${Object.entries(NOTE_COLOURS).map(([k, h]) => swatch(k, h, k.charAt(0).toUpperCase() + k.slice(1))).join('')}</span></div>`;
+  }
+  function richEditor() {return global.document.getElementById('pc-notes-rich');}
+  function syncNotes() {
+    const ed = richEditor(), store = global.document.querySelector('#pc-form textarea[name="notes"]');
+    const V = global.VisitStomaReview;
+    if (!ed || !store) return;
+    store.value = V && V.htmlToMarkers ? V.htmlToMarkers(ed) : (ed.innerText || '');
+    toolbarState();
+  }
+  function toolbarState() {
+    const doc = global.document;
+    ['bold', 'italic', 'underline'].forEach(cmd => {
+      const b = doc.querySelector('.pc-rich-toolbar [data-pc-cmd="' + cmd + '"]');
+      let on = false;try {on = doc.queryCommandState(cmd);} catch (_) {}
+      if (b) b.classList.toggle('is-active', !!on);
+    });
+  }
+  function format(cmd) {
+    const ed = richEditor();if (!ed) return;
+    ed.focus();
+    // Tags (<b>, <i>, <u>), not CSS spans: they are what the marker store reads.
+    try {global.document.execCommand('styleWithCSS', false, false);} catch (_) {}
+    try {global.document.execCommand(cmd);} catch (_) {}
+    syncNotes();
+  }
+  // Pasted text arrives plain, so formatting from an email cannot sneak in
+  // unseen; format it here with the buttons.
+  function pastePlain(e) {
+    const text = e.clipboardData && e.clipboardData.getData('text/plain');
+    if (text == null) return;
+    e.preventDefault();
+    try {global.document.execCommand('insertText', false, text);} catch (_) {}
+    syncNotes();
+  }
+  function colour(key) {
+    const ed = richEditor();if (!ed) return;
+    ed.focus();
+    try {global.document.execCommand('styleWithCSS', false, false);} catch (_) {}
+    try {global.document.execCommand('foreColor', false, NOTE_COLOURS[key] || '#172b4d');} catch (_) {}
+    syncNotes();
+  }
   function formValues() {
     const form = global.document.getElementById('pc-form');
+    // Auto-correct and Proofread edit the editor directly: read it every time.
+    if (form && richEditor()) {const V = global.VisitStomaReview, store = form.elements.namedItem('notes');if (store && V && V.htmlToMarkers) store.value = V.htmlToMarkers(richEditor());}
     return form ? Object.fromEntries(fields.map(f => [f, f === 'reminder_enabled' ? form.elements.namedItem(f).checked : String(form.elements.namedItem(f)?.value || '').trim()])) : null;
   }
   function guard() {
@@ -285,7 +344,9 @@
         <div class="row2"><label>${meta.contact}<input name="contact_name" value="${esc(values.contact_name)}" maxlength="200" required></label>${meta.service ? `<label>Community service / organisation<input name="service" value="${esc(values.service)}" placeholder="e.g. Community nursing, GP, care home" maxlength="200" required></label>` : '<input type="hidden" name="service" value="">'}</div>
         ${!record && !parentId ? `<fieldset class="pc-episode-choice" id="pc-episode-choice"${episodeChoiceHTML(values.communication_date) ? '' : ' hidden'}>${episodeChoiceHTML(values.communication_date)}</fieldset>` : ''}
         <label>Subject<input name="subject" value="${esc(values.subject)}" maxlength="200" required></label>
-        <label>Communication / advice / outcome<textarea name="notes" rows="4" maxlength="20000" required>${esc(values.notes)}</textarea></label>
+        <div class="pc-rich-field"><span class="pc-rich-label">Communication / advice / outcome</span>${richToolbarHTML()}
+          <div class="pc-rich" id="pc-notes-rich" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Communication / advice / outcome" spellcheck="true" data-placeholder="What was said, advised and agreed…" oninput="PatientCommunications.syncNotes()" onpaste="PatientCommunications.pastePlain(event)" onkeyup="PatientCommunications.toolbarState()" onmouseup="PatientCommunications.toolbarState()">${markersHTML(values.notes)}</div>
+          <textarea name="notes" class="pc-notes-store" hidden maxlength="20000" aria-hidden="true" tabindex="-1">${esc(values.notes)}</textarea></div>
         ${typeof global.openCorrespondenceApplianceFor === 'function' ? `<fieldset class="pc-reminder-fields pc-appliance-fields"><legend>🩹 Appliance</legend><div id="pc-appliance-summary" class="pc-hint">No appliance recorded with this communication.</div><button type="button" class="psm-btn" onclick="PatientCommunications.pickAppliance()">🩹 Appliance: keep or change</button> <button type="button" class="psm-btn" id="pc-appliance-clear" style="display:none" onclick="PatientCommunications.clearAppliance()">Undo this choice</button></fieldset>` : ''}
         <label>Issue status<select name="status" onchange="PatientCommunications.syncReminder()"${correction ? ' disabled' : ''}>${optionHTML(statuses, values.status, statusLabel)}</select></label>
         <fieldset class="pc-reminder-fields"><legend>${icon('clock')} Reminder</legend><label class="pc-check"><input type="checkbox" name="reminder_enabled"${values.reminder_enabled ? ' checked' : ''} onchange="PatientCommunications.syncReminder()"> Set a reminder for this issue</label>
@@ -319,6 +380,7 @@
     open(stash.kind, stash.recordId, stash.recordId ? null : stash.parentId);
     const form = global.document.getElementById('pc-form');if (!form || !editor) return;
     fields.forEach(f => {const el = form.elements.namedItem(f);if (!el) return;if (f === 'reminder_enabled') el.checked = !!stash.values[f];else el.value = stash.values[f] == null ? '' : stash.values[f];});
+    {const ed = richEditor();if (ed) ed.innerHTML = markersHTML(stash.values.notes || '');}
     if (stash.episodeMode) {const r = form.querySelector('input[name="episode_mode"][value="' + stash.episodeMode + '"]');if (r) r.checked = true;}
     syncReminder();
     editor.baseline = stash.baseline;editor.requestId = stash.requestId;editor.appliance = stash.appliance || [];
@@ -436,5 +498,5 @@
     const rows = (result.items || []).filter(r => !kind || r.kind === kind);
     return rows.length ? rows.map(r => `<div class="rem-row clinical-reminder-row pc-bell-reminder"><div class="clinical-reminder-copy"><div class="clinical-reminder-heading">${esc([r.patient?.first_name, r.patient?.surname].filter(Boolean).join(' ') || 'Patient')} · ${esc(r.patient?.id_card)}</div><div class="clinical-reminder-meta">${esc(kinds[r.kind].label)} · ${esc(r.followup_date < (result.today || localNow().communication_date) ? 'Overdue' : 'Due today')} · ${esc(date(r.followup_date))}</div><strong>${esc(r.subject)}</strong><div class="pc-notes">${esc(r.followup_action)}</div></div><div class="clinical-reminder-actions"><button type="button" class="ncb-btn" onclick="openCommunicationReminder('${esc(r.patient_id)}','${esc(r.id)}')">Open issue</button></div></div>`).join('') : '<div class="rem-empty">No due communication reminders.</div>';
   }
-  global.PatientCommunications = {historyRows:()=>state.rows.map(r=>({...r})),admissionAt,saveEpisodeChoice,setEpisodeMode,syncEpisodeChoice,startNew,remindOpen,addToOpen,closeOpen,newAnyway,cancelNew,load, retry, actionsHTML, historyHTML, openDoctors, open, cancel, save, syncReminder, setResolved, pickAppliance, clearAppliance, focus, toggleIssue, sectionToggle, loadReminders, remindersHTML};
+  global.PatientCommunications = {historyRows:()=>state.rows.map(r=>({...r})),admissionAt,saveEpisodeChoice,setEpisodeMode,syncEpisodeChoice,startNew,remindOpen,addToOpen,closeOpen,newAnyway,cancelNew,load, retry, actionsHTML, historyHTML, openDoctors, open, cancel, save, syncReminder, setResolved, pickAppliance, clearAppliance, focus, format, colour, syncNotes, toolbarState, pastePlain, toggleIssue, sectionToggle, loadReminders, remindersHTML};
 })(window);
