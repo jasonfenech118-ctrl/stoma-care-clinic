@@ -52,8 +52,9 @@ const JASON={id:'dd084e24-e851-4243-883d-f6404299585c',email:'jason.test@example
     assert.equal(rec.appliances[0].communication_id,'c1');assert.deepEqual(rec.appliances[0].appliances,['Test New Bag']);n++;
     // History: current appliance is the new one, marked as from correspondence.
     await page.waitForFunction(()=>{const h=stomaApplianceHistory(clrState.patient,clrState.rows,clrState.appts);const first=[...h.values()][0];return first&&first[0]&&first[0].source==='correspondence';},null,{timeout:10000});
-    const latest=await page.evaluate(()=>{const h=stomaApplianceHistory(clrState.patient,clrState.rows,clrState.appts);const e=[...h.values()][0][0];return{a:e.appliances,acc:e.accessories,added:e.added,stopped:e.stopped};});
-    assert.deepEqual(latest.a,['Test New Bag']);assert.deepEqual(latest.stopped,['Test Old Bag']);n++;
+    const latest=await page.evaluate(()=>{const h=stomaApplianceHistory(clrState.patient,clrState.rows,clrState.appts);const e=[...h.values()][0][0];return{a:e.appliances,acc:e.accessories,added:e.added,stopped:e.stopped,was:e.was};});
+    // A replaced appliance is a change, not "no longer needed"; it stays under Before.
+    assert.deepEqual(latest.a,['Test New Bag']);assert.deepEqual(latest.stopped,[]);assert.deepEqual(latest.was,['Test Old Bag']);n++;
     assert.ok(/Correspondence/.test(await page.evaluate(()=>appliancesPanelHTML(clrState.patient))),'history says Correspondence');n++;
     // Shown inside the correspondence.
     assert.ok(/Test New Bag/.test(await page.evaluate(()=>correspondenceApplianceHTML('c1'))),'listed in the correspondence');n++;
@@ -63,7 +64,7 @@ const JASON={id:'dd084e24-e851-4243-883d-f6404299585c',email:'jason.test@example
     await page.waitForFunction(()=>[...document.querySelectorAll('.pd-pathway-table tr')].some(tr=>/Correspondence/.test(tr.cells[0]?.innerText||'')&&/Now using:.*Test New Bag/.test(tr.innerText)),null,{timeout:10000});n++;
     // …in the same Appliance change box as a ward change.
     {const txt=await page.evaluate(()=>[...document.querySelectorAll('.pd-pathway-table tr')].find(tr=>/Correspondence/.test(tr.cells[0]?.innerText||'')).innerText);
-      assert.match(txt,/APPLIANCE CHANGE|Appliance change/i);assert.match(txt,/Before: Test Old Bag/);assert.match(txt,/No longer needed: Test Old Bag/);assert.match(txt,/Now using: Test New Bag new, Test Seal new/);n++;}
+      assert.match(txt,/APPLIANCE CHANGE|Appliance change/i);assert.match(txt,/Before: Test Old Bag/);assert.doesNotMatch(txt,/No longer needed/,"a swapped appliance is a change, not no longer needed");assert.match(txt,/Now using: Test New Bag new, Test Seal new/);n++;}
     // …with its episode code under "Correspondence", like the other rows.
     assert.ok(await page.evaluate(()=>[...document.querySelectorAll('.pd-pathway-table tr')].some(tr=>/Correspondence/.test(tr.cells[0]?.innerText||'')&&/EP\d+-9000002T-\d+-CC/.test(tr.cells[0].innerText))),'correspondence row shows its episode code');n++;
     // The next clinic visit's appliance step starts from the new appliance.

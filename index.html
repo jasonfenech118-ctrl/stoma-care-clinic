@@ -21,7 +21,7 @@
 <link rel="stylesheet" href="assets/research-workspace.css?v=2026.12.02-966"/>
 <script src="assets/leave-hours.js?v=2026.10.29-661"></script>
 <script src="assets/daily-attendance.js?v=2026.11.26-857"></script>
-<link rel="stylesheet" href="assets/manual.css?v=2026.12.05-980"/>
+<link rel="stylesheet" href="assets/manual.css?v=2026.12.05-981"/>
 <link rel="stylesheet" href="assets/account.css?v=2026.11.01-691">
 <script src="assets/app-access.js?v=2026.10.18-579"></script>
 <script src="assets/update-register.js?v=2026.11.28-934"></script>
@@ -29,7 +29,7 @@
 <script src="assets/account.js?v=2026.12.03-968"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.11.21-834"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.05-980"></script>
+<script src="assets/manual.js?v=2026.12.05-981"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.10.10-504"/>
 <script src="assets/audit-restore.js?v=2026.10.10-504"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -4228,7 +4228,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.05-980';
+const APP_BUILD='2026.12.05-981';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -20317,7 +20317,8 @@ function applianceChangeDigest(changes){
 function applianceChangeParts(c){
   const lc=x=>String(x).toLowerCase(),now=(c.appliances||[]).concat(c.accessories||[]).filter(x=>x&&x!=='None');
   const added=(c.added||[]).filter(x=>x&&x!=='None'),stopped=(c.stopped||[]).filter(x=>x&&x!=='None');
-  const before=c.first?[]:now.filter(x=>!added.some(a=>lc(a)===lc(x))).concat(stopped);
+  // Before is everything that was on the stoma, replaced items included.
+  const before=c.first?[]:(Array.isArray(c.was)?c.was.filter(x=>x&&x!=='None'):now.filter(x=>!added.some(a=>lc(a)===lc(x))).concat(stopped));
   return {now,added,stopped,before,first:!!c.first};
 }
 function applianceChangeSectionHTML(changes,meta){
@@ -20370,7 +20371,7 @@ function patientDashboardHistoryHTML(){
           if(!e.first&&!e.added.length&&!e.stopped.length)return;
           applianceChanges.push({date:d,nurseKey:normNurse(e.by),by:e.by||'',ward:e.ward||'',first:!!e.first,episode_id:e.episode_id||null,
             stomaLabel:(()=>{try{const x=patientStomaList(p).find(z=>z.uid===uid);return x?stomaTitle(x)+' · '+prettyStomaType(x.type||'Stoma'):'';}catch(_){return '';}})(),
-            added:(e.added||[]).slice(),stopped:(e.stopped||[]).slice(),appliances:(e.appliances||[]).slice(),accessories:(e.accessories||[]).slice(),time:e.time||'',order:e.order,linked});
+            added:(e.added||[]).slice(),stopped:(e.stopped||[]).slice(),was:(e.was||[]).slice(),appliances:(e.appliances||[]).slice(),accessories:(e.accessories||[]).slice(),time:e.time||'',order:e.order,linked});
         }else if(e.source==='followup'&&e.stopped&&e.stopped.length){
           const arr=followupStoppedByDate.get(d)||[];e.stopped.forEach(x=>{if(x&&x!=='None'&&!arr.includes(x))arr.push(x);});followupStoppedByDate.set(d,arr);
         }
@@ -20461,7 +20462,7 @@ function patientDashboardHistoryHTML(){
   const corrChanges=id=>{const out=[];corrHist.forEach((list,uid)=>list.forEach(e=>{if(e.source!=='correspondence'||String(e.communication_id||'')!==String(id))return;
     const st=(()=>{try{return patientStomaList(p).find(z=>z.uid===uid);}catch(_){return null;}})();
     out.push({...e,stomaLabel:st?stomaTitle(st)+' · '+prettyStomaType(st.type||'Stoma'):'',
-      added:e.added||[],stopped:e.stopped||[],first:!!e.first});}));
+      added:e.added||[],stopped:e.stopped||[],was:e.was||[],first:!!e.first});}));
     return out;};
   const corrSection=list=>{const byKey=new Map();list.forEach(c=>{const k=(c.date||'')+'|'+(c.by||'');if(!byKey.has(k))byKey.set(k,[]);byKey.get(k).push(c);});
     return [...byKey.values()].map(g=>{const changed=g.filter(c=>c.first||c.added.length||c.stopped.length),kept=g.filter(c=>!(c.first||c.added.length||c.stopped.length));
@@ -21642,6 +21643,18 @@ function applianceEventsByStomaType(){
   });
   return groups;
 }
+/* "No longer needed" is for something taken away, not something swapped. An
+   appliance replaced by another (Salts XNL1352 → XND1352) is a change: it shows
+   under Before and the new one is marked new. An unticked accessory, or an
+   appliance dropped with nothing in its place, is no longer needed. */
+function applianceStoppedItems(prev,e){
+  const lc=x=>String(x||'').trim().toLowerCase();
+  const nowAppl=(e.appliances||[]),wasAppl=(prev.appliances||[]);
+  const nowAll=nowAppl.concat(e.accessories||[]);
+  const gone=list=>(list||[]).filter(w=>w&&w!=='None'&&!nowAll.some(n=>lc(n)===lc(w)));
+  const replaced=nowAppl.some(n=>!wasAppl.some(w=>lc(w)===lc(n)));
+  return (replaced?[]:gone(wasAppl)).concat(gone(prev.accessories));
+}
 /* One stoma's changes, newest first, each read against the one before it so the
    history says what actually changed rather than repeating the same list. */
 function applianceEventsForStoma(groups,stomaTitle,includeUnassigned){
@@ -21655,7 +21668,7 @@ function applianceEventsForStoma(groups,stomaTitle,includeUnassigned){
     const was=prev?prev.appliances.concat(prev.accessories):[];
     return {...e,first:!prev,
       added:prev?now.filter(n=>!was.some(w=>lc(w)===lc(n))):now.slice(),
-      stopped:prev?was.filter(w=>!now.some(n=>lc(n)===lc(w))):[]};
+      stopped:prev?applianceStoppedItems(prev,e):[],was:was.slice()};
   });
 }
 function applianceEventRowHTML(e){
@@ -21777,7 +21790,7 @@ function stomaApplianceHistory(pat,records=[],appointments=[]){
     entries.sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))||String(b.time).localeCompare(String(a.time))||b.order-a.order);
     groups.set(key,entries.map((e,i)=>{
       const prev=entries[i+1],now=e.appliances.concat(e.accessories),was=prev?prev.appliances.concat(prev.accessories):[];
-      return {...e,first:!prev,added:now.filter(n=>!was.some(w=>lc(w)===lc(n))),stopped:was.filter(w=>!now.some(n=>lc(n)===lc(w)))};
+      return {...e,first:!prev,added:now.filter(n=>!was.some(w=>lc(w)===lc(n))),stopped:prev?applianceStoppedItems(prev,e):[],was:was.slice()};
     }));
   });
   return groups;
