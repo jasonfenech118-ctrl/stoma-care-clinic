@@ -21,7 +21,7 @@
 <link rel="stylesheet" href="assets/research-workspace.css?v=2026.12.02-966"/>
 <script src="assets/leave-hours.js?v=2026.10.29-661"></script>
 <script src="assets/daily-attendance.js?v=2026.11.26-857"></script>
-<link rel="stylesheet" href="assets/manual.css?v=2026.12.04-971"/>
+<link rel="stylesheet" href="assets/manual.css?v=2026.12.05-972"/>
 <link rel="stylesheet" href="assets/account.css?v=2026.11.01-691">
 <script src="assets/app-access.js?v=2026.10.18-579"></script>
 <script src="assets/update-register.js?v=2026.11.28-934"></script>
@@ -29,7 +29,7 @@
 <script src="assets/account.js?v=2026.12.03-968"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.11.21-834"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.04-971"></script>
+<script src="assets/manual.js?v=2026.12.05-972"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.10.10-504"/>
 <script src="assets/audit-restore.js?v=2026.10.10-504"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.11.26-895"/>
@@ -40,7 +40,7 @@
 <script defer src="assets/holistic-summary-next.js?v=2026.12.02-966"></script>
 <script defer src="assets/research-workspace.js?v=2026.12.02-966"></script>
 <script defer src="assets/poyc16.js?v=2026.11.28-926"></script>
-<script defer src="assets/patient-communications.js?v=2026.11.26-895"></script>
+<script defer src="assets/patient-communications.js?v=2026.12.05-972"></script>
 <link rel="stylesheet" href="assets/patient-images.css?v=2026.11.26-891"/>
 <script defer src="assets/patient-images.js?v=2026.12.02-959"></script>
 <link rel="stylesheet" href="assets/email-correspondence.css?v=2026.11.27-898"/>
@@ -4224,7 +4224,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.04-971';
+const APP_BUILD='2026.12.05-972';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -7953,6 +7953,13 @@ async function openVisitApplianceWizard(pending,patient){
                   carriedFrom:e?(String(e.changed_on||'')!==TODAY?(e.changed_on||null):null)
                     :((!own||!(own.appliances?.length||own.accessories?.length))&&p?p.appt_date:null)};
   });
+  // A newer change recorded from a correspondence is what the stoma has now.
+  try{if(clrState.patient&&String(clrState.patient.id)===String(pending.patientId))
+    (clrState.rows||[]).filter(r=>r.kind==='appliance').forEach(r=>parseEpisodeApplianceRows(r).forEach(c=>{
+      const uid=c.stoma_uid,d=c.changed_on||r.record_date||'';if(!uid||!prev[uid]||epPrev[uid]||(pending.apptId&&mine[uid]&&(mine[uid].appliances?.length||mine[uid].accessories?.length)))return;
+      const was=previous[uid]&&previous[uid].appt_date||'';const seen=prev[uid].corrDate||was;
+      if(d>=seen)prev[uid]={appliances:c.appliances.slice(),accessories:c.accessories.slice(),flange_due:c.flange_due||'',carriedFrom:d!==TODAY?d:null,corrDate:d};
+    }));}catch(_){}
   visitWizard={pending,patient,stomas:list,prev,rows:{},chosen:null,step:'stoma',system:'',work:{appliances:[],accessories:[],flange_due:'',carriedFrom:null}};
   // Rows already recorded on this appointment stay editable / kept.
   Object.keys(mine).forEach(uid=>{const st=list.find(x=>x.uid===uid);if(st&&(mine[uid].appliances?.length||mine[uid].accessories?.length))
@@ -8080,7 +8087,7 @@ function renderVisitStep(){
   const st=visitStoma(w.chosen)||{code:'S?',typeLabel:'Stoma',meta:'',uid:'unassigned'};
   const banner=visitStomaBannerHTML(st);
   const carry=w.work.carriedFrom?`<div class="vw-carry">Carried over from the visit on <strong>${htmlSafe(fmtShortDate(w.work.carriedFrom))}</strong> — change only what changed.</div>`:'';
-  const backLabel=(w.stomas.length>1)?'Back':(w.pending.mode==='encounter'?'Back to encounter':'Back to appointment');
+  const backLabel=(w.stomas.length>1)?'Back':(w.pending.mode==='encounter'?'Back to encounter':w.pending.mode==='correspondence'?'Back to correspondence':'Back to appointment');
   let body='', title='', foot=`<button class="btn-save" onclick="visitNext()">Next</button>`;
   if(w.step==='choice'){
     title='Current appliance';
@@ -8249,7 +8256,7 @@ async function visitBackToAppointment(){
   if(!visitWizard)return;
   const pending=visitWizard.pending;
   visitWizard=null;
-  if(pending&&(pending.mode==='episode'||pending.mode==='encounter')){closeModal();return;}
+  if(pending&&(pending.mode==='episode'||pending.mode==='encounter'||pending.mode==='correspondence')){closeModal();return;}
   esPickerSkipFor=String(pending.apptId);
   await openOutcomeFollowupModal(pending.apptId,pending.status,{keepDraft:true});
   restoreOutcomeForm(pending);
@@ -8269,6 +8276,7 @@ async function commitVisitFromWizard(){
   const pending=w.pending;
   visitWizard=null;
   if(pending&&pending.mode==='episode'){await commitEpisodeAppliances(pending,rows);return;}
+  if(pending&&pending.mode==='correspondence'){await commitCorrespondenceAppliances(pending,rows);return;}
   // From an encounter: hand the pick back; the encounter saves it.
   if(pending&&pending.mode==='encounter'){closeModal();if(rows[0]&&typeof pending.onDone==='function')pending.onDone({...rows[0],system:w.system});return;}
   // Appliance recorded from Clinical review: keep the rows and land on Follow-up
@@ -8343,6 +8351,44 @@ async function currentInpatientEpisode(pid){
    mirrored into the handover note so the printed sheet carries the same words.
    Setting the same stoma again on the same day replaces that day's entry rather
    than stacking a second one. */
+/* An appliance changed from a correspondence (e.g. a phone call or email about
+   leakages): saved as a dated appliance entry, one per stoma, linked to that
+   correspondence, so the stoma's appliance history and "current appliance"
+   follow it. No clinic visit or admission is created. */
+async function openCorrespondenceAppliance(issueId,code,subject){
+  const pid=clrState.patient&&clrState.patient.id;if(!pid){alert('Open the patient first.');return;}
+  const{data,error}=await SB.from('patients').select('*').eq('id',pid).maybeSingle();
+  if(error||!data){alert('Could not open this patient: '+(error?error.message:'not found'));return;}
+  await openVisitApplianceWizard({patientId:pid,apptId:null,date:TODAY,slot:'',mode:'correspondence',communicationId:issueId,code:code||'',subject:subject||''},data);
+}
+// The appliance changes made from one correspondence, shown inside it.
+function correspondenceApplianceHTML(issueId){
+  const list=[];
+  (clrState.rows||[]).filter(r=>r.kind==='appliance').forEach(r=>parseEpisodeApplianceRows(r).forEach(e=>{
+    if(issueId&&String(e.communication_id||'')===String(issueId))list.push(e);}));
+  if(!list.length)return '';
+  list.sort((a,b)=>String(b.changed_at).localeCompare(String(a.changed_at)));
+  return '<div class="pc-appliance-changes"><div class="pc-contact-heading">Appliance</div>'+list.map(e=>`<div class="pc-hint">${htmlSafe(fmtShortDate(e.changed_on))} · ${htmlSafe(e.stoma_short||e.stoma_code||e.stoma_type||'Stoma')}: ${htmlSafe([...e.appliances,...e.accessories].filter(n=>n&&n!=='None').join(', ')||'none')}${e.kept?' · kept the same':' · changed'}${e.changed_by?' · '+htmlSafe(e.changed_by):''}</div>`).join('')+'</div>';
+}
+async function commitCorrespondenceAppliances(pending,rows){
+  if(!rows.length){closeModal();return;}
+  const who=await getCurrentUserForAudit();const changedAt=new Date().toISOString();
+  const entries=rows.map(r=>({stoma_uid:r.uid||'',stoma_code:r.code||'',stoma_short:r.short||'',stoma_type:r.stoma_type||'',
+    appliances:r.appliances||[],accessories:r.accessories||[],flange_due:r.flange_due||'',changed_on:TODAY,changed_at:changedAt,
+    changed_by:(who&&who.name)||'',source:'correspondence',communication_id:pending.communicationId||'',ref:pending.code||'',...(r.kept?{kept:true}:{})}));
+  const names=a=>[...new Set(entries.flatMap(e=>e[a]))].filter(n=>n&&n!=='None').join(', ');
+  const rec={patient_id:pending.patientId,kind:'appliance',title:names('appliances')||null,detail:names('accessories')||null,
+    record_date:TODAY,is_current:false,appliances:entries,created_by:(who&&who.name)||null,
+    notes:'Changed from correspondence'+(pending.subject?' “'+pending.subject+'”':'')+(pending.code?' '+pending.code:'')};
+  const{error}=await SB.from('clinical_records').insert([rec]);
+  if(error){alert('Could not save the appliance change: '+error.message);return;}
+  try{logAudit({action:'update',entity:'patient',entity_id:pending.patientId,patient_id:pending.patientId,
+    summary:'Appliance '+(rows.every(r=>r.kept)?'kept the same':'changed')+' from correspondence'+(pending.code?' '+pending.code:'')+' — '+entries.map(e=>(e.stoma_short||e.stoma_code||'Stoma')+': '+[...e.appliances,...e.accessories].join(', ')).join('; ')});}catch(e){}
+  closeModal();
+  try{await loadClinicalRecords(pending.patientId);}catch(e){}
+  try{renderAppliancesPanel();}catch(e){}try{renderStomasPanel();}catch(e){}
+  try{if(typeof openPatientRecord==='function'&&document.getElementById('page-patient-record')?.classList.contains('active'))await openPatientRecord(pending.patientId);}catch(e){}
+}
 async function commitEpisodeAppliances(pending,rows){
   if(!rows.length){closeModal();return;}
   const who=await getCurrentUserForAudit();
@@ -12153,7 +12199,7 @@ function admSavedAppliancesHTML(pat,records,appointments){
   const entryHTML=(label,event)=>`<div class="psm-card" style="margin:8px 0;">
     <div style="font-weight:700;">${htmlSafe(label)}</div>
     ${event?(event.appliances.length||event.accessories.length?`<div style="margin-top:6px;">${appliancePillsHTML(event.appliances,event.accessories)}</div>`:'<div class="clr-empty">No appliance or accessory selected in the latest entry.</div>'):'<div class="clr-empty">No appliance recorded for this stoma yet.</div>'}
-    ${event?.date?`<div style="font-size:11px;color:var(--muted);margin-top:5px;">Latest recorded ${htmlSafe(fmtShortDate(event.date))} · ${event.source==='followup'?'Clinic':'Ward'}</div>`:''}
+    ${event?.date?`<div style="font-size:11px;color:var(--muted);margin-top:5px;">Latest recorded ${htmlSafe(fmtShortDate(event.date))} · ${event.source==='followup'?'Clinic':event.source==='correspondence'?'Correspondence':'Ward'}</div>`:''}
   </div>`;
   const rows=present.map(st=>entryHTML(stomaTitle(st)+(st.type?' · '+prettyStomaType(st.type):''),history.get(st.uid)?.[0]));
   const unassigned=history.get('__unassigned__')?.[0];
@@ -21469,6 +21515,9 @@ function applianceTimelineByStomaType(){
   // A single appliance record (e.g. filled in from the old register): its title
   // holds the appliances, its detail the accessories.
   (clrState.rows||[]).filter(r=>r.kind==='appliance').forEach(r=>{
+    const crows=parseEpisodeApplianceRows(r);
+    if(crows.length){crows.forEach(a=>{const d=a.changed_on||r.record_date||null,tk=_normType(a.stoma_type)||'__unassigned__';
+      a.appliances.forEach(n=>add(tk,n,'appliance',d,d,false,'followup'));a.accessories.forEach(n=>add(tk,n,'accessory',d,d,false,'followup'));});return;}
     parseNameList(r.title).forEach(n=>add('__unassigned__',n,'appliance',r.record_date,r.is_current?null:r.record_date,!!r.is_current,'inpatient'));
     parseNameList(r.detail).forEach(n=>add('__unassigned__',n,'accessory',r.record_date,r.is_current?null:r.record_date,!!r.is_current,'inpatient'));});
   (clrState.appts||[]).filter(a=>a.status==='attended').forEach(v=>{
@@ -21509,9 +21558,12 @@ function applianceEventsByStomaType(){
     });
   });
   // An appliance typed straight onto the record is a change too, not a stray note.
-  (clrState.rows||[]).filter(r=>r.kind==='appliance').forEach(r=>
+  (clrState.rows||[]).filter(r=>r.kind==='appliance').forEach(r=>{
+    const crows=parseEpisodeApplianceRows(r);
+    if(crows.length){crows.forEach(a=>push(_normType(a.stoma_type)||'__unassigned__',{date:a.changed_on||r.record_date||null,source:'correspondence',ward:'',
+      by:a.changed_by||'',flange_due:a.flange_due||'',ref:a.ref||'',appliances:a.appliances.slice(),accessories:a.accessories.slice()}));return;}
     push('__unassigned__',{date:r.record_date||null,source:'inpatient',ward:'',by:'',
-      flange_due:'',ref:'',appliances:parseNameList(r.title),accessories:[]}));
+      flange_due:'',ref:'',appliances:parseNameList(r.title),accessories:[]});});
   (clrState.appts||[]).filter(a=>a.status==='attended').forEach(v=>{
     const d=v.appt_date||null;
     let rows=v.stoma_appliances; if(typeof rows==='string'){try{rows=JSON.parse(rows);}catch(_){rows=null;}}
@@ -21550,7 +21602,7 @@ function applianceEventRowHTML(e){
     .concat(e.accessories.map(n=>pill(n,'accessory'))).join('');
   const where=e.source==='inpatient'
     ? 'Inpatient'+(e.ward?' · '+htmlSafe(e.ward):'')
-    : 'Follow-up';
+    : e.source==='correspondence'?'Correspondence':'Follow-up';
   const tag=e.unlinked?'<span class="clr-ev-tag">Recorded</span>':e.first?'<span class="clr-ev-tag">First recorded</span>'
     :((e.added.length||e.stopped.length)?'<span class="clr-ev-tag chg">Changed</span>'
       :'<span class="clr-ev-tag same">Unchanged</span>');
@@ -21641,8 +21693,14 @@ function stomaApplianceHistory(pat,records=[],appointments=[]){
       date:row.changed_on||ep.record_date||null,time:row.changed_at||ep.updated_at||ep.created_at||'',source:'inpatient',
       ward:row.ward||(ep.is_current&&!ep.discharge_date?pat?.inpatient_ward||'':''),
       by:row.changed_by||'',ref:recCode(ep),episode_id:ep.id})));
-  (records||[]).filter(r=>r.kind==='appliance').forEach(r=>push({appliances:r.title,accessories:r.detail||''},{
-    date:r.record_date||null,time:r.created_at||'',source:'inpatient',ward:'',by:'',ref:''}));
+  (records||[]).filter(r=>r.kind==='appliance').forEach(r=>{
+    // A change made from a correspondence keeps one entry per stoma (like an episode).
+    const rows=parseEpisodeApplianceRows(r);
+    if(rows.length)rows.forEach(row=>push(row,{date:row.changed_on||r.record_date||null,time:row.changed_at||r.created_at||'',
+      source:'correspondence',ward:'',by:row.changed_by||'',ref:row.ref||'',communication_id:row.communication_id||''}));
+    else push({appliances:r.title,accessories:r.detail||''},{
+      date:r.record_date||null,time:r.created_at||'',source:'inpatient',ward:'',by:'',ref:''});
+  });
   (appointments||[]).filter(a=>a.status==='attended').forEach(a=>{
     let rows=a.stoma_appliances;
     if(typeof rows==='string'){try{rows=JSON.parse(rows);}catch(e){rows=null;}}
@@ -21677,6 +21735,7 @@ function stomaApplianceHistoryHTML(events){
 function applianceEventOpenHTML(pat,e){
   const pid=jsSafe(String(pat.id));
   if(e.source==='followup'&&e.appt_id)return `<button type="button" class="clr-mini" onclick="openVisitReview('${jsSafe(String(e.appt_id))}')">Open visit</button>`;
+  if(e.source==='correspondence')return e.communication_id&&window.PatientCommunications?`<button type="button" class="clr-mini" onclick="PatientCommunications.focus('${jsSafe(String(e.communication_id))}')">Open correspondence</button>`:'';
   if(e.source!=='inpatient'||!e.date)return '';
   const day=String(e.date).slice(0,10),who=String(e.by||'').trim().toLowerCase();
   const encs=(clrState.encounters||[]).filter(x=>(!e.episode_id||String(x.episode_id)===String(e.episode_id))&&String(x.encounter_date||x.created_at||'').slice(0,10)===day);
@@ -21699,7 +21758,7 @@ function appliancesPanelHTML(pat){
     <div class="pd-table-scroll"><table class="pd-history-table ap-table"><thead><tr><th>Date</th><th>Appliances</th><th>Accessories</th><th>Change</th><th>Where · by</th><th></th></tr></thead><tbody>${g.events.map((e,i)=>`<tr${i===0?' class="ap-latest"':''}>
       <td>${htmlSafe(e.date?fmtShortDate(e.date):'Not dated')}${i===0?' <span class="ap-tag">Latest</span>':''}</td>
       <td>${htmlSafe(e.appliances.join(', ')||'—')}</td><td>${htmlSafe(e.accessories.join(', ')||'None')}</td><td>${change(e)}</td>
-      <td>${htmlSafe([e.source==='followup'?'Clinic visit':(e.ward||'Ward'),e.by].filter(Boolean).join(' · '))}</td>
+      <td>${htmlSafe([e.source==='followup'?'Clinic visit':e.source==='correspondence'?'Correspondence'+(e.ref?' '+e.ref:''):(e.ward||'Ward'),e.by].filter(Boolean).join(' · '))}</td>
       <td>${applianceEventOpenHTML(pat,e)}</td></tr>`).join('')}</tbody></table></div></div>`).join('');
 }
 function renderAppliancesPanel(){
@@ -22270,7 +22329,8 @@ function parseEpisodeApplianceRows(e){
     stoma_uid:r.stoma_uid||'',stoma_code:r.stoma_code||'',stoma_short:r.stoma_short||'',
     stoma_type:r.stoma_type||'',appliances:parseNameList(r.appliances),accessories:parseNameList(r.accessories),
     flange_due:r.flange_due||'',changed_on:r.changed_on||'',changed_at:r.changed_at||'',changed_by:r.changed_by||'',
-    ward:r.ward||'',bed:r.bed||''}));
+    ward:r.ward||'',bed:r.bed||'',
+    ...(r.communication_id?{source:r.source||'correspondence',communication_id:r.communication_id,ref:r.ref||'',kept:!!r.kept}:{})}));
 }
 /* Legacy record summaries still use the first appliance row. Readmission uses
    the merged, latest history for every current stoma instead. */

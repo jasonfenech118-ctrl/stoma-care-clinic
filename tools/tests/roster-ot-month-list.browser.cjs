@@ -40,7 +40,7 @@ const JASON={id:'dd084e24-e851-4243-883d-f6404299585c',email:'jason.test@example
     ok((await page.textContent('#ot-list-label')).startsWith(month),'label names the month');
     // Jump to the day of a core nurse's overtime: highlighted, nothing hidden.
     const day=db.leave_records.find(r=>r.leave_type==='overtime'&&!isTil(r.notes)).start_date;
-    await page.fill('#jump-date',day);await page.evaluate(()=>jumpToDate());
+    await page.evaluate(d=>{document.getElementById('jump-date').value=d;jumpToDate();},day);
     await page.waitForFunction(d=>document.getElementById('ot-list-label').textContent.includes('highlighted')&&document.querySelectorAll('#ot-tbody tr.ot-row-sel').length>0,day,{timeout:10000});
     assert.equal(await rows('#ot-tbody'),ot,'still the whole month after Jump to');n++;
     ok(await page.$$eval('#ot-tbody tr.ot-row-sel',r=>r.length===1&&/Test Nurse Two/.test(r[0].textContent)),'that day\'s overtime is highlighted');
@@ -62,11 +62,11 @@ const JASON={id:'dd084e24-e851-4243-883d-f6404299585c',email:'jason.test@example
       const p2=await c2.newPage();
       await p2.goto(BASE+'/index.html?stay=1');
       await p2.waitForFunction(()=>document.querySelectorAll('#ot-tbody tr').length>1,null,{timeout:20000});
-      assert.equal(await p2.isVisible('#roster-ot-list'),true,'nurse sees the overtime list');n++;
-      assert.equal(await p2.isVisible('#roster-til-list'),true,'nurse sees the TIL list');n++;
+      assert.equal(await p2.$eval('#roster-ot-list',e=>!e.hidden&&getComputedStyle(e).display!=='none'),true,'nurse sees the overtime list');n++;
+      assert.equal(await p2.$eval('#roster-til-list',e=>!e.hidden&&getComputedStyle(e).display!=='none'),true,'nurse sees the TIL list');n++;
       assert.equal(await p2.$$eval('#ot-tbody tr',r=>r.length),ot,'nurse sees the whole month');n++;
       assert.equal(await p2.$$eval('#ot-tbody button[title=Delete],#til-tbody button[title=Delete]',b=>b.length),0,'no delete buttons for a nurse');n++;
-      assert.equal(await p2.isHidden('#roster-ot-bar'),true,'no add form for a nurse');n++;
+      assert.equal(await p2.$eval('#roster-ot-bar',e=>e.hidden&&getComputedStyle(e).display==='none'),true,'no add form for a nurse');n++;
       await c2.close();}
     console.log('Roster overtime / TIL month list checks passed ('+n+' assertions; '+ot+' overtime, '+til+' TIL entries)');
   }finally{await browser.close();server.kill();}

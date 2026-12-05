@@ -1,0 +1,66 @@
+// Correspondence → 🩹 Appliance: keep or change — the entry is saved as a dated appliance
+// entry linked to the correspondence, shows inside it, and becomes the stoma's
+// current appliance in its history. Synthetic data only; Supabase stubbed.
+// Run: node tools/tests/correspondence-appliance-change.browser.cjs
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+const http=require('node:http');
+const {spawn}=require('node:child_process');
+const path=require('node:path');
+const ROOT=path.resolve(__dirname,'../..'),PORT=8802,BASE='http://127.0.0.1:'+PORT;
+const fixtures=require(path.join(ROOT,'tests/workspace-2027/fixtures.js'));
+const d=new Date(),TODAY=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const JASON={id:'dd084e24-e851-4243-883d-f6404299585c',email:'jason.test@example.test',user_metadata:{full_name:'Test Jason'}};
+(async()=>{
+  const server=spawn('python3',['-m','http.server',String(PORT),'--bind','127.0.0.1','--directory',ROOT],{stdio:'ignore'});
+  await new Promise((res,rej)=>{const t0=Date.now();(function ping(){http.get(BASE+'/build.json',r=>{r.resume();res();}).on('error',()=>Date.now()-t0>10000?rej(new Error('no server')):setTimeout(ping,150));})();});
+  const browser=await chromium.launch();let n=0;
+  try{
+    const db=fixtures(TODAY);
+    const who={created_by:JASON.id,created_by_email:JASON.email,created_by_name:'Test Jason',updated_by:JASON.id,updated_by_email:JASON.email,updated_by_name:'Test Jason',created_at:TODAY+'T08:00:00Z',updated_at:TODAY+'T08:00:00Z',version:1,versions:[]};
+    db.patient_communications=[{id:'c1',patient_id:'p2',kind:'community',communication_date:TODAY,communication_time:'08:07',method:'Email',direction:'Outgoing',contact_name:'Test Comm Care',service:'Comm Care',subject:'Test leakages',notes:'Test note',status:'Completed',followup_action:'',followup_date:null,parent_id:null,reminder_enabled:false,...who}];
+    db.clinical_records=db.clinical_records||[];
+    db.appointments.push({id:'a-old',patient_id:'p2',appt_date:new Date(Date.now()-10*864e5).toISOString().slice(0,10),appt_slot:'09:00',staff_id:'s1',status:'attended',appliances:['Test Old Bag'],accessories:[]});
+    const ctx=await browser.newContext({viewport:{width:1400,height:900}});
+    await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/,r=>{if(/supabase-js/.test(r.request().url()))return r.fulfill({path:path.join(ROOT,'tests/workspace-2027/sbstub.js'),contentType:'text/javascript'});return r.abort();});
+    await ctx.addInitScript(([db,user])=>{window.__DB=db;window.__AUTH={user};},[db,JASON]);
+    const page=await ctx.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
+    await page.goto(BASE+'/index.html?stay=1');
+    await page.waitForFunction(()=>typeof openPatientRecord==='function'&&document.querySelectorAll('#rt tbody tr').length>3,null,{timeout:20000});
+    await page.evaluate(()=>openPatientRecord('p2'));
+    await page.waitForFunction(()=>[...document.querySelectorAll('button')].some(b=>/Appliance: keep or change/.test(b.textContent)),null,{timeout:20000});
+    n++;// the button is on the correspondence
+    await page.evaluate(()=>[...document.querySelectorAll('button')].find(b=>/Appliance: keep or change/.test(b.textContent)).click());
+    await page.waitForFunction(()=>typeof visitWizard!=='undefined'&&visitWizard&&visitWizard.pending.mode==='correspondence',null,{timeout:10000});
+    assert.equal(await page.evaluate(()=>visitWizard.pending.communicationId),'c1');n++;
+    // Keep same appliance, through the wizard's own buttons: saved as a
+    // confirmation entry (same appliance, dated today, linked to the issue).
+    await page.locator('#mb button:has-text("Keep same appliance"), #mb label:has-text("Keep same appliance"), #mb .vw-opt:has-text("Keep same appliance")').first().click();
+    await page.waitForFunction(()=>(window.__DB.clinical_records||[]).some(r=>r.kind==='appliance'),null,{timeout:10000});
+    await page.waitForFunction(()=>!document.getElementById('mo')?.classList.contains('open'),null,{timeout:10000});
+    const kept=await page.evaluate(()=>window.__DB.clinical_records.find(r=>r.kind==='appliance'));
+    assert.deepEqual(kept.appliances[0].appliances,['Test Old Bag'],'kept the same appliance');assert.equal(kept.appliances[0].communication_id,'c1');assert.equal(kept.appliances[0].kept,true);n++;
+    assert.ok(/kept the same/.test(await page.evaluate(()=>correspondenceApplianceHTML('c1'))),'shown as kept');n++;
+    await page.evaluate(()=>{window.__DB.clinical_records=[];return loadClinicalRecords('p2');});
+    await page.evaluate(()=>openCorrespondenceAppliance('c1','',''));
+    await page.waitForFunction(()=>typeof visitWizard!=='undefined'&&visitWizard&&visitWizard.pending.mode==='correspondence',null,{timeout:10000});
+    // Pick the new appliance for the stoma and save (as the wizard's Save does).
+    await page.evaluate(()=>{const st=visitWizard.stomas[0];visitWizard.rows[st.uid]={uid:st.uid,code:st.code,short:st.shortLabel||'',stoma_type:st.typeLabel||'',appliances:['Test New Bag'],accessories:['Test Seal'],flange_due:''};return commitVisitFromWizard();});
+    await page.waitForFunction(()=>(window.__DB.clinical_records||[]).some(r=>r.kind==='appliance'),null,{timeout:10000});
+    const rec=await page.evaluate(()=>window.__DB.clinical_records.find(r=>r.kind==='appliance'));
+    assert.equal(rec.patient_id,'p2');assert.equal(rec.record_date,new Date().toLocaleDateString('en-CA'));
+    assert.equal(rec.appliances[0].communication_id,'c1');assert.deepEqual(rec.appliances[0].appliances,['Test New Bag']);n++;
+    // History: current appliance is the new one, marked as from correspondence.
+    await page.waitForFunction(()=>{const h=stomaApplianceHistory(clrState.patient,clrState.rows,clrState.appts);const first=[...h.values()][0];return first&&first[0]&&first[0].source==='correspondence';},null,{timeout:10000});
+    const latest=await page.evaluate(()=>{const h=stomaApplianceHistory(clrState.patient,clrState.rows,clrState.appts);const e=[...h.values()][0][0];return{a:e.appliances,acc:e.accessories,added:e.added,stopped:e.stopped};});
+    assert.deepEqual(latest.a,['Test New Bag']);assert.deepEqual(latest.stopped,['Test Old Bag']);n++;
+    assert.ok(/Correspondence/.test(await page.evaluate(()=>appliancesPanelHTML(clrState.patient))),'history says Correspondence');n++;
+    // Shown inside the correspondence.
+    assert.ok(/Test New Bag/.test(await page.evaluate(()=>correspondenceApplianceHTML('c1'))),'listed in the correspondence');n++;
+    // The next clinic visit's appliance step starts from the new appliance.
+    await page.evaluate(()=>{closeModal();return openVisitApplianceWizard({patientId:'p2',apptId:null,date:TODAY,slot:'',mode:'encounter'},clrState.patient);});
+    assert.deepEqual(await page.evaluate(()=>Object.values(visitWizard.prev)[0].appliances),['Test New Bag'],'carried forward');n++;
+    assert.deepEqual(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'page errors');
+    console.log('Correspondence appliance change checks passed ('+n+' assertions)');
+  }finally{await browser.close();server.kill();}
+})().catch(e=>{console.error(e);process.exit(1);});
