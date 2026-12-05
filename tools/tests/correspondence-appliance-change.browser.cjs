@@ -59,6 +59,11 @@ const JASON={id:'dd084e24-e851-4243-883d-f6404299585c',email:'jason.test@example
     // A replaced appliance is a change, not "no longer needed"; it stays under Before.
     assert.deepEqual(latest.a,['Test New Bag']);assert.deepEqual(latest.stopped,[]);assert.deepEqual(latest.was,['Test Old Bag']);n++;
     assert.ok(/Correspondence/.test(await page.evaluate(()=>appliancesPanelHTML(clrState.patient))),'history says Correspondence');n++;
+    // Every row's Where shows its episode code, whatever the kind of episode.
+    await page.waitForFunction(()=>window.EpisodeCodes&&EpisodeCodes.cached(clrState.patient.id),null,{timeout:10000}).catch(()=>{});
+    {const where=await page.evaluate(()=>{const box=document.createElement('div');box.innerHTML=appliancesPanelHTML(clrState.patient);return [...box.querySelectorAll('tbody tr')].map(tr=>tr.cells[4].textContent);});
+      assert.ok(where.some(w=>/^Correspondence EP\d+-\w+-\d+-CC/.test(w)),'correspondence code: '+where.join(' | '));
+      assert.ok(where.some(w=>/^Clinic visit EP\d+-\w+-\d+-F/.test(w)),'clinic visit code: '+where.join(' | '));n++;}
     // Shown inside the correspondence.
     assert.ok(/Test New Bag/.test(await page.evaluate(()=>correspondenceApplianceHTML('c1'))),'listed in the correspondence');n++;
     // The Appointments & episodes table shows it in the correspondence row.
