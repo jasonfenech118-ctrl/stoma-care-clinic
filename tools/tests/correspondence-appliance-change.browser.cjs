@@ -57,6 +57,9 @@ const JASON={id:'dd084e24-e851-4243-883d-f6404299585c',email:'jason.test@example
     assert.ok(/Correspondence/.test(await page.evaluate(()=>appliancesPanelHTML(clrState.patient))),'history says Correspondence');n++;
     // Shown inside the correspondence.
     assert.ok(/Test New Bag/.test(await page.evaluate(()=>correspondenceApplianceHTML('c1'))),'listed in the correspondence');n++;
+    // The Appointments & episodes table shows it in the correspondence row.
+    await page.evaluate(()=>{document.querySelectorAll('.page').forEach(p=>p.classList.toggle('active',p.id==='page-patient-record'));patientDashboardOpen('history');});
+    await page.waitForFunction(()=>[...document.querySelectorAll('.pd-pathway-table tr')].some(tr=>/Correspondence/.test(tr.cells[0]?.innerText||'')&&/Appliance:.*Test New Bag/.test(tr.innerText)),null,{timeout:10000});n++;
     // The next clinic visit's appliance step starts from the new appliance.
     await page.evaluate(()=>{closeModal();return openVisitApplianceWizard({patientId:'p2',apptId:null,date:TODAY,slot:'',mode:'encounter'},clrState.patient);});
     assert.deepEqual(await page.evaluate(()=>Object.values(visitWizard.prev)[0].appliances),['Test New Bag'],'carried forward');n++;
