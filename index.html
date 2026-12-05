@@ -21,7 +21,7 @@
 <link rel="stylesheet" href="assets/research-workspace.css?v=2026.12.02-966"/>
 <script src="assets/leave-hours.js?v=2026.10.29-661"></script>
 <script src="assets/daily-attendance.js?v=2026.11.26-857"></script>
-<link rel="stylesheet" href="assets/manual.css?v=2026.12.05-982"/>
+<link rel="stylesheet" href="assets/manual.css?v=2026.12.05-983"/>
 <link rel="stylesheet" href="assets/account.css?v=2026.11.01-691">
 <script src="assets/app-access.js?v=2026.10.18-579"></script>
 <script src="assets/update-register.js?v=2026.11.28-934"></script>
@@ -29,7 +29,7 @@
 <script src="assets/account.js?v=2026.12.03-968"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.11.21-834"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.05-982"></script>
+<script src="assets/manual.js?v=2026.12.05-983"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.10.10-504"/>
 <script src="assets/audit-restore.js?v=2026.10.10-504"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -4228,7 +4228,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.05-982';
+const APP_BUILD='2026.12.05-983';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -8782,7 +8782,67 @@ async function editAppointment(id){
   const{data:appt}=await SB.from('appointments').select('id,status,patient_id').eq('id',id).maybeSingle();
   if(appt&&appt.status==='cancelled'){await openCancelledAppointmentModal(id,appt.patient_id);return;}
   if(appt&&appt.status==='did_not_attend'){await openDntuNurseModal(id);return;}
+  // A booked appointment not yet seen: Edit only moves it (date, time, column).
+  // The outcome is recorded from Seen / DNTU, or "Record outcome" in that window.
+  if(appt&&(!appt.status||appt.status==='booked')){await openAppointmentMoveModal(id);return;}
   await openOutcomeFollowupModal(id,null);
+}
+/* Change the date, time or nurse column of a booked appointment. The same
+   appointment is moved (no new booking, no outcome); an occupied slot or a day
+   outside the list's days is caught before saving. */
+async function openAppointmentMoveModal(id){
+  const{data:raw,error}=await SB.from('appointments').select('*').eq('id',id).maybeSingle();
+  if(error||!raw){alert('Could not load this appointment.');return;}
+  if(raw.community_followup){await openOutcomeFollowupModal(id,null);return;}
+  let pat=null;try{const r=await fetchPatientById(raw.patient_id);pat=r&&r.data;}catch(e){}
+  const nm=pat?`${pat.first_name||''} ${pat.surname||''}`.trim():'Patient';
+  const slot=String(raw.appt_slot||'').slice(0,5);
+  const slots=SLOTS.includes(slot)||!slot?SLOTS:SLOTS.concat(slot).sort();
+  const type=raw.assigned_to?'core':'common';
+  let nurseOptions=await buildNurseAllocationOptions(type,raw.assigned_to);
+  if(raw.bank_staff_id)nurseOptions=`<option value="bank:${htmlSafe(raw.bank_staff_id)}" selected>Overtime nurse (as booked)</option>`+nurseOptions.replace(/ selected/g,'');
+  const mb=document.getElementById('mb');
+  mb.className='mb';
+  mb.innerHTML=`<h2>Change appointment date / time</h2>
+    ${pat?`<div class="patient-modal-identity">${patientNameAvatarHTML(pat,nm,`<span>${htmlSafe(pat.id_card||'No ID')}</span>`,'md')}</div>`:''}
+    <div class="msub">Booked for <strong>${htmlSafe(fmtLabel(raw.appt_date))} · ${htmlSafe(slot)}</strong>. Moving it keeps the same appointment and its history.</div>
+    <div class="fg"><label>Appointment date *</label><input type="date" id="mv-date" value="${htmlSafe(raw.appt_date||'')}"/></div>
+    <div class="fg"><label>Appointment time *</label><select id="mv-slot">${slots.map(x=>`<option value="${x}"${x===slot?' selected':''}>${x}</option>`).join('')}</select></div>
+    <div class="fg"><label>Nurse / Column</label><select id="mv-nurse">${nurseOptions}</select></div>
+    <div id="mv-error" class="registry-lookup-note error" style="display:none;"></div>
+    <div class="mact"><button class="btn-cancel" onclick="closeModal()">Cancel</button><button class="btn-cancel" onclick="closeModal();openOutcomeFollowupModal('${jsSafe(String(id))}',null)" title="Record Seen / outcome, review, appliances and follow-up">Record outcome…</button><button class="btn-save" id="mv-save" onclick="saveAppointmentMove('${jsSafe(String(id))}')">Save changes</button></div>`;
+  openMo();
+}
+async function saveAppointmentMove(id){
+  const date=document.getElementById('mv-date')?.value||'';
+  const slot=document.getElementById('mv-slot')?.value||'';
+  const nurse=document.getElementById('mv-nurse')?.value||'common';
+  const err=document.getElementById('mv-error');
+  const show=m=>{if(err){err.textContent=m;err.style.display='block';}else alert(m);};
+  if(!date||!slot){show('Choose the date and time.');return;}
+  const owner=nurse.startsWith('bank:')?'Common':ownerFromNurseSelectValue(nurse);
+  if(!nurse.startsWith('bank:')&&!isBookableDayForOwner(date,owner)){
+    const rule=owner==='Common'?'the Common list runs Monday to Saturday':'the nurse-led clinic only runs on Sundays and public holidays';
+    if(!confirm(`${fmtLabel(date)} is outside this list's normal days — ${rule}.\n\nMove it there anyway?`))return;
+  }
+  const patch={appt_date:date,appt_slot:slot,assigned_to:null,bank_staff_id:null};
+  if(nurse.startsWith('core:'))patch.assigned_to=nurse.replace('core:','');
+  if(nurse.startsWith('bank:'))patch.bank_staff_id=nurse.replace('bank:','');
+  // The same column and time already taken by another active appointment.
+  let q=SB.from('appointments').select('id,status').eq('appt_date',date).eq('appt_slot',slot).neq('id',id);
+  q=patch.assigned_to?q.eq('assigned_to',patch.assigned_to):patch.bank_staff_id?q.eq('bank_staff_id',patch.bank_staff_id):q.is('assigned_to',null).is('bank_staff_id',null);
+  const{data:clash}=await q;
+  if((clash||[]).some(a=>a.status!=='cancelled')){show('That time is already booked in this column. Choose another time or nurse.');return;}
+  const btn=document.getElementById('mv-save');if(btn){btn.disabled=true;btn.textContent='Saving…';}
+  const{error}=await SB.from('appointments').update(patch).eq('id',id);
+  if(error){
+    if(btn){btn.disabled=false;btn.textContent='Save changes';}
+    const msg=String(error.message||'');
+    show(msg.includes('appointments_active_slot_uniq')||/duplicate|unique/i.test(msg)?'That time is already booked in this column. Choose another time or nurse.':'Could not move the appointment: '+msg);
+    return;
+  }
+  closeModal();
+  refreshAppointmentViews();
 }
 async function saveEditedAppointment(apptId,patientId){
   const fn=document.getElementById('e-fn').value.trim();

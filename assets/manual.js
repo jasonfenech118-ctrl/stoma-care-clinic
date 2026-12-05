@@ -10,7 +10,7 @@
    │  change, and bump the "Updated" date in MANUAL_META. See CLAUDE.md.  │
    └─────────────────────────────────────────────────────────────────────┘
    =========================================================================== */
-const MANUAL_META={updated:'5 December 2026 — An edited correspondence now shows V2 in Appointments & episodes, with removed words crossed through and an All versions dropdown.'};
+const MANUAL_META={updated:'5 December 2026 — Edit on a booked appointment now opens a short window to change its date, time or nurse column. Record outcome… in that window opens the full visit form.'};
 
 /* ---- small picture helpers (crisp, printable, in-HTML) ------------------- */
 const MAN_TABS=[
@@ -448,7 +448,7 @@ const MANUAL_SECTIONS=[
       `Click a patient card or name in <b>Due this month</b>, or use a <b>History</b> button elsewhere in the app.`,
       `<b>Booked appointments</b> lists upcoming bookings separately, with dates, times and the nurse or clinic column. If there is no upcoming booking, this section shows <b>Awaiting appointment</b>.`,
       `<b>Follow-up history</b> lists earlier appointment records, including Seen, DNTU and cancellations, with recorded appliances and accessories.`,
-      `Use <b>Edit</b> beside an appointment or <b>Rebook Patient</b> to arrange the next appointment.`
+      `Use <b>Edit</b> beside a <b>booked</b> appointment to change its <b>date, time or nurse column</b> — it moves the same appointment, and an already-taken time is refused. To record the visit, use Seen / DNTU or <b>Record outcome…</b> in that window. Use <b>Rebook Patient</b> to arrange the next appointment.`
     ])}
   `}
 ]},
