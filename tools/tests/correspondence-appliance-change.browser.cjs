@@ -58,8 +58,11 @@ const JASON={id:'dd084e24-e851-4243-883d-f6404299585c',email:'jason.test@example
     // Shown inside the correspondence.
     assert.ok(/Test New Bag/.test(await page.evaluate(()=>correspondenceApplianceHTML('c1'))),'listed in the correspondence');n++;
     // The Appointments & episodes table shows it in the correspondence row.
-    await page.evaluate(()=>{document.querySelectorAll('.page').forEach(p=>p.classList.toggle('active',p.id==='page-patient-record'));patientDashboardOpen('history');});
+    // (the app re-opens the profile after saving when it is on screen; here it is not, so open it)
+    await page.evaluate(async()=>{await openPatientRecord('p2');document.querySelectorAll('.page').forEach(p=>p.classList.toggle('active',p.id==='page-patient-record'));patientDashboardOpen('history');});
     await page.waitForFunction(()=>[...document.querySelectorAll('.pd-pathway-table tr')].some(tr=>/Correspondence/.test(tr.cells[0]?.innerText||'')&&/Appliance:.*Test New Bag/.test(tr.innerText)),null,{timeout:10000});n++;
+    // …with its episode code under "Correspondence", like the other rows.
+    assert.ok(await page.evaluate(()=>[...document.querySelectorAll('.pd-pathway-table tr')].some(tr=>/Correspondence/.test(tr.cells[0]?.innerText||'')&&/EP\d+-9000002T-\d+-CC/.test(tr.cells[0].innerText))),'correspondence row shows its episode code');n++;
     // The next clinic visit's appliance step starts from the new appliance.
     await page.evaluate(()=>{closeModal();return openVisitApplianceWizard({patientId:'p2',apptId:null,date:TODAY,slot:'',mode:'encounter'},clrState.patient);});
     assert.deepEqual(await page.evaluate(()=>Object.values(visitWizard.prev)[0].appliances),['Test New Bag'],'carried forward');n++;
@@ -82,6 +85,7 @@ const JASON={id:'dd084e24-e851-4243-883d-f6404299585c',email:'jason.test@example
     await page.click('#pc-save');
     await page.waitForFunction(()=>(window.__DB.clinical_records||[]).some(r=>r.kind==='appliance'),null,{timeout:10000});
     assert.equal(await page.evaluate(()=>window.__DB.clinical_records[0].appliances[0].communication_id),'c1','linked to the issue');n++;
+    await page.waitForFunction(()=>!document.getElementById('mo')?.classList.contains('open'),null,{timeout:10000});
     // Correcting it the same day from the same correspondence replaces the entry.
     await page.evaluate(()=>loadClinicalRecords('p2'));
     await page.evaluate(()=>PatientCommunications.open('community','c1'));
@@ -95,6 +99,7 @@ const JASON={id:'dd084e24-e851-4243-883d-f6404299585c',email:'jason.test@example
     await page.waitForFunction(()=>window.__DB.clinical_records[0].appliances.some(e=>e.appliances.includes('Test Corrected Bag')),null,{timeout:10000});
     assert.equal(await page.evaluate(()=>window.__DB.clinical_records.filter(r=>r.kind==='appliance').length),1,'one entry, not two');
     assert.equal(await page.evaluate(()=>window.__DB.clinical_records[0].appliances.length),1,'one row per stoma');n++;
+    await page.waitForFunction(()=>!document.getElementById('mo')?.classList.contains('open'),null,{timeout:10000});
     // Back from the wizard returns to the form without saving anything.
     await page.evaluate(()=>{window.__DB.clinical_records=[];return PatientCommunications.open('community','c1');});
     await page.click('#pc-form button:has-text("keep or change")');
