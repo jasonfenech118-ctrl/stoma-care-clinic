@@ -854,6 +854,6 @@
       }
     });
   }
-  window.VisitStomaReview={highlighted,formatNotes,markersToHtml,htmlToMarkers,refreshHighlights,validate,enabled,mount,payloadFor,summaryLines,skinFor,isSkinProblem,clear,storedFor,currentRows,
+  window.VisitStomaReview={highlighted,formatNotes,renderMarkersInHtml,markersToHtml,htmlToMarkers,refreshHighlights,validate,enabled,mount,payloadFor,summaryLines,skinFor,isSkinProblem,clear,storedFor,currentRows,
     rowsOf,versionsOf,editableToday,recordedDay,reviewHTML,stamp,get state(){return draft;}};
 })();

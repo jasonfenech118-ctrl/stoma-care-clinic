@@ -18,7 +18,10 @@ const JASON={id:'dd084e24-e851-4243-883d-f6404299585c',email:'jason.test@example
   try{
     const db=fixtures(TODAY);
     const who={created_by:JASON.id,created_by_email:JASON.email,created_by_name:'Test Jason',updated_by:JASON.id,updated_by_email:JASON.email,updated_by_name:'Test Jason',created_at:TODAY+'T08:00:00Z',updated_at:TODAY+'T08:00:00Z',version:1,versions:[]};
-    db.patient_communications=[{id:'c1',patient_id:'p2',kind:'community',communication_date:TODAY,communication_time:'08:07',method:'Email',direction:'Outgoing',contact_name:'Test Comm Care',service:'Comm Care',subject:'Test leakages',notes:'Test note',status:'Completed',followup_action:'',followup_date:null,parent_id:null,reminder_enabled:false,...who}];
+    db.patient_communications=[{id:'c1',patient_id:'p2',kind:'community',communication_date:TODAY,communication_time:'08:07',method:'Email',direction:'Outgoing',contact_name:'Test Comm Care',service:'Comm Care',subject:'Test leakages',notes:'Test note',status:'Completed',followup_action:'',followup_date:null,parent_id:null,reminder_enabled:false,...who},
+      // An edited record: V2 with the V1 wording kept in its versions.
+      {id:'c2',patient_id:'p2',kind:'patient',communication_date:TODAY,communication_time:'07:00',method:'Telephone',direction:'Outgoing',contact_name:'Test Person',service:'',subject:'Test edited',notes:'Keep this **Monday** added',status:'Completed',followup_action:'',followup_date:null,parent_id:null,reminder_enabled:false,...who,
+        version:2,updated_by_name:'Test Jason',versions:[{version:1,author_name:'Test Jason',saved_at:TODAY+'T07:00:00Z',snapshot:{notes:'Keep this removedword Monday'}}]}];
     db.clinical_records=db.clinical_records||[];
     db.appointments.push({id:'a-old',patient_id:'p2',appt_date:new Date(Date.now()-10*864e5).toISOString().slice(0,10),appt_slot:'09:00',staff_id:'s1',status:'attended',appliances:['Test Old Bag'],accessories:[]});
     const ctx=await browser.newContext({viewport:{width:1400,height:900}});
@@ -65,6 +68,15 @@ const JASON={id:'dd084e24-e851-4243-883d-f6404299585c',email:'jason.test@example
     // …in the same Appliance change box as a ward change.
     {const txt=await page.evaluate(()=>[...document.querySelectorAll('.pd-pathway-table tr')].find(tr=>/Correspondence/.test(tr.cells[0]?.innerText||'')).innerText);
       assert.match(txt,/APPLIANCE CHANGE|Appliance change/i);assert.match(txt,/Before: Test Old Bag/);assert.doesNotMatch(txt,/No longer needed/,"a swapped appliance is a change, not no longer needed");assert.match(txt,/Now using: Test New Bag new, Test Seal new/);n++;}
+    // An edited correspondence shows V2, the removed words crossed through and
+    // an All versions dropdown with V1 crossed out.
+    {const v=await page.evaluate(()=>{const tr=[...document.querySelectorAll('.pd-pathway-table tr')].find(t=>/Test edited/.test(t.innerText));if(!tr)return null;
+      const del=[...tr.querySelectorAll('.jenc-deleted')].map(x=>x.textContent.trim());
+      return {ver:tr.querySelector('.pd-ver')?.textContent,del,bold:!!tr.querySelector('.pd-diff strong, .pd-diff b'),
+        items:tr.querySelectorAll('.clr-enc-vers .clr-enc-vitem').length,old:tr.querySelector('.clr-enc-vtext.is-old')?.textContent,
+        strike:getComputedStyle(tr.querySelector('.jenc-deleted')).textDecorationLine};});
+      assert.ok(v,'edited row shown');assert.equal(v.ver,'V2');assert.ok(v.del.some(x=>/removedword/.test(x)),'removed word crossed: '+v.del);assert.ok(!v.del.some(x=>/Monday/.test(x)),'a word only made bold is not crossed out: '+v.del);
+      assert.equal(v.strike,'line-through');assert.ok(v.bold,'formatting kept');assert.equal(v.items,2);assert.equal(v.old,'Keep this removedword Monday');n++;}
     // …with its episode code under "Correspondence", like the other rows.
     assert.ok(await page.evaluate(()=>[...document.querySelectorAll('.pd-pathway-table tr')].some(tr=>/Correspondence/.test(tr.cells[0]?.innerText||'')&&/EP\d+-9000002T-\d+-CC/.test(tr.cells[0].innerText))),'correspondence row shows its episode code');n++;
     // The next clinic visit's appliance step starts from the new appliance.
