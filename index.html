@@ -21,7 +21,7 @@
 <link rel="stylesheet" href="assets/research-workspace.css?v=2026.12.02-966"/>
 <script src="assets/leave-hours.js?v=2026.10.29-661"></script>
 <script src="assets/daily-attendance.js?v=2026.11.26-857"></script>
-<link rel="stylesheet" href="assets/manual.css?v=2026.12.05-972"/>
+<link rel="stylesheet" href="assets/manual.css?v=2026.12.05-973"/>
 <link rel="stylesheet" href="assets/account.css?v=2026.11.01-691">
 <script src="assets/app-access.js?v=2026.10.18-579"></script>
 <script src="assets/update-register.js?v=2026.11.28-934"></script>
@@ -29,7 +29,7 @@
 <script src="assets/account.js?v=2026.12.03-968"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.11.21-834"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.05-972"></script>
+<script src="assets/manual.js?v=2026.12.05-973"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.10.10-504"/>
 <script src="assets/audit-restore.js?v=2026.10.10-504"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.11.26-895"/>
@@ -40,7 +40,7 @@
 <script defer src="assets/holistic-summary-next.js?v=2026.12.02-966"></script>
 <script defer src="assets/research-workspace.js?v=2026.12.02-966"></script>
 <script defer src="assets/poyc16.js?v=2026.11.28-926"></script>
-<script defer src="assets/patient-communications.js?v=2026.12.05-972"></script>
+<script defer src="assets/patient-communications.js?v=2026.12.05-973"></script>
 <link rel="stylesheet" href="assets/patient-images.css?v=2026.11.26-891"/>
 <script defer src="assets/patient-images.js?v=2026.12.02-959"></script>
 <link rel="stylesheet" href="assets/email-correspondence.css?v=2026.11.27-898"/>
@@ -4224,7 +4224,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.05-972';
+const APP_BUILD='2026.12.05-973';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -8126,7 +8126,7 @@ function renderVisitStep(){
         <div class="ap-panel" id="of-accessories"><div class="ap-group">${accessoryChoices(w.work.accessories).map(n=>applianceChkHTML(n,w.work.accessories.includes(n))).join('')}</div></div>
         <div class="ap-hint" style="margin:6px 0 0;">If nothing was used, tick <strong>None</strong>.</div></div>
       <div class="fg" style="grid-column:1 / -1;"><div class="ap-summary" id="of-appliance-summary"></div></div></div>`;
-    foot=`<button class="btn-save" onclick="visitNext()">${w.pending.mode==='encounter'?'Use in encounter':'Save change'}</button>`;
+    foot=`<button class="btn-save" onclick="visitNext()">${w.pending.mode==='encounter'?'Use in encounter':(w.pending.mode==='correspondence'&&w.pending.onDone)?'Use in correspondence':'Save change'}</button>`;
   }
   if(w.pending.integrated){
     if((w.pending.host&&w.pending.host!==esState)||esState?.step!==3)return;
@@ -8256,6 +8256,7 @@ async function visitBackToAppointment(){
   if(!visitWizard)return;
   const pending=visitWizard.pending;
   visitWizard=null;
+  if(pending&&pending.mode==='correspondence'&&typeof pending.onBack==='function'){pending.onBack();return;}
   if(pending&&(pending.mode==='episode'||pending.mode==='encounter'||pending.mode==='correspondence')){closeModal();return;}
   esPickerSkipFor=String(pending.apptId);
   await openOutcomeFollowupModal(pending.apptId,pending.status,{keepDraft:true});
@@ -8276,7 +8277,10 @@ async function commitVisitFromWizard(){
   const pending=w.pending;
   visitWizard=null;
   if(pending&&pending.mode==='episode'){await commitEpisodeAppliances(pending,rows);return;}
-  if(pending&&pending.mode==='correspondence'){await commitCorrespondenceAppliances(pending,rows);return;}
+  if(pending&&pending.mode==='correspondence'){
+    // From inside the correspondence form: hand the choice back; the form saves it.
+    if(typeof pending.onDone==='function'){if(rows.length)pending.onDone(rows);else if(typeof pending.onBack==='function')pending.onBack();return;}
+    await commitCorrespondenceAppliances(pending,rows);return;}
   // From an encounter: hand the pick back; the encounter saves it.
   if(pending&&pending.mode==='encounter'){closeModal();if(rows[0]&&typeof pending.onDone==='function')pending.onDone({...rows[0],system:w.system});return;}
   // Appliance recorded from Clinical review: keep the rows and land on Follow-up
@@ -8370,8 +8374,15 @@ function correspondenceApplianceHTML(issueId){
   list.sort((a,b)=>String(b.changed_at).localeCompare(String(a.changed_at)));
   return '<div class="pc-appliance-changes"><div class="pc-contact-heading">Appliance</div>'+list.map(e=>`<div class="pc-hint">${htmlSafe(fmtShortDate(e.changed_on))} · ${htmlSafe(e.stoma_short||e.stoma_code||e.stoma_type||'Stoma')}: ${htmlSafe([...e.appliances,...e.accessories].filter(n=>n&&n!=='None').join(', ')||'none')}${e.kept?' · kept the same':' · changed'}${e.changed_by?' · '+htmlSafe(e.changed_by):''}</div>`).join('')+'</div>';
 }
-async function commitCorrespondenceAppliances(pending,rows){
-  if(!rows.length){closeModal();return;}
+// The correspondence form's Appliance button: the same wizard, its choice handed back.
+async function openCorrespondenceApplianceFor(opts){
+  const pid=clrState.patient&&clrState.patient.id;if(!pid){alert('Open the patient first.');return;}
+  const{data,error}=await SB.from('patients').select('*').eq('id',pid).maybeSingle();
+  if(error||!data){alert('Could not open this patient: '+(error?error.message:'not found'));if(opts&&opts.onBack)opts.onBack();return;}
+  await openVisitApplianceWizard({patientId:pid,apptId:null,date:TODAY,slot:'',mode:'correspondence',onDone:opts&&opts.onDone,onBack:opts&&opts.onBack},data);
+}
+async function saveCorrespondenceApplianceRows(pending,rows){
+  if(!rows||!rows.length)return{};
   const who=await getCurrentUserForAudit();const changedAt=new Date().toISOString();
   const entries=rows.map(r=>({stoma_uid:r.uid||'',stoma_code:r.code||'',stoma_short:r.short||'',stoma_type:r.stoma_type||'',
     appliances:r.appliances||[],accessories:r.accessories||[],flange_due:r.flange_due||'',changed_on:TODAY,changed_at:changedAt,
@@ -8380,14 +8391,40 @@ async function commitCorrespondenceAppliances(pending,rows){
   const rec={patient_id:pending.patientId,kind:'appliance',title:names('appliances')||null,detail:names('accessories')||null,
     record_date:TODAY,is_current:false,appliances:entries,created_by:(who&&who.name)||null,
     notes:'Changed from correspondence'+(pending.subject?' “'+pending.subject+'”':'')+(pending.code?' '+pending.code:'')};
-  const{error}=await SB.from('clinical_records').insert([rec]);
-  if(error){alert('Could not save the appliance change: '+error.message);return;}
+  // Corrected the same day from the same correspondence: that entry is replaced
+  // (per stoma), not duplicated, so the history stays one entry per change.
+  let fresh=[];try{const q=await SB.from('clinical_records').select('*').eq('patient_id',pending.patientId).eq('kind','appliance');fresh=q.data||[];}catch(e){fresh=[];}
+  const same=fresh.find(r=>r.record_date===TODAY&&parseEpisodeApplianceRows(r).some(e=>String(e.communication_id||'')===String(pending.communicationId||'')&&e.changed_on===TODAY));
+  let error;
+  if(same&&pending.communicationId){
+    let old=same.appliances;if(typeof old==='string'){try{old=JSON.parse(old);}catch(_){old=[];}}
+    const kept=(Array.isArray(old)?old:[]).filter(e=>!entries.some(n=>n.stoma_uid===e.stoma_uid));
+    const all=kept.concat(entries);
+    const allNames=a=>[...new Set(all.flatMap(e=>parseNameList(e[a])))].filter(n=>n&&n!=='None').join(', ');
+    ({error}=await SB.from('clinical_records').update({appliances:all,title:allNames('appliances')||null,detail:allNames('accessories')||null,updated_at:new Date().toISOString()}).eq('id',same.id));
+  }else({error}=await SB.from('clinical_records').insert([rec]));
+  if(error)return{error};
   try{logAudit({action:'update',entity:'patient',entity_id:pending.patientId,patient_id:pending.patientId,
-    summary:'Appliance '+(rows.every(r=>r.kept)?'kept the same':'changed')+' from correspondence'+(pending.code?' '+pending.code:'')+' — '+entries.map(e=>(e.stoma_short||e.stoma_code||'Stoma')+': '+[...e.appliances,...e.accessories].join(', ')).join('; ')});}catch(e){}
-  closeModal();
-  try{await loadClinicalRecords(pending.patientId);}catch(e){}
+    summary:(same?'Corrected: ':'')+'Appliance '+(rows.every(r=>r.kept)?'kept the same':'changed')+' from correspondence'+(pending.code?' '+pending.code:'')+' — '+entries.map(e=>(e.stoma_short||e.stoma_code||'Stoma')+': '+[...e.appliances,...e.accessories].join(', ')).join('; ')});}catch(e){}
+  return{};
+}
+// Plain text of what is already recorded from one correspondence (for its form).
+function correspondenceApplianceText(issueId){
+  const out=[];(clrState.rows||[]).filter(r=>r.kind==='appliance').forEach(r=>parseEpisodeApplianceRows(r).forEach(e=>{
+    if(issueId&&String(e.communication_id||'')===String(issueId))out.push(fmtShortDate(e.changed_on)+' · '+(e.stoma_short||e.stoma_code||e.stoma_type||'Stoma')+': '+[...e.appliances,...e.accessories].filter(n=>n&&n!=='None').join(', ')+(e.kept?' (kept the same)':' (changed)'));}));
+  return out.join('; ');
+}
+async function refreshAfterCorrespondenceAppliance(pid){
+  try{await loadClinicalRecords(pid);}catch(e){}
   try{renderAppliancesPanel();}catch(e){}try{renderStomasPanel();}catch(e){}
-  try{if(typeof openPatientRecord==='function'&&document.getElementById('page-patient-record')?.classList.contains('active'))await openPatientRecord(pending.patientId);}catch(e){}
+  try{if(document.getElementById('page-patient-record')?.classList.contains('active'))await openPatientRecord(pid);}catch(e){}
+}
+async function commitCorrespondenceAppliances(pending,rows){
+  if(!rows.length){closeModal();return;}
+  const r=await saveCorrespondenceApplianceRows(pending,rows);
+  if(r.error){alert('Could not save the appliance change: '+r.error.message);return;}
+  closeModal();
+  await refreshAfterCorrespondenceAppliance(pending.patientId);
 }
 async function commitEpisodeAppliances(pending,rows){
   if(!rows.length){closeModal();return;}

@@ -286,6 +286,7 @@
         ${!record && !parentId ? `<fieldset class="pc-episode-choice" id="pc-episode-choice"${episodeChoiceHTML(values.communication_date) ? '' : ' hidden'}>${episodeChoiceHTML(values.communication_date)}</fieldset>` : ''}
         <label>Subject<input name="subject" value="${esc(values.subject)}" maxlength="200" required></label>
         <label>Communication / advice / outcome<textarea name="notes" rows="4" maxlength="20000" required>${esc(values.notes)}</textarea></label>
+        ${typeof global.openCorrespondenceApplianceFor === 'function' ? `<fieldset class="pc-reminder-fields pc-appliance-fields"><legend>🩹 Appliance</legend><div id="pc-appliance-summary" class="pc-hint">No appliance recorded with this communication.</div><button type="button" class="psm-btn" onclick="PatientCommunications.pickAppliance()">🩹 Appliance: keep or change</button> <button type="button" class="psm-btn" id="pc-appliance-clear" style="display:none" onclick="PatientCommunications.clearAppliance()">Undo this choice</button></fieldset>` : ''}
         <label>Issue status<select name="status" onchange="PatientCommunications.syncReminder()"${correction ? ' disabled' : ''}>${optionHTML(statuses, values.status, statusLabel)}</select></label>
         <fieldset class="pc-reminder-fields"><legend>${icon('clock')} Reminder</legend><label class="pc-check"><input type="checkbox" name="reminder_enabled"${values.reminder_enabled ? ' checked' : ''} onchange="PatientCommunications.syncReminder()"> Set a reminder for this issue</label>
         <label>Action / reminder<textarea name="followup_action" rows="2" maxlength="2000" placeholder="What needs following up?">${esc(values.followup_action)}</textarea></label>
@@ -296,10 +297,41 @@
         <div class="mact"><button type="button" class="btn-cancel" onclick="PatientCommunications.cancel()">Cancel</button><button type="submit" class="btn-save" id="pc-save">${record ? 'Save new version' : parentId ? 'Save update' : 'Save record'}</button></div>
       </form>`;
     syncReminder();
+    applianceSummary();
     editor.baseline = JSON.stringify(formValues());
     state.config.setGuard(guard);
     state.config.openModal();
   }
+  /* The appliance chosen inside the form: the wizard takes over the window,
+     then the form comes back exactly as it was, with the choice shown. It is
+     saved with the communication (linked to its issue). */
+  function applianceSummary() {
+    const box = global.document.getElementById('pc-appliance-summary'), clear = global.document.getElementById('pc-appliance-clear');
+    if (!box || !editor) return;
+    const rows = editor.appliance || [];
+    const issueId = editor.parentId || editor.recordId;
+    const already = issueId && typeof global.correspondenceApplianceText === 'function' ? global.correspondenceApplianceText(issueId) : '';
+    box.textContent = rows.length ? rows.map(r => (r.short || r.code || r.stoma_type || 'Stoma') + ': ' + [...(r.appliances || []), ...(r.accessories || [])].filter(n => n && n !== 'None').join(', ') + (r.kept ? ' (kept the same)' : ' (changed)')).join('; ') + ' — saved when you save this communication' + (already ? ' (replaces today\'s entry for the same stoma).' : '.') + (already ? ' Already recorded: ' + already + '.' : '')
+      : already ? 'Already recorded: ' + already + '. Press the button to correct it.' : 'No appliance recorded with this communication.';
+    if (clear) clear.style.display = rows.length ? '' : 'none';
+  }
+  function restoreForm(stash) {
+    open(stash.kind, stash.recordId, stash.recordId ? null : stash.parentId);
+    const form = global.document.getElementById('pc-form');if (!form || !editor) return;
+    fields.forEach(f => {const el = form.elements.namedItem(f);if (!el) return;if (f === 'reminder_enabled') el.checked = !!stash.values[f];else el.value = stash.values[f] == null ? '' : stash.values[f];});
+    if (stash.episodeMode) {const r = form.querySelector('input[name="episode_mode"][value="' + stash.episodeMode + '"]');if (r) r.checked = true;}
+    syncReminder();
+    editor.baseline = stash.baseline;editor.requestId = stash.requestId;editor.appliance = stash.appliance || [];
+    applianceSummary();
+  }
+  function pickAppliance() {
+    const form = global.document.getElementById('pc-form');if (!editor || editor.saving || !form) return;
+    const stash = {kind: editor.kind, recordId: editor.recordId, parentId: editor.parentId, values: formValues(), baseline: editor.baseline, requestId: editor.requestId,
+      appliance: editor.appliance || [], episodeMode: form.querySelector('input[name="episode_mode"]:checked')?.value || ''};
+    const config = editor.config;editor = null;config.setGuard(null);
+    global.openCorrespondenceApplianceFor({onDone: rows => {stash.appliance = rows;restoreForm(stash);}, onBack: () => restoreForm(stash)});
+  }
+  function clearAppliance() {if (editor) {editor.appliance = [];applianceSummary();}}
   function cancel() {
     if (!guard()) return;
     const config = editor && editor.config;
@@ -351,8 +383,15 @@
         if (r.error) state.actionError = 'Saved, but it could not be made an episode of its own: ' + r.error;
       }
       try {if (global.EpisodeCodes) await global.EpisodeCodes.load(current.patientId, {force: true});} catch (_) {}
+      let applianceSaved = false;
+      if (current.appliance && current.appliance.length && data && data.id && typeof global.saveCorrespondenceApplianceRows === 'function') {
+        const issueId = data.parent_id || data.id, issueRow = state.rows.find(r => r.id === issueId) || data;
+        const r = await global.saveCorrespondenceApplianceRows({patientId: current.patientId, communicationId: issueId, code: codeOf(issueRow) || '', subject: issueRow.subject || ''}, current.appliance);
+        if (r && r.error) state.actionError = 'Saved, but the appliance could not be saved: ' + (r.error.message || r.error);else applianceSaved = true;
+      }
       if (state.patientId === current.patientId) afterSaved(current.config);
       current.config.setGuard(null);editor = null;current.config.closeModal();
+      if (applianceSaved && typeof global.refreshAfterCorrespondenceAppliance === 'function') global.refreshAfterCorrespondenceAppliance(current.patientId);
     } catch (error) {
       if (error.code === '40001' && state.patientId === current.patientId) {
         await load(current.patientId, current.config);
@@ -397,5 +436,5 @@
     const rows = (result.items || []).filter(r => !kind || r.kind === kind);
     return rows.length ? rows.map(r => `<div class="rem-row clinical-reminder-row pc-bell-reminder"><div class="clinical-reminder-copy"><div class="clinical-reminder-heading">${esc([r.patient?.first_name, r.patient?.surname].filter(Boolean).join(' ') || 'Patient')} · ${esc(r.patient?.id_card)}</div><div class="clinical-reminder-meta">${esc(kinds[r.kind].label)} · ${esc(r.followup_date < (result.today || localNow().communication_date) ? 'Overdue' : 'Due today')} · ${esc(date(r.followup_date))}</div><strong>${esc(r.subject)}</strong><div class="pc-notes">${esc(r.followup_action)}</div></div><div class="clinical-reminder-actions"><button type="button" class="ncb-btn" onclick="openCommunicationReminder('${esc(r.patient_id)}','${esc(r.id)}')">Open issue</button></div></div>`).join('') : '<div class="rem-empty">No due communication reminders.</div>';
   }
-  global.PatientCommunications = {historyRows:()=>state.rows.map(r=>({...r})),admissionAt,saveEpisodeChoice,setEpisodeMode,syncEpisodeChoice,startNew,remindOpen,addToOpen,closeOpen,newAnyway,cancelNew,load, retry, actionsHTML, historyHTML, openDoctors, open, cancel, save, syncReminder, setResolved, focus, toggleIssue, sectionToggle, loadReminders, remindersHTML};
+  global.PatientCommunications = {historyRows:()=>state.rows.map(r=>({...r})),admissionAt,saveEpisodeChoice,setEpisodeMode,syncEpisodeChoice,startNew,remindOpen,addToOpen,closeOpen,newAnyway,cancelNew,load, retry, actionsHTML, historyHTML, openDoctors, open, cancel, save, syncReminder, setResolved, pickAppliance, clearAppliance, focus, toggleIssue, sectionToggle, loadReminders, remindersHTML};
 })(window);

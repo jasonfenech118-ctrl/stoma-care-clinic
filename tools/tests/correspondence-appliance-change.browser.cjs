@@ -60,6 +60,45 @@ const JASON={id:'dd084e24-e851-4243-883d-f6404299585c',email:'jason.test@example
     // The next clinic visit's appliance step starts from the new appliance.
     await page.evaluate(()=>{closeModal();return openVisitApplianceWizard({patientId:'p2',apptId:null,date:TODAY,slot:'',mode:'encounter'},clrState.patient);});
     assert.deepEqual(await page.evaluate(()=>Object.values(visitWizard.prev)[0].appliances),['Test New Bag'],'carried forward');n++;
+    // Inside the correspondence form: the Appliance button, choice kept with the
+    // form (typed text survives), saved and linked when the form is saved.
+    await page.evaluate(()=>{closeModal();window.__DB.clinical_records=[];
+      SB.rpc=async(name,args)=>{if(name!=='save_patient_communication')return{data:null,error:null};
+        const row=PatientCommunications.historyRows().find(r=>r.id===args.p_record_id);
+        return{data:{...row,...args.p_payload,parent_id:null,version:(row.version||1)+1,id:args.p_record_id,patient_id:args.p_patient_id,kind:args.p_kind},error:null};};
+      return loadClinicalRecords('p2');});
+    await page.evaluate(()=>PatientCommunications.open('community','c1'));
+    await page.fill('#pc-form textarea[name=notes]','Edited note before the appliance');
+    await page.click('#pc-form button:has-text("keep or change")');
+    await page.waitForFunction(()=>typeof visitWizard!=='undefined'&&visitWizard&&visitWizard.pending.onDone,null,{timeout:10000});
+    await page.click('#mb button:has-text("Keep same appliance")');
+    await page.waitForSelector('#pc-form',{timeout:10000});
+    assert.equal(await page.inputValue('#pc-form textarea[name=notes]'),'Edited note before the appliance','typed text kept');n++;
+    assert.ok(/kept the same/.test(await page.textContent('#pc-appliance-summary')),'choice shown in the form');n++;
+    assert.equal((await page.evaluate(()=>window.__DB.clinical_records.length)),0,'nothing saved before the form');n++;
+    await page.click('#pc-save');
+    await page.waitForFunction(()=>(window.__DB.clinical_records||[]).some(r=>r.kind==='appliance'),null,{timeout:10000});
+    assert.equal(await page.evaluate(()=>window.__DB.clinical_records[0].appliances[0].communication_id),'c1','linked to the issue');n++;
+    // Correcting it the same day from the same correspondence replaces the entry.
+    await page.evaluate(()=>loadClinicalRecords('p2'));
+    await page.evaluate(()=>PatientCommunications.open('community','c1'));
+    assert.ok(/Already recorded/.test(await page.textContent('#pc-appliance-summary')),'form shows what is recorded');n++;
+    await page.click('#pc-form button:has-text("keep or change")');
+    await page.waitForFunction(()=>typeof visitWizard!=='undefined'&&visitWizard&&visitWizard.pending.onDone,null,{timeout:10000});
+    await page.evaluate(()=>{const st=visitWizard.stomas[0];visitWizard.rows[st.uid]={uid:st.uid,code:st.code,short:st.shortLabel||'',stoma_type:st.typeLabel||'',appliances:['Test Corrected Bag'],accessories:[],flange_due:''};return commitVisitFromWizard();});
+    await page.waitForSelector('#pc-form',{timeout:10000});
+    await page.fill('#pc-form textarea[name=notes]','Second edit');
+    await page.click('#pc-save');
+    await page.waitForFunction(()=>window.__DB.clinical_records[0].appliances.some(e=>e.appliances.includes('Test Corrected Bag')),null,{timeout:10000});
+    assert.equal(await page.evaluate(()=>window.__DB.clinical_records.filter(r=>r.kind==='appliance').length),1,'one entry, not two');
+    assert.equal(await page.evaluate(()=>window.__DB.clinical_records[0].appliances.length),1,'one row per stoma');n++;
+    // Back from the wizard returns to the form without saving anything.
+    await page.evaluate(()=>{window.__DB.clinical_records=[];return PatientCommunications.open('community','c1');});
+    await page.click('#pc-form button:has-text("keep or change")');
+    await page.waitForFunction(()=>typeof visitWizard!=='undefined'&&visitWizard&&visitWizard.pending.onBack,null,{timeout:10000});
+    await page.click('#mb button:has-text("Back to correspondence")');
+    await page.waitForSelector('#pc-form',{timeout:10000});n++;
+    await page.evaluate(()=>PatientCommunications.cancel());
     assert.deepEqual(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'page errors');
     console.log('Correspondence appliance change checks passed ('+n+' assertions)');
   }finally{await browser.close();server.kill();}
