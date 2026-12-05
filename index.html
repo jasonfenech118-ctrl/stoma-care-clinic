@@ -21,7 +21,7 @@
 <link rel="stylesheet" href="assets/research-workspace.css?v=2026.12.02-966"/>
 <script src="assets/leave-hours.js?v=2026.10.29-661"></script>
 <script src="assets/daily-attendance.js?v=2026.11.26-857"></script>
-<link rel="stylesheet" href="assets/manual.css?v=2026.12.05-978"/>
+<link rel="stylesheet" href="assets/manual.css?v=2026.12.05-979"/>
 <link rel="stylesheet" href="assets/account.css?v=2026.11.01-691">
 <script src="assets/app-access.js?v=2026.10.18-579"></script>
 <script src="assets/update-register.js?v=2026.11.28-934"></script>
@@ -29,7 +29,7 @@
 <script src="assets/account.js?v=2026.12.03-968"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.11.21-834"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.05-978"></script>
+<script src="assets/manual.js?v=2026.12.05-979"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.10.10-504"/>
 <script src="assets/audit-restore.js?v=2026.10.10-504"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.11.26-895"/>
@@ -1852,6 +1852,7 @@ table.np tr.np-abroad-row td.np-id{border-left:3px solid #c084fc;}
 .hv-flangebox{display:flex;align-items:center;gap:6px;margin-top:4px;padding:2px 7px;border-radius:8px;
   border:1px solid;font-size:11px;font-weight:800;flex-wrap:wrap;}
 .hv-flangebox .hv-flange-cap{font-weight:800;opacity:.85;}
+.hv-flange-multi{display:flex;flex-wrap:wrap;gap:4px 8px;}
 .hv-flangebox .hv-flange-date{width:130px;max-width:100%;font-size:11px;font-weight:700;padding:1px 4px;
   border:1px solid rgba(0,0,0,.18);border-radius:6px;background:#fff;color:inherit;font-family:inherit;}
 .hv-flangebox .hv-flange-note{font-size:10px;font-weight:800;opacity:.9;}
@@ -4227,7 +4228,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.05-978';
+const APP_BUILD='2026.12.05-979';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -10988,11 +10989,14 @@ function flangeReminderTargets(p,rows){
   rows=[...latest.values()];
   const current=currentApplianceNoteRows(p,rows);
   const twoPiece=r=>applianceRowIsTwoPiece(r)||applianceLineIsTwoPiece((r?.appliances||[]).join(', '));
-  const targets=stomas.flatMap(st=>{
+  const found=stomas.flatMap(st=>{
     const row=current.find(r=>r.stoma_uid===st.uid)||
       (stomas.length===1&&timeline.length===1&&st.origin!=='refashion'&&st.origin!=='new'?current[0]:null);
-    return row&&twoPiece(row)?[[st.code,st.typeLabel,st.location].filter(Boolean).join(' · ')]:[];
+    return row&&twoPiece(row)?[{label:[st.code,st.typeLabel,st.location].filter(Boolean).join(' · '),due:handoverReminderDate(row.flange_due)}]:[];
   });
+  // Two flanges on their own dates: name only the stoma(s) actually due.
+  const dueNow=found.length>1&&found.every(t=>t.due)?found.filter(t=>t.due<=TODAY):found;
+  const targets=(dueNow.length?dueNow:found).map(t=>t.label);
   if(targets.length)return targets;
   // A newer structured one-piece supersedes the old note and its due date.
   // An unassigned appliance can still be shown before any stoma is recorded.
@@ -24372,11 +24376,16 @@ async function attachHandoverApplianceLines(rows){
     // Do not silently substitute an older copied ward note on a failed read.
     if(error)throw error;
     (data||[]).forEach(ep=>{
-      const entries=parseEpisodeApplianceRows(ep).map(r=>({...r,changed_on:r.changed_on||ep.record_date||''}));
+      // _ep/_idx say where each entry is saved, so a per-stoma flange date can
+      // be written back onto that stoma's own entry.
+      const entries=parseEpisodeApplianceRows(ep).map((r,i)=>({...r,changed_on:r.changed_on||ep.record_date||'',_ep:ep.id,_idx:i}));
       (byPatient[ep.patient_id]=byPatient[ep.patient_id]||[]).push(...entries);
     });
   }
-  rows.forEach(p=>{p._applianceLine=handoverStomaLine(p,byPatient[p.id]||[]);});
+  rows.forEach(p=>{
+    p._applianceLine=handoverStomaLine(p,byPatient[p.id]||[]);
+    p._flangeStomas=handoverFlangeStomas(p,byPatient[p.id]||[]);
+  });
 }
 /* One line for a multi-stoma patient: each present stoma, its appliances and
    accessories in shorthand, a dash where nothing is set yet. Returns null for a
@@ -24851,10 +24860,83 @@ function stripHandoverFlangeDue(text){
     .replace(/\s{2,}/g,' ')
     .trim();
 }
+/* A patient with two or more stomas on a two-piece (e.g. an ileostomy and a
+   mucus fistula, each with its own flange) gets one flange date per stoma: the
+   flanges are changed on their own schedules. Each date is saved on that
+   stoma's current appliance entry; patients.flange_due keeps the earliest so
+   the bell still fires. Returns [] for a single two-piece stoma. */
+function handoverFlangeStomas(p,rows){
+  if(!p)return [];
+  const twoPiece=r=>applianceRowIsTwoPiece(r)||applianceLineIsTwoPiece((r?.appliances||[]).join(', '));
+  const list=currentApplianceNoteRows(p,rows||[]).filter(r=>twoPiece(r)&&r._ep);
+  if(list.length<2)return [];
+  const timeline=stomaTimeline(p);
+  return list.map(r=>{
+    const st=timeline.find(x=>x.uid===applianceStomaUid(r,timeline));
+    return {ep:r._ep,idx:r._idx,uid:r.stoma_uid||'',
+      tag:r.stoma_short||st?.shortLabel||r.stoma_code||st?.code||'Stoma',
+      due:handoverReminderDate(r.flange_due)};
+  });
+}
+function flangeStomaChipHTML(p,f){
+  // An entry with no date of its own shows the shared date it was covered by.
+  const due=f.due||(p.flange_due?String(p.flange_due).slice(0,10):'');
+  const m=flangeDueMeta(due);
+  return `<label class="hv-flangebox hv-flange-${m.cls} hv-flange-stoma" title="Next ${htmlSafe(f.tag)} flange change — type or pick a date"
+      data-ep="${htmlSafe(f.ep)}" data-idx="${f.idx}" data-uid="${htmlSafe(f.uid)}" data-own="${htmlSafe(f.due)}">
+    <span class="hv-flange-cap">${htmlSafe(f.tag)} flange due</span>
+    <input type="date" class="hv-inp hv-flange-date" value="${htmlSafe(due)}" data-saved-date="${htmlSafe(due)}"
+      onchange="saveFlangeDueStoma('${p.id}',this)"/>
+    <span class="hv-flange-note">${htmlSafe(m.note)}</span>
+  </label>`;
+}
+/* Save one stoma's flange date onto its own appliance entry, then publish the
+   earliest of the patient's per-stoma dates to the shared handover/bell date.
+   Sibling chips still showing the old shared date get it written to their own
+   entry, so changing one stoma never moves the other. */
+async function saveFlangeDueStoma(pid,el){
+  const box=el.closest('.hv-flangebox');
+  const wrap=box&&box.parentElement;
+  const chips=wrap?[...wrap.querySelectorAll('.hv-flange-stoma')]:[box];
+  const revert=()=>{el.value=el.dataset.savedDate||'';};
+  const want=chips.map(c=>({ep:c.dataset.ep,idx:+c.dataset.idx,uid:c.dataset.uid||'',
+    own:c.dataset.own||'',val:c.querySelector('.hv-flange-date').value||''}))
+    .filter(w=>w.ep&&(w.val!==w.own));
+  const byEp={};
+  want.forEach(w=>(byEp[w.ep]=byEp[w.ep]||[]).push(w));
+  for(const epId of Object.keys(byEp)){
+    const{data,error}=await SB.from('clinical_records').select('id,appliances').eq('id',epId).maybeSingle();
+    if(error||!data){alert('Could not save the flange date: '+(error?.message||'admission not found'));revert();return;}
+    let list=data.appliances;
+    if(typeof list==='string'){try{list=JSON.parse(list);}catch(_){list=null;}}
+    list=Array.isArray(list)?list.slice():(list&&typeof list==='object'?[list]:[]);
+    for(const w of byEp[epId]){
+      // The entry is found by its position, and checked against its stoma: if
+      // the admission changed since the sheet loaded, take that stoma's newest.
+      let i=w.idx;
+      if(!list[i]||String(list[i].stoma_uid||'')!==w.uid){
+        i=-1;list.forEach((r,j)=>{if(r&&String(r.stoma_uid||'')===w.uid&&(i<0||String(r.changed_on||'')>=String(list[i].changed_on||'')))i=j;});
+      }
+      if(i<0){alert('That stoma’s appliance entry has changed — reload the handover and try again.');revert();return;}
+      list[i]={...list[i],flange_due:w.val};
+    }
+    const up=await SB.from('clinical_records').update({appliances:list}).eq('id',epId);
+    if(up.error){alert('Could not save the flange date: '+up.error.message);revert();return;}
+  }
+  chips.forEach(c=>{const v=c.querySelector('.hv-flange-date').value||'';c.dataset.own=v;c.querySelector('.hv-flange-date').dataset.savedDate=v;});
+  const earliest=chips.map(c=>handoverReminderDate(c.querySelector('.hv-flange-date').value)).filter(Boolean).sort()[0]||'';
+  await saveHandoverField(pid,'flange_due',earliest);
+  chips.forEach(c=>{const m=flangeDueMeta(c.querySelector('.hv-flange-date').value||'');
+    c.className='hv-flangebox hv-flange-'+m.cls+' hv-flange-stoma';
+    const note=c.querySelector('.hv-flange-note');if(note)note.textContent=m.note;});
+  await refreshReminders();
+}
 /* A two-piece patient carries a "next flange change" date, edited right here in
    the table. It is a plain date on the patient, so it always saves — no matter
    how the appliance was recorded. A one-piece shows nothing. */
 function flangeDueChipHTML(p,applianceText){
+  if(p&&p._flangeStomas&&p._flangeStomas.length>1)
+    return `<div class="hv-flange-multi">${p._flangeStomas.map(f=>flangeStomaChipHTML(p,f)).join('')}</div>`;
   const text=(applianceText!=null?applianceText:(p&&p.inpatient_notes))||'';
   if(!applianceLineIsTwoPiece(text))return '';
   const due=p&&p.flange_due?String(p.flange_due).slice(0,10):'';
@@ -27991,8 +28073,11 @@ function handoverSheetDocHTML(opts){
       if(!av&&a&&a.classList.contains('hv-appl-await'))av='Awaiting first review';
       const nv=n?String(n.value||'').trim():'';
       // The next flange change date prints with the appliance, and is bolded.
-      const fd=c.querySelector('.hv-flange-date:not(.hv-rod-date)');
-      const fv=fd&&fd.value?('flange due '+fmtShortDate(fd.value)):'';
+      // Two stomas on two-piece print a date each: "Ileo flange due …".
+      const fv=[...c.querySelectorAll('.hv-flange-date:not(.hv-rod-date)')].filter(fd=>fd.value).map(fd=>{
+        const cap=fd.closest('.hv-flange-stoma')?.querySelector('.hv-flange-cap')?.textContent?.trim();
+        return (cap||'flange due')+' '+fmtShortDate(fd.value);
+      }).join(' · ');
       // A pending rod (recorded, not yet removed) prints "rod due <date>", bolded
       // like the flange note. It is carried by a hidden element since the rod is no
       // longer shown as an on-screen chip; a removed rod does not print.

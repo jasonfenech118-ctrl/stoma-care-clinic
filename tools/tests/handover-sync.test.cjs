@@ -78,7 +78,8 @@ function session(db,name='Nurse A'){
     'shortAppliance','shortApplianceList','episodeApplianceNote','applianceRowIsTwoPiece','applianceLineIsTwoPiece',
     'handoverApplianceRowText','handoverStomaLine','stripHandoverFlangeDue','handoverComplicationLine','pickPostopDischargePatch','handoverRowHTML',
     'attachHandoverApplianceLines','loadHandover','currentInpatientEpisode','commitEpisodeAppliances',
-    'handoverReminderDate','daysUntilDate','flangeDueMeta','flangeDueChipHTML','episodeFlangeDueDate'];
+    'handoverReminderDate','daysUntilDate','flangeDueMeta','flangeDueChipHTML','episodeFlangeDueDate',
+    'handoverFlangeStomas','flangeStomaChipHTML','saveFlangeDueStoma'];
   vm.runInContext('let handoverLoadVersion=0;let handoverWasPhone=false;let plLoaded=true;let patientRecordLoading=false;',c);
   vm.runInContext(fistulaHelpers,c);
   names.forEach(n=>vm.runInContext(source(n),c));
