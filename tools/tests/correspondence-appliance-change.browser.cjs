@@ -60,7 +60,10 @@ const JASON={id:'dd084e24-e851-4243-883d-f6404299585c',email:'jason.test@example
     // The Appointments & episodes table shows it in the correspondence row.
     // (the app re-opens the profile after saving when it is on screen; here it is not, so open it)
     await page.evaluate(async()=>{await openPatientRecord('p2');document.querySelectorAll('.page').forEach(p=>p.classList.toggle('active',p.id==='page-patient-record'));patientDashboardOpen('history');});
-    await page.waitForFunction(()=>[...document.querySelectorAll('.pd-pathway-table tr')].some(tr=>/Correspondence/.test(tr.cells[0]?.innerText||'')&&/Appliance:.*Test New Bag/.test(tr.innerText)),null,{timeout:10000});n++;
+    await page.waitForFunction(()=>[...document.querySelectorAll('.pd-pathway-table tr')].some(tr=>/Correspondence/.test(tr.cells[0]?.innerText||'')&&/Now using:.*Test New Bag/.test(tr.innerText)),null,{timeout:10000});n++;
+    // …in the same Appliance change box as a ward change.
+    {const txt=await page.evaluate(()=>[...document.querySelectorAll('.pd-pathway-table tr')].find(tr=>/Correspondence/.test(tr.cells[0]?.innerText||'')).innerText);
+      assert.match(txt,/APPLIANCE CHANGE|Appliance change/i);assert.match(txt,/Before: Test Old Bag/);assert.match(txt,/No longer needed: Test Old Bag/);assert.match(txt,/Now using: Test New Bag new, Test Seal new/);n++;}
     // …with its episode code under "Correspondence", like the other rows.
     assert.ok(await page.evaluate(()=>[...document.querySelectorAll('.pd-pathway-table tr')].some(tr=>/Correspondence/.test(tr.cells[0]?.innerText||'')&&/EP\d+-9000002T-\d+-CC/.test(tr.cells[0].innerText))),'correspondence row shows its episode code');n++;
     // The next clinic visit's appliance step starts from the new appliance.
