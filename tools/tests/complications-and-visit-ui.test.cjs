@@ -123,7 +123,7 @@ test('appliances and accessories are alphabetical and Deodorant is retired',()=>
 
   const accessories=Array.from(vm.runInContext('accessoryChoices([])',context));
   assert.deepEqual(accessories,[
-    'Dilators','Filler Paste','Flange Extenders','Gelling Agents',
+    'Dilators','Filler Paste Sting-Free','Filler Paste with Alcohol','Flange Extenders','Gelling Agents',
     'Hydrocolloid 5x20','Hydrocolloid 20x20','Powder','Protective Wipes',
     'Stick Paste','Stoma Belt','Stoma Seals','None'
   ]);

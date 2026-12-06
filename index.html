@@ -21,7 +21,7 @@
 <link rel="stylesheet" href="assets/research-workspace.css?v=2026.12.02-966"/>
 <script src="assets/leave-hours.js?v=2026.10.29-661"></script>
 <script src="assets/daily-attendance.js?v=2026.11.26-857"></script>
-<link rel="stylesheet" href="assets/manual.css?v=2026.12.05-984"/>
+<link rel="stylesheet" href="assets/manual.css?v=2026.12.06-985"/>
 <link rel="stylesheet" href="assets/account.css?v=2026.11.01-691">
 <script src="assets/app-access.js?v=2026.10.18-579"></script>
 <script src="assets/update-register.js?v=2026.11.28-934"></script>
@@ -29,7 +29,7 @@
 <script src="assets/account.js?v=2026.12.03-968"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.11.21-834"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.05-984"></script>
+<script src="assets/manual.js?v=2026.12.06-985"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.10.10-504"/>
 <script src="assets/audit-restore.js?v=2026.10.10-504"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -4228,7 +4228,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.05-984';
+const APP_BUILD='2026.12.06-985';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -6867,8 +6867,11 @@ const APPLIANCE_CATALOGUE=[
   {name:'Absorbent Dressing',system:'dressing',part:'dressing',group:'Dressings'}
 ];
 const APPLIANCES=APPLIANCE_CATALOGUE.map(a=>a.name);
-const ACCESSORIES=['Dilators','Filler Paste','Flange Extenders','Gelling Agents','Hydrocolloid 5x20','Hydrocolloid 20x20','Powder','Protective Wipes','Stick Paste','Stoma Belt','Stoma Seals'];
+const ACCESSORIES=['Dilators','Filler Paste Sting-Free','Filler Paste with Alcohol','Flange Extenders','Gelling Agents','Hydrocolloid 5x20','Hydrocolloid 20x20','Powder','Protective Wipes','Stick Paste','Stoma Belt','Stoma Seals'];
 const RETIRED_ACCESSORIES=new Set(['Deodorant']);
+// Renamed choices: older records read under the new name, so they stay ticked
+// and are saved with it next time. "Filler Paste" was the one with alcohol.
+const RENAMED_ACCESSORIES={'filler paste':'Filler Paste with Alcohol'};
 const FISTULA_APPLIANCE_GROUP='Fistula / wound manager';
 const APPLIANCE_ONEPIECE_GROUPS=['Hollister','Lentell','Other','Salts','Welland',FISTULA_APPLIANCE_GROUP];
 // A fistula patient sees the fistula products first; everyone else, last.
@@ -6905,7 +6908,7 @@ function parseNameList(value){
   }
   if(!Array.isArray(arr))return[];
   const seen=new Set(),out=[];
-  arr.forEach(x=>{const n=fixText(String(x==null?'':x)).trim();if(n&&!seen.has(n)){seen.add(n);out.push(n);}});
+  arr.forEach(x=>{let n=fixText(String(x==null?'':x)).trim();n=RENAMED_ACCESSORIES[n.toLowerCase()]||n;if(n&&!seen.has(n)){seen.add(n);out.push(n);}});
   return out;
 }
 function applianceChkHTML(name,checked,coupling){
