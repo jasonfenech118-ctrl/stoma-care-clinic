@@ -21,7 +21,7 @@
 <link rel="stylesheet" href="assets/research-workspace.css?v=2026.12.02-966"/>
 <script src="assets/leave-hours.js?v=2026.10.29-661"></script>
 <script src="assets/daily-attendance.js?v=2026.11.26-857"></script>
-<link rel="stylesheet" href="assets/manual.css?v=2026.12.06-985"/>
+<link rel="stylesheet" href="assets/manual.css?v=2026.12.06-986"/>
 <link rel="stylesheet" href="assets/account.css?v=2026.11.01-691">
 <script src="assets/app-access.js?v=2026.10.18-579"></script>
 <script src="assets/update-register.js?v=2026.11.28-934"></script>
@@ -29,7 +29,7 @@
 <script src="assets/account.js?v=2026.12.03-968"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.11.21-834"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.06-985"></script>
+<script src="assets/manual.js?v=2026.12.06-986"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.10.10-504"/>
 <script src="assets/audit-restore.js?v=2026.10.10-504"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -4228,7 +4228,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.06-985';
+const APP_BUILD='2026.12.06-986';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -20305,9 +20305,21 @@ async function backCareEpisode(){
 // inline in the history table (like an inpatient encounter's findings) instead
 // of being hidden behind a button. The signed, formatted version still opens
 // from "See what was written".
-function apptReviewInlineText(a){
+/* The clinical review written at a visit. With more than one stoma, each
+   stoma's notes go on their own line headed by its type ("Transverse
+   Colostomy:- …", "Mucus Fistula:- …"); bold=true marks the heading bold for
+   display (plain text for search stays unmarked). */
+function apptReviewInlineText(a,bold){
   const parts=[];
-  try{if(window.VisitStomaReview&&VisitStomaReview.rowsOf)VisitStomaReview.rowsOf(a&&a.stoma_assessment).forEach(r=>{const n=String(r.notes||'').trim();if(n)parts.push(n);});}catch(e){}
+  try{if(window.VisitStomaReview&&VisitStomaReview.rowsOf){
+    const rows=VisitStomaReview.rowsOf(a&&a.stoma_assessment)||[];
+    const title=r=>String(r.name||r.label||r.type||'Stoma').trim().replace(/(^|[\s\-\/(])([a-z])/g,(m,x,y)=>x+y.toUpperCase());
+    const names=rows.map(title),count=n=>names.filter(x=>x===n).length;
+    rows.forEach((r,i)=>{const n=String(r.notes||'').trim();if(!n)return;
+      if(rows.length<2){parts.push(n);return;}
+      let h=names[i];if(count(h)>1)h+=' ('+names.slice(0,i+1).filter(x=>x===h).length+')';
+      parts.push((bold?'**'+h+':-** ':h+':- ')+n);});
+  }}catch(e){}
   const cmp=a&&a.complication_review?String(a.complication_review).replaceAll('-',' ').trim():'';
   if(cmp)parts.push('Complications: '+cmp);
   return parts.join('\n');
@@ -20338,7 +20350,7 @@ function apptReportSectionsHTML(a,isLatest,stopped){
   const fmt=t=>{try{return (window.VisitStomaReview&&VisitStomaReview.formatNotes)?VisitStomaReview.formatNotes(String(t==null?'':t)):esc(String(t==null?'':t));}catch(e){return esc(String(t==null?'':t));}};
   const sec=(label,inner)=>inner?`<div class="pd-rep-sec"><div class="pd-rep-h">${esc(label)}</div><div class="pd-rep-b">${inner}</div></div>`:'';
   const outcome=[statusLabel(a.status,a),a.followup_action?String(a.followup_action).replaceAll('-',' '):''].filter(Boolean).join(' · ');
-  const review=apptReviewInlineText(a);   // per-stoma clinical notes (+ complications)
+  const review=apptReviewInlineText(a,true);   // per-stoma clinical notes (+ complications)
   const groups=apptApplianceParts(a);
   const stoppedArr=Array.isArray(stopped)?stopped:[];
   const applHTML=groups.map(g=>(g.label?'<div class="pd-rep-sub">'+esc(g.label)+'</div>':'')
