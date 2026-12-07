@@ -29,7 +29,7 @@
 <script src="assets/account.js?v=2026.12.03-968"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.11.21-834"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.07-988"></script>
+<script src="assets/manual.js?v=2026.12.07-989"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.10.10-504"/>
 <script src="assets/audit-restore.js?v=2026.10.10-504"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -417,6 +417,9 @@ body:has(.mo.open) #new-build-bar{z-index:999;}
 .hv-actions-cell .hv-discharge-letters{order:0;background:#7c3aed;color:#fff;font-weight:700;}
 .hv-actions-cell .hv-discharge-letters:hover{background:#6d28d9;}
 .hv-actions-cell .hv-discharge-letters:focus-visible{outline:3px solid #c4b5fd;outline-offset:2px;}
+.hv-actions-cell .hv-discharge-letters.is-done{background:#15803d;box-shadow:0 0 0 2px #bbf7d0;}
+.hv-actions-cell .hv-discharge-letters.is-done:hover{background:#166534;}
+.hv-dl-tick{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;background:#fff;color:#15803d;font-size:15px;font-weight:900;line-height:1;margin-right:4px;flex:0 0 auto;}
 .hv-actions-cell .hv-profile{background:#1a2e4a;color:#fff;font-weight:700;}
 .hv-actions-cell .hv-profile:hover{background:#13223a;}
 .hv-actions-cell .hv-profile:focus-visible{outline:3px solid #93a7c4;outline-offset:2px;}
@@ -4230,7 +4233,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.07-988';
+const APP_BUILD='2026.12.07-989';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -23908,6 +23911,24 @@ async function logScheduleFiveEncounter(patientId,stateValue){
       created_by_name:created_by_name||null,nursing_report:'Schedule 5 permit — '+label+' on '+fmtShortDate(TODAY)+'.'});
   }catch(e){/* logging must never block the status change */}
 }
+/* The purple "Discharge letters" action button turns green with a big tick once
+   this admission's discharge letter is marked Done, so finished patients stand out. */
+function dischargeLetterIsDone(value){return String(value==null?'':value).trim().toLowerCase()==='done';}
+function dischargeLettersBtnInner(done){
+  return done?'<span class="hv-dl-tick" aria-hidden="true">✓</span> Discharge letter done':'📄 Discharge letters';
+}
+function dischargeLettersBtnHTML(p){
+  const done=dischargeLetterIsDone(p&&p.discharge_letter);
+  return `<button type="button" class="ncb-btn hv-discharge-letters${done?' is-done':''}" id="hv-dl-${p.id}" onclick="openDischargeLetterFor('${p.id}')" title="${done?'Discharge letter done for this admission — open to view or print':'Open discharge letter with this patient’s details'}">${dischargeLettersBtnInner(done)}</button>`;
+}
+function syncDischargeLettersBtn(patientId,value){
+  const b=document.getElementById(`hv-dl-${patientId}`);
+  if(!b)return;
+  const done=dischargeLetterIsDone(value);
+  b.classList.toggle('is-done',done);
+  b.innerHTML=dischargeLettersBtnInner(done);
+  b.title=done?'Discharge letter done for this admission — open to view or print':'Open discharge letter with this patient’s details';
+}
 function handoverDocButtonHTML(patient,kind){
   const doc=HANDOVER_DOCS[kind],patientId=patient.id,st=handoverDocState(kind,patient[kind]);
   const waiting=kind==='schedule_five_permit'?scheduleFiveWaitingMeta(patient):null;
@@ -23952,6 +23973,7 @@ async function refreshDocDateLine(patientId,kind){
         btn.dataset.collectedDate=data.schedule_five_collected_date||'';
       }else btn.dataset.doneDate=data.discharge_letter_done_date||'';
       btn.className=`hs-btn ${waiting?.colourClass||st.cls}`;
+      if(kind==='discharge_letter')syncDischargeLettersBtn(patientId,st.v);
       btn.innerHTML=handoverDocBtnInner(HANDOVER_DOCS[kind],st);
     }
   }catch(e){}
@@ -23968,6 +23990,7 @@ async function markDischargeLetterDone(patientId){
     if(!p||p.is_inpatient!==true||String(p.discharge_letter||'').trim())return;
     await updatePatientTolerant(patientId,{discharge_letter:'done',discharge_letter_done_date:TODAY});
     if(document.getElementById(`hs-discharge_letter-${patientId}`))await refreshDocDateLine(patientId,'discharge_letter');
+    syncDischargeLettersBtn(patientId,'done');
   }catch(e){}
 }
 window.markDischargeLetterDone=markDischargeLetterDone;
@@ -24077,6 +24100,7 @@ async function setHandoverDoc(patientId,kind,value,restore){
   }else btn.dataset.doneDate=p.discharge_letter_done_date||'';
   btn.className=`hs-btn ${waiting?.colourClass||st.cls}`;
   btn.innerHTML=handoverDocBtnInner(HANDOVER_DOCS[kind],st);
+  if(kind==='discharge_letter')syncDischargeLettersBtn(patientId,st.v);
   const line=document.getElementById(`hsd-${kind}-${patientId}`);
   if(line)line.innerHTML=handoverDocDatesLine(kind,p);
   // Save the status and its date(s) together; missing date columns are dropped
@@ -24782,7 +24806,7 @@ function handoverRowHTML(p,cls){
       <button class="ncb-btn hv-verify-plan" onclick="openVerifyCarePlan('${p.id}','${nameArg}')" title="Email the care plan to Comcare and confirm it was sent — the patient cannot be discharged until this is done">📧 Verify care plan sent to Comcare</button>`
         : (fistula?`<button class="ncb-btn hv-discharge-patient" onclick="dischargeFistulaFromHandover('${p.id}','${nameArg}','${isBaggingPatient(p)?'bagging':'fistula'}')" title="Off the handover; fistula and bagging-advice patients are not on the Postop Discharges list">🏷️ Discharge patient</button>`:`<button class="ncb-btn hv-discharge-patient" onclick="openDischargeModal('${p.id}','${nameArg}')" title="Discharge this patient — choose postop discharge, old case, Gozo or relocated overseas, each with its consequence">🏷️ Discharge patient</button>`)}
       <button class="ncb-btn hv-mob-only hv-profile" onclick="openHandoverProfile('${p.id}')" title="Open patient profile">🪪 Profile</button>
-      <button type="button" class="ncb-btn hv-discharge-letters" onclick="openDischargeLetterFor('${p.id}')" title="Open discharge letter with this patient’s details">📄 Discharge letters</button>
+      ${dischargeLettersBtnHTML(p)}
     </div></td>
   </tr>`;
 }
