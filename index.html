@@ -21,7 +21,7 @@
 <link rel="stylesheet" href="assets/research-workspace.css?v=2026.12.02-966"/>
 <script src="assets/leave-hours.js?v=2026.10.29-661"></script>
 <script src="assets/daily-attendance.js?v=2026.11.26-857"></script>
-<link rel="stylesheet" href="assets/manual.css?v=2026.12.07-987"/>
+<link rel="stylesheet" href="assets/manual.css?v=2026.12.07-988"/>
 <link rel="stylesheet" href="assets/account.css?v=2026.11.01-691">
 <script src="assets/app-access.js?v=2026.10.18-579"></script>
 <script src="assets/update-register.js?v=2026.11.28-934"></script>
@@ -29,7 +29,7 @@
 <script src="assets/account.js?v=2026.12.03-968"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.11.21-834"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.07-987"></script>
+<script src="assets/manual.js?v=2026.12.07-988"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.10.10-504"/>
 <script src="assets/audit-restore.js?v=2026.10.10-504"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -1062,6 +1062,8 @@ body.qli-standalone #ql-install-btn{display:none;}
 .psm-id.is-missing{background:#edf2f7;color:var(--muted);}
 .psm-id-copy{align-self:center;flex:0 0 auto;padding:6px 11px;font:inherit;font-size:12.5px;font-weight:700;line-height:1.2;border:1px solid var(--border);border-radius:8px;background:#fff;color:var(--navy);cursor:pointer;white-space:nowrap;}
 .psm-id-copy:hover{background:#f1f5f9;border-color:#94a3b8;}
+.pd-id-copy{margin-top:5px;padding:3px 9px;font-family:inherit;font-size:11.5px;font-weight:700;line-height:1.2;border:1px solid var(--border);border-radius:7px;background:#fff;color:var(--teal,#0d7377);cursor:pointer;white-space:nowrap;}
+.pd-id-copy:hover{background:#f1f5f9;border-color:#94a3b8;}
 .psm-id.is-missing strong{font-family:inherit;font-size:16px;letter-spacing:0;}
 .psm-sub{font-size:13.5px;font-weight:700;color:#43566b;}
 .psm-status{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:2px;}
@@ -4228,7 +4230,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.07-987';
+const APP_BUILD='2026.12.07-988';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -15269,7 +15271,7 @@ function renderPatientDirectory(){
     const ripCross=ripDate?`<span class="pd-rip-cross" title="Deceased ${htmlSafe(fmtShortDate(ripDate))} — kept as reversed">✝</span>`:'';
     return `<tr class="pd-click-row ${rowCls}${ripDate?' pd-reversed-rip':''}${incompleteCls}${p.archived?' pd-row-archived':''}" onclick="openPatientRecord('${p.id}')" title="Click to open patient card"${p.archived?' style="opacity:.6;"':''}>
       <td>${patientNameAvatarHTML(p,nm,(p.archived?'<span class="pd-arch-tag">Archived</span>':'')+ripCross+extraStatusChipsHTML(p)+docStatusBadgeHTML(p),'sm')}</td>
-      <td style="font-family:monospace;">${htmlSafe(p.id_card||'—')}</td>
+      <td style="font-family:monospace;">${htmlSafe(p.id_card||'—')}${p.id_card?`<br><button type="button" class="pd-id-copy" data-id-number="${htmlSafe(p.id_card)}" onclick="event.stopPropagation();copyPatientId(this)" title="Copy the ID card number, leading zeros included">Copy ID</button>`:''}</td>
       ${middle}
       ${reversedView?'':`<td onclick="event.stopPropagation();"><div class="pd-actions">
         ${restoreBtn}
