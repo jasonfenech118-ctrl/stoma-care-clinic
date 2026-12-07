@@ -10,7 +10,7 @@
    │  change, and bump the "Updated" date in MANUAL_META. See CLAUDE.md.  │
    └─────────────────────────────────────────────────────────────────────┘
    =========================================================================== */
-const MANUAL_META={updated:'7 December 2026 — Handover: the Discharge letters button turns green with a ✓ once the letter is Done. A black S5 box now prints black instead of an empty box.'};
+const MANUAL_META={updated:'7 December 2026 — Salts XND1325 (one-piece drainable) added to the appliance list. A black S5 box now prints black instead of an empty box.'};
 
 /* ---- small picture helpers (crisp, printable, in-HTML) ------------------- */
 const MAN_TABS=[
