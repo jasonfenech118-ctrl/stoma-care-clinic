@@ -29,7 +29,7 @@
 <script src="assets/account.js?v=2026.12.03-968"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.11.21-834"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.07-989"></script>
+<script src="assets/manual.js?v=2026.12.07-990"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.10.10-504"/>
 <script src="assets/audit-restore.js?v=2026.10.10-504"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -4233,7 +4233,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.07-989';
+const APP_BUILD='2026.12.07-990';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -28216,7 +28216,7 @@ function handoverSheetDocHTML(opts){
   // Discharge letter and Schedule 5 permit print as marks that stay distinct on a
   // black-and-white printout: a tick for done/signed, a filled square for a permit
   // left in the ward, an empty box for not done.
-  const box={'':'☐','done':'✔','signed':'✔','in_ward':'■','collected':'▉'};
+  const box={'':'☐','done':'✔','signed':'✔','in_ward':'■','collected':'▉','archived':'▉'};
   // Bold the "flange due …" and "rod due/out …" notes the way the ward sheet does.
   const notes=t=>htmlSafe(t)
     // An infection marker — "<organism> +ve", or CRE/VRE — prints bold, red and
@@ -28333,7 +28333,7 @@ function handoverSheetDocHTML(opts){
         ${reverse?'<th>Performed operation</th><th>Surgeon / firm</th><th><span class="hv-fit-text">Surgery date</span></th>':'<th>Appliance + notes</th><th class="icon" title="Care discharge letter">DL</th><th class="icon" title="Schedule 5 permit">S5</th>'}
       </tr></thead><tbody>${rows.map(row=>reverse?row.reverse:row.front).join('')}${blanks}</tbody></table>
     ${reverse?'':`<div class="hv-legend"><b class="hv-page-label">Care Handover · Sheet 1 of 1</b> &nbsp;|&nbsp;
-      <b>DL</b> = care discharge letter &nbsp; <b>S5</b> = Schedule 5 permit &nbsp;|&nbsp; ✔ done &nbsp; ■ permit left in ward &nbsp; ☐ not done · signed permits show their Signed date
+      <b>DL</b> = care discharge letter &nbsp; <b>S5</b> = Schedule 5 permit &nbsp;|&nbsp; ✔ done &nbsp; ■ permit left in ward &nbsp; ▉ previous admission &nbsp; ☐ not done · signed permits show their Signed date
     </div>`}</div>
   </section>`;
   // Serialized into every saved sheet, so its PDF print button works without
