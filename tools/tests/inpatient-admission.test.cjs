@@ -65,11 +65,12 @@ function setup(t,{pat=patient(),records=[],appointments=[]}={}){
   vm.runInContext(fistulaHelpers,c);
   vm.runInContext("let ivWizard=null,ivOpenVersion=0;const _normType=t=>String(t||'').trim().toLowerCase();const SUPABASE_PAGE_SIZE=1000;",c);
   vm.runInContext(html.match(/^const IV_TITLES=.*$/m)[0],c);
+  vm.runInContext(html.match(/^const RENAMED_ACCESSORIES=.*$/m)[0],c);
   for(const name of ['parseNameList','parseStomas','parseRefashionings','parseInitialStomas','stomaOperationHistory','patientStomaList',
     'stomaTimeline','stomasPresentOn','applianceStomaUid','parseEpisodeApplianceRows','stomaApplianceHistory','appliancePillsHTML',
     'applianceRowIsTwoPiece','applianceLineIsTwoPiece','episodeFlangeDueDate','episodeApplianceNote','inpatientStomaType',
     'fetchAllRows','openEpisodeIn','inpatientSavedApplianceRows','previousInpatientAppliances','applyInpatientApplianceSnapshot',
-    'openInpatientVisit','ivSteps','wardOptions','renderInpatientStep','captureInpatientStep','ivNext','admitAwaitingReview',
+    'openInpatientVisit','ivSteps','wardsAlphabetical','wardOptions','renderInpatientStep','captureInpatientStep','ivNext','admitAwaitingReview',
     'saveInpatientVisit','renderInpatientDone','currentApplianceNoteRows','looseApplianceRows','handoverApplianceRowText','handoverStomaLine'])
     vm.runInContext(source(name),c);
   c.recCode=r=>r?.episode_ref||'';

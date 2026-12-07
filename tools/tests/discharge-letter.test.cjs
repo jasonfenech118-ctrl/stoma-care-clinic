@@ -27,6 +27,7 @@ function context(){
     SUPABASE_PAGE_SIZE:2,APPLIANCE_CATALOGUE:catalogue,
     fmtShortDate:s=>s,fixText:s=>String(s||''),initialStomaCode:s=>'STO-'+s,stomaShortType:s=>s,stomaQuadrant:()=>'',
     _normType:s=>String(s||'').toLowerCase(),recCode:s=>s.id||'',alert:()=>{},registerDischargeLetterWindow:()=>{}});
+  vm.runInContext(app.match(/^const RENAMED_ACCESSORIES=.*$/m)[0],c);
   for(const name of ['parseNameList','parseStomas','parseInitialStomas','parseRefashionings','stomaOperationHistory',
     'patientStomaList','stomaTimeline','stomasPresentOn','applianceStomaUid','parseEpisodeApplianceRows',
     'stomaApplianceHistory','parseComplications','humanList','composeApplianceSentence','dischargeLetterRodData','dischargeLetterRecord',

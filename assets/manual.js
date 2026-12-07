@@ -10,7 +10,7 @@
    │  change, and bump the "Updated" date in MANUAL_META. See CLAUDE.md.  │
    └─────────────────────────────────────────────────────────────────────┘
    =========================================================================== */
-const MANUAL_META={updated:'6 December 2026 — A visit with more than one stoma shows each stoma\'s clinical review on its own line, headed by its type (e.g. Transverse Colostomy:-, Mucus Fistula:-).'};
+const MANUAL_META={updated:'7 December 2026 — Ward list: Fairyland (Green block, 1st floor) added, and the ward dropdown is now alphabetical.'};
 
 /* ---- small picture helpers (crisp, printable, in-HTML) ------------------- */
 const MAN_TABS=[

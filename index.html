@@ -21,7 +21,7 @@
 <link rel="stylesheet" href="assets/research-workspace.css?v=2026.12.02-966"/>
 <script src="assets/leave-hours.js?v=2026.10.29-661"></script>
 <script src="assets/daily-attendance.js?v=2026.11.26-857"></script>
-<link rel="stylesheet" href="assets/manual.css?v=2026.12.06-986"/>
+<link rel="stylesheet" href="assets/manual.css?v=2026.12.07-987"/>
 <link rel="stylesheet" href="assets/account.css?v=2026.11.01-691">
 <script src="assets/app-access.js?v=2026.10.18-579"></script>
 <script src="assets/update-register.js?v=2026.11.28-934"></script>
@@ -29,7 +29,7 @@
 <script src="assets/account.js?v=2026.12.03-968"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.11.21-834"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.06-986"></script>
+<script src="assets/manual.js?v=2026.12.07-987"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.10.10-504"/>
 <script src="assets/audit-restore.js?v=2026.10.10-504"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -4228,7 +4228,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.06-986';
+const APP_BUILD='2026.12.07-987';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -22514,14 +22514,16 @@ function toggleClinicalCategory(kind){clrState.expanded[kind]=!clrState.expanded
    today, puts the patient on the Handover list with those details, and the two
    never drift apart. The episode is a normal clinical record afterwards. */
 /* The wards, as the ward clerks name them. A ward already on a patient that is
-   not in this list is kept so an older free-text value is never lost. */
+   not in this list is kept so an older free-text value is never lost. The
+   dropdown lists them alphabetically (MW2 before MW11). */
 const WARDS=['SW1','SW2','SW3','SW4','SW5','ENT','GYNEA','SHDU','SAU1','SAU2','ITU','URO1','URO2',
-             'NPICU','WONDERLAND','DISNEYLAND','MW1','MW2','MW3','MW4','MW5','MW6','MW7','MW8','MW9','MW11','IDU',
+             'NPICU','WONDERLAND','DISNEYLAND','FAIRYLAND','MW1','MW2','MW3','MW4','MW5','MW6','MW7','MW8','MW9','MW11','IDU',
              'MAU1','MAU2','MAU3','SSU','MIU3','MIU4','BURNS'];
 // Sir Anthony Mamo Oncology Centre wards — their own group in the dropdown, so
 // they can be picked when admitting a stoma patient there (coloured SAMOC violet
 // on the handover). Values normalise to the WARD_MAP keys ONC1/ONC2/HEMA/… .
 const SAMOC_WARDS=['ONC 1','ONC 2','HEMA','RAINBOW','PALLIATIVE'];
+function wardsAlphabetical(list){return list.slice().sort((a,b)=>a.localeCompare(b,'en',{sensitivity:'base',numeric:true}));}
 function wardOptions(selected){
   const sel=String(selected||'').trim();
   const all=WARDS.concat(SAMOC_WARDS);
@@ -22529,8 +22531,8 @@ function wardOptions(selected){
   // A previously-saved ward not in either list still shows (at the top) so it is kept.
   const custom=sel&&!all.some(w=>w.toLowerCase()===sel.toLowerCase())?opt(sel):'';
   return `<option value="">— Select ward —</option>`+custom
-    +`<optgroup label="Mater Dei Hospital">${WARDS.map(opt).join('')}</optgroup>`
-    +`<optgroup label="SAMOC — Oncology Centre">${SAMOC_WARDS.map(opt).join('')}</optgroup>`;
+    +`<optgroup label="Mater Dei Hospital">${wardsAlphabetical(WARDS).map(opt).join('')}</optgroup>`
+    +`<optgroup label="SAMOC — Oncology Centre">${wardsAlphabetical(SAMOC_WARDS).map(opt).join('')}</optgroup>`;
 }
 
 /* Readmission keeps saved setups and asks only for ward, bed and admission
@@ -24384,6 +24386,7 @@ const WARD_MAP={
   // Green Foyer (D3)
   SW3:{b:'GREEN',l:3},    SW4:{b:'GREEN',l:3},    WONDERLAND:{b:'GREEN',l:2},
   ENT:{b:'GREEN',l:1},    ENTWARD:{b:'GREEN',l:1},   // ENT ward — Green block, 1st floor
+  FAIRYLAND:{b:'GREEN',l:1},   // Fairyland — Green block, 1st floor
   // Blue Foyer (D4)
   SW5:{b:'BLUE',l:3},     URO1:{b:'BLUE',l:2},    URO2:{b:'BLUE',l:2},
   MW7:{b:'BLUE',l:1},     MW8:{b:'BLUE',l:1},     DISNEYLAND:{b:'BLUE',l:1},
