@@ -10,7 +10,7 @@
    │  change, and bump the "Updated" date in MANUAL_META. See CLAUDE.md.  │
    └─────────────────────────────────────────────────────────────────────┘
    =========================================================================== */
-const MANUAL_META={updated:'8 December 2026 — Postop Discharges: patients who did not turn up to an appointment given since discharge, or who are recorded as reversed, deceased, discharged to Gozo or relocated overseas, now leave the list. Each row shows a Since discharge line explaining why the patient is listed.'};
+const MANUAL_META={updated:'8 December 2026 — Postop Discharges: the banner now shows only how many patients are awaiting a booking. Patients who did not turn up, were reversed, died or moved to Gozo or overseas leave the list.'};
 
 /* ---- small picture helpers (crisp, printable, in-HTML) ------------------- */
 const MAN_TABS=[

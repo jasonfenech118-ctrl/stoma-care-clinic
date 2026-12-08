@@ -85,8 +85,9 @@ test('Needs Checking flags a leading-zero ID duplicate even when the names diffe
 });
 
 test('postop worklist counts only real booked or attended follow-ups',()=>{
-  assert.match(html,/if\(!\['booked','attended'\]\.includes\(String\(a\.status\|\|''\)\)\)return;/);
-  assert.match(html,/\$\{rows\.length\} awaiting · \$\{bookedCount\} booked/);
+  assert.match(html,/if\(!\['booked','attended','cancelled','did_not_attend'\]\.includes\(String\(a\.status\|\|''\)\)\)return;/);
+  // The banner shows only the patients still awaiting a booking.
+  assert.match(html,/<span class="hv-count">\$\{rows\.length\} awaiting<\/span>/);
   assert.doesNotMatch(html,/\$\{waiting\} already booked/);
 });
 
