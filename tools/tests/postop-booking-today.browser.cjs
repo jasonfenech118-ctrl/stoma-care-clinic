@@ -21,13 +21,15 @@ const JASON={id:'dd084e24-e851-4243-883d-f6404299585c',email:'jason.test@example
     const pat=(id,s)=>({id,first_name:'Test',surname:s,id_card:'90009'+id.slice(-2)+'T',sex:'Female',stoma_type:'End colostomy',surgery_date:iso(-45),followup_status:'active',is_inpatient:false,created_at:iso(-45)+'T10:00:00Z'});
     const ep=(id,pid)=>({id,patient_id:pid,kind:'episode',record_date:iso(-44),discharge_date:DIS,is_current:false,postop_discharged_at:DIS+'T12:00:00Z',updated_at:DIS+'T12:00:00Z'});
     const before=iso(-60)+'T09:00:00Z';
-    db.patients.push(pat('pq01','Todaybooked'),pat('pq02','Laterbooked'),pat('pq03','Afterbooked'),pat('pq04','Rescheduled'));
-    db.clinical_records.push(ep('eq01','pq01'),ep('eq02','pq02'),ep('eq03','pq03'),ep('eq04','pq04'));
+    db.patients.push(pat('pq01','Todaybooked'),pat('pq02','Laterbooked'),pat('pq03','Afterbooked'),pat('pq04','Rescheduled'),pat('pq05','Cancelledfirst'));
+    db.clinical_records.push(ep('eq01','pq01'),ep('eq02','pq02'),ep('eq03','pq03'),ep('eq04','pq04'),ep('eq05','pq05'));
     db.appointments.push({id:'aq01',patient_id:'pq01',appt_date:TODAY,appt_slot:'10:30',status:'booked',created_at:before});   // booked before, today → off
     db.appointments.push({id:'aq02',patient_id:'pq02',appt_date:iso(20),appt_slot:'10:30',status:'booked',created_at:before}); // booked before, future → stays
     db.appointments.push({id:'aq03',patient_id:'pq03',appt_date:iso(20),appt_slot:'11:00',status:'booked',created_at:iso(-30)+'T09:00:00Z'}); // booked after → off
     // Booked before the discharge, then moved / rebooked after it (e.g. after a DNTU) → off.
     db.appointments.push({id:'aq04',patient_id:'pq04',appt_date:iso(20),appt_slot:'11:30',status:'booked',created_at:before,rescheduled_at:iso(-10)+'T09:00:00Z'});
+    // First appointment booked from the list, then cancelled → back on the list.
+    db.appointments.push({id:'aq05',patient_id:'pq05',appt_date:iso(5),appt_slot:'09:00',status:'cancelled',created_at:iso(-20)+'T09:00:00Z'});
     const ctx=await browser.newContext({viewport:{width:1400,height:900}});
     await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/,r=>{if(/supabase-js/.test(r.request().url()))return r.fulfill({path:path.join(ROOT,'tests/workspace-2027/sbstub.js'),contentType:'text/javascript'});return r.abort();});
     await ctx.addInitScript(([db,user])=>{window.__DB=db;window.__AUTH={user};},[db,JASON]);
@@ -36,11 +38,13 @@ const JASON={id:'dd084e24-e851-4243-883d-f6404299585c',email:'jason.test@example
     await page.waitForFunction(()=>typeof loadPostopDischarges==='function'&&document.getElementById('postop-body'),null,{timeout:20000});
     await page.evaluate(()=>loadPostopDischarges());
     await page.waitForFunction(()=>window.postopWhy&&postopWhy['pq01'],null,{timeout:10000}).catch(()=>{});
-    const why=await page.evaluate(()=>({a:postopWhy['pq01']?.state,b:postopWhy['pq02']?.state,c:postopWhy['pq03']?.state,d:postopWhy['pq04']?.state}));
+    const why=await page.evaluate(()=>({a:postopWhy['pq01']?.state,b:postopWhy['pq02']?.state,c:postopWhy['pq03']?.state,d:postopWhy['pq04']?.state,e:postopWhy['pq05']?.state}));
     const txt=await page.textContent('#postop-body');
     assert.equal(why.a,'booked','booked before the discharge, appointment today: off the list');n++;
     assert.equal(why.b,'waiting','booked before the discharge, appointment still to come: stays');n++;
     assert.equal(why.c,'booked','booked after the discharge: off the list');n++;
+    assert.equal(why.e,'waiting','first appointment cancelled: back on the list');n++;
+    assert.match(txt,/Cancelledfirst/);
     assert.equal(why.d,'booked','rescheduled after the discharge: off the list');n++;
     assert.doesNotMatch(txt,/Rescheduled/);
     // Moving pq02's booking now stamps rescheduled_at, which takes them off too.

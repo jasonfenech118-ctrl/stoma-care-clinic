@@ -29,7 +29,7 @@
 <script src="assets/account.js?v=2026.12.03-968"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.11.21-834"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.08-997"></script>
+<script src="assets/manual.js?v=2026.12.08-998"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.10.10-504"/>
 <script src="assets/audit-restore.js?v=2026.10.10-504"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -4236,7 +4236,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.08-997';
+const APP_BUILD='2026.12.08-998';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -27880,10 +27880,8 @@ async function loadPostopDischarges(){
     // patient is being seen in clinic, so they are no longer waiting here.
     if(after.some(a=>String(a.status)==='booked'&&postopBookingCounts(a,ep)))return 'booked';
     if(after.some(a=>String(a.status)==='attended'))return 'completed';
-    // A cancelled appointment sends the patient to that nurse only when it was
-    // booked after this discharge (i.e. from this list). One booked before the
-    // discharge, then cancelled, means they were never seen: they stay here.
-    if(after.some(a=>String(a.status)==='cancelled'&&postopBookedAfter(a,ep)))return 'with-nurse';
+    // A cancelled first appointment puts the patient back on this list: they
+    // still have not been seen since the operation and need a new booking.
     return 'waiting';
   };
   const episodeStates=discharged.map(ep=>({ep,state:stateFor(ep)}));
@@ -28053,6 +28051,16 @@ async function allocateAfterCancellation(appt){
       .eq('id',appt.patient_id).maybeSingle();
     if(!p)return;
     if(['deceased','reversed','relocated_overseas','discharged_gozo'].includes(normaliseFollowupStatus(p.followup_status)))return;
+    // A postop patient not yet seen since the discharge goes back onto the Postop
+    // Discharges list to be rebooked, so they are not handed to the nurse here.
+    try{
+      const{data:eps}=await SB.from('clinical_records').select('discharge_date').eq('patient_id',appt.patient_id).eq('kind','episode');
+      const dis=(eps||[]).map(e=>String(e.discharge_date||'').slice(0,10)).filter(Boolean).sort().pop();
+      if(dis){
+        const{data:seen}=await SB.from('appointments').select('id').eq('patient_id',appt.patient_id).eq('status','attended').gte('appt_date',dis).limit(1);
+        if(!(seen&&seen.length))return;
+      }
+    }catch(e){}
     const{data:other}=await SB.from('appointments').select('id').eq('patient_id',appt.patient_id).eq('status','booked').gte('appt_date',TODAY).limit(1);
     if(other&&other.length)return;
     const patch={};
