@@ -29,7 +29,7 @@
 <script src="assets/account.js?v=2026.12.03-968"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.11.21-834"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.08-992"></script>
+<script src="assets/manual.js?v=2026.12.08-993"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.10.10-504"/>
 <script src="assets/audit-restore.js?v=2026.10.10-504"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -4236,7 +4236,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.08-992';
+const APP_BUILD='2026.12.08-993';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -7431,7 +7431,7 @@ async function openOutcomeFollowupModal(apptId,status,options={}){
   filterApplianceList();
   updateApplianceSummary();
   updateApplianceVisibility();
-  esFillSummaryExtras(p,complicationsNow,appt);
+  esFillSummaryExtras(fullPat,complicationsNow,appt);
   if(!isDntuEditMode&&options.resume)esApplySnapshot(options.resume);
 }
 /* The visit summary card's live extras: the complications on record and the
@@ -7448,6 +7448,16 @@ function esLastOutcomeLabel(a){
     return src==='patient'?'Cancelled by patient':src==='clinic'?'Cancelled by clinic':'Cancelled';
   }
   return String(a.status||'').replace(/_/g,' ');
+}
+/* The summary card's Appliance cell for a patient with two or more stomas: one
+   line per present stoma, headed by its type, e.g. "Transverse colostomy: …". */
+function esSummaryAppliancePerStomaHTML(present,perStoma){
+  return present.map(x=>{
+    const r=perStoma.get(String(x.uid));
+    const items=r?[...(r.appliances||[]),...(r.accessories||[]).filter(n=>n&&n!=='None')].filter(Boolean):[];
+    const name=String(x.type||(r&&(r.stoma_type||r.short))||'Stoma');
+    return `<div class="es-sum-app-line"><b>${htmlSafe(name)}:</b> ${htmlSafe(items.join(', ')||'None recorded')}</div>`;
+  }).join('');
 }
 async function esFillSummaryExtras(p,comps,appt){
   // Resolve the patient id from the appointment when the joined patient is
@@ -7482,7 +7492,18 @@ async function esFillSummaryExtras(p,comps,appt){
   const ael=document.getElementById('es-summary-appliance');
   if(!ael)return;
   let appNames=[],accNames=[];
+  // Per stoma (uid → its latest rows), so two stomas show on separate lines.
+  const perStoma=new Map();
+  const notePerStoma=rows=>{
+    if(!Array.isArray(rows))return;
+    rows.forEach(r=>{
+      const uid=String(r&&r.uid||'');
+      if(!uid||perStoma.has(uid)||!((r.appliances&&r.appliances.length)||(r.accessories&&r.accessories.length)))return;
+      perStoma.set(uid,r);
+    });
+  };
   const fromRows=rows=>{
+    notePerStoma(rows);
     if(Array.isArray(rows)&&rows.some(r=>(r.appliances&&r.appliances.length)||(r.accessories&&r.accessories.length))){
       appNames=[...new Set(rows.flatMap(r=>r.appliances||[]))];
       accNames=[...new Set(rows.flatMap(r=>r.accessories||[]))];
@@ -7515,7 +7536,26 @@ async function esFillSummaryExtras(p,comps,appt){
     }catch(e){ael.textContent='—';return;}
   }
   const parts=[...appNames,...accNames.filter(n=>n&&n!=='None')].filter(Boolean);
-  ael.textContent=parts.length?parts.join(', '):'None recorded';
+  const flat=parts.length?parts.join(', '):'None recorded';
+  ael.textContent=flat;ael.dataset.plain=flat;
+  // Two or more present stomas: one line per stoma ("Colo: … / Ileo: …").
+  try{
+    let present=[];
+    try{present=patientStomaList(p||{}).filter(x=>x.present);}catch(e){}
+    if(present.length>1&&pid&&!present.every(x=>perStoma.has(String(x.uid)))){
+      const{data:older}=await SB.from('appointments').select('appt_date,stoma_appliances')
+        .eq('patient_id',pid).order('appt_date',{ascending:false}).limit(40);
+      for(const a of (older||[])){
+        let rows=a.stoma_appliances;if(typeof rows==='string'){try{rows=JSON.parse(rows);}catch(e){rows=null;}}
+        notePerStoma(rows);
+        if(present.every(x=>perStoma.has(String(x.uid))))break;
+      }
+    }
+    if(present.length>1&&present.some(x=>perStoma.has(String(x.uid)))){
+      ael.innerHTML=esSummaryAppliancePerStomaHTML(present,perStoma);
+      ael.dataset.plain=flat;
+    }
+  }catch(e){/* keep the single line */}
   // Remember the appliance the patient was ON before this visit (the current
   // appliance, resolved from the saved appointment or an earlier record — not from
   // this visit's unsaved picker), so the Review step can show the current appliance
@@ -7783,7 +7823,7 @@ function esRenderReview(){
   const baseAcc=(base.acc||[]).filter(n=>n&&n!=='None');
   const joinAA=(a,ac)=>[...a,...ac].filter(Boolean).join(', ');
   let baseStr=joinAA(baseApp,baseAcc);
-  if(!baseStr){const hv=(document.getElementById('es-summary-appliance')?.textContent||'').trim();
+  if(!baseStr){const hel=document.getElementById('es-summary-appliance');const hv=String((hel&&(hel.dataset.plain||hel.textContent))||'').trim();
     if(hv&&!['None recorded','…','—',''].includes(hv))baseStr=hv;}
   const newStr=joinAA(appNames,accShown);
   const sameList=(x,y)=>x.length===y.length&&x.every(v=>y.includes(v));

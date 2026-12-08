@@ -68,3 +68,23 @@ test('with no patient id anywhere it shows None recorded (no crash)',async()=>{
   const {doc}=await run({},{id:'A1'});
   assert.equal(doc.getElementById('es-summary-appliance').textContent,'None recorded');
 });
+
+// Two present stomas: the header's Appliance shows one line per stoma, headed by
+// its type, even when each stoma's appliance was last recorded on a different visit.
+test('two stomas show their appliances on separate lines',async()=>{
+  const dom=new JSDOM('<body><span id="es-summary-lastfu">…</span><span id="es-summary-appliance">…</span></body>');
+  const helper=html.slice(html.indexOf('function esSummaryAppliancePerStomaHTML('),html.indexOf('async function esFillSummaryExtras('));
+  const SB={from:()=>{const b={_cols:''};b.select=c=>{b._cols=c;return b;};b.eq=()=>b;b.neq=()=>b;b.order=()=>b;
+    b.limit=()=>Promise.resolve({data:b._cols.includes('stoma_appliances')?[
+      {appt_date:'2026-11-01',stoma_appliances:[{uid:'s2',stoma_type:'Double-barrel ileostomy',appliances:['Little Ones'],accessories:['None']}]},
+      {appt_date:'2026-10-01',stoma_appliances:[{uid:'s1',stoma_type:'Transverse colostomy',appliances:['Microporous 70mm','Drainable Bag 70mm'],accessories:[]}]}]:[]});return b;}};
+  const ctx=vm.createContext({document:dom.window.document,SB,
+    parseNameList:v=>Array.isArray(v)?v.filter(Boolean):String(v||'').split(',').map(s=>s.trim()).filter(Boolean),
+    fmtShortDate:s=>s,esLastOutcomeLabel:()=>'Seen',esResume:null,esState:null,console,
+    htmlSafe:v=>String(v??''),
+    patientStomaList:()=>[{uid:'s1',type:'Transverse colostomy',present:true},{uid:'s2',type:'Double-barrel ileostomy',present:true}]});
+  vm.runInContext(helper+slice()+'\n;globalThis.__run=esFillSummaryExtras;',ctx);
+  await ctx.__run({id:'P2'},[],{id:'A9',patient_id:'P2'});
+  const lines=[...dom.window.document.querySelectorAll('#es-summary-appliance .es-sum-app-line')].map(d=>d.textContent);
+  assert.deepEqual(lines,['Transverse colostomy: Microporous 70mm, Drainable Bag 70mm','Double-barrel ileostomy: Little Ones']);
+});
