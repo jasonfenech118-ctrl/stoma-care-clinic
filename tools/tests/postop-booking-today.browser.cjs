@@ -30,6 +30,10 @@ const JASON={id:'dd084e24-e851-4243-883d-f6404299585c',email:'jason.test@example
     db.appointments.push({id:'aq04',patient_id:'pq04',appt_date:iso(20),appt_slot:'11:30',status:'booked',created_at:before,rescheduled_at:iso(-10)+'T09:00:00Z'});
     // First appointment booked from the list, then cancelled → back on the list.
     db.appointments.push({id:'aq05',patient_id:'pq05',appt_date:iso(5),appt_slot:'09:00',status:'cancelled',created_at:iso(-20)+'T09:00:00Z'});
+    // Appointment booked on a duplicate registry record with the same ID card → off.
+    db.patients.push(pat('pq06','Duplicaterec'),{...pat('pq96','Duplicaterec'),id_card:'0'+pat('pq06','x').id_card.toLowerCase()});
+    db.clinical_records.push(ep('eq06','pq06'));
+    db.appointments.push({id:'aq06',patient_id:'pq96',appt_date:iso(15),appt_slot:'09:30',status:'booked',created_at:iso(-5)+'T09:00:00Z'});
     const ctx=await browser.newContext({viewport:{width:1400,height:900}});
     await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/,r=>{if(/supabase-js/.test(r.request().url()))return r.fulfill({path:path.join(ROOT,'tests/workspace-2027/sbstub.js'),contentType:'text/javascript'});return r.abort();});
     await ctx.addInitScript(([db,user])=>{window.__DB=db;window.__AUTH={user};},[db,JASON]);
@@ -45,6 +49,9 @@ const JASON={id:'dd084e24-e851-4243-883d-f6404299585c',email:'jason.test@example
     assert.equal(why.c,'booked','booked after the discharge: off the list');n++;
     assert.equal(why.e,'waiting','first appointment cancelled: back on the list');n++;
     assert.match(txt,/Cancelledfirst/);
+    assert.equal(await page.evaluate(()=>postopWhy['pq06']?.state),'booked','booked on a duplicate record with the same ID card: off');n++;
+    assert.match(txt,/Since discharge: Booked for [^·]*booked before the discharge/,'row says why it is still listed');n++;
+    assert.match(txt,/Since discharge: Cancelled/);
     assert.equal(why.d,'booked','rescheduled after the discharge: off the list');n++;
     assert.doesNotMatch(txt,/Rescheduled/);
     // Moving pq02's booking now stamps rescheduled_at, which takes them off too.
