@@ -29,7 +29,7 @@
 <script src="assets/account.js?v=2026.12.03-968"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.11.21-834"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.08-999"></script>
+<script src="assets/manual.js?v=2026.12.08-1000"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.10.10-504"/>
 <script src="assets/audit-restore.js?v=2026.10.10-504"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -4237,7 +4237,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.08-999';
+const APP_BUILD='2026.12.08-1000';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -27787,6 +27787,8 @@ function postopNotListedReason(pid){
     case 'booked':return `They already have a follow-up appointment booked${w.appt?' for '+d(w.appt):''}, so they are counted under “booked” instead of waiting on this list.`;
     case 'completed':return `They already attended a follow-up${w.appt?' on '+d(w.appt):''} after this discharge, so they are counted as completed.`;
     case 'with-nurse':return `An appointment${w.appt?' on '+d(w.appt):''} was booked and later cancelled, so they stay with that nurse’s follow-up list.`;
+    case 'dntu':return `They were given an appointment${w.appt?' on '+d(w.appt):''} and did not turn up, so the DNTU list follows them up.`;
+    case 'reversed':return 'Their stoma has been reversed, so there is no stoma follow-up to book.';
     case 'inpatient':return 'They are still marked as on the ward (on the Handover).';
     case 'archived':return 'Their record is archived.';
     case 'fistula':return 'They are recorded as a fistula patient, and fistula patients are not booked from this list.';
@@ -27889,7 +27891,9 @@ async function loadPostopDischarges(){
         // close this work item: once booked, the patient belongs to the allocated
         // nurse, and a cancellation sends them to that nurse's follow-up list
         // (not back here). DNTU still needs a new appointment from this list.
-        if(!['booked','attended','cancelled'].includes(String(a.status||'')))return;
+        // DNTU also takes the patient off: they were given an appointment, and
+        // the DNTU list (not this one) follows them up from there.
+        if(!['booked','attended','cancelled','did_not_attend'].includes(String(a.status||'')))return;
         (followups[a.patient_id]=followups[a.patient_id]||[]).push(a);
       });
     }catch(e){}
@@ -27907,7 +27911,12 @@ async function loadPostopDischarges(){
     // their inpatient visit is reopened, without waiting for a follow-up.
     if(pt.is_inpatient===true)return 'inpatient';
     // Relocated overseas, discharged to Gozo or deceased — no follow-up to book.
-    if(POSTOP_LEFT_STATUSES.has(String(pt.followup_status||'').toLowerCase()))return 'left';
+    if(POSTOP_LEFT_STATUSES.has(String(pt.followup_status||'').toLowerCase())||patientIsDeceased(pt))return 'left';
+    // Stoma reversed (as the status, an extra status, or a reversal on or
+    // after this admission): there is no stoma left to follow up.
+    const revDate=String(pt.reversal_date||'').slice(0,10);
+    if(normaliseFollowupStatus(pt.followup_status)==='reversed'||rawExtraStatuses(pt).includes('reversed')
+      ||(revDate&&revDate>=String(ep.record_date||ep.discharge_date||'').slice(0,10)))return 'reversed';
     const after=(followups[ep.patient_id]||[]).filter(a=>String(a.appt_date)>=String(ep.discharge_date));
     // A postop discharge always lands here: an appointment booked BEFORE the
     // discharge does not take them off. Only one booked after it (from this
@@ -27916,6 +27925,8 @@ async function loadPostopDischarges(){
     // patient is being seen in clinic, so they are no longer waiting here.
     if(after.some(a=>String(a.status)==='booked'&&postopBookingCounts(a,ep)))return 'booked';
     if(after.some(a=>String(a.status)==='attended'))return 'completed';
+    // Given an appointment but did not turn up: the DNTU list follows them up.
+    if(after.some(a=>String(a.status)==='did_not_attend'))return 'dntu';
     // A cancelled first appointment puts the patient back on this list: they
     // still have not been seen since the operation and need a new booking.
     return 'waiting';
@@ -27928,11 +27939,12 @@ async function loadPostopDischarges(){
     const after=(followups[ep.patient_id]||[]).filter(a=>String(a.appt_date)>=String(ep.discharge_date)).sort((a,b)=>String(a.appt_date).localeCompare(String(b.appt_date)));
     // Another record sharing this ID card whose discharge was folded into this row.
     allDischarged.forEach(o=>{const k=String(o.patient_id);if(k!==String(ep.patient_id)&&normaliseIdCard((byId[o.patient_id]||{}).id_card||'')&&normaliseIdCard((byId[o.patient_id]||{}).id_card||'')===normaliseIdCard((byId[ep.patient_id]||{}).id_card||'')&&!postopWhy[k])postopWhy[k]={state:'dup'};});
-    postopWhy[String(ep.patient_id)]={state,discharge:ep.discharge_date,appt:after.find(a=>String(a.status)===(state==='booked'?'booked':state==='completed'?'attended':'cancelled')&&(state==='completed'||(state==='booked'?postopBookingCounts(a,ep):postopBookedAfter(a,ep))))||null,status:(byId[ep.patient_id]||{}).followup_status||''};
+    postopWhy[String(ep.patient_id)]={state,discharge:ep.discharge_date,appt:after.find(a=>String(a.status)===(state==='booked'?'booked':state==='completed'?'attended':state==='dntu'?'did_not_attend':'cancelled')&&(state==='completed'||state==='dntu'||(state==='booked'?postopBookingCounts(a,ep):postopBookedAfter(a,ep))))||null,status:(byId[ep.patient_id]||{}).followup_status||''};
   });
   const eps=episodeStates.filter(x=>x.state==='waiting').map(x=>x.ep);
   const bookedCount=episodeStates.filter(x=>x.state==='booked').length;
   const completedCount=episodeStates.filter(x=>x.state==='completed').length;
+  const dntuCount=episodeStates.filter(x=>x.state==='dntu').length;
   const withNurseCount=episodeStates.filter(x=>x.state==='with-nurse').length;
   // Oldest discharge first: the person who has waited longest for a follow-up
   // appointment sits at the top, so the worklist is worked from the top down.
@@ -27971,7 +27983,7 @@ async function loadPostopDischarges(){
       <col style="width:120px"><col>
     </colgroup>
     <thead>
-      <tr class="hv-bannerrow"><th colspan="5"><span class="hv-date">Postop Discharges</span><span class="hv-count">${rows.length} awaiting · ${bookedCount} booked${completedCount?` · ${completedCount} completed`:''}</span></th></tr>
+      <tr class="hv-bannerrow"><th colspan="5"><span class="hv-date">Postop Discharges</span><span class="hv-count">${rows.length} awaiting · ${bookedCount} booked${dntuCount?` · ${dntuCount} DNTU`:''}${completedCount?` · ${completedCount} completed`:''}</span></th></tr>
       <tr>
         <th>Date of discharge ↑</th><th>ID number</th><th>Surname</th><th>First name</th><th>Appliance + notes</th>
       </tr>

@@ -34,6 +34,10 @@ const JASON={id:'dd084e24-e851-4243-883d-f6404299585c',email:'jason.test@example
     db.patients.push(pat('pq06','Duplicaterec'),{...pat('pq96','Duplicaterec'),id_card:'0'+pat('pq06','x').id_card.toLowerCase()});
     db.clinical_records.push(ep('eq06','pq06'));
     db.appointments.push({id:'aq06',patient_id:'pq96',appt_date:iso(15),appt_slot:'09:30',status:'booked',created_at:iso(-5)+'T09:00:00Z'});
+    // Given an appointment but DNTU → off (the DNTU list follows them up).
+    db.patients.push(pat('pq07','Dntuonly'),{...pat('pq08','Reversedpt'),followup_status:'reversed',reversal_date:iso(-2)});
+    db.clinical_records.push(ep('eq07','pq07'),ep('eq08','pq08'));
+    db.appointments.push({id:'aq07',patient_id:'pq07',appt_date:iso(-3),appt_slot:'09:30',status:'did_not_attend',created_at:iso(-20)+'T09:00:00Z'});
     const ctx=await browser.newContext({viewport:{width:1400,height:900}});
     await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/,r=>{if(/supabase-js/.test(r.request().url()))return r.fulfill({path:path.join(ROOT,'tests/workspace-2027/sbstub.js'),contentType:'text/javascript'});return r.abort();});
     await ctx.addInitScript(([db,user])=>{window.__DB=db;window.__AUTH={user};},[db,JASON]);
@@ -52,6 +56,10 @@ const JASON={id:'dd084e24-e851-4243-883d-f6404299585c',email:'jason.test@example
     assert.equal(await page.evaluate(()=>postopWhy['pq06']?.state),'booked','booked on a duplicate record with the same ID card: off');n++;
     assert.match(txt,/Since discharge: Booked for [^·]*booked before the discharge/,'row says why it is still listed');n++;
     assert.match(txt,/Since discharge: Cancelled/);
+    assert.equal(await page.evaluate(()=>postopWhy['pq07']?.state),'dntu','DNTU: off the list');n++;
+    assert.equal(await page.evaluate(()=>postopWhy['pq08']?.state),'reversed','stoma reversed: off the list');n++;
+    assert.doesNotMatch(txt,/Dntuonly|Reversedpt/);
+    assert.match(await page.evaluate(()=>postopNotListedReason('pq07')),/did not turn up/);
     assert.equal(why.d,'booked','rescheduled after the discharge: off the list');n++;
     assert.doesNotMatch(txt,/Rescheduled/);
     // Moving pq02's booking now stamps rescheduled_at, which takes them off too.
