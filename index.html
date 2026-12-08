@@ -29,7 +29,7 @@
 <script src="assets/account.js?v=2026.12.03-968"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.11.21-834"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.08-994"></script>
+<script src="assets/manual.js?v=2026.12.08-995"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.10.10-504"/>
 <script src="assets/audit-restore.js?v=2026.10.10-504"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -4236,7 +4236,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.08-994';
+const APP_BUILD='2026.12.08-995';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -6844,6 +6844,7 @@ const APPLIANCE_CATALOGUE=[
   {name:'Stomahesive Flange 57mm',system:'two',part:'flange',coupling:57},
   {name:'Deep Convexity Flange 57/38mm',system:'two',part:'flange',coupling:57},
   {name:'Deep Convexity 57/41mm',system:'two',part:'flange',coupling:57},
+  {name:'Deep Convexity Flange 57/45mm',system:'two',part:'flange',coupling:57},
   {name:'Microporous 57mm',system:'two',part:'flange',coupling:57},
   {name:'Stomahesive Flange 70mm',system:'two',part:'flange',coupling:70},
   {name:'Microporous 70mm',system:'two',part:'flange',coupling:70},
@@ -6892,7 +6893,24 @@ function applianceNameCompare(a,b){
   const right=String(b&&b.name!==undefined?b.name:(b||''));
   return left.localeCompare(right,'en',{sensitivity:'base',numeric:true});
 }
-function sortedApplianceItems(items){return (items||[]).slice().sort(applianceNameCompare);}
+/* Sizes of the same product sort by size, coupling first then aperture — so
+   Deep Convexity reads 45/22, 45/25 … 57/38, 57/41, 57/45 whether or not the
+   name carries the word "Flange". Anything else stays alphabetical. */
+function applianceSizeKey(name){
+  const m=String(name||'').match(/(\d+)(?:\/(\d+))?\s*mm/i);
+  return m?[+m[1],+(m[2]||0)]:null;
+}
+function applianceItemCompare(a,b){
+  const an=String(a&&a.name!==undefined?a.name:(a||'')),bn=String(b&&b.name!==undefined?b.name:(b||''));
+  // The product name without its size ("Deep Convexity Flange 45/25mm" → "Deep Convexity").
+  const fam=v=>{const m=v.trim().match(/^(.*?)\s*(?:Flange\s*)?\d+(?:\/\d+)?\s*mm/i);return ((m&&m[1].trim())||v.trim()).toLowerCase();};
+  if(fam(an)===fam(bn)){
+    const ka=applianceSizeKey(an),kb=applianceSizeKey(bn);
+    if(ka&&kb&&(ka[0]!==kb[0]||ka[1]!==kb[1]))return ka[0]-kb[0]||ka[1]-kb[1];
+  }
+  return applianceNameCompare(a,b);
+}
+function sortedApplianceItems(items){return (items||[]).slice().sort(applianceItemCompare);}
 /* Standard choices plus any historical one-off accessory, alphabetically. None
    stays last because it clears every real choice. Retired choices remain in old
    visit records but are never offered or carried into a new selection. */

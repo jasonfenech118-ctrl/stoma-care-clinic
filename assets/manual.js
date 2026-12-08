@@ -10,7 +10,7 @@
    │  change, and bump the "Updated" date in MANUAL_META. See CLAUDE.md.  │
    └─────────────────────────────────────────────────────────────────────┘
    =========================================================================== */
-const MANUAL_META={updated:'8 December 2026 — Complete visit now picks up an appliance set on the ward or from a correspondence, instead of showing None recorded. With two stomas, each has its own line and its own Keep / Change choice.'};
+const MANUAL_META={updated:'8 December 2026 — Deep Convexity Flange 57/45mm added; Deep Convexity flanges now list in size order (45/22 … 57/45). Complete visit picks up an appliance set on the ward or from a correspondence.'};
 
 /* ---- small picture helpers (crisp, printable, in-HTML) ------------------- */
 const MAN_TABS=[
