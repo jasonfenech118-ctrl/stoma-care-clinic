@@ -29,7 +29,7 @@
 <script src="assets/account.js?v=2026.12.03-968"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.11.21-834"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.08-993"></script>
+<script src="assets/manual.js?v=2026.12.08-994"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.10.10-504"/>
 <script src="assets/audit-restore.js?v=2026.10.10-504"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -4236,7 +4236,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.08-993';
+const APP_BUILD='2026.12.08-994';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -7449,6 +7449,31 @@ function esLastOutcomeLabel(a){
   }
   return String(a.status||'').replace(/_/g,' ');
 }
+/* The newest appliance recorded on the ward (inpatient episodes) or from a
+   correspondence, per stoma uid — read with the same history the patient profile
+   uses, so a visit sees exactly the "Current appliance" the profile shows. Older
+   records without a stoma link land on the patient's only stoma. */
+function wardApplianceLatestByStoma(pat,recs,uids){
+  const out={},sole=(uids&&uids.length===1)?String(uids[0]):'';
+  const put=(uid,r,date)=>{
+    uid=String(uid||'');if(uids&&uids.length&&!uids.map(String).includes(uid))return;
+    const app=parseNameList(r.appliances).filter(n=>n&&n!=='None'),acc=parseNameList(r.accessories);
+    if(!uid||!(app.length||acc.filter(n=>n!=='None').length))return;
+    const d=String(date||'').slice(0,10);
+    if(!out[uid]||d>out[uid].date)out[uid]={appliances:app,accessories:acc,stoma_type:r.stoma_type||'',date:d};
+  };
+  try{
+    if(typeof stomaApplianceHistory==='function'&&pat){
+      stomaApplianceHistory(pat,recs||[],[]).forEach((entries,key)=>{
+        const e=(entries||[])[0];if(!e)return;
+        put(key==='__unassigned__'?sole:key,e,e.date);
+      });
+      return out;
+    }
+  }catch(e){}
+  (recs||[]).forEach(rec=>parseEpisodeApplianceRows(rec).forEach(r=>put(r.stoma_uid||sole,r,r.changed_on||rec.record_date)));
+  return out;
+}
 /* The summary card's Appliance cell for a patient with two or more stomas: one
    line per present stoma, headed by its type, e.g. "Transverse colostomy: …". */
 function esSummaryAppliancePerStomaHTML(present,perStoma){
@@ -7492,70 +7517,81 @@ async function esFillSummaryExtras(p,comps,appt){
   const ael=document.getElementById('es-summary-appliance');
   if(!ael)return;
   let appNames=[],accNames=[];
-  // Per stoma (uid → its latest rows), so two stomas show on separate lines.
+  let present=[];
+  try{present=patientStomaList(p||{}).filter(x=>x.present);}catch(e){}
+  // Per stoma (uid → its newest record with a date), so two stomas show on
+  // separate lines and a newer ward / correspondence change beats an older visit.
   const perStoma=new Map();
-  const notePerStoma=rows=>{
-    if(!Array.isArray(rows))return;
-    rows.forEach(r=>{
-      const uid=String(r&&r.uid||'');
-      if(!uid||perStoma.has(uid)||!((r.appliances&&r.appliances.length)||(r.accessories&&r.accessories.length)))return;
-      perStoma.set(uid,r);
-    });
+  const note=(uid,r,date)=>{
+    uid=String(uid||'');
+    if(!uid||!((r.appliances&&r.appliances.length)||(r.accessories&&r.accessories.length)))return;
+    const cur=perStoma.get(uid);
+    if(!cur||String(date||'')>String(cur.date||''))perStoma.set(uid,{appliances:parseNameList(r.appliances),accessories:parseNameList(r.accessories),stoma_type:r.stoma_type||'',short:r.short||r.stoma_short||'',date:String(date||'')});
   };
-  const fromRows=rows=>{
-    notePerStoma(rows);
-    if(Array.isArray(rows)&&rows.some(r=>(r.appliances&&r.appliances.length)||(r.accessories&&r.accessories.length))){
-      appNames=[...new Set(rows.flatMap(r=>r.appliances||[]))];
-      accNames=[...new Set(rows.flatMap(r=>r.accessories||[]))];
-      return true;
-    }
-    return false;
+  const soleUid=present.length===1?String(present[0].uid):'';
+  const noteRows=(rows,date)=>{if(Array.isArray(rows))rows.forEach(r=>r&&note(r.uid||soleUid,r,date));};
+  const parseRows=v=>{if(typeof v==='string'){try{v=JSON.parse(v);}catch(e){v=null;}}return v;};
+  let found=false,foundDate='';
+  const take=(app,acc,date)=>{appNames=parseNameList(app);accNames=parseNameList(acc);found=true;foundDate=String(date||'');};
+  const takeRows=(rows,date)=>{
+    if(!Array.isArray(rows)||!rows.some(r=>(r.appliances&&r.appliances.length)||(r.accessories&&r.accessories.length)))return false;
+    take([...new Set(rows.flatMap(r=>parseNameList(r.appliances)))],[...new Set(rows.flatMap(r=>parseNameList(r.accessories)))],date);
+    noteRows(rows,date);return true;
   };
-  let found=false;
+  const NOW='9999-12-31';   // recorded on this visit — always the newest
   // 1) An appliance just recorded in the picker but not yet saved (this appt).
-  if(esResume&&esResume.rows&&(!esState||String(esResume.apptId)===String(esState.apptId)))found=fromRows(esResume.rows);
+  if(esResume&&esResume.rows&&(!esState||String(esResume.apptId)===String(esState.apptId)))takeRows(esResume.rows,NOW);
   // 2) What is already saved on THIS appointment.
   if(!found&&appt){
-    let rows=appt.stoma_appliances; if(typeof rows==='string'){try{rows=JSON.parse(rows);}catch(e){rows=null;}}
-    found=fromRows(rows);
-    if(!found){const fa=parseNameList(appt.appliances),fac=parseNameList(appt.accessories);if(fa.length||fac.length){appNames=fa;accNames=fac;found=true;}}
+    if(!takeRows(parseRows(appt.stoma_appliances),NOW)){
+      const fa=parseNameList(appt.appliances),fac=parseNameList(appt.accessories);
+      if(fa.length||fac.length){take(fa,fac,NOW);if(soleUid)note(soleUid,{appliances:fa,accessories:fac},NOW);}
+    }
   }
-  // 3) The most recent earlier record that has any.
-  if(!found&&pid){
+  if(pid&&foundDate!==NOW){
+    // 3) Earlier clinic visits.
     try{
       const{data:appts}=await SB.from('appointments')
-        .select('appt_date,appliances,accessories,stoma_appliances')
+        .select('appt_date,id,appliances,accessories,stoma_appliances')
         .eq('patient_id',pid).order('appt_date',{ascending:false}).limit(40);
       for(const a of (appts||[])){
-        let rows=a.stoma_appliances; if(typeof rows==='string'){try{rows=JSON.parse(rows);}catch(e){rows=null;}}
-        if(fromRows(rows)){found=true;break;}
-        const fa=parseNameList(a.appliances),fac=parseNameList(a.accessories);
-        if(fa.length||fac.length){appNames=fa;accNames=fac;found=true;break;}
-        appNames=[]; accNames=[];
+        if(appt&&String(a.id)===String(appt.id))continue;
+        const rows=parseRows(a.stoma_appliances);
+        if(Array.isArray(rows)&&rows.length){
+          if(!found)takeRows(rows,a.appt_date);else noteRows(rows,a.appt_date);
+        }else{
+          const fa=parseNameList(a.appliances),fac=parseNameList(a.accessories);
+          if((fa.length||fac.length)){if(!found)take(fa,fac,a.appt_date);if(soleUid)note(soleUid,{appliances:fa,accessories:fac},a.appt_date);}
+        }
       }
-    }catch(e){ael.textContent='—';return;}
+    }catch(e){if(!found){ael.textContent='—';return;}}
+    // 4) Appliances set on the ward (inpatient episodes) or from a correspondence:
+    //    the newest record per stoma is what the patient is on now.
+    try{
+      const{data:recs}=await SB.from('clinical_records').select('*')
+        .eq('patient_id',pid).in('kind',['episode','appliance']);
+      let newest='';
+      const ward=wardApplianceLatestByStoma(p,recs,present.map(x=>x.uid));
+      Object.keys(ward).forEach(uid=>{note(uid,ward[uid],ward[uid].date);if(ward[uid].date>newest)newest=ward[uid].date;});
+      // A ward / correspondence record newer than the last clinic visit replaces
+      // the flat line with every stoma's newest record.
+      if(perStoma.size&&(!found||newest>foundDate)){
+        const keys=present.length?present.map(x=>String(x.uid)).filter(u=>perStoma.has(u)):[...perStoma.keys()];
+        const rows=(keys.length?keys:[...perStoma.keys()]).map(u=>perStoma.get(u));
+        appNames=[...new Set(rows.flatMap(r=>r.appliances))];
+        accNames=[...new Set(rows.flatMap(r=>r.accessories))];
+        found=true;
+      }
+    }catch(e){/* keep what the visits gave */}
   }
   const parts=[...appNames,...accNames.filter(n=>n&&n!=='None')].filter(Boolean);
   const flat=parts.length?parts.join(', '):'None recorded';
   ael.textContent=flat;ael.dataset.plain=flat;
   // Two or more present stomas: one line per stoma ("Colo: … / Ileo: …").
-  try{
-    let present=[];
-    try{present=patientStomaList(p||{}).filter(x=>x.present);}catch(e){}
-    if(present.length>1&&pid&&!present.every(x=>perStoma.has(String(x.uid)))){
-      const{data:older}=await SB.from('appointments').select('appt_date,stoma_appliances')
-        .eq('patient_id',pid).order('appt_date',{ascending:false}).limit(40);
-      for(const a of (older||[])){
-        let rows=a.stoma_appliances;if(typeof rows==='string'){try{rows=JSON.parse(rows);}catch(e){rows=null;}}
-        notePerStoma(rows);
-        if(present.every(x=>perStoma.has(String(x.uid))))break;
-      }
-    }
-    if(present.length>1&&present.some(x=>perStoma.has(String(x.uid)))){
-      ael.innerHTML=esSummaryAppliancePerStomaHTML(present,perStoma);
-      ael.dataset.plain=flat;
-    }
-  }catch(e){/* keep the single line */}
+  if(present.length>1&&present.some(x=>perStoma.has(String(x.uid)))){
+    ael.innerHTML=esSummaryAppliancePerStomaHTML(present,perStoma);
+    ael.dataset.plain=flat;
+  }
   // Remember the appliance the patient was ON before this visit (the current
   // appliance, resolved from the saved appointment or an earlier record — not from
   // this visit's unsaved picker), so the Review step can show the current appliance
@@ -8027,9 +8063,24 @@ async function openVisitApplianceWizard(pending,patient){
     });
     Object.keys(epPrev).forEach(uid=>{if(String(epPrev[uid].changed_on||'')===TODAY)epToday[uid]=epPrev[uid];});
   }
+  /* Clinic visits are not the only place an appliance is recorded: a ward change
+     (inpatient episode) or a correspondence also sets it. The newest of those per
+     stoma is used when it is newer than the last clinic visit, so a visit after an
+     admission starts from what the ward put on instead of "nothing recorded". */
+  const wardPrev={};
+  if(pending.mode!=='episode'){
+    try{
+      const{data:recs}=await SB.from('clinical_records').select('*')
+        .eq('patient_id',pending.patientId).in('kind',['episode','appliance']);
+      Object.assign(wardPrev,wardApplianceLatestByStoma(patient,recs,list.filter(x=>x.uid!=='unassigned').map(x=>x.uid)));
+    }catch(e){/* fall back to clinic visits only */}
+  }
   const prev={};
   list.forEach(st=>{
-    const own=mine[st.uid], p=previous[st.uid], e=epPrev[st.uid];
+    const own=mine[st.uid], e=epPrev[st.uid], wp=wardPrev[st.uid];
+    let p=previous[st.uid];
+    if(wp&&(!p||!(p.appliances?.length||p.accessories?.length)||wp.date>String(p.appt_date||'')))
+      p={appliances:wp.appliances,accessories:wp.accessories,flange_due:'',appt_date:wp.date};
     const src=e||((own&&(own.appliances?.length||own.accessories?.length))?own:p);
     prev[st.uid]={appliances:parseNameList(src?.appliances),accessories:parseNameList(src?.accessories),
                   flange_due:src?.flange_due||'',
@@ -8040,7 +8091,7 @@ async function openVisitApplianceWizard(pending,patient){
   try{if(clrState.patient&&String(clrState.patient.id)===String(pending.patientId))
     (clrState.rows||[]).filter(r=>r.kind==='appliance').forEach(r=>parseEpisodeApplianceRows(r).forEach(c=>{
       const uid=c.stoma_uid,d=c.changed_on||r.record_date||'';if(!uid||!prev[uid]||epPrev[uid]||(pending.apptId&&mine[uid]&&(mine[uid].appliances?.length||mine[uid].accessories?.length)))return;
-      const was=previous[uid]&&previous[uid].appt_date||'';const seen=prev[uid].corrDate||was;
+      const pw=previous[uid]&&previous[uid].appt_date||'',ww=wardPrev[uid]&&wardPrev[uid].date||'';const was=ww>pw?ww:pw;const seen=prev[uid].corrDate||was;
       if(d>=seen)prev[uid]={appliances:c.appliances.slice(),accessories:c.accessories.slice(),flange_due:c.flange_due||'',carriedFrom:d!==TODAY?d:null,corrDate:d};
     }));}catch(_){}
   visitWizard={pending,patient,stomas:list,prev,rows:{},chosen:null,step:'stoma',system:'',work:{appliances:[],accessories:[],flange_due:'',carriedFrom:null}};

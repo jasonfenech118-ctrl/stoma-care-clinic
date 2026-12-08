@@ -73,7 +73,7 @@ test('with no patient id anywhere it shows None recorded (no crash)',async()=>{
 // its type, even when each stoma's appliance was last recorded on a different visit.
 test('two stomas show their appliances on separate lines',async()=>{
   const dom=new JSDOM('<body><span id="es-summary-lastfu">…</span><span id="es-summary-appliance">…</span></body>');
-  const helper=html.slice(html.indexOf('function esSummaryAppliancePerStomaHTML('),html.indexOf('async function esFillSummaryExtras('));
+  const helper=html.slice(html.indexOf('function wardApplianceLatestByStoma('),html.indexOf('async function esFillSummaryExtras('));
   const SB={from:()=>{const b={_cols:''};b.select=c=>{b._cols=c;return b;};b.eq=()=>b;b.neq=()=>b;b.order=()=>b;
     b.limit=()=>Promise.resolve({data:b._cols.includes('stoma_appliances')?[
       {appt_date:'2026-11-01',stoma_appliances:[{uid:'s2',stoma_type:'Double-barrel ileostomy',appliances:['Little Ones'],accessories:['None']}]},
@@ -87,4 +87,30 @@ test('two stomas show their appliances on separate lines',async()=>{
   await ctx.__run({id:'P2'},[],{id:'A9',patient_id:'P2'});
   const lines=[...dom.window.document.querySelectorAll('#es-summary-appliance .es-sum-app-line')].map(d=>d.textContent);
   assert.deepEqual(lines,['Transverse colostomy: Microporous 70mm, Drainable Bag 70mm','Double-barrel ileostomy: Little Ones']);
+});
+
+// An appliance recorded only on the ward (inpatient episode) — never at a clinic
+// visit — still shows in the visit header instead of "None recorded", and a ward
+// change newer than the last clinic visit wins.
+function runWard(appts,records){
+  const dom=new JSDOM('<body><span id="es-summary-lastfu">…</span><span id="es-summary-appliance">…</span></body>');
+  const helper=html.slice(html.indexOf('function wardApplianceLatestByStoma('),html.indexOf('async function esFillSummaryExtras('));
+  const peaSrc=(()=>{const i=html.indexOf('function parseEpisodeApplianceRows(');return html.slice(i,html.indexOf('\n}',i)+2);})();
+  const SB={from:t=>{const b={_cols:''};b.select=c=>{b._cols=c;return b;};b.eq=()=>b;b.neq=()=>b;b.order=()=>b;
+    b.in=()=>Promise.resolve({data:t==='clinical_records'?records:[]});
+    b.limit=()=>Promise.resolve({data:t==='appointments'&&b._cols.includes('stoma_appliances')?appts:[]});return b;}};
+  const ctx=vm.createContext({document:dom.window.document,SB,
+    parseNameList:v=>Array.isArray(v)?v.filter(Boolean):String(v||'').split(',').map(s=>s.trim()).filter(Boolean),
+    fmtShortDate:s=>s,esLastOutcomeLabel:()=>'Seen',esResume:null,esState:null,console,htmlSafe:v=>String(v??''),
+    patientStomaList:()=>[{uid:'base',type:'End colostomy',present:true}]});
+  vm.runInContext(helper+peaSrc+slice()+'\n;globalThis.__run=esFillSummaryExtras;',ctx);
+  return ctx.__run({id:'P3'},[],{id:'A3',patient_id:'P3'}).then(()=>dom.window.document.getElementById('es-summary-appliance').textContent);
+}
+const wardEp=[{kind:'episode',record_date:'2025-12-20',appliances:JSON.stringify([{stoma_uid:'base',appliances:['Stomahesive Flange 57mm','Closed Bag 57mm'],accessories:['Stoma Belt'],changed_on:'2025-12-28'}])}];
+test('an appliance recorded only on the ward shows in the visit header',async()=>{
+  assert.equal(await runWard([],wardEp),'Stomahesive Flange 57mm, Closed Bag 57mm, Stoma Belt');
+});
+test('a ward change newer than the last clinic visit wins; an older one does not',async()=>{
+  assert.equal(await runWard([{id:'X',appt_date:'2025-06-01',appliances:['Salts XNL1352'],accessories:[]}],wardEp),'Stomahesive Flange 57mm, Closed Bag 57mm, Stoma Belt');
+  assert.equal(await runWard([{id:'X',appt_date:'2026-06-01',appliances:['Salts XNL1352'],accessories:[]}],wardEp),'Salts XNL1352');
 });
