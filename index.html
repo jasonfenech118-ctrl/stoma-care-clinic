@@ -29,7 +29,7 @@
 <script src="assets/account.js?v=2026.12.03-968"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.11.21-834"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.07-991"></script>
+<script src="assets/manual.js?v=2026.12.08-992"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.10.10-504"/>
 <script src="assets/audit-restore.js?v=2026.10.10-504"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -419,6 +419,9 @@ body:has(.mo.open) #new-build-bar{z-index:999;}
 .hv-actions-cell .hv-discharge-letters:focus-visible{outline:3px solid #c4b5fd;outline-offset:2px;}
 .hv-actions-cell .hv-discharge-letters.is-done{background:#15803d;box-shadow:0 0 0 2px #bbf7d0;}
 .hv-actions-cell .hv-discharge-letters.is-done:hover{background:#166534;}
+.es-app-stoma{border:1px solid var(--border,#dde3ea);border-radius:12px;padding:10px;margin:0 0 12px;}
+.es-app-stoma .psm-card{margin:6px 0;}
+.es-app-new{margin-top:6px;color:#136c42;}
 .hv-dl-tick{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;background:#fff;color:#15803d;font-size:15px;font-weight:900;line-height:1;margin-right:4px;flex:0 0 auto;}
 .hv-actions-cell .hv-profile{background:#1a2e4a;color:#fff;font-weight:700;}
 .hv-actions-cell .hv-profile:hover{background:#13223a;}
@@ -4233,7 +4236,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.07-991';
+const APP_BUILD='2026.12.08-992';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -7686,6 +7689,31 @@ function esApplianceContinue(){
   if(w.choice==='unchanged')visitKeepSame();
   else if(w.choice==='changed'){w.step='system';renderVisitStep();}
 }
+/* Two or more stomas: each stoma's Keep / Change is chosen in one section. */
+function esChoiceAll(uid,value){
+  const w=visitWizard;if(!w||!w.choices)return;
+  if(esResume&&String(esResume.apptId)===String(w.pending.apptId))esResume=null;
+  w.choices[uid]=value;
+  if(value==='unchanged')delete w.rows[uid];
+  delete w.reviewed[uid];w.complete=false;renderVisitStep();
+}
+function esChoiceAllContinue(){
+  const w=visitWizard;if(!w||!w.choices)return;
+  let firstKept=null;
+  for(const x of w.stomas){
+    const kept=w.prev[x.uid]||{},app=parseNameList(kept.appliances);
+    const ch=w.choices[x.uid]||(app.length?'':'changed');
+    if(!ch){alert('Choose Keep or Change for every stoma.');return;}
+    if(ch==='changed'){delete w.reviewed[x.uid];if(w.rows[x.uid]?.kept)delete w.rows[x.uid];continue;}
+    if(app.some(n=>!applianceFitsStoma(APPLIANCE_CATALOGUE.find(a=>a.name===n)||{name:n},x.typeLabel||x.type||''))){alert(`The recorded appliance for the ${x.typeLabel||'stoma'} is not a urostomy pouch. Choose Change appliance for it.`);return;}
+    const acc=parseNameList(kept.accessories);
+    w.rows[x.uid]={uid:x.uid,code:x.code||'',short:x.shortLabel||'',label:visitStomaLabel(x),stoma_type:x.typeLabel||'',
+      appliances:app.slice(),accessories:acc.length?acc.slice():['None'],flange_due:['episode','encounter'].includes(w.pending.mode)?(kept.flange_due||''):'',kept:true};
+    w.reviewed[x.uid]=true;if(!firstKept)firstKept=x.uid;
+  }
+  if(firstKept){w.chosen=firstKept;esApplianceFinishStoma();return;}
+  startVisitStoma(w.stomas[0].uid);
+}
 function esApplianceFinishStoma(){
   const w=visitWizard;
   w.reviewed[w.chosen]=true;
@@ -7695,6 +7723,8 @@ function esApplianceFinishStoma(){
   esResume={apptId:String(w.pending.apptId),rows,app:rows.every(r=>r.kept)?'unchanged':'changed'};
   const marker=document.getElementById('of-app-review');if(marker){marker.value=esResume.app;marker.checked=true;}
   w.complete=true;
+  // Coming back to Appliances shows both stomas' choices again.
+  if(w.choices){w.step='choice-all';w.chosen=null;}
   esGoStep(4);
 }
 // Re-apply the two clinical-review choices after the modal is rebuilt on return
@@ -7993,7 +8023,12 @@ async function openVisitApplianceWizard(pending,patient){
       if(visitWizard.rows[uid])visitWizard.rows[uid].flange_due=due;
     }
   }
-  if(pending.integrated){visitWizard.reviewed={};pending.host.applianceFlow=visitWizard;startVisitStoma(list[0].uid);return;}
+  if(pending.integrated){
+    visitWizard.reviewed={};pending.host.applianceFlow=visitWizard;
+    // Two or more stomas: one section lists every stoma with its own Keep / Change.
+    if(list.length>1){visitWizard.choices={};visitWizard.chosen=null;visitWizard.step='choice-all';renderVisitStep();return;}
+    startVisitStoma(list[0].uid);return;
+  }
   if(list.length===1){startVisitStoma(list[0].uid);} else {renderVisitStep();}
 }
 /* An encounter's "Modify appliance" walks through these same pages for one
@@ -8044,7 +8079,7 @@ function startVisitStoma(uid){
   w.system=app.some(n=>{const it=APPLIANCE_CATALOGUE.find(a=>a.name===n);return it&&(it.part==='flange'||it.part==='bag');})?'two'
           :(app.some(n=>{const it=APPLIANCE_CATALOGUE.find(a=>a.name===n);return it&&it.system==='one';})?'one':'');
   w.choice='';
-  w.step=w.pending.integrated&&carry.appliances.length?'choice':'system';
+  w.step=w.pending.integrated&&carry.appliances.length&&!w.choices?'choice':'system';
   renderVisitStep();
 }
 function applianceSelectionType(w){
@@ -8098,11 +8133,27 @@ function renderVisitStep(){
   }
 
   const st=visitStoma(w.chosen)||{code:'S?',typeLabel:'Stoma',meta:'',uid:'unassigned'};
-  const banner=visitStomaBannerHTML(st);
+  const banner=w.step==='choice-all'?'':visitStomaBannerHTML(st);
   const carry=w.work.carriedFrom?`<div class="vw-carry">Carried over from the visit on <strong>${htmlSafe(fmtShortDate(w.work.carriedFrom))}</strong> — change only what changed.</div>`:'';
   const backLabel=(w.stomas.length>1)?'Back':(w.pending.mode==='encounter'?'Back to encounter':w.pending.mode==='correspondence'?'Back to correspondence':'Back to appointment');
   let body='', title='', foot=`<button class="btn-save" onclick="visitNext()">Next</button>`;
-  if(w.step==='choice'){
+  if(w.step==='choice-all'){
+    title='Appliances — one per stoma';
+    body=w.stomas.map((x,i)=>{
+      const cur=w.prev[x.uid]||{},app=parseNameList(cur.appliances),acc=parseNameList(cur.accessories);
+      const ch=w.choices[x.uid]||(app.length?'':'changed');
+      const done=w.rows[x.uid]&&!w.rows[x.uid].kept?w.rows[x.uid]:null;
+      const radio=(v,label)=>`<label><input type="radio" name="es-app-choice-${i}" value="${v}" ${ch===v?'checked':''} onchange="esChoiceAll('${jsSafe(x.uid)}',this.value)"/> ${label}</label>`;
+      return `<div class="es-app-stoma">${visitStomaBannerHTML(x)}
+        <div class="psm-card">${app.length?`<strong>${htmlSafe(app.join(', '))}</strong><div>Accessories: ${htmlSafe(acc.join(', ')||'None')}</div>`:'<strong>No appliance on record for this stoma</strong>'}
+          ${done?`<div class="es-app-new">Set for this visit: <strong>${htmlSafe(done.appliances.join(', '))}</strong> · Accessories: ${htmlSafe((done.accessories||[]).join(', ')||'None')}</div>`:''}</div>
+        <fieldset class="cancel-choices"><legend>Appliance for this visit — ${htmlSafe(x.typeLabel||'Stoma')}</legend>
+          ${app.length?radio('unchanged','Keep current appliance'):''}${radio('changed',app.length?'Change appliance':'Set appliance')}</fieldset></div>`;
+    }).join('');
+    const all=w.stomas.every(x=>w.choices[x.uid]||!parseNameList((w.prev[x.uid]||{}).appliances).length);
+    const anyChange=w.stomas.some(x=>(w.choices[x.uid]||'changed')==='changed');
+    foot=`<button type="button" class="btn-save" onclick="esChoiceAllContinue()" ${all?'':'disabled'} aria-label="${all?'Continue':'Choose keep or change for every stoma'}">${all?(anyChange?'Next: Appliance change ›':'Next: Follow-up ›'):'Choose for every stoma'}</button>`;
+  }else if(w.step==='choice'){
     title='Current appliance';
     const current=w.prev[w.chosen]||{};
     body=`${banner}<div class="psm-card"><strong>${htmlSafe(parseNameList(current.appliances).join(', '))}</strong><div>Accessories: ${htmlSafe(parseNameList(current.accessories).join(', ')||'None')}</div></div>
@@ -8252,6 +8303,8 @@ function visitBack(){
   captureVisitStep();
   const steps=visitSubSteps(), i=steps.indexOf(w.step);
   if(i<=0&&w.pending.integrated){
+    // Two or more stomas: Back from a stoma's change returns to the shared section.
+    if(w.choices){if(w.step==='choice-all'){esGoStep(2);return;}w.step='choice-all';w.chosen=null;renderVisitStep();return;}
     if(w.step==='system'&&w.prev[w.chosen]?.appliances.length){w.step='choice';renderVisitStep();return;}
     const pos=w.stomas.findIndex(st=>st.uid===w.chosen);
     if(pos>0){startVisitStoma(w.stomas[pos-1].uid);return;}

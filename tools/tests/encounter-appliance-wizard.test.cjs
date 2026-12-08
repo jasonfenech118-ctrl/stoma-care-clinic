@@ -30,7 +30,7 @@ function setup(t){
   w.eval(fistulaHelpers+'\nvar ivWizard=null;');
   w.eval(['openEncounterApplianceWizard','visitStoma','startVisitStoma','applianceSelectionType','applianceFitsStoma','compatibleStomaBags','vaFlangeCouplings','vaBagPanelHTML','renderVisitStep','isoPlusDays','flangeDueFieldHTML',
     'visitChooseSystem','captureVisitStep','visitSubSteps','visitNext','visitBack','visitBackToAppointment','commitVisitFromWizard',
-    'visitKeepSame','esApplianceChoice','esApplianceContinue','esApplianceFinishStoma','visitPanelHTML','applianceChkHTML','applianceValues','selectedAppliances'].map(fn).join('\n'));
+    'visitKeepSame','esApplianceChoice','esApplianceContinue','esChoiceAll','esChoiceAllContinue','esApplianceFinishStoma','visitPanelHTML','applianceChkHTML','applianceValues','selectedAppliances'].map(fn).join('\n'));
   return w;
 }
 const open=(w,current)=>w.eval(`openEncounterApplianceWizard({patient:{id:'p1',first_name:'Alex',surname:'Sample'},uid:'s1',type:'End colostomy',current:${JSON.stringify(current)},onDone:x=>picked.push(x)})`);
@@ -115,4 +115,52 @@ test('integrated multiple stomas keep each setup separately and require selectio
   w.visitChooseSystem('two');tick(w,'SH flange 57mm');w.visitNext();tick(w,'SH bag 57mm');w.visitNext();
   const none=w.document.querySelector('.ap-box[value="None"]');none.checked=true;w.visitNext();
   assert.equal(w.eval('esResume.rows.length'),2);assert.deepEqual(plain(w.eval('steps')),[4]);
+});
+
+// Two stomas on a visit: one Appliances section lists both, each with its own Keep / Change.
+function shared(w,s2app=['SH flange 57mm','SH bag 57mm']){
+  w.document.getElementById('mb').innerHTML='<div id="es-pane-3"></div><div id="es-footer"></div><input id="of-app-review" type="radio">';
+  w.eval(`var esResume=null,steps=[];var esState={apptId:'a1',step:3};function esGoStep(n){steps.push(n);esState.step=n;}
+    visitWizard={pending:{integrated:true,apptId:'a1',date:TODAY},patient:{},stomas:[{uid:'s1',typeLabel:'Transverse colostomy'},{uid:'s2',typeLabel:'Double-barrel ileostomy'}],
+      prev:{s1:{appliances:['Salts XND 1338'],accessories:[]},s2:{appliances:${JSON.stringify(s2app)},accessories:['Paste']}},rows:{},reviewed:{},work:{},system:'',choices:{},chosen:null,step:'choice-all'};renderVisitStep();`);
+}
+test('two stomas show in one Appliances section, each with its own current appliance and Keep / Change',t=>{
+  const w=setup(t);shared(w);
+  const pane=w.document.getElementById('es-pane-3');
+  assert.equal(pane.querySelectorAll('.es-app-stoma').length,2);
+  assert.match(pane.textContent,/Transverse colostomy[\s\S]*Salts XND 1338[\s\S]*Double-barrel ileostomy[\s\S]*SH flange 57mm/);
+  assert.equal(pane.querySelectorAll('input[type=radio]').length,4);
+  assert.equal(w.document.querySelector('#es-footer .btn-save').disabled,true);
+  w.esChoiceAll('s1','unchanged');
+  assert.equal(w.document.querySelector('#es-footer .btn-save').disabled,true,'still needs the second stoma');
+  w.esChoiceAll('s2','unchanged');
+  assert.match(w.document.querySelector('#es-footer').textContent,/Next: Follow-up/);
+  w.esChoiceAllContinue();
+  assert.deepEqual(plain(w.eval('steps')),[4]);
+  assert.deepEqual(plain(w.eval('esResume.rows.map(r=>[r.uid,r.kept,r.appliances.join()])')),[['s1',true,'Salts XND 1338'],['s2',true,'SH flange 57mm,SH bag 57mm']]);
+  assert.equal(w.eval('visitWizard.step'),'choice-all','returning to Appliances shows both stomas again');
+});
+test('keep one stoma and change the other: only the changed stoma goes through the picker',t=>{
+  const w=setup(t);shared(w);
+  w.esChoiceAll('s1','changed');w.esChoiceAll('s2','unchanged');
+  assert.match(w.document.querySelector('#es-footer').textContent,/Next: Appliance change/);
+  w.esChoiceAllContinue();
+  assert.equal(w.eval('visitWizard.chosen'),'s1');assert.equal(w.eval('visitWizard.step'),'system');
+  w.visitBack();assert.equal(w.eval('visitWizard.step'),'choice-all','Back returns to the shared section');
+  w.esChoiceAllContinue();
+  w.visitChooseSystem('one');tick(w,'Hollister 24730');tick(w,'Salts XND 1338',false);w.visitNext();
+  const none=w.document.querySelector('.ap-box[value="None"]');none.checked=true;w.visitNext();
+  assert.deepEqual(plain(w.eval('steps')),[4]);
+  const rows=plain(w.eval('esResume.rows'));
+  assert.equal(rows.length,2);
+  assert.deepEqual(rows.find(r=>r.uid==='s1').appliances,['Hollister 24730']);
+  assert.equal(rows.find(r=>r.uid==='s2').kept,true);
+  assert.equal(w.eval('esResume.app'),'changed');
+});
+test('a stoma with nothing on record offers only Set appliance in the shared section',t=>{
+  const w=setup(t);shared(w,[]);
+  const set=w.document.querySelectorAll('input[name="es-app-choice-1"]');
+  assert.equal(set.length,1);assert.equal(set[0].value,'changed');assert.equal(set[0].checked,true);
+  w.esChoiceAll('s1','unchanged');
+  assert.match(w.document.querySelector('#es-footer').textContent,/Next: Appliance change/);
 });
