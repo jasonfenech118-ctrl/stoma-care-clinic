@@ -29,7 +29,7 @@
 <script src="assets/account.js?v=2026.12.03-968"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.11.21-834"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.08-996"></script>
+<script src="assets/manual.js?v=2026.12.08-997"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.10.10-504"/>
 <script src="assets/audit-restore.js?v=2026.10.10-504"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -4236,7 +4236,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.08-996';
+const APP_BUILD='2026.12.08-997';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -8984,6 +8984,21 @@ async function openAppointmentMoveModal(id){
     <div class="mact"><button class="btn-cancel" onclick="closeModal()">Cancel</button><button class="btn-cancel" onclick="closeModal();openOutcomeFollowupModal('${jsSafe(String(id))}',null)" title="Record Seen / outcome, review, appliances and follow-up">Record outcome…</button><button class="btn-save" id="mv-save" onclick="saveAppointmentMove('${jsSafe(String(id))}')">Save changes</button></div>`;
   openMo();
 }
+/* When a booking is moved to another date/time, or set back to Booked (e.g. a
+   DNTU rebooked on the same appointment), the moment is stamped in
+   rescheduled_at so the Postop Discharges list knows it was rebooked after the
+   discharge. Needs sql/add-appointment-rescheduled-at.sql; until it is run the
+   stamp is simply left out of the save. */
+async function appointmentRescheduleStamp(id,next){
+  try{
+    const{data:cur}=await SB.from('appointments').select('appt_date,appt_slot,status').eq('id',id).maybeSingle();
+    if(!cur)return {};
+    const moved=(next.appt_date&&String(next.appt_date)!==String(cur.appt_date||''))||(next.appt_slot&&String(next.appt_slot)!==String(cur.appt_slot||''));
+    const rebooked=next.status==='booked'&&String(cur.status||'')!=='booked';
+    const stillBooked=(next.status||cur.status)==='booked';
+    return ((moved&&stillBooked)||rebooked)?{rescheduled_at:new Date().toISOString()}:{};
+  }catch(e){return {};}
+}
 async function saveAppointmentMove(id){
   const date=document.getElementById('mv-date')?.value||'';
   const slot=document.getElementById('mv-slot')?.value||'';
@@ -9005,7 +9020,8 @@ async function saveAppointmentMove(id){
   const{data:clash}=await q;
   if((clash||[]).some(a=>a.status!=='cancelled')){show('That time is already booked in this column. Choose another time or nurse.');return;}
   const btn=document.getElementById('mv-save');if(btn){btn.disabled=true;btn.textContent='Saving…';}
-  const{error}=await SB.from('appointments').update(patch).eq('id',id);
+  Object.assign(patch,await appointmentRescheduleStamp(id,{appt_date:date,appt_slot:slot}));
+  const{error}=await updateAppointmentTolerant(id,patch);
   if(error){
     if(btn){btn.disabled=false;btn.textContent='Save changes';}
     const msg=String(error.message||'');
@@ -9036,7 +9052,8 @@ async function saveEditedAppointment(apptId,patientId){
   const apptUpdate={appt_date:date,appt_slot:slot,assigned_to:null,bank_staff_id:null,status};
   if(nurse.startsWith('core:')) apptUpdate.assigned_to=nurse.replace('core:','');
   if(nurse.startsWith('bank:')) apptUpdate.bank_staff_id=nurse.replace('bank:','');
-  const{error:aErr}=await SB.from('appointments').update(apptUpdate).eq('id',apptId);
+  Object.assign(apptUpdate,await appointmentRescheduleStamp(apptId,apptUpdate));
+  const{error:aErr}=await updateAppointmentTolerant(apptId,apptUpdate);
   if(aErr){alert('Appointment update error: '+aErr.message);return;}
   closeModal();
   if(status==='did_not_attend')await checkDntuThresholdForAppointment(apptId);
@@ -27728,8 +27745,11 @@ function postopBookedAfter(a,ep){
   const maltaDay=t=>{try{return new Date(t).toLocaleDateString('en-CA',{timeZone:'Europe/Malta'});}catch(e){return String(t).slice(0,10);}};
   let at=ep&&ep.postop_discharged_at;
   if(!at&&ep&&ep.updated_at&&maltaDay(ep.updated_at)===day)at=ep.updated_at;
-  if(at)return new Date(a.created_at).getTime()>new Date(at).getTime();
-  return maltaDay(a.created_at)>=day;
+  const after=t=>at?new Date(t).getTime()>new Date(at).getTime():maltaDay(t)>=day;
+  // Moved or rebooked after the discharge (e.g. a DNTU rebooked on the same
+  // appointment) counts as booked after it.
+  if(a.rescheduled_at&&after(a.rescheduled_at))return true;
+  return after(a.created_at);
 }
 /* A booked appointment after the discharge takes the patient off the worklist
    when it was booked after the discharge (from this list), or — if it was booked
@@ -27822,9 +27842,10 @@ async function loadPostopDischarges(){
   const followups={};
   if(ids.length){
     try{
-      const{data:appts}=await SB.from('appointments')
-        .select('patient_id,appt_date,appt_slot,status,assigned_to,bank_staff_id,outcome_recorded_at,appliances,accessories,stoma_appliances,created_at')
-        .in('patient_id',ids);
+      const cols='patient_id,appt_date,appt_slot,status,assigned_to,bank_staff_id,outcome_recorded_at,appliances,accessories,stoma_appliances,created_at';
+      let{data:appts,error:apErr}=await SB.from('appointments').select(cols+',rescheduled_at').in('patient_id',ids);
+      // Before sql/add-appointment-rescheduled-at.sql is run, read without it.
+      if(apErr)({data:appts}=await SB.from('appointments').select(cols).in('patient_id',ids));
       (appts||[]).forEach(a=>{
         if(!a||!a.patient_id||!a.appt_date)return;
         if(isLegacyAdminAppliancePlaceholder(a))return;
