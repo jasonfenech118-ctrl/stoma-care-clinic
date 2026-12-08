@@ -38,6 +38,9 @@ const JASON={id:'dd084e24-e851-4243-883d-f6404299585c',email:'jason.test@example
     db.patients.push(pat('pq07','Dntuonly'),{...pat('pq08','Reversedpt'),followup_status:'reversed',reversal_date:iso(-2)});
     db.clinical_records.push(ep('eq07','pq07'),ep('eq08','pq08'));
     db.appointments.push({id:'aq07',patient_id:'pq07',appt_date:iso(-3),appt_slot:'09:30',status:'did_not_attend',created_at:iso(-20)+'T09:00:00Z'});
+    // Gozo / overseas / deceased recorded only as an extra status or a date → off.
+    db.patients.push({...pat('pq09','Gozoextra'),extra_statuses:['discharged_gozo']},{...pat('pq10','Overseasdate'),relocated_overseas_date:iso(-1)},{...pat('pq11','Deaddate'),deceased_date:iso(-1)});
+    db.clinical_records.push(ep('eq09','pq09'),ep('eq10','pq10'),ep('eq11','pq11'));
     const ctx=await browser.newContext({viewport:{width:1400,height:900}});
     await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/,r=>{if(/supabase-js/.test(r.request().url()))return r.fulfill({path:path.join(ROOT,'tests/workspace-2027/sbstub.js'),contentType:'text/javascript'});return r.abort();});
     await ctx.addInitScript(([db,user])=>{window.__DB=db;window.__AUTH={user};},[db,JASON]);
@@ -59,6 +62,8 @@ const JASON={id:'dd084e24-e851-4243-883d-f6404299585c',email:'jason.test@example
     assert.equal(await page.evaluate(()=>postopWhy['pq07']?.state),'dntu','DNTU: off the list');n++;
     assert.equal(await page.evaluate(()=>postopWhy['pq08']?.state),'reversed','stoma reversed: off the list');n++;
     assert.doesNotMatch(txt,/Dntuonly|Reversedpt/);
+    assert.deepEqual(await page.evaluate(()=>['pq09','pq10','pq11'].map(k=>postopWhy[k]?.state)),['left','left','left'],'Gozo / overseas / deceased: off');n++;
+    assert.doesNotMatch(txt,/Gozoextra|Overseasdate|Deaddate/);
     assert.match(await page.evaluate(()=>postopNotListedReason('pq07')),/did not turn up/);
     assert.equal(why.d,'booked','rescheduled after the discharge: off the list');n++;
     assert.doesNotMatch(txt,/Rescheduled/);
