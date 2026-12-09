@@ -168,15 +168,8 @@
   const localSet=(k,v)=>{try{localStorage.setItem(k,v);}catch(e){}};
   const listGet=k=>{try{const a=JSON.parse(localGet(k)||'[]');return Array.isArray(a)?a.filter(x=>typeof x==='string').slice(0,20):[];}catch(e){return [];}};
   const localTheme=()=>{const t=localGet('sr2027-theme');return t==='dark'||t==='light'?t:(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');};
-  const motionKey=()=> 'sr2027-motion:'+user?.id;
-  function applyMotion(){
-    const on=!reduce.matches&&localGet(motionKey())!=='off';
-    document.documentElement.dataset.motion=on?'on':'off';
-    const control=$('v2-motion');
-    control.disabled=reduce.matches;
-    control.setAttribute('aria-checked',String(on));
-    $('v2-motion-state').textContent=on?'On':reduce.matches?'Off (device)':'Off';
-  }
+  // No Motion switch: animation simply follows the device's reduced-motion setting.
+  function applyMotion(){document.documentElement.dataset.motion=reduce.matches?'off':'on';}
   function applyTheme(t){
     document.documentElement.dataset.theme=t;
     const b=$('v2-theme');if(b){b.setAttribute('aria-pressed',String(t==='dark'));b.replaceChildren(I(t==='dark'?'sun':'moon'),h('span',{class:'v2-btn-label'},'Theme'));b.setAttribute('aria-label','Dark theme');}
@@ -485,12 +478,6 @@
   /* ---------- wiring ---------- */
   function wire(){
     $('ws-return').addEventListener('click',returnToCurrent);
-    $('v2-motion').addEventListener('click',()=>{
-      if(!user||reduce.matches)return;
-      const on=$('v2-motion').getAttribute('aria-checked')==='true';
-      localSet(motionKey(),on?'off':'on');
-      applyMotion();
-    });
     reduce.addEventListener('change',()=>{if(user)applyMotion();});
     $('v2-collapse').addEventListener('click',()=>setCollapsed(!document.documentElement.classList.contains('v2-collapsed')));
     $('v2-side-close').addEventListener('click',toggleSidebar);
