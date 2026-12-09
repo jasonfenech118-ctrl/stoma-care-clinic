@@ -138,6 +138,28 @@ They need hospital IT and data-protection approval.
      Outlook. The Conversation ID match above keeps those emails filed.
 3. **Reminders:** an open episode with a reminder date shows in the bell, as today.
 
+## Matching an email to the patient (built in the preview, December 2026)
+
+A subject cannot be relied on: patients and some nurses never write the name and
+ID card. The app therefore uses, in order:
+
+1. **Clinic reference** `SC-XXXXXX`: one per patient, fixed, no personal details
+   (worked out from the patient's record ID; look-alike characters are never used).
+   It is in the subject and at the foot of every email the clinic sends, so it
+   comes back in the quoted history even when the subject was changed.
+2. **Remembered patient / relative address** (`patient_email_senders`), learnt
+   when an email is filed as Patient correspondence. It is used only when the
+   address belongs to one patient. Doctors' and nurses' addresses (gov.mt) are
+   never learnt.
+3. **ID card plus surname** in the email.
+
+Anything uncertain waits in the **Unfiled emails** tray (`unfiled_emails`) for a
+nurse to choose. That includes no clue at all, or clues pointing at different
+patients. The original `.eml` of every email is kept in the private
+`patient-emails` store and linked from `patient_emails.eml_path`.
+SQL: `sql/add-email-linking.sql`. The Power Automate flow should apply the same
+three rules, after the Conversation ID match.
+
 ## Idea: paste the Outlook link of an email
 
 The nurse opens an email in Outlook on the web, copies the page address and pastes

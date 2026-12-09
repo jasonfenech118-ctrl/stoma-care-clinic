@@ -107,3 +107,24 @@
 .ec-saved{padding:1px 8px;border-radius:999px;background:#dcfce7;color:#166534;font-weight:800}
 .ec-steps{margin:8px 0 6px 18px;padding:0;display:grid;gap:6px;font-size:13.5px}
 .ec-repeat{padding:1px 8px;border-radius:999px;background:#f1f5f9;color:#64748b;font-weight:700}
+
+/* Unfiled emails tray */
+.email-inbox-btn{position:relative}
+.email-inbox-btn .bell-badge{display:none}
+.ei-h{font-size:14px;margin:14px 0 6px;color:#0d7377}
+.ei-item{border:1px solid #d6dde4;border-radius:10px;padding:10px 12px;margin:0 0 8px;background:#fff}
+.ei-item.is-matched{border-color:#15803d;background:#f0fdf4}
+.ei-top{display:flex;gap:10px;justify-content:space-between;font-size:12.5px;color:#334155}
+.ei-from{font-weight:700}
+.ei-when{color:#64748b;white-space:nowrap}
+.ei-subj{font-weight:700;margin:3px 0}
+.ei-prev{font-size:12.5px;color:#475569;margin-bottom:6px}
+.ei-why{font-size:12.5px;color:#166534;font-weight:700;margin-bottom:6px}
+.ei-acts{display:flex;flex-wrap:wrap;gap:6px;align-items:flex-start}
+.ei-file{border:1px solid #0d7377;background:#fff;color:#0d7377;border-radius:8px;padding:6px 10px;font-size:12.5px;cursor:pointer;text-align:left}
+.ei-file.is-main{background:#0d7377;color:#fff}
+.ei-file small{opacity:.8;margin-left:4px}
+.ei-search{display:flex;flex-direction:column;gap:4px;min-width:220px}
+.ei-search input{padding:6px 8px;border:1px solid #cbd5e1;border-radius:8px;font-size:12.5px}
+.ei-res{display:flex;flex-direction:column;gap:4px}
+.ei-empty{color:#64748b;font-style:italic}

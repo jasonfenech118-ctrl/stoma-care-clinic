@@ -43,8 +43,31 @@
    * ------------------------------------------------------------------ */
   function subjectFor(p){
     p=p||{};
-    return [p.first_name,p.surname].map(x=>String(x||'').trim()).filter(Boolean).join(' ')+(p.id_card?' '+String(p.id_card).trim().toUpperCase():'');
+    const ref=refCode(p);
+    return [p.first_name,p.surname].map(x=>String(x||'').trim()).filter(Boolean).join(' ')+(p.id_card?' '+String(p.id_card).trim().toUpperCase():'')+(ref?' · Ref '+ref:'');
   }
+  /* The patient's email reference, e.g. SC-4K7Q2M. It never changes for a
+     patient and carries no personal details. It goes in the subject AND at the
+     foot of every email the clinic sends, so a reply that quotes our email
+     still carries it even when the subject was changed. Letters and digits
+     that look alike (0/O, 1/I/L) are never used. */
+  const REF_ABC='23456789ABCDEFGHJKMNPQRSTUVWXYZ';
+  function refCode(p){
+    const id=String(p&&p.id||'').toLowerCase();if(!id)return '';
+    let a=0x811c9dc5,b=0x01000193;
+    for(let i=0;i<id.length;i++){const c=id.charCodeAt(i);a=Math.imul(a^c,0x01000193)>>>0;b=Math.imul(b^c,0x5bd1e995)>>>0;b=(b^(b>>>13))>>>0;}
+    let out='',n=a,m=b;
+    for(let i=0;i<6;i++){const v=(i<3?n:m)%31;out+=REF_ABC[v];if(i<3)n=Math.floor(n/31);else m=Math.floor(m/31);}
+    return 'SC-'+out;
+  }
+  // Every reference written anywhere in a text (subject, message or the quoted
+  // history underneath): "SC-4K7Q2M", "sc 4k7q2m", "Ref: SC4K7Q2M".
+  function refsIn(text){
+    const out=new Set(),re=/\bSC[\s\-_:]?([2-9A-HJKMNP-Za-hjkmnp-z]{6})\b/gi;let m;
+    while((m=re.exec(String(text||''))))out.add('SC-'+m[1].toUpperCase());
+    return [...out];
+  }
+  const REF_FOOTER=p=>{const r=refCode(p);return r?'\n\n—\nStoma Care Clinic reference: '+r+'\nPlease keep this reference in the subject when you reply, so your email reaches the right patient record.':'';};
   // "RE: FW: Name Surname 123456M" -> "Name Surname 123456M"
   const bareSubject=s=>String(s||'').replace(/^\s*(?:(?:re|fw|fwd|aw|tr)\s*(?:\[\d+\])?\s*:\s*)+/i,'').trim();
 
@@ -221,6 +244,45 @@
     if(name&&text.toLowerCase().includes(name))return {ok:true,text:'✓ The patient’s name is in the email (no ID card found).'};
     return {ok:null,text:'No ID card or name of this patient was found in the email — check it is the right patient.'};
   }
+  /* Which patient is this email about? Used by the Unfiled emails tray.
+     msgs: the parsed messages; patients: [{id,first_name,surname,id_card}];
+     senders: Map(email -> Set of patient ids) of remembered patient / relative
+     addresses. Returns {patient, how, auto, candidates:[{patient, why}]}.
+     It files on its own ("auto") only when ONE patient is certain:
+       1. the clinic reference (SC-……) anywhere in the email, or
+       2. a remembered patient / relative address that belongs to one patient, or
+       3. an ID card that belongs to one patient AND their surname is in the email.
+     Anything else — nothing found, or two clues pointing at different
+     patients — waits in the tray with suggestions for a nurse to choose. */
+  function matchEmail(msgs,patients,senders){
+    msgs=msgs||[];patients=patients||[];senders=senders||new Map();
+    const byId=new Map(patients.map(p=>[String(p.id),p]));
+    const text=msgs.map(m=>[m.subject,m.body,m.original].join('\n')).join('\n');
+    const low=text.toLowerCase();
+    const cands=new Map();
+    const add=(p,why,strong)=>{if(!p)return;const k=String(p.id);const c=cands.get(k)||{patient:p,why:[],strong:false};if(!c.why.includes(why))c.why.push(why);c.strong=c.strong||!!strong;cands.set(k,c);};
+    // 1. Reference
+    const refs=refsIn(text);
+    if(refs.length){const want=new Set(refs);patients.forEach(p=>{if(want.has(refCode(p)))add(p,'clinic reference '+refCode(p),true);});}
+    // 2. Remembered patient / relative address (incoming messages only)
+    msgs.filter(m=>direction(m)==='received').forEach(m=>{
+      const e=String(m.from&&m.from.email||'').toLowerCase();const set=e&&senders.get(e);
+      if(set&&set.size===1)add(byId.get([...set][0]),'known address '+e,true);
+      else if(set&&set.size>1)set.forEach(id=>add(byId.get(id),'address used for several patients',false));
+    });
+    // 3. ID card (+ surname), and name alone as a suggestion
+    const ids=new Set((text.match(/\b\d{1,7}[A-Za-z]\b/g)||[]).map(normId).filter(Boolean));
+    const nameIn=v=>{v=String(v||'').trim().toLowerCase();return v.length>1&&new RegExp('(^|[^a-z])'+v.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'([^a-z]|$)').test(low);};
+    patients.forEach(p=>{
+      const card=normId(p.id_card);
+      if(card&&ids.has(card)){const sur=nameIn(p.surname);add(p,sur?'ID card and surname':'ID card only',sur);}
+      else if(nameIn(p.surname)&&nameIn(p.first_name))add(p,'name in the email',false);
+    });
+    const list=[...cands.values()].sort((a,b)=>(b.strong-a.strong)||(b.why.length-a.why.length));
+    const strong=list.filter(c=>c.strong);
+    if(strong.length===1)return {patient:strong[0].patient,how:strong[0].why.join(' + '),auto:true,candidates:list};
+    return {patient:null,how:strong.length>1?'clues point to different patients':'',auto:false,candidates:list.slice(0,6)};
+  }
   // The encounter codes the messages would get, worked out with the patient's
   // real episodes (nothing is saved).
   function codesFor(msgs,kind,pid,issue){
@@ -236,7 +298,7 @@
   /* ------------------------------------------------------------------ *
    * Screens (preview)
    * ------------------------------------------------------------------ */
-  const st={patient:null,kind:'doctor',msgs:[],codes:[],check:null,urls:[],issue:null,
+  const st={patient:null,kind:'doctor',msgs:[],codes:[],check:null,urls:[],issue:null,eml:null,
     db:{pid:null,rows:[],byComm:new Map(),keys:new Set(),available:true,loaded:false,seq:0}};
   function patientNow(){return (typeof clrState!=='undefined'&&clrState&&clrState.patient)||null;}
   function mb(){return document.getElementById('mb');}
@@ -295,7 +357,8 @@
     return '<div class="ec-rec-box"><span class="ec-rec-tag">📧 Email</span>'
       +'<dl class="ec-fields"><dt>From</dt><dd>'+esc(r.from_text||'—')+'</dd><dt>To</dt><dd>'+esc(r.to_text||'—')+'</dd>'+(r.cc_text?'<dt>CC</dt><dd>'+esc(r.cc_text)+'</dd>':'')
       +(r.attachment_names?'<dt>Attached</dt><dd>'+esc(r.attachment_names)+'</dd>':'')+'</dl>'
-      +'<span class="ec-rec-acts"><button type="button" class="ch-ic" title="Print this email" onclick="EmailCorrespondence.printSaved(\''+esc(commId)+'\')">🖨 Print email</button></span>'
+      +'<span class="ec-rec-acts"><button type="button" class="ch-ic" title="Print this email" onclick="EmailCorrespondence.printSaved(\''+esc(commId)+'\')">🖨 Print email</button>'
+      +(r.eml_path?'<button type="button" class="ch-ic" title="The email file exactly as it arrived, with its attachments" onclick="EmailCorrespondence.downloadOriginal(\''+esc(commId)+'\')">📩 Original email file</button>':'')+'</span>'
       +(r.original?'<details class="ch-raw"><summary>Original email</summary><pre>'+esc(r.original)+'</pre></details>':'')+'</div>';
   }
   function paintRecords(){document.querySelectorAll('.ec-rec').forEach(el=>{el.innerHTML=recordInner(el.dataset.comm);});}
@@ -314,7 +377,7 @@
     // email may belong to one of those.
     if(!issueId&&!(opts&&opts.force)&&global.PatientCommunications&&PatientCommunications.remindOpen
       &&PatientCommunications.remindOpen(()=>open(kind,null,{force:true}),issue=>open(null,issue.id),'this email'))return;
-    st.patient=p;freeUrls();st.issue=null;
+    st.patient=p;freeUrls();st.issue=null;st.msgs=[];st.eml=null;
     if(issueId){st.issue=issues().find(r=>String(r.id)===String(issueId))||null;if(st.issue)st.kind=kindOfIssue(st.issue);}
     else if(KINDS[kind])st.kind=kind;
     try{if(global.EpisodeCodes)EpisodeCodes.load(p.id);}catch(e){}
@@ -332,21 +395,23 @@
       +'<div class="mact"><button class="btn-cancel" onclick="closeModal()">Close</button><button class="btn-save" onclick="EmailCorrespondence.organise()">Organise ›</button></div>';
     if(typeof global.openMo==='function')global.openMo();
   }
-  function setKind(k){if(!KINDS[k])return;st.kind=k;document.querySelectorAll('.ec-kind').forEach(l=>l.classList.toggle('is-on',l.querySelector('input').value===k));}
+  function setKind(k){if(!KINDS[k])return;st.kind=k;document.querySelectorAll('.ec-kind').forEach(l=>l.classList.toggle('is-on',l.querySelector('input').value===k));
+    if(st.msgs.length&&!st.issue){refreshCodes();render();}}
+  const kindsHTML=()=>'<div class="ec-kinds" role="radiogroup" aria-label="Correspondence">'+Object.keys(KINDS).map(k=>'<label class="ec-kind'+(k===st.kind?' is-on':'')+'"><input type="radio" name="ec-kind" value="'+k+'"'+(k===st.kind?' checked':'')+' onchange="EmailCorrespondence.kind(this.value)"> '+esc(KINDS[k].label)+' <span>'+KINDS[k].code+'</span></label>').join('')+'</div>';
   function say(t,ok){const el=document.getElementById('ec-msg');if(el)el.innerHTML=t?'<div class="registry-lookup-note'+(ok?'':' error')+'" style="margin:8px 0;">'+t+'</div>':'';}
   function drop(ev){ev.preventDefault();const f=ev.dataTransfer&&ev.dataTransfer.files&&ev.dataTransfer.files[0];const z=document.getElementById('ec-drop');if(z)z.classList.remove('is-over');file(f);}
   function file(f){
     if(!f)return;
     if(!/\.eml$/i.test(f.name)&&f.type!=='message/rfc822'){say(/\.msg$/i.test(f.name)?'That is an Outlook .msg file. Please use Download / Save as <strong>.eml</strong>, or paste the email instead.':'Please choose an email file (.eml).');return;}
     const r=new FileReader();
-    r.onload=()=>{const u=new Uint8Array(r.result);let bin='';for(let i=0;i<u.length;i+=32768)bin+=String.fromCharCode.apply(null,u.subarray(i,i+32768));show(parseEml(bin),'file');};
+    r.onload=()=>{const u=new Uint8Array(r.result);let bin='';for(let i=0;i<u.length;i+=32768)bin+=String.fromCharCode.apply(null,u.subarray(i,i+32768));st.eml={blob:f,name:f.name||'email.eml',path:'',unfiledId:''};show(parseEml(bin),'file');};
     r.onerror=()=>say('Could not read that file.');
     r.readAsArrayBuffer(f);
   }
   function organise(){
     const t=(document.getElementById('ec-paste')||{}).value||'';
     if(!t.trim()){say('Drop the email file or paste the email first.');return;}
-    show(parseThread(t,null),'paste');
+    st.eml=null;show(parseThread(t,null),'paste');
   }
   async function show(list,source){
     const msgs=(list||[]).slice().reverse();   // oldest first
@@ -369,6 +434,7 @@
     // Part of a conversation already saved: new messages join the same issue.
     if(!st.issue){const r=st.db.rows.find(x=>msgs.some(m=>m.saved&&m.key===x.message_id));if(r&&r.issue_id){st.issue=await getIssue(r.issue_id);if(st.issue)st.kind=kindOfIssue(st.issue);}}
     st.msgs=msgs;st.check=patientCheck(msgs,st.patient);refreshCodes();
+    if(st.eml&&(st.eml.unfiledId||st.eml.fromTray)&&msgs.every(m=>m.saved||m.repeated))keepOriginal([]);
     render();
   }
   // Saved messages show their real code; new ones the code they will get.
@@ -415,6 +481,7 @@
       +(c&&unsaved?'<div class="'+(c.ok===false?'ch-idbad':c.ok?'ec-ok':'ec-warn')+'">'+c.text+'</div>':'')
       +'<div class="msub">'+st.msgs.length+' message'+(st.msgs.length===1?'':'s')+', oldest first'+(st.issue?' · in <strong>'+esc(st.issue.subject)+'</strong>':'')+'. '
         +(unsaved?'Each is saved as its own encounter in Patient correspondence, with the original email kept for printing.':'All of them are saved.')+'</div>'
+      +(!st.issue&&unsaved?kindsHTML():'')
       +admissionChoiceHTML()
       +'<div id="ec-msg"></div>'
       +'<div class="ec-list">'+st.msgs.map(msgHTML).join('')+'</div>'
@@ -498,7 +565,7 @@
     // Is the email table there? (Nothing is written if not.)
     const probe=await db().from('patient_emails').select('id').limit(1);
     if(probe.error){say(/patient_emails|does not exist|relation|schema cache/i.test(String(probe.error.message||probe.error))?SETUP_MSG:'Could not save: '+esc(probe.error.message||probe.error));if(btn){btn.disabled=false;btn.textContent='Try again';}return false;}
-    const who=await myName();const problems=[];let saved=0;
+    const who=await myName();const problems=[];let saved=0;const savedIds=[];
     try{
       let issue=st.issue;
       for(const m of todo){
@@ -510,17 +577,80 @@
         else if(data.issue)issue=data.issue;
         await saveEmailRow(m,commId,String(issue.id),who);
         problems.push(...await saveAttachments(m,commId,who));
-        m.saved=true;m.commId=commId;saved++;
+        m.saved=true;m.commId=commId;saved++;savedIds.push(commId);
       }
     }catch(e){
       say('Saved '+saved+' of '+todo.length+'. Could not save the rest: '+esc(e.message||e));if(btn){btn.disabled=false;btn.textContent='Try again';}
       await afterSaving();refreshCodes();return false;
     }
     try{global.logAudit&&global.logAudit({action:'create',entity:'patient',entity_id:String(st.patient.id),patient_id:String(st.patient.id),summary:'Saved '+saved+' email'+(saved===1?'':'s')+' to '+KINDS[st.kind].label+(st.issue?': '+st.issue.subject:'')});}catch(e){}
+    const kept=await keepOriginal(savedIds);if(kept)problems.push(kept);
     await afterSaving();refreshCodes();
     if(!quiet)render('✓ Saved '+saved+' email'+(saved===1?'':'s')+' in Patient correspondence'+(st.issue?' · <strong>'+esc(st.issue.subject)+'</strong>':'')+'.'
       +(problems.length?'<br>Not kept: '+esc(problems.join('; ')):''));
     return true;
+  }
+
+  /* The ORIGINAL email file is kept with every email saved from it, in the
+     private "patient-emails" store, so it can be downloaded or printed exactly
+     as it arrived. An email filed from the Unfiled emails tray is marked filed,
+     and a patient / relative address is remembered for next time. Returns a
+     problem to show, or ''. */
+  const EML_BUCKET='patient-emails';
+  async function uploadEml(blob,prefix){
+    const path=String(prefix||'unfiled')+'/'+uuid()+'.eml';
+    const up=await db().storage.from(EML_BUCKET).upload(path,blob,{contentType:'message/rfc822',upsert:false});
+    if(up.error)throw up.error;
+    return path;
+  }
+  async function keepOriginal(commIds){
+    const e=st.eml;if(!e||!st.patient)return '';
+    const pid=String(st.patient.id);let problem='';
+    try{
+      if(!e.path&&e.blob)e.path=await uploadEml(e.blob,pid);
+      if(e.path&&commIds.length){const r=await db().from('patient_emails').update({eml_path:e.path}).in('communication_id',commIds);if(r.error)throw r.error;}
+    }catch(x){problem=/eml_path|bucket|not found|schema cache/i.test(String(x&&x.message||x))?'the original email file (run sql/add-email-linking.sql)':'the original email file: '+String(x&&x.message||x);}
+    if(e.unfiledId||e.fromTray){
+      if(e.unfiledId)try{await db().from('unfiled_emails').update({status:'filed',filed_patient_id:pid,filed_by_name:await myName(),filed_at:new Date().toISOString()}).eq('id',e.unfiledId);}catch(x){}
+      try{global.EmailInbox&&EmailInbox.filed&&EmailInbox.filed(e.unfiledId,st.patient);}catch(x){}
+    }
+    if(st.kind==='patient')await learnSenders(pid);
+    return problem;
+  }
+  // Patient / relative addresses only: a doctor or community nurse writes about
+  // many patients, so their address is never used to file an email.
+  async function learnSenders(pid){
+    const clinicish=e=>!e||e===CLINIC()||e===myEmail()||/@gov\.mt$/i.test(e);
+    const list=[...new Set(st.msgs.filter(m=>direction(m)==='received').map(m=>String(m.from&&m.from.email||'').toLowerCase()).filter(e=>!clinicish(e)))];
+    for(const email of list){
+      try{
+        const q=await db().from('patient_email_senders').select('times').eq('email',email).eq('patient_id',pid).maybeSingle();
+        if(q.error)return;
+        if(q.data)await db().from('patient_email_senders').update({times:(q.data.times||1)+1,last_seen:new Date().toISOString()}).eq('email',email).eq('patient_id',pid);
+        else await db().from('patient_email_senders').insert([{email,patient_id:pid}]);
+      }catch(x){return;}
+    }
+  }
+  async function downloadOriginal(commId){
+    const r=st.db.byComm.get(String(commId));if(!r||!r.eml_path)return;
+    try{const d=await db().storage.from(EML_BUCKET).createSignedUrl(r.eml_path,600,{download:(cut(bareSubject(r.subject)||'email',60).replace(/[^\w .\-]+/g,'_'))+'.eml'});
+      const url=d&&d.data&&d.data.signedUrl;if(!url)throw new Error('no link');const a=document.createElement('a');a.href=url;a.rel='noopener';document.body.appendChild(a);a.click();a.remove();}
+    catch(x){alert('The original email file could not be opened: '+(x&&x.message||x));}
+  }
+  // From the Unfiled emails tray: the patient record is open; show the email
+  // there ready to save, with the correspondence guessed from who sent it.
+  async function openWith(patient,list,o){
+    o=o||{};if(!patient)return;
+    st.patient=patient;freeUrls();st.issue=null;st.msgs=[];st.draft=null;
+    st.eml=o.eml?{blob:o.eml.blob||null,name:o.eml.name||'email.eml',path:o.eml.path||'',unfiledId:o.eml.unfiledId||'',fromTray:true}:null;
+    const firstIn=(list||[]).find(m=>direction(m)==='received');
+    const who=firstIn?senderType(firstIn,'doctor'):'';
+    st.kind=o.kind&&KINDS[o.kind]?o.kind:who==='Patient / relative'?'patient':who==='Community nurse'?'community':'doctor';
+    try{if(global.EpisodeCodes)EpisodeCodes.load(patient.id);}catch(e){}
+    await loadFor(patient.id);
+    const m=mb();if(m){m.className='mb mb-wide ec-modal';m.innerHTML='<h2>📧 Email</h2><div class="msub">Reading the email…</div>';}
+    if(typeof global.openMo==='function')global.openMo();
+    await show(list,'file');
   }
 
   // An email saved before without its pictures (e.g. it was pasted), now dropped
@@ -646,7 +776,7 @@
       +'<div class="ec-ccbox"><span class="ec-cc-label">CC <small>— remove anyone with ✕, or add an address</small></span><span class="ec-lock" title="Always copied in — cannot be removed">🔒 Stoma Care Clinic &lt;'+esc(CLINIC())+'&gt;</span>'
         +'<span id="ec-cc-chips" class="ec-chips">'+ccChipsHTML()+'</span>'
         +'<span class="ec-cc-add"><input id="ec-cc-add" type="email" placeholder="Add CC, e.g. name@gov.mt" aria-label="Add an address to CC" onkeydown="if(event.key===\'Enter\'){event.preventDefault();EmailCorrespondence.ccAdd();}"><button type="button" class="btn-cancel" onclick="EmailCorrespondence.ccAdd()">＋ Add</button></span></div>'
-      +'<label>Subject <small>🔒 always the patient’s name, surname and ID card — cannot be changed</small><input value="'+esc(d.subject)+'" readonly aria-readonly="true"></label>'
+      +'<label>Subject <small>🔒 always the patient’s name, surname, ID card and clinic reference — cannot be changed</small><input value="'+esc(d.subject)+'" readonly aria-readonly="true"></label>'
       +'<label>Message<textarea id="ec-body" rows="8" placeholder="Write the reply here…" oninput="EmailCorrespondence.draft(\'body\',this.value)">'+esc(d.body)+'</textarea></label>'
       +attachBoxHTML()+'</div>'
       +'<div id="ec-msg"></div>'
@@ -784,8 +914,8 @@
   // the nurse to attach in Outlook. (With Dataverse the reply is sent directly.)
   async function send(){
     const d=st.draft;if(!d)return;
-    const body=d.body||'';
-    if(!body.trim()){say('Write the reply first.');return;}
+    if(!String(d.body||'').trim()){say('Write the reply first.');return;}
+    const body=String(d.body||'')+REF_FOOTER(st.patient);
     const atts=d.atts||[],total=atts.reduce((n,x)=>n+x.size,0);
     if(total>MAX_TOTAL){say('The attachments are over the 20 MB email limit — remove something first.');return;}
     const to=people(d.toText);
@@ -867,5 +997,5 @@
   global.EmailCorrespondence={enabled,open,kind:setKind,drop,file,organise,saveThread,reply,markUp,composer,draft:setDraft,back,send,printOne,printSaved,report,ccAdd,ccRemove,
     addFiles,attachReceived,removeAttachment,editReceived,editAttachment,edColour,edSize,edUndo,edClear,edCancel,edDone,
     loadFor,keepAttachments,recordSlotHTML,paintRecords,viewIssue,replyToIssue,issueReport,patientReport,closeIssue,setSeparate,
-    _parseThread:parseThread,_parseEml:parseEml,_people:people,_parseWhen:parseWhen,_subjectFor:subjectFor,_patientCheck:patientCheck,_senderType:senderType,_direction:direction,_keyOf:keyOf,_state:st};
+    _parseThread:parseThread,refCode,refsIn,matchEmail,openWith,downloadOriginal,uploadEml,_parseEml:parseEml,_people:people,_parseWhen:parseWhen,_subjectFor:subjectFor,_patientCheck:patientCheck,_senderType:senderType,_direction:direction,_keyOf:keyOf,_state:st};
 })(window);

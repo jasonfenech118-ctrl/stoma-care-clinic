@@ -62,7 +62,7 @@
   const session=()=>AUTH.user&&!AUTH.expired?{user:AUTH.user,access_token:'test'}:null;
   const channel=()=>{const c={on(){return c;},subscribe(cb){try{cb&&cb('SUBSCRIBED');}catch(e){}return c;},send(){return Promise.resolve();},unsubscribe(){}};return c;};
   window.supabase={createClient(){return {
-    from:builder,rpc:async()=>({data:null,error:null}),channel,removeChannel(){},removeAllChannels(){},
+    from:builder,rpc:async(name,args)=>(window.__RPC&&window.__RPC[name])?window.__RPC[name](args,{tbl,newId}):({data:null,error:null}),channel,removeChannel(){},removeAllChannels(){},
     auth:{
       getSession:async()=>({data:{session:session()},error:null}),
       getUser:async()=>{if(AUTH.offline)return {data:{user:null},error:{name:'AuthRetryableFetchError',message:'Failed to fetch',status:0}};
@@ -73,7 +73,12 @@
       signOut:async()=>{AUTH.user=null;window.__authEmit('SIGNED_OUT',null);return {error:null};},
       onAuthStateChange(cb){listeners.push(cb);setTimeout(()=>cb('INITIAL_SESSION',session()),0);return {data:{subscription:{unsubscribe(){const i=listeners.indexOf(cb);if(i>=0)listeners.splice(i,1);}}}};},
       signInWithPassword:async()=>({data:{user:AUTH.user},error:null})},
-    storage:{from(){return {upload:async()=>({}),getPublicUrl:()=>({data:{publicUrl:''}}),createSignedUrl:async()=>({data:{signedUrl:''}})};}},
+    // In-memory files (window.__FILES['bucket/path'] = Blob); only what the tests need.
+    storage:{from(b){const F=window.__FILES=window.__FILES||{};return {
+      upload:async(p,blob)=>{F[b+'/'+p]=blob;return {data:{path:p},error:null};},
+      download:async p=>F[b+'/'+p]?{data:F[b+'/'+p],error:null}:{data:null,error:{message:'not found'}},
+      remove:async ps=>{(ps||[]).forEach(p=>delete F[b+'/'+p]);return {data:null,error:null};},
+      getPublicUrl:()=>({data:{publicUrl:''}}),createSignedUrl:async()=>({data:{signedUrl:''}}),createSignedUrls:async ps=>({data:(ps||[]).map(p=>({path:p,signedUrl:''})),error:null})};}},
     functions:{invoke:async()=>({data:null,error:null})}
   };}};
 })();
