@@ -10,7 +10,7 @@
    │  change, and bump the "Updated" date in MANUAL_META. See CLAUDE.md.  │
    └─────────────────────────────────────────────────────────────────────┘
    =========================================================================== */
-const MANUAL_META={updated:'8 December 2026 — Postop Discharges: the banner now shows only how many patients are awaiting a booking. Patients who did not turn up, were reversed, died or moved to Gozo or overseas leave the list.'};
+const MANUAL_META={updated:'9 December 2026 — Welland XPOP513 is now listed as Lentell 201150/ XPOP513 under Lentell; older records show the new name.'};
 
 /* ---- small picture helpers (crisp, printable, in-HTML) ------------------- */
 const MAN_TABS=[
