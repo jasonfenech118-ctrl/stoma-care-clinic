@@ -373,6 +373,6 @@ dialog.v2-palette[open]{animation:v2-pop var(--t-drawer) var(--ease)}
   #ws-app :is(.ws-btn,.v2-nav button,.v2-nav a,.v2-bottom button,.v2-seg button):active{transform:none}
 }
 /* A page of the current version running inside 2027 (same data, same saving). */
-.v2-embed{margin-top:var(--s3);border:1px solid var(--line);border-radius:var(--r-card);overflow:hidden;background:var(--surface);box-shadow:var(--shadow)}
+.v2-embed{margin-top:var(--s2);overflow:hidden}
 .v2-embed-frame{display:block;width:100%;height:calc(100vh - 190px);min-height:560px;border:0;background:#F5F7FB}
 @media(max-width:760px){.v2-embed-frame{height:calc(100vh - 230px)}}

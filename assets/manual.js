@@ -10,7 +10,7 @@
    │  change, and bump the "Updated" date in MANUAL_META. See CLAUDE.md.  │
    └─────────────────────────────────────────────────────────────────────┘
    =========================================================================== */
-const MANUAL_META={updated:'9 December 2026 — Email linking (administrators, testing): new 📥 Unfiled emails tray matches emails by the clinic reference, a remembered patient address or ID card and keeps the original email file. Replies carry the patient’s clinic reference.'};
+const MANUAL_META={updated:'10 December 2026 — Display tidy-ups; no change to how pages work.'};
 
 /* ---- small picture helpers (crisp, printable, in-HTML) ------------------- */
 const MAN_TABS=[
@@ -147,12 +147,12 @@ const MANUAL_SECTIONS=[
     ${manWhen('You are Jason and want to try the new Stoma Roster 2027 workspace before it is introduced. Every other nurse keeps using this version and sees none of it.')}
     ${manSteps([
       `On your <b>Profile</b> page press <b>Switch to Stoma Roster 2027 (private preview)</b>. No second sign-in is needed; the account is checked with the server first.`,
-      `The preview is <b>read-only</b>. The side menu (bottom bar and <b>More</b> on a phone) opens Overview, Patients, Appointments, Clinical care, Staff roster, Inventory, Analytics and Administration. Changes are still made here: <b>New</b> and the “in Classic” buttons open the right page of this version.`,
+      `The side menu (bottom bar and <b>More</b> on a phone) opens every area. The 2027 overview cards are summaries; every other page (Postop Discharges, Follow-up Planning, New Patients, Daily Attendance and the rest) opens <b>inside 2027 in the 2027 style</b> and works exactly like this version, so you can edit and save there. Inside 2027 there is no Christmas theme and no paperclip helper. <b>New</b> opens the right page the same way.`,
       `<b>Search</b> (Ctrl+K or /) finds pages, patients by name or ID card, appointments, staff and product codes; <b>Alerts</b> lists flange changes, Schedule V, letters, double bookings and pending follow-ups; <b>Theme</b> switches light or dark.`,
       `<b>Testing mode.</b> While 2027 is your chosen version, the patient records you open from it (or with <code>?stay=1</code>) show the features being tested: the <b>new Holistic summary</b> (a two-paragraph story with every link labelled documented, clinical suspicion, possible contributing factor or temporal association; oncology received, planned, declined or negated; each present stoma with its appliances) and the <b>🔬 Research workspace</b>. A lilac “Testing mode” strip shows when it is on; nobody else sees these.`,
       `Press <b>Return to the current version</b> in the side menu to come back. The app remembers the version you last chose; add <code>?stay=1</code> to the address to stay on this version.`
     ])}
-    ${manNote('auto','🔒','Signing out, an expired session or another account signing in clears the preview at once. It reads the same database with the same permissions, never writes clinical data, and its roster shows the same codes as this roster.')}
+    ${manNote('auto','🔒','Signing out, an expired session or another account signing in clears the preview at once. It uses the same database and permissions; pages opened inside it save exactly as they do here, and its roster shows the same codes as this roster.')}
   `}
 ]},
 
@@ -1091,6 +1091,8 @@ function shSeasonalHat(d){
 }
 (function(){
   function init(){
+    // Not inside the 2027 workspace: 2027 has its own Help and no paperclip.
+    if(document.documentElement.classList.contains('ws-embed'))return;
     if(document.getElementById('stoma-helper'))return;
     const root=document.createElement('aside');
     root.id='stoma-helper'; root.setAttribute('aria-label','Stoma Rosters help');

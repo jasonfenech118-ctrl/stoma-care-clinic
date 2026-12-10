@@ -2,6 +2,8 @@
    the year. Runs in <head> so the page paints themed straight away. */
 (function(){
   function inSeason(d){d=d||new Date();var m=d.getMonth()+1,day=d.getDate();return (m===11&&day>=15)||m===12||(m===1&&day<=6);}
+  // No seasonal theme on pages shown inside the 2027 workspace.
+  if(document.documentElement.classList.contains('ws-embed'))inSeason=function(){return false;};
   window.isChristmasSeason=inSeason;
   if(!inSeason())return;
   document.documentElement.classList.add('xmas');

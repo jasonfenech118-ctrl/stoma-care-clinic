@@ -1,0 +1,76 @@
+/* 2027 look for current-version pages shown inside the 2027 workspace
+   (index.html?embed=1 in a frame). Only applies while html.ws-embed is set,
+   so the current version itself is unchanged. Same pages, same saving —
+   this file only restyles them. */
+@media screen {
+  html.ws-embed {
+    --navy:#14243D;--teal:#7864C5;--border:#E1E6EF;--muted:#5F6C82;
+    --ui-ink:#17263D;--ui-muted:#5F6C82;--ui-line:#E1E6EF;--ui-wash:#F5F7FB;--ui-teal:#7864C5;
+    --ui-shadow:0 4px 18px rgba(20,36,61,.06);--ui-radius:16px;
+    --w-accent:#7864C5;--w-accent-hover:#6a56b8;--w-sel:#EAE4F7;--w-sel-ink:#3b2d80;--w-surface-2:#F0F3F8;
+  }
+  /* Plain canvas: no seasonal background, corner pictures or page banner. */
+  html.ws-embed body,html.ws-embed body:has(#app){background:#F5F7FB!important;background-image:none!important;color:#17263D;}
+  html.ws-embed #xmas-corners{display:none!important;}
+  html.ws-embed .main{padding:6px 4px 32px!important;}
+
+  /* Page header: the 2027 frame already shows the title, so only the page's own
+     buttons stay, sitting flat on the canvas. */
+  html.ws-embed #app .phdr{background:transparent;border:0;box-shadow:none;padding:0;margin-bottom:14px;}
+  html.ws-embed #app .phdr:has(> div:first-child:last-child){display:none;}
+  html.ws-embed #app .phdr :is(.fp-eyebrow,.fp-header-note){color:#5F6C82;border-color:#E1E6EF;}
+
+  /* Cards and panels */
+  html.ws-embed #app :is(.card,.report-card,.patient-search-card,.rem-plan-card,.cod-card,.staff-card,
+    .dntu-controls,.clinic-audit-toolbar,.followup-toolbar,.da-controls,.da-toolbar,.empty-state,
+    .psm-card,.psm-panel,.pl-card,.pl-stoma-card,.legend,.ot-bar){
+    border:1px solid #E1E6EF;border-radius:16px;box-shadow:0 4px 18px rgba(20,36,61,.06);background:#fff;}
+  html.ws-embed #app :is(.roster-wrap,.da-sheet-wrap,.da-records-wrap,.dntu-table-wrap,.clinic-cal-wrap,.tw){
+    border-color:#E1E6EF;border-radius:16px;box-shadow:0 4px 18px rgba(20,36,61,.06);}
+  html.ws-embed #app :is(.card-title,.report-card h3){color:#17263D;letter-spacing:-.2px;}
+  html.ws-embed #app :is(.sbox,.rem-summary-card,.da-stat){border-top:1px solid #E1E6EF;border-radius:16px;
+    box-shadow:0 4px 18px rgba(20,36,61,.06);}
+  html.ws-embed #app .sbox .sl{color:#5F6C82;}
+  html.ws-embed #app .pl-hero{background:#F0F3F8;border-color:#E1E6EF;}
+  html.ws-embed .da-workflow-note{background:#F0F3F8;border-color:#E1E6EF;}
+
+  /* Tables: soft header row, roomy lines, lilac hover. */
+  html.ws-embed #app :is(table.dt,.da-sheet,.da-records,.rt) thead th{background:#F0F3F8;color:#5F6C82;
+    border-bottom:1px solid #E1E6EF;font-size:11px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;}
+  html.ws-embed #app table.dt td{border-bottom-color:#EDF0F5;}
+  html.ws-embed #app table.dt tbody tr:hover{background:#F7F5FC;}
+
+  /* Buttons: one purple main action per page header, the rest quiet outline
+     buttons; buttons elsewhere follow the 2027 accent. */
+  html.ws-embed :is(#app,.mb) :is(.btn-add,.btn-save,.btn-record,.lc .btn-li){background:#7864C5;color:#fff;
+    border-radius:10px;box-shadow:none;}
+  html.ws-embed :is(#app,.mb) :is(.btn-add,.btn-save,.btn-record):hover{background:#6a56b8;opacity:1;}
+  html.ws-embed :is(#app,.mb) .btn-cancel{border-radius:10px;}
+  html.ws-embed #app .phdr .btn-add{background:#fff!important;color:#17263D!important;border:1px solid #E1E6EF!important;
+    font-weight:600;}
+  html.ws-embed #app .phdr .btn-add:hover{background:#F0F3F8!important;}
+  html.ws-embed #app .phdr :is(.page-actions,div:last-child) > .btn-add:first-of-type{background:#7864C5!important;
+    color:#fff!important;border-color:#7864C5!important;}
+  html.ws-embed #app .phdr :is(.page-actions,div:last-child) > .btn-add:first-of-type:hover{background:#6a56b8!important;}
+
+  /* Form fields */
+  html.ws-embed :is(#app,.mb) :is(input:not([type=checkbox]):not([type=radio]):not([type=color]):not([type=range]),select,textarea){
+    border-color:#D5DCE7;border-radius:10px;}
+  html.ws-embed :is(#app,.mb) :is(input,select,textarea):focus-visible{outline:2px solid #7864C5;outline-offset:1px;border-color:#7864C5;}
+  html.ws-embed :is(#app,.mb) :is(button,a,[tabindex]):focus-visible{outline:2px solid #7864C5;outline-offset:2px;}
+  html.ws-embed :is(#app,.mb) :is(input[type=checkbox],input[type=radio]){accent-color:#7864C5;}
+
+  /* Pop-up windows */
+  html.ws-embed .mo{background:rgba(20,36,61,.45);}
+  html.ws-embed .mb,html.ws-embed .modal-card{border-top:0;border-radius:20px;box-shadow:0 14px 36px rgba(20,36,61,.16);}
+  html.ws-embed .mb h2{color:#17263D;}
+  html.ws-embed .mb .mact{background:#F5F7FB;}
+
+  /* Selected nurse / month tiles and chips */
+  html.ws-embed #app .followup-owner-card{border-radius:14px;border-color:#E1E6EF;}
+  html.ws-embed #app #page-staff-audit .followup-owner-card.active,html.ws-embed #app .followup-owner-card.active{
+    background:#EAE4F7;border-color:#7864C5;box-shadow:inset 0 -3px #7864C5;}
+  html.ws-embed #app .followup-owner-card.active .owner-name{color:#3b2d80;}
+  html.ws-embed #app .followup-owner-card.active .owner-count{color:#5F6C82;}
+  html.ws-embed #app :is(.subtab.active,.mob-nav-sub.active){background:#EAE4F7;color:#3b2d80;border-color:#7864C5;}
+}
