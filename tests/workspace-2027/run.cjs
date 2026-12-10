@@ -192,7 +192,7 @@ function startServer(){
     const {page,ctx}=await newPage();await openWs(page);await go(page,'patients');
     await page.fill('input[aria-label="Search patients"]','Person0');await page.selectOption('select[aria-label="Follow-up status"]','Active follow-up');
     const count=await page.textContent('#workspace .v2-page [role=status]');
-    await page.click('.ws-row >> nth=0');await page.waitForSelector('text=Open the full record in Classic');
+    await page.click('.ws-row >> nth=0');await page.waitForSelector('text=Open the full record');
     await page.click('.v2-back');await page.waitForSelector('input[aria-label="Search patients"]');
     eq(await page.inputValue('input[aria-label="Search patients"]'),'Person0','search kept');
     eq(await page.textContent('#workspace .v2-page [role=status]'),count,'filtered list kept');
@@ -363,15 +363,37 @@ function startServer(){
     await page.click('#v2-alerts');await page.click('.v2-alert-item:has-text("Possible double booking") >> text=Open →');
     await until(()=>page.evaluate(()=>WS2027._state().current==='appointments'),3000,'alert opens the workspace');await ctx.close();
   });
-  await test('New: quick actions open the right page of the current version',async()=>{
+  await test('New: quick actions open the editable page inside 2027',async()=>{
     const {page,ctx}=await newPage();await openWs(page);
     await page.click('#v2-new');eq(await page.getAttribute('#v2-new','aria-expanded'),'true','expanded (plus turns into a cross)');
-    const links=await page.$$eval('#v2-new-menu a',a=>a.map(x=>x.getAttribute('href')));
-    assert(links.includes('../index.html?stay=1#tab=add-patient')&&links.includes('../index.html?stay=1#tab=roster')&&links.every(h=>/^\.\.\/index\.html\?stay=1#tab=[a-z-]+$/.test(h)),'deep links: '+links);
-    assert(await page.$$eval('#v2-new-menu a',a=>a.every(x=>x.textContent.endsWith(' in Classic'))),'destination stated before tapping');
+    eq(await page.$$eval('#v2-new-menu [role=menuitem]',a=>a.map(x=>x.textContent.trim())),['Add a patient','Book an appointment','Siting session','Handover review','Overtime or TIL entry','Weekly order'],'actions');
+    eq(await page.locator('#v2-new-menu a').count(),0,'no link leaves 2027');
     eq(await page.evaluate(()=>document.activeElement.closest('#v2-new-menu')!==null),true,'focus moves into the menu');
     await page.keyboard.press('ArrowDown');await page.keyboard.press('Escape');
-    await until(()=>page.isHidden('#v2-new-menu'),2000,'Escape closes');eq(await page.evaluate(()=>document.activeElement.id),'v2-new','focus restored');await ctx.close();
+    await until(()=>page.isHidden('#v2-new-menu'),2000,'Escape closes');eq(await page.evaluate(()=>document.activeElement.id),'v2-new','focus restored');
+    await page.click('#v2-new');await page.click('#v2-new-menu [role=menuitem]:has-text("Add a patient")');
+    await page.waitForSelector('iframe.v2-embed-frame');
+    eq(await page.textContent('#v2-h1'),'Add Patient','opens Add Patient in 2027');
+    eq(await page.getAttribute('iframe.v2-embed-frame','src'),'../index.html?stay=1&embed=1#tab=add-patient','embedded editable page');
+    await ctx.close();
+  });
+  await test('"in Classic" pages run inside 2027 without the Classic bars',async()=>{
+    const {page,ctx}=await newPage();await openWs(page);
+    eq(await page.locator('.v2-classic-tag').count(),0,'no page is marked "in Classic"');
+    eq(await page.locator('#v2-nav a.v2-area-choice').count(),0,'no menu entry leaves 2027');
+    await page.click('[data-area="handover"]');await page.click('[data-area-page="postop"]');
+    await page.waitForSelector('iframe.v2-embed-frame');
+    eq(await page.textContent('#v2-h1'),'Postop Discharges','title');
+    eq(await page.getAttribute('[data-area-page="postop"]','aria-current'),'page','menu marks the page');
+    const frame=page.frameLocator('iframe.v2-embed-frame');
+    await frame.locator('#page-postop').waitFor({state:'attached',timeout:15000});
+    const fr=page.frames().find(f=>/embed=1/.test(f.url()));
+    await fr.waitForFunction(()=>document.querySelector('.page.active')?.id==='page-postop',null,{timeout:15000});
+    const inside=await fr.evaluate(()=>({embed:document.documentElement.classList.contains('ws-embed'),bar:getComputedStyle(document.querySelector('.topbar')).display,tabs:getComputedStyle(document.getElementById('tabs-primary')).display,active:document.querySelector('.page.active')?.id}));
+    eq(inside,{embed:true,bar:'none',tabs:'none',active:'page-postop'},'Classic page shown alone inside 2027');
+    assert(/#page=postop$/.test(page.url()),'address remembers the page');
+    await page.reload();await page.waitForSelector('iframe.v2-embed-frame');eq(await page.textContent('#v2-h1'),'Postop Discharges','reload keeps the page');
+    await ctx.close();
   });
 
   /* ===== workspaces (read-only, synthetic) ===== */
@@ -419,12 +441,12 @@ function startServer(){
     assert(/2 appointments/.test(t),'today has 2 appointments');await ctx.close();
   });
   await test('patient profile: stomas, timeline, records, letters, link to the full record, favourite',async()=>{
-    const {page,ctx}=await newPage();await page.goto(PAGE+'#holistic=p5');await page.waitForSelector('text=Open the full record in Classic');
+    const {page,ctx}=await newPage();await page.goto(PAGE+'#holistic=p5');await page.waitForSelector('text=Open the full record');
     const t=await wsText(page);
     assert(/Stomas and operations \(2\)/.test(t),'two stomas');assert(/Mucus Fistula/.test(t),'later stoma');
     assert(/Discharge letter/.test(t)&&/Test letter to GP/.test(t),'letters and correspondence');
     assert(/loop ileostomy/i.test(t),'operation note in the clinic wording');
-    eq(await page.getAttribute('text=Open the full record in Classic','href'),'../index.html?stay=1#patient=p5','link to the full record');
+    eq(await page.getAttribute('text=Open the full record','href'),'../index.html?stay=1#patient=p5','link to the full record');
     await page.selectOption('select[aria-label="Show in the timeline"]','Stoma');
     const items=await page.$$eval('.ws-timeline li',l=>l.map(x=>x.textContent));assert(items.length&&items.every(x=>/Stoma/.test(x)),'timeline filter');
     await page.click('.v2-fav');eq(await page.getAttribute('.v2-fav','aria-pressed'),'true','starred');
@@ -471,7 +493,7 @@ function startServer(){
     eq(await colours(),{legend:classicFills,mismatches:[]},'day badges match');
     assert(/on duty/.test(await wsText(page)),'on duty count');
     await page.click('summary:has-text("Daily attendance")');await until(()=>wsText(page).then(t=>/SL/.test(t)),3000,'daily attendance');
-    assert(await page.getAttribute('a:has-text("Edit in Classic")','href')==='../index.html?stay=1#tab=roster','edit link');
+    assert(await page.getAttribute('a:has-text("Edit the roster")','href')==='../index.html?stay=1#tab=roster','edit link');
     await ctx.close();
   });
   await test('inventory: the order catalogue of the current version, filter, this week’s order',async()=>{
@@ -537,7 +559,7 @@ function startServer(){
     await page.keyboard.press('Escape');await until(()=>page.evaluate(()=>WS2027._state().current==='overview'),3000,'Escape goes back');
     await page.focus('#v2-nav [data-area="patients"]');await page.keyboard.press('Enter');
     await page.focus('#v2-nav [data-nav="patients"]');await page.keyboard.press('Enter');await page.waitForSelector('.ws-row');await page.focus('.ws-row');await page.keyboard.press('Enter');
-    await page.waitForSelector('text=Open the full record in Classic');await ctx.close();
+    await page.waitForSelector('text=Open the full record');await ctx.close();
   });
   await test('accessibility checks on every view (names, labels, headings, ids, landmarks, touch targets)',async()=>{
     const {page,ctx}=await newPage();await openWs(page);
@@ -610,7 +632,7 @@ function startServer(){
     await go(page,'analytics');for(const c of ['overview','demographics','surgical','complications','appliances','investigations','nursing','service','quality']){await page.click('[role=tab][data-cat="'+c+'"]');await page.waitForTimeout(120);}
     await go(page,'care');for(const t of ['Surgical rotation','Open complications'])await page.click('.v2-seg button:has-text("'+t+'")');
     await go(page,'roster');for(const v of ['week','day','month'])await page.click('.v2-seg [data-view="'+v+'"]');
-    await go(page,'patients');await page.waitForSelector('.ws-row');await page.click('.ws-row >> nth=4');await page.waitForSelector('text=Open the full record in Classic');
+    await go(page,'patients');await page.waitForSelector('.ws-row');await page.click('.ws-row >> nth=4');await page.waitForSelector('text=Open the full record');
     await page.click('#v2-alerts');await page.waitForSelector('.v2-alert-item');await page.keyboard.press('Escape');
     await page.keyboard.press('Control+k');await page.keyboard.type('Test');await page.waitForTimeout(300);await page.keyboard.press('Escape');
     const ops=await page.evaluate(()=>[...new Set(window.__queries.map(q=>q.op))]);eq(ops,['select'],'only SELECT queries');

@@ -63,6 +63,17 @@
     ['admin','Administration','#475569','admin',[
       ['admin','Administration','admin'],['profile','My Profile'],['login-audit','App Access Audit']]]
   ];
+  // Pages that run the current version's own page inside 2027 (same data, same
+  // saving), shown without the Classic top bars and with the 2027 look.
+  const PAGE_LABEL={},PAGE_AREA={};
+  AREAS.forEach(([aid,,,,pages])=>pages.forEach(([key,label,route])=>{if(!route){PAGE_LABEL[key]=label;PAGE_AREA[key]=aid;}}));
+  // Quick actions that save open the editable page too.
+  Object.assign(PAGE_LABEL,{appointments:'Daily Clinic',handover:'Handover',roster:'Monthly Roster',ordering:'Weekly MML'});
+  Object.assign(PAGE_AREA,{appointments:'appointments',handover:'handover',roster:'calendar',ordering:'ordering'});
+  // "tab" is a Classic page key, or "record:<patient id>" for a full patient record.
+  const validTab=t=>/^[a-z0-9-]{1,40}$/.test(String(t||''))||/^record:[A-Za-z0-9-]{1,64}$/.test(String(t||''));
+  const embedUrl=tab=>'../index.html?stay=1&embed=1#'+(String(tab).startsWith('record:')?'patient='+encodeURIComponent(tab.slice(7)):'tab='+encodeURIComponent(tab));
+  const pageLabel=tab=>PAGE_LABEL[tab]||(String(tab).startsWith('record:')?'Patient record':String(tab).replace(/-/g,' ').replace(/^./,c=>c.toUpperCase()));
   const AREA_BY_ROUTE={overview:'today',roster:'calendar',appointments:'appointments',care:'handover',inventory:'ordering',patients:'patients',patient:'patients',analytics:'audit',admin:'admin'};
   const DEFAULT_PAGE={overview:'overview',roster:'roster',appointments:'appointments',care:'handover',inventory:'ordering',patients:'patients',patient:'patients',analytics:'analytics',admin:'admin'};
   let areaOpen=null,lastActiveArea=null,sideOpen=false;
@@ -159,7 +170,7 @@
     history.replaceState(null,'',location.pathname+location.search);
     current=null;stack.length=0;
     show({id:'overview',params:{},key:keyOf('overview',{})},true);
-    if(m){const id=ALIAS[m[1]]||m[1];if(routes[id]&&id!=='overview')open(id,m[2]&&id==='patient'?{pid:decodeURIComponent(m[2])}:(m[1]==='service'?{mode:'service'}:{}));}
+    if(m){const id=ALIAS[m[1]]||m[1];if(routes[id]&&id!=='overview')open(id,m[2]&&id==='patient'?{pid:decodeURIComponent(m[2])}:m[2]&&id==='page'?{tab:decodeURIComponent(m[2])}:(m[1]==='service'?{mode:'service'}:{}));}
     refreshAlerts();
   }
 
@@ -207,7 +218,13 @@
     roster:p=>V2.roster(ctx,p),
     inventory:p=>V2.inventory(ctx,p),
     analytics:p=>V2.analytics(ctx,p),
-    admin:()=>V2.admin(ctx)
+    admin:()=>V2.admin(ctx),
+    page:p=>{
+      const tab=validTab(p.tab)?p.tab:'';
+      if(!tab)return {el:h('p',{class:'ws-alert',role:'alert'},'This page is not available.')};
+      const frame=h('iframe',{class:'v2-embed-frame',src:embedUrl(tab),title:pageLabel(tab),loading:'eager'});
+      return {el:h('div',{class:'v2-embed'},frame)};
+    }
   };
   const keyOf=(id,params)=>id+'|'+JSON.stringify(params||{});
   function open(id,params,fromPop){
@@ -217,7 +234,7 @@
     if(current&&current.key===key)return;
     if(current){stash();stack.push(current);if(stack.length>50)stack.shift();}
     const entry={id,params:params||{},key};
-    if(!fromPop)history.pushState({ws:id,params:entry.params},'','#'+id+(entry.params.pid?'='+encodeURIComponent(entry.params.pid):''));
+    if(!fromPop)history.pushState({ws:id,params:entry.params},'','#'+id+(entry.params.pid?'='+encodeURIComponent(entry.params.pid):entry.params.tab&&id==='page'?'='+encodeURIComponent(entry.params.tab):''));
     show(entry);
   }
   function openHandover(){
@@ -247,7 +264,7 @@
   function build(entry){
     let view;
     try{view=routes[entry.id](Object.assign({},entry.params));}catch(e){view={el:h('p',{class:'ws-alert',role:'alert'},'This workspace could not be shown: '+e.message)};}
-    const title=TITLES[entry.id];
+    const title=entry.id==='page'?pageLabel(entry.params.tab):TITLES[entry.id];
     const head=h('div',{class:'ws-panel-nav'},h('button',{type:'button',class:'ws-btn ws-btn-sm v2-back',onclick:()=>history.back()},I('back'),'Back'));
     if(entry.id==='patient'&&entry.params.pid){
       const on=ctx.isFav(entry.params.pid);
@@ -284,6 +301,7 @@
     if(id==='care'&&care==='rotation')return ['surgical-rotation','surgical-rotation'];
     if(id==='care'&&care==='complications')return ['handover','complications'];
     if(id==='appointments'&&current.params?.section)return ['appointments',current.params.section];
+    if(id==='page')return [PAGE_AREA[current.params?.tab]||(String(current.params?.tab||'').startsWith('record:')?'patients':'today'),current.params?.tab||''];
     return [AREA_BY_ROUTE[id]||'today',DEFAULT_PAGE[id]||'overview'];
   }
   function markAreas(){
@@ -346,7 +364,7 @@
         h('ul',{id:listId,class:'v2-area-links',hidden:true},pages.map(([key,label,route,params])=>
           h('li',null,route
             ?h('button',{type:'button',class:'v2-area-choice',dataset:{areaPage:key,nav:route},onclick:()=>chooseAreaRoute(route,params)},label)
-            :h('a',{class:'v2-area-choice',dataset:{areaPage:key},href:classicUrl(key)},label,h('span',{class:'v2-classic-tag'},'in Classic'))))));
+            :h('button',{type:'button',class:'v2-area-choice',dataset:{areaPage:key,nav:'page'},onclick:()=>chooseAreaRoute('page',{tab:key})},label)))));
     }));
     const menu=h('button',{type:'button',id:'v2-menu-btn','aria-haspopup':'dialog','aria-expanded':'false','aria-controls':'v2-sidebar',onclick:()=>toggleSidebar()},I('more'),h('span',null,'Menu'));
     $('v2-bottom').replaceChildren(...BOTTOM.map(id=>{const n=NAV.find(x=>x.id===id);return h('button',{type:'button',dataset:{nav:id},onclick:()=>chooseAreaRoute(id,id==='care'?{tab:'handover'}:null)},I(n.icon),h('span',null,n.mobileLabel||n.label));}),menu);
@@ -394,8 +412,8 @@
     const m=$('v2-new-menu'),opening=m.hidden;closeOverlays(opening?'new':null);
     if(!opening){restoreFocus();return;}
     lastFocus=$('v2-new');m.hidden=false;$('v2-new').setAttribute('aria-expanded','true');
-    m.replaceChildren(h('p',{class:'v2-menu-note'},'Changes are made in the current version. These open the right page there.'),...QUICK.map(([l,tab])=>h('a',{href:classicUrl(tab),role:'menuitem'},I('external'),l+' in Classic')));
-    m.querySelector('a').focus();
+    m.replaceChildren(...QUICK.map(([l,tab])=>h('button',{type:'button',role:'menuitem',onclick:()=>{closeOverlays();open('page',{tab});}},I('plus'),l)));
+    m.querySelector('button').focus();
   }
   function toggleAlerts(){
     const d=$('v2-alerts-drawer'),opening=d.hidden;closeOverlays(opening?'alerts':null);
@@ -466,7 +484,7 @@
   /* ---------- data note / refresh ---------- */
   function dataNote(){
     const t=new Date().toLocaleTimeString('en-MT',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Malta'});
-    $('ws-data-note').replaceChildren(WSIcons.svg('stomaPouch','v2-clinic-mark'),'Read-only preview · data loaded '+t+' ',h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:refreshData},I('refresh'),'Refresh data'));
+    $('ws-data-note').replaceChildren(WSIcons.svg('stomaPouch','v2-clinic-mark'),'Preview · data loaded '+t+' ',h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:refreshData},I('refresh'),'Refresh data'));
   }
   function refreshData(){
     if(!user)return;
@@ -477,6 +495,14 @@
 
   /* ---------- wiring ---------- */
   function wire(){
+    // Links to a page of the current version open it inside 2027 instead.
+    document.addEventListener('click',e=>{
+      const a=e.target.closest&&e.target.closest('a[href]');if(!a||e.defaultPrevented||e.button!==0||e.ctrlKey||e.metaKey||e.shiftKey)return;
+      const m=/index\.html\?stay=1#(tab|patient)=([^&]+)$/.exec(a.getAttribute('href')||'');if(!m)return;
+      const tab=m[1]==='patient'?'record:'+decodeURIComponent(m[2]):decodeURIComponent(m[2]);
+      if(!validTab(tab))return;
+      e.preventDefault();closeOverlays();open('page',{tab});
+    });
     $('ws-return').addEventListener('click',returnToCurrent);
     reduce.addEventListener('change',()=>{if(user)applyMotion();});
     $('v2-collapse').addEventListener('click',()=>setCollapsed(!document.documentElement.classList.contains('v2-collapsed')));

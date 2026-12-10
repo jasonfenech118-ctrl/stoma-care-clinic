@@ -12,7 +12,7 @@ window.WSViews2=(()=>{
   const fail=e=>h('p',{class:'ws-alert',role:'alert'},'Could not load this from the database: '+String(e&&e.message||e)+'. ',h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:ev=>{ev.target.closest('[data-retry]')&&ev.target.closest('[data-retry]').__retry&&ev.target.closest('[data-retry]').__retry();}},'Try again'));
   const stale=e=>String(e&&e.message)==='stale';
   const card=(cls,...kids)=>h('section',{class:'v2-card '+(cls||'')},...kids);
-  const classicLink=(ctx,label,tab)=>h('a',{class:'ws-btn ws-btn-sm',href:ctx.classic(tab)},I('external'),label.endsWith(' in Classic')?label:label+' in Classic');
+  const classicLink=(ctx,label,tab)=>h('a',{class:'ws-btn ws-btn-sm',href:ctx.classic(tab)},I('external'),label.replace(/ in Classic$/,''));
   // Fill `host` from a promise; a failure offers "Try again" (input and state kept).
   function load(host,make,draw){
     host.dataset.retry='1';
@@ -179,7 +179,7 @@ window.WSViews2=(()=>{
     draw();
     return {state:st,el:h('div',null,
       h('div',{class:'v2-toolbar'},seg,h('button',{type:'button',class:'ws-btn ws-btn-sm','aria-label':'Previous',onclick:()=>move(-1)},I('chevronLeft')),label,h('button',{type:'button',class:'ws-btn ws-btn-sm','aria-label':'Next',onclick:()=>move(1)},I('chevronRight')),
-        h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:()=>{const t=thisMonth();st.y=t.y;st.m=t.m;st.day=U().today();draw();}},'Today'),classicLink(ctx,'Edit in Classic','roster')),
+        h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:()=>{const t=thisMonth();st.y=t.y;st.m=t.m;st.day=U().today();draw();}},'Today'),classicLink(ctx,'Edit the roster','roster')),
       h('div',{class:'v2-legend','aria-label':'Shift legend'},WSRoster.LEGEND.map(([c,l])=>h('span',null,h('span',{class:'v2-code'+(c.startsWith('COD-')?' is-cod':''),dataset:{shade:c},'aria-hidden':'true'},c),l))),
       h('p',{class:'ws-note'},'Read-only. Codes follow the same rules as the current roster (patterns, overtime, TIL, change of duty, vacation hours). Overtime and TIL rows and times are shown to administrators only.'),
       body)};
