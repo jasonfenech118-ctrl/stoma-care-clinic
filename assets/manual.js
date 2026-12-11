@@ -10,7 +10,7 @@
    │  change, and bump the "Updated" date in MANUAL_META. See CLAUDE.md.  │
    └─────────────────────────────────────────────────────────────────────┘
    =========================================================================== */
-const MANUAL_META={updated:'11 December 2026 — Stoma Library adds an owner-only private PDF reader. The Complication Bible button is removed; existing red underlining continues.'};
+const MANUAL_META={updated:'11 December 2026 — Stoma Library displays a book cover and Read book button for its private PDF. The reader and access restrictions are unchanged.'};
 
 /* ---- small picture helpers (crisp, printable, in-HTML) ------------------- */
 const MAN_TABS=[
@@ -148,7 +148,7 @@ const MANUAL_SECTIONS=[
     ${manSteps([
       `Sign in as usual: <b>Stoma Roster 2027</b> opens by itself. The side menu (bottom bar and <b>More</b> on a phone) opens every area and page.`,
       `Pages open <b>inside 2027</b> and work exactly as before: add, edit, book and save as usual. Each side-menu area has its own colour; <b>Handover</b>, <b>Postop Discharges</b>, <b>Surgical Rotation</b> and <b>Open complications</b> are separate pages. <b>Overtime &amp; Time in Lieu</b> has its own page under <b>Clinic Calendar</b> (administrators add and delete there).`,
-      `<b>Stoma Library</b> is the single clinical reference area. Public books require public publishing rights and retain contents, index and search. The owner can also open a restricted PDF in the private clinical references section, subject to Google Drive permissions; use the secure external link if the embedded viewer is unavailable.`,
+      `<b>Stoma Library</b> is the single clinical reference area. Public books require public publishing rights and retain contents, index and search. The owner can also choose Read book beside the green cover in the private clinical references section, subject to Google Drive permissions; use the secure external link if the embedded viewer is unavailable.`,
       `<b>Search</b> (Ctrl+K or /) finds pages, patients, appointments, staff and product codes; <b>Alerts</b> lists what needs attention; <b>Theme</b> switches light or dark.`
     ])}
     ${manNote('auto','⏰','At 00:01 on 1 January 2027 the app switches by itself. A page already open then shows a bar to open 2027; the next sign-in opens it directly.')}

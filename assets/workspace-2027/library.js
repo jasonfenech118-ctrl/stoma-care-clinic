@@ -51,14 +51,21 @@ window.WSLibrary=(()=>{
     const privateVisible=()=>!!(window.RosterVersion&&ctx&&typeof ctx.user==='function'&&window.RosterVersion.isOwner(ctx.user()));
     function privateShelf(){
       if(!privateVisible())return null;
-      return h('section',{class:'v2-card',style:'margin-top:16px'},
+      return h('section',{class:'v2-card v2-lib-private-shelf'},
         h('h2',null,'Private clinical references'),
-        h('p',{class:'ws-note'},'Owner access only. Google Drive independently controls access.'),
-        h('button',{type:'button',class:'v2-card v2-lib-book',onclick:showPrivate},
-          h('span',{class:'v2-lib-spine','aria-hidden':'true'},I('book')),
-          h('span',{class:'v2-lib-title'},privateRef.title),
-          h('span',{class:'v2-lib-meta'},privateRef.meta),
-          h('span',{class:'v2-lib-meta'},'Restricted PDF · Open reader')));
+        h('div',{class:'v2-lib-featured'},
+          h('div',{class:'v2-lib-cover','aria-hidden':'true'},
+            h('span',{class:'v2-lib-cover-kicker'},'CLINICAL ATLAS'),
+            h('strong',null,'ABDOMINAL STOMAS AND THEIR SKIN DISORDERS'),
+            h('span',{class:'v2-lib-cover-sub'},'An Atlas of Diagnosis and Management'),
+            h('span',{class:'v2-lib-cover-author'},'Lyon & Smith')),
+          h('div',{class:'v2-lib-featured-info'},
+            h('h3',null,privateRef.title),
+            h('p',{class:'v2-lib-meta'},'Calum C. Lyon & Amanda J. Smith (eds.)'),
+            h('p',{class:'v2-lib-meta'},'Martin Dunitz · 2001'),
+            h('p',{class:'v2-lib-meta'},'228 pages'),
+            h('span',{class:'v2-lib-private-tag'},'Private access'),
+            h('button',{type:'button',class:'ws-btn v2-lib-read',onclick:showPrivate},I('book'),'Read book'))));
     }
     function showPrivate(){
       if(!privateVisible()){showList();return;}
@@ -74,6 +81,8 @@ window.WSLibrary=(()=>{
     }
     function showList(){
       if(!list.length){
+        const privateSection=privateShelf();
+        if(privateSection){root.replaceChildren(privateSection);return;}
         root.replaceChildren(h('section',{class:'v2-card v2-lib-empty'},
           h('h2',null,'No public books yet'),
           h('p',null,'A book appears here once the clinic has the right to publish it on this website: an open licence, written permission from the publisher, or material written by the clinic team.'),
