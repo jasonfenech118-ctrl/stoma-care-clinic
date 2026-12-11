@@ -42,7 +42,7 @@ html.ws-embed{--navy:#14243D;--teal:#7864C5;}
 <script src="assets/account.js?v=2026.12.11-1008"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.11.21-834"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.11-1013"></script>
+<script src="assets/manual.js?v=2026.12.11-1014"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.10.10-504"/>
 <script src="assets/audit-restore.js?v=2026.10.10-504"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -4255,7 +4255,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.11-1013';
+const APP_BUILD='2026.12.11-1014';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -20752,10 +20752,9 @@ function patientDashboardHistoryHTML(){
     const base=[r.service,r.subject,r.notes].filter(Boolean).join('\n');
     const ch=r.parent_id?[]:corrChanges(r.id);
     const ver=correspondenceVersionView(r);
-    const row=add('correspondence:'+r.id,r,'Correspondence',[base,ch.length?applianceChangePlain(ch):''].filter(Boolean).join('\n'),`<button type="button" class="clr-mini" onclick="PatientCommunications.open('${jsSafe(r.kind)}','${jsSafe(String(r.id))}')">Open correspondence</button>${ver?ver.control:''}`);
+    const row=add('correspondence:'+r.id,r,'Correspondence',[base,ch.length?applianceChangePlain(ch):''].filter(Boolean).join('\n'),`<button type="button" class="clr-mini" onclick="PatientCommunications.open('${jsSafe(r.kind)}','${jsSafe(String(r.id))}')">Edit review</button>${ver?ver.control:''}`);
     // The subject in bold, between the service and the notes. An edited record
-    // shows its version (V2…) and the words taken out of the one before it
-    // crossed through, like an edited encounter.
+    // shows its version (V2…); its earlier versions are in the dropdown below.
     row.html=[r.service?fmtText(r.service):'',r.subject?'<strong class="pd-corr-subject">'+esc(r.subject)+'</strong>'+(ver?` <span class="pd-ver" title="Edited — version ${ver.n} of ${ver.n}">V${ver.n}</span>`:''):'',
       ver&&ver.diff?ver.diff:(r.notes?fmtText(r.notes):'')].filter(Boolean).join('<br>')+(ch.length?corrSection(ch):'');
   });
@@ -22271,10 +22270,11 @@ function correspondenceWordDiff(a,b,plain){
   flush();
   return out;
 }
-/* A correspondence record saved more than once (Edit record → Save new version):
-   its version number, its wording with what was taken out of the version before
-   crossed through, and an "All versions" dropdown — newest on top, earlier
-   wording crossed out. Null for a record never edited. */
+/* A correspondence record saved more than once (Edit review → Save): its
+   version number and an "Earlier versions" dropdown that works like a follow-up
+   visit's — only the EARLIER versions are listed (the current wording is shown
+   in the row), each opening to show what the next version changed, with the
+   words taken out crossed through. Null for a record never edited. */
 function correspondenceVersionView(r){
   try{
     const n=Number(r&&r.version)||1;if(n<2)return null;
@@ -22282,19 +22282,23 @@ function correspondenceVersionView(r){
       .sort((a,b)=>Number(a.version)-Number(b.version));
     if(!old.length)return null;
     const plain=t=>String(t==null?'':t).replace(/\{\/?(?:red|orange|green|blue|purple)\}/g,'').replace(/\*\*|__/g,'').replace(/\*([^*\n]+?)\*/g,'$1');
-    const prev=old[old.length-1].snapshot,JE=window.JasonEncounters,VR=window.VisitStomaReview;
-    const a=String(prev.notes||''),b=String(r.notes||'');
-    let diff='';
-    if(plain(a)!==plain(b)){
-      const d=correspondenceWordDiff(a,b,plain);
-      if(d!=null)diff=`<span class="pd-diff">${VR&&VR.renderMarkersInHtml?VR.renderMarkersInHtml(d):d}</span>`;
-      else if(JE&&typeof JE.diffHTML==='function')diff=`<span class="pd-diff">${JE.diffHTML(plain(a),plain(b),true)}</span>`;
-    }
+    const VR=window.VisitStomaReview,JE=window.JasonEncounters;
     const when=x=>x?fmtShortDate(String(x).slice(0,10)):'';
-    const item=(v,meta,text,cur)=>`<div class="clr-enc-vitem${cur?' is-current':''}"><div class="clr-enc-vbtn"><span class="clr-enc-v">V${v}</span><span class="clr-enc-vmeta">${htmlSafe(meta)}${cur?' · current':''}</span></div>${text?`<div class="clr-enc-vtext${cur?'':' is-old'}">${htmlSafe(plain(text))}</div>`:''}</div>`;
-    const rows=[item(n,[when(r.updated_at),r.updated_by_name||r.updated_by_email||''].filter(Boolean).join(' · '),b,true)]
-      .concat(old.slice().reverse().map(v=>item(Number(v.version)||1,[when(v.saved_at),v.author_name||v.author_email||''].filter(Boolean).join(' · '),v.snapshot.notes,false))).join('');
-    return {n,diff,control:`<details class="clr-enc-vers"><summary>All versions <span class="clr-count">${old.length+1}</span></summary><div class="clr-enc-vlist">${rows}</div></details>`};
+    // Each earlier version compared with the one after it (the last with the current record).
+    const chain=old.map(v=>({version:Number(v.version)||1,meta:[when(v.saved_at),v.author_name||v.author_email||''].filter(Boolean).join(' · '),notes:String(v.snapshot.notes||'')}));
+    chain.push({version:n,notes:String(r.notes||'')});
+    const rows=chain.slice(0,-1).map((v,i)=>{
+      const next=chain[i+1];
+      let body;
+      if(plain(v.notes)===plain(next.notes))body='<div class="vrv-same">The wording was not changed in V'+next.version+'.</div>';
+      else{
+        const d=correspondenceWordDiff(v.notes,next.notes,plain);
+        const html=d!=null?(VR&&VR.renderMarkersInHtml?VR.renderMarkersInHtml(d):d):(JE&&typeof JE.diffHTML==='function'?JE.diffHTML(plain(v.notes),plain(next.notes),true):htmlSafe(plain(v.notes)));
+        body='<div class="vrv-note">Changed in V'+next.version+' — crossed-out words were taken out:</div><div class="clr-enc-vtext"><span class="pd-diff">'+html+'</span></div>';
+      }
+      return `<details class="clr-enc-vitem vrv-item"><summary class="clr-enc-vbtn"><span class="clr-enc-v">V${v.version}</span><span class="clr-enc-vmeta">${htmlSafe(v.meta)}</span></summary>${body}</details>`;
+    }).reverse().join('');
+    return {n,diff:'',control:`<details class="clr-enc-vers"><summary>Earlier versions <span class="clr-count">${old.length}</span></summary><div class="clr-enc-vlist">${rows}</div></details>`};
   }catch(err){console.error('correspondenceVersionView failed',err);return null;}
 }
 function encounterVersionsControl(pid,e){

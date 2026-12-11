@@ -73,15 +73,17 @@ const JASON={id:'dd084e24-e851-4243-883d-f6404299585c',email:'jason.test@example
     // …in the same Appliance change box as a ward change.
     {const txt=await page.evaluate(()=>[...document.querySelectorAll('.pd-pathway-table tr')].find(tr=>/Correspondence/.test(tr.cells[0]?.innerText||'')).innerText);
       assert.match(txt,/APPLIANCE CHANGE|Appliance change/i);assert.match(txt,/Before: Test Old Bag/);assert.doesNotMatch(txt,/No longer needed/,"a swapped appliance is a change, not no longer needed");assert.match(txt,/Now using: Test New Bag new, Test Seal new/);n++;}
-    // An edited correspondence shows V2, the removed words crossed through and
-    // an All versions dropdown with V1 crossed out.
+    // An edited correspondence shows V2 and an Earlier versions dropdown listing
+    // only V1, which opens to show the words taken out in V2 crossed through.
     {const v=await page.evaluate(()=>{const tr=[...document.querySelectorAll('.pd-pathway-table tr')].find(t=>/Test edited/.test(t.innerText));if(!tr)return null;
       const del=[...tr.querySelectorAll('.jenc-deleted')].map(x=>x.textContent.trim());
       return {ver:tr.querySelector('.pd-ver')?.textContent,del,bold:!!tr.querySelector('.pd-diff strong, .pd-diff b'),
-        items:tr.querySelectorAll('.clr-enc-vers .clr-enc-vitem').length,old:tr.querySelector('.clr-enc-vtext.is-old')?.textContent,
+        items:[...tr.querySelectorAll('.clr-enc-vers .clr-enc-vitem')].map(x=>x.querySelector('.clr-enc-v').textContent),
+        inDropdown:!!tr.querySelector('.clr-enc-vers .vrv-item .jenc-deleted'),button:[...tr.querySelectorAll('button.clr-mini')].map(b=>b.textContent.trim()),
         strike:getComputedStyle(tr.querySelector('.jenc-deleted')).textDecorationLine};});
       assert.ok(v,'edited row shown');assert.equal(v.ver,'V2');assert.ok(v.del.some(x=>/removedword/.test(x)),'removed word crossed: '+v.del);assert.ok(!v.del.some(x=>/Monday/.test(x)),'a word only made bold is not crossed out: '+v.del);
-      assert.equal(v.strike,'line-through');assert.ok(v.bold,'formatting kept');assert.equal(v.items,2);assert.equal(v.old,'Keep this removedword Monday');n++;}
+      assert.equal(v.strike,'line-through');assert.ok(v.bold,'formatting kept');assert.deepEqual(v.items,['V1'],'only the earlier version is listed');
+      assert.ok(v.inDropdown,'the crossed-out words are inside the V1 dropdown');assert.ok(v.button.includes('Edit review')&&!v.button.includes('Open correspondence'),'Edit review button: '+v.button);n++;}
     // …with its episode code under "Correspondence", like the other rows.
     assert.ok(await page.evaluate(()=>[...document.querySelectorAll('.pd-pathway-table tr')].some(tr=>/Correspondence/.test(tr.cells[0]?.innerText||'')&&/EP\d+-9000002T-\d+-CC/.test(tr.cells[0].innerText))),'correspondence row shows its episode code');n++;
     // The next clinic visit's appliance step starts from the new appliance.
