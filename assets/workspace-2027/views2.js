@@ -113,27 +113,15 @@ window.WSViews2=(()=>{
   }
 
   /* ---------- Clinical care ---------- */
-  function care(ctx,state){
-    const st=Object.assign({tab:'handover'},state||{});
-    const body=h('div');
-    const tabs=[['handover','Inpatient handover'],['rotation','Surgical rotation'],['complications','Open complications']];
-    const seg=h('div',{class:'v2-seg',role:'group','aria-label':'Clinical care view'},tabs.map(([id,l])=>h('button',{type:'button',dataset:{careTab:id},'aria-pressed':String(st.tab===id),onclick:()=>{st.tab=id;seg.querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',String(tabs[i][0]===id)));draw();ctx.navigationChanged();}},l)));
-    function draw(){
-      if(st.tab==='handover')body.replaceChildren(V.VIEWS.handover(ctx).el);
-      else if(st.tab==='rotation')body.replaceChildren(load(h('div'),()=>WSData.rotation(),r=>{
-        const d=r&&r.data;if(!d||!Array.isArray(d.sections))return h('p',{class:'ws-empty'},'No surgical rotation has been loaded yet.');
-        const cols=Array.isArray(d.columns)&&d.columns.length===5?d.columns:['Consultants','Resident Specialist','HSTs','BSTs','FYs'];
-        return [h('p',{class:'ws-note'},(d.title||'Surgical rotation')+(r.updated_at?' · updated '+U().fmt(r.updated_at):'')),...d.sections.map(s=>V.h('details',{class:'ws-section'},h('summary',null,s.name||'Team'),
-          h('div',{class:'ws-body'},s.contact?h('p',{class:'ws-note'},s.contact):null,h('div',{class:'ws-table-wrap'},h('table',{class:'ws-table'},h('thead',null,h('tr',null,cols.map(c=>h('th',{scope:'col'},c)))),
-            h('tbody',null,(s.rows||[]).map(row=>h('tr',null,row.slice(0,5).map(v=>h('td',null,String(v||'')))))))))))];}));
-      else body.replaceChildren(load(h('div'),()=>WSData.patients(),({rows})=>{
-        const list=rows.flatMap(p=>p._comp.filter(c=>c.status==='open').map(c=>({p,c}))).sort((a,b)=>String(b.c.date).localeCompare(String(a.c.date)));
-        return list.length?h('div',{class:'ws-table-wrap'},h('table',{class:'ws-table'},h('thead',null,h('tr',null,['Patient','Complication','Since','Status'].map(c=>h('th',{scope:'col'},c)))),
-          h('tbody',null,list.map(({p,c})=>h('tr',null,h('td',null,h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:()=>ctx.openPatient(p.id)},p._name)),h('td',null,c.text),h('td',null,c.date?U().fmt(c.date):'—'),h('td',null,chip('Open','bad')))))))
-          :h('p',{class:'ws-empty'},'No open complications recorded.');}));
-    }
-    draw();
-    return {state:st,el:h('div',null,h('div',{class:'v2-toolbar'},seg,classicLink(ctx,'Handover in Classic','handover'),classicLink(ctx,'Surgical Rotation in Classic','surgical-rotation')),body)};
+  function care(ctx){
+    // Open complications has its own page; Handover, Postop Discharges and
+    // Surgical Rotation open the current version's own pages.
+    const body=load(h('div'),()=>WSData.patients(),({rows})=>{
+      const list=rows.flatMap(p=>p._comp.filter(c=>c.status==='open').map(c=>({p,c}))).sort((a,b)=>String(b.c.date).localeCompare(String(a.c.date)));
+      return list.length?h('div',{class:'ws-table-wrap'},h('table',{class:'ws-table'},h('thead',null,h('tr',null,['Patient','Complication','Since','Status'].map(c=>h('th',{scope:'col'},c)))),
+        h('tbody',null,list.map(({p,c})=>h('tr',null,h('td',null,h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:()=>ctx.openPatient(p.id)},p._name)),h('td',null,c.text),h('td',null,c.date?U().fmt(c.date):'—'),h('td',null,chip('Open','bad')))))))
+        :h('p',{class:'ws-empty'},'No open complications recorded.');});
+    return {state:{tab:'complications'},el:body};
   }
 
   /* ---------- Staff roster ---------- */

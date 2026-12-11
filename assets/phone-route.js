@@ -10,9 +10,11 @@ window.ClinicPhone=(()=>{
     }catch(e){}
     return null;
   }
+  // Shown inside Stoma Roster 2027 (embed=1): the page opens in place.
+  const embedded=new URLSearchParams(location.search).get('embed')==='1';
   function enter(app,replace=false){
     if(!apps.includes(app))return false;
-    if(host(app))return true;
+    if(host(app)||embedded)return true;
     const target=new URL(app+'/',root).href;
     let destination=window;
     try{if(apps.some(id=>host(id)))destination=window.parent;}catch(e){}

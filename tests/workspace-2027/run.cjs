@@ -63,10 +63,11 @@ async function openWs(page,url){
   if(!url||!/#/.test(url))await page.waitForSelector('[data-metric="appointments"]',{timeout:8000});
 }
 const mobileView=page=>page.evaluate(()=>matchMedia('(max-width:760px)').matches);
-const ROUTE_PAGES={patients:'patients',appointments:'appointments',care:'handover',roster:'roster',inventory:'ordering',analytics:'analytics',admin:'admin'};
+const ROUTE_PAGES={patients:'patients',appointments:'appointments',care:'complications',roster:'roster',inventory:'ordering',analytics:'analytics',admin:'admin'};
 async function go(page,id){
   const mobile=await mobileView(page),shortcut=page.locator('#v2-bottom [data-nav="'+id+'"]');
-  if(mobile&&await shortcut.count())await shortcut.click();
+  // The Handover shortcut opens the Handover page; the care route is Open complications.
+  if(mobile&&id!=='care'&&await shortcut.count())await shortcut.click();
   else{
     if(mobile)await page.click('#v2-menu-btn');
     if(id==='overview')await page.click('#v2-nav [data-area="today"]');
@@ -200,7 +201,7 @@ function startServer(){
     await page.click('.v2-back');await page.waitForSelector('input[aria-label="Search patients"]');
     eq(await page.inputValue('input[aria-label="Search patients"]'),'Person0','search kept');
     eq(await page.textContent('#workspace .v2-page [role=status]'),count,'filtered list kept');
-    await go(page,'care');await page.waitForSelector('text=Outstanding nursing actions');
+    await go(page,'care');await page.waitForSelector('#workspace .ws-table, #workspace .ws-empty');
     await page.goBack();await page.waitForSelector('input[aria-label="Search patients"]');
     eq(await page.inputValue('input[aria-label="Search patients"]'),'Person0','kept after browser back');
     await page.goBack();await until(()=>page.evaluate(()=>WS2027._state().current==='overview'),3000,'one more Back reaches the overview');
@@ -259,6 +260,8 @@ function startServer(){
       eq(Math.round((await side.boundingBox()).x),0,'navigation opens from the left');
       eq(await page.locator('.v2-main [data-area]').count(),0,'no duplicate tabs across the top');
       eq(await bar.locator('[data-area]').evaluateAll(t=>t.map(x=>x.dataset.area)),['today',...classic.map(g=>g.key),'library','admin'],'Classic order, then Stoma Library, then Administration');
+      const hues=await bar.locator('.v2-area-group').evaluateAll(g=>g.map(x=>x.style.getPropertyValue('--area-color').trim()));
+      eq(new Set(hues).size,hues.length,'every menu area has its own colour');
       await expand('appointments');
       assert(await item('appointments').isVisible(),'Daily Clinic expands inside Appointments');
       await item('appointments').click();
@@ -290,7 +293,7 @@ function startServer(){
       await page.goBack();
       eq(await page.textContent('#v2-area-current'),'Appointments / Daily Clinic','back restores location');
       await openMenu();await expand('surgical-rotation');await item('surgical-rotation').click();
-      await page.waitForSelector('[data-care-tab="rotation"][aria-pressed="true"]');
+      await page.waitForSelector('iframe.v2-embed-frame[src$="#tab=surgical-rotation"]');
       eq(await group('surgical-rotation').getAttribute('aria-current'),'location','rotation highlighted separately');
       await ctx.close();
     }
@@ -308,11 +311,8 @@ function startServer(){
     eq(await page.$$eval('#v2-results .v2-kind',x=>[...new Set(x.map(y=>y.textContent))]),['Patient'],'patient results only');
     await page.getByRole('button',{name:'Close search'}).click();await until(()=>page.isHidden('#v2-palette'),2000,'close search');
     await page.click('#v2-bottom [data-nav="care"]');
-    await page.waitForSelector('button[aria-pressed="true"]:has-text("Inpatient handover")');
-    await page.getByRole('button',{name:'Surgical rotation',exact:true}).click();
-    await page.waitForSelector('button[aria-pressed="true"]:has-text("Surgical rotation")');
-    await page.click('#v2-bottom [data-nav="care"]');
-    await page.waitForSelector('button[aria-pressed="true"]:has-text("Inpatient handover")');
+    await page.waitForSelector('iframe.v2-embed-frame[src$="#tab=handover"]');
+    eq(await page.getAttribute('#v2-bottom [data-nav="care"]','aria-current'),'page','Handover shortcut marked');
     await ctx.close();
   });
   await test('Today shows upcoming bookings in order and keeps earlier appointments available',async()=>{
@@ -424,13 +424,26 @@ function startServer(){
     }
     await page.click('.v2-seg button:has-text("Service activity")');await page.waitForSelector('text=Today and this week');await ctx.close();
   });
-  await test('clinical care: handover actions, surgical rotation and open complications',async()=>{
-    const {page,ctx,db}=await newPage();await openWs(page);await go(page,'care');await page.waitForSelector('text=Outstanding nursing actions');
-    const t=await wsText(page);
-    assert(/Outstanding nursing actions \(7\)/.test(t),'7 actions');assert(/Flange change due .*\(overdue\)/.test(t),'overdue flange change');assert(/Inpatient reviews \(4\)/.test(t),'4 inpatients');
-    await page.click('.v2-seg button:has-text("Surgical rotation")');await page.waitForSelector('text=Firm Test A');
-    assert(/Dr Test F 0001/.test(await wsText(page)),'rotation rows');
-    await page.click('.v2-seg button:has-text("Open complications")');await page.waitForSelector('.ws-table');
+  await test('clinical care: Handover, Surgical Rotation and Open complications are separate pages',async()=>{
+    const {page,ctx,db}=await newPage();await openWs(page);
+    await page.click('#v2-nav [data-area="handover"]');await page.click('#v2-nav [data-area-page="handover"]');
+    await page.waitForSelector('iframe.v2-embed-frame');
+    eq(await page.getAttribute('iframe.v2-embed-frame','src'),'../index.html?stay=1&embed=1#tab=handover','Classic Handover with its colour codes');
+    eq(await page.textContent('#v2-h1'),'Handover','heading');
+    await page.goto(PAGE+'#care');await page.reload();await page.waitForSelector('iframe.v2-embed-frame[src$="#tab=handover"]');
+    const rot=page.locator('#v2-nav [data-area="surgical-rotation"]');
+    if(await rot.getAttribute('aria-expanded')==='false')await rot.click();
+    await page.click('#v2-nav [data-area-page="surgical-rotation"]');
+    await page.waitForSelector('iframe.v2-embed-frame[src$="#tab=surgical-rotation"]');
+    eq(await page.textContent('#v2-h1'),'Surgical Rotation','its own page');
+    const rf=await (await page.$('iframe.v2-embed-frame')).contentFrame();
+    await until(()=>rf.evaluate(()=>!!document.querySelector('#page-surgical-rotation.active')).catch(()=>false),15000,'rotation page shown in place');
+    assert(/embed=1/.test(rf.url())&&await rf.evaluate(()=>document.documentElement.classList.contains('ws-embed')),'stays inside 2027 (no jump to the phone app)');
+    const ho=page.locator('#v2-nav [data-area="handover"]');
+    if(await ho.getAttribute('aria-expanded')==='false')await ho.click();
+    await page.click('#v2-nav [data-area-page="complications"]');await page.waitForSelector('#workspace .ws-table');
+    eq(await page.textContent('#v2-h1'),'Open complications','its own page');
+    eq(await page.$$eval('#workspace .v2-seg',b=>b.length),0,'no shared tab strip');
     const open=db.patients.filter(p=>p.complications&&JSON.parse(p.complications).some(c=>c.status==='open')).length;
     eq(await page.$$eval('#workspace .ws-table tbody tr',r=>r.length),open,'open complications');
     await shot(page,'desktop-clinical-care');await ctx.close();
@@ -634,7 +647,7 @@ function startServer(){
     const {page,ctx}=await newPage();await openWs(page);
     for(const id of ROUTES){await go(page,id);await page.waitForTimeout(250);}
     await go(page,'analytics');for(const c of ['overview','demographics','surgical','complications','appliances','investigations','nursing','service','quality']){await page.click('[role=tab][data-cat="'+c+'"]');await page.waitForTimeout(120);}
-    await go(page,'care');for(const t of ['Surgical rotation','Open complications'])await page.click('.v2-seg button:has-text("'+t+'")');
+    await go(page,'care');await page.click('#v2-nav [data-area-page="complications"]');await page.waitForSelector('#workspace .ws-table, #workspace .ws-empty');
     await go(page,'roster');for(const v of ['week','day','month'])await page.click('.v2-seg [data-view="'+v+'"]');
     await go(page,'patients');await page.waitForSelector('.ws-row');await page.click('.ws-row >> nth=4');await page.waitForSelector('text=Open the full record');
     await page.click('#v2-alerts');await page.waitForSelector('.v2-alert-item');await page.keyboard.press('Escape');

@@ -30,8 +30,8 @@
     {id:'analytics',label:'Analytics',icon:'analytics',keys:'intelligence research metrics reports service activity data quality'},
     {id:'admin',label:'Administration',icon:'admin',keys:'account audit access preview switch settings'},
     {id:'library',label:'Stoma Library',icon:'book',keys:'library books reading chapters index stoma bible reference textbook'}];
-  const TITLES=Object.assign(Object.fromEntries(NAV.map(n=>[n.id,n.label])),{patient:'Patient'});
-  const LEDE={overview:'',patients:'Every patient, their stomas and follow-up status.',appointments:'Clinic day, awaiting appointments, cancellations, sitings.',care:'Inpatients, outstanding nursing actions, surgical rotation and complications.',
+  const TITLES=Object.assign(Object.fromEntries(NAV.map(n=>[n.id,n.label])),{patient:'Patient',care:'Open complications'});
+  const LEDE={overview:'',patients:'Every patient, their stomas and follow-up status.',appointments:'Clinic day, awaiting appointments, cancellations, sitings.',care:'Patients with a complication that is still open.',
     roster:'Shifts by month, week or day, with the same codes as the current roster.',inventory:'The weekly stores order catalogue and this week’s order.',analytics:'Defined metrics with filters and drill-down; predictive analytics inactive.',
     admin:'Account, preview and the administration pages of the current version.',
     library:'Books the clinic may share, with their contents, index and search.',patient:''};
@@ -42,7 +42,7 @@
   // Destinations without a 2027 workspace explicitly open Classic.
   const AREAS=[
     ['today','Today','#6d28d9','overview', [['overview','Today','overview']]],
-    ['calendar','Clinic Calendar','#7c3aed','roster',[
+    ['calendar','Clinic Calendar','#db2777','roster',[
       ['roster','Monthly Roster','roster'],['overtime','Overtime & Time in Lieu'],['daily-attendance','Daily Attendance'],['attendance-records','Attendance Records'],['cod','Change of Duty']]],
     ['appointments','Appointments','#2563eb','appointments',[
       ['appointments','Daily Clinic','appointments'],['staff-audit','Follow-up Planning'],['ot-followup','Overtime Follow-ups'],
@@ -50,21 +50,21 @@
     ['siting','Siting','#0891b2','care',[
       ['siting','Siting Session'],['stomaperformed','Performed Stoma'],['nostoma','No Stomas Performed'],['siting-cancelled','Cancelled Stoma Appointments']]],
     ['handover','Handover','#ea580c','care',[
-      ['handover','Handover','care',{tab:'handover'}],['postop','Postop Discharges'],['snapshots','Archived Handover'],
+      ['handover','Handover'],['postop','Postop Discharges'],['snapshots','Archived Handover'],
       ['complications','Open complications','care',{tab:'complications'}]]],
-    ['ordering','Orders','#b45309','inventory',[
+    ['ordering','Orders','#ca8a04','inventory',[
       ['ordering','Weekly MML','inventory'],['esrf','ESRF'],['printing-press','Printing Press']]],
-    ['surgical-rotation','Surgical Rotation','#6d28d9','care',[
-      ['surgical-rotation','Surgical Rotation','care',{tab:'rotation'}]]],
+    ['surgical-rotation','Surgical Rotation','#65a30d','care',[
+      ['surgical-rotation','Surgical Rotation']]],
     ['patients','Registry','#16a34a','patients',[
       ['patients','Patient Registry','patients'],['new-patients','New Patients'],['add-patient','Add Patient'],['update-register','Update Register'],
       ['duplicates','Needs Checking'],['fistulas','Fistulas & Bagging'],['operated-outside-mdh','Operated Outside MDH']]],
     ['audit','Audit & Reports','#dc2626','analytics',[
       ['data-analysis','Data Analysis'],['annual-report','Annual Report'],['registry-map','Map'],['dntu-policy','DNTU'],['audit-trail','Audit Trail'],
       ['analytics','Analytics','analytics']]],
-    ['library','Stoma Library','#0f766e','library',[
+    ['library','Stoma Library','#0d9488','library',[
       ['library','All books','library']]],
-    ['admin','Administration','#475569','admin',[
+    ['admin','Administration','#64748b','admin',[
       ['admin','Administration','admin'],['profile','My Profile'],['login-audit','App Access Audit']]]
   ];
   // Pages that run the current version's own page inside 2027 (same data, same
@@ -81,7 +81,7 @@
   const embedUrl=tab=>EMBED_VIEW[tab]?'../index.html?stay=1&embed=1&view='+EMBED_VIEW[tab][1]+'#tab='+EMBED_VIEW[tab][0]:'../index.html?stay=1&embed=1#'+(String(tab).startsWith('record:')?'patient='+encodeURIComponent(tab.slice(7)):'tab='+encodeURIComponent(tab));
   const pageLabel=tab=>PAGE_LABEL[tab]||(String(tab).startsWith('record:')?'Patient record':String(tab).replace(/-/g,' ').replace(/^./,c=>c.toUpperCase()));
   const AREA_BY_ROUTE={overview:'today',roster:'calendar',appointments:'appointments',care:'handover',inventory:'ordering',patients:'patients',patient:'patients',analytics:'audit',admin:'admin',library:'library'};
-  const DEFAULT_PAGE={overview:'overview',roster:'roster',appointments:'appointments',care:'handover',inventory:'ordering',patients:'patients',patient:'patients',analytics:'analytics',admin:'admin',library:'library'};
+  const DEFAULT_PAGE={overview:'overview',roster:'roster',appointments:'appointments',care:'complications',inventory:'ordering',patients:'patients',patient:'patients',analytics:'analytics',admin:'admin',library:'library'};
   let areaOpen=null,lastActiveArea=null,sideOpen=false;
   const phone=matchMedia('(max-width:760px)'), reduce=matchMedia('(prefers-reduced-motion: reduce)');
   let SB=null,user=null,lockedFor='',lastCheck=0,current=null,lastFocus=null;
@@ -241,6 +241,8 @@
   const keyOf=(id,params)=>id+'|'+JSON.stringify(params||{});
   function open(id,params,fromPop){
     id=ALIAS[id]||id;
+    if(id==='care'&&(!params||!params.tab||params.tab==='handover')){id='page';params={tab:'handover'};}
+    else if(id==='care'&&params.tab==='rotation'){id='page';params={tab:'surgical-rotation'};}
     if(!user||!routes[id])return;
     const key=keyOf(id,params);
     if(current&&current.key===key)return;
@@ -249,11 +251,12 @@
     if(!fromPop)history.pushState({ws:id,params:entry.params},'','#'+id+(entry.params.pid?'='+encodeURIComponent(entry.params.pid):entry.params.tab&&id==='page'?'='+encodeURIComponent(entry.params.tab):''));
     show(entry);
   }
+  // Handover is the current version's own Handover page (colour codes, editing).
   function openHandover(){
-    const params={tab:'handover'},key=keyOf('care',params);
+    const params={tab:'handover'},key=keyOf('page',params);
     pageCache.delete(key);
     if(current?.key===key)return show(current);
-    open('care',params);
+    open('page',params);
   }
   function stash(){
     if(!current)return;
@@ -309,9 +312,7 @@
   /* ---------- Classic navigation groups, shared by desktop and phone ---------- */
   function activeArea(){
     const id=current?.id,el=$('workspace');
-    const care=el.querySelector('[data-care-tab][aria-pressed="true"]')?.dataset.careTab||current?.params?.tab;
-    if(id==='care'&&care==='rotation')return ['surgical-rotation','surgical-rotation'];
-    if(id==='care'&&care==='complications')return ['handover','complications'];
+    if(id==='care')return ['handover','complications'];
     if(id==='appointments'&&current.params?.section)return ['appointments',current.params.section];
     if(id==='page')return [PAGE_AREA[current.params?.tab]||(String(current.params?.tab||'').startsWith('record:')?'patients':'today'),current.params?.tab||''];
     return [AREA_BY_ROUTE[id]||'today',DEFAULT_PAGE[id]||'overview'];
@@ -335,12 +336,12 @@
       if(b.dataset.areaPage===page)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
     });
     document.documentElement.style.setProperty('--v2-active-area',area[2]);
-    markNav(current?.id==='patient'?'patients':current?.id);
+    markNav(current?.id==='patient'?'patients':current?.id==='page'&&current.params?.tab==='handover'?'care':current?.id);
   }
   function chooseAreaRoute(route,params){
     const wasOpen=sideOpen;
     closeOverlays();
-    if(route==='care'&&params?.tab==='handover')return openHandover();
+    if((route==='care'||route==='page')&&params?.tab==='handover')return openHandover();
     const key=keyOf(route,params||{});
     if(route==='care')pageCache.delete(key);
     if(current?.key===key){
