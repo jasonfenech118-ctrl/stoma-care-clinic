@@ -10,7 +10,7 @@
    │  change, and bump the "Updated" date in MANUAL_META. See CLAUDE.md.  │
    └─────────────────────────────────────────────────────────────────────┘
    =========================================================================== */
-const MANUAL_META={updated:'10 December 2026 — Display tidy-ups; no change to how pages work.'};
+const MANUAL_META={updated:'11 December 2026 — Help prepared for the new year; nothing changes in how pages work today.'};
 
 /* ---- small picture helpers (crisp, printable, in-HTML) ------------------- */
 const MAN_TABS=[
@@ -143,8 +143,18 @@ const MANUAL_SECTIONS=[
     ${manNote('tip','🔎','On a computer the panel sits to the right and the app shifts across so nothing is hidden. On a phone it opens full-screen — close it to go back to your work.')}
     ${manNote('tip','📌','The whole manual is inside the app, so it always matches the version you are using. There is nothing to download.')}
   `},
+  {id:'roster-2027-live',title:'Stoma Roster 2027',launchOnly:true,keywords:'stoma roster 2027 new version workspace side menu search ctrl k alerts theme return to current version switch',html:`
+    ${manWhen('From 1 January 2027 the Stoma Roster opens as Stoma Roster 2027 for every nurse. It uses the same patients and data, and everything saves exactly as before.')}
+    ${manSteps([
+      `Sign in as usual: <b>Stoma Roster 2027</b> opens by itself. The side menu (bottom bar and <b>More</b> on a phone) opens every area and page.`,
+      `Pages open <b>inside 2027</b> and work exactly as before: add, edit, book and save as usual.`,
+      `<b>Search</b> (Ctrl+K or /) finds pages, patients, appointments, staff and product codes; <b>Alerts</b> lists what needs attention; <b>Theme</b> switches light or dark.`,
+      `Need the old screens? Press <b>Return to the current version</b> at the bottom of the side menu; the app remembers it. To go back to 2027, press <b>Switch to Stoma Roster 2027</b> on your <b>Profile</b> page.`
+    ])}
+    ${manNote('auto','⏰','At 00:01 on 1 January 2027 the app switches by itself. A page already open then shows a bar to open 2027; the next sign-in opens it directly.')}
+  `},
   {id:'roster-2027',title:'Stoma Roster 2027 preview (Jason only)',previewOnly:true,keywords:'stoma roster 2027 preview new version switch workspace sidebar overview command centre search ctrl k alerts theme dark roster inventory return to current version',html:`
-    ${manWhen('You are Jason and want to try the new Stoma Roster 2027 workspace before it is introduced. Every other nurse keeps using this version and sees none of it.')}
+    ${manWhen('You are Jason and want to use Stoma Roster 2027 before it is introduced. Every other nurse sees none of it until <b>1 January 2027 at 00:01</b>, when signing in opens 2027 for everyone; the features being tested stay yours only.')}
     ${manSteps([
       `On your <b>Profile</b> page press <b>Switch to Stoma Roster 2027 (private preview)</b>. No second sign-in is needed; the account is checked with the server first.`,
       `The side menu (bottom bar and <b>More</b> on a phone) opens every area. The 2027 overview cards are summaries; every other page (Postop Discharges, Follow-up Planning, New Patients, Daily Attendance and the rest) opens <b>inside 2027 in the 2027 style</b> and works exactly like this version, so you can edit and save there. Inside 2027 there is no Christmas theme and no paperclip helper. <b>New</b> opens the right page the same way.`,
@@ -790,6 +800,7 @@ const MANUAL_SECTIONS=[
     <p><b>Power BI & exports</b> explains the read-only Power BI views, offers the data dictionary and the verified counts (cells under 5 withheld) as CSV. <b>Audit & members</b> (administrators) shows the append-only audit trail and lets you add or change members. Closing the workspace, signing out or switching account clears everything from the screen.</p>
   `}]},
 {id:'auto',title:'⚙️ Automations — what the app does for you',icon:'⚙️',color:'#e6a817',blurb:'Everything that happens automatically, in one place.',pages:[
+  {id:'roster-2027-auto',launchOnly:true,title:'Stoma Roster 2027 opens by itself',keywords:'2027 switch automatic new version 1 january launch open',html:`<p>From <b>00:01 on 1 January 2027</b> signing in opens <b>Stoma Roster 2027</b> for every nurse. A page left open at that moment shows a bar to open it, so nothing being typed is lost. If you press <b>Return to the current version</b>, the app remembers that until you switch back from your Profile page.</p>`},
   {id:'research-auto',previewOnly:true,title:'Research workspace: what happens by itself',keywords:'research automatic membership button extraction pseudonymised audit suppression clears',html:`<p>The 🔬 button appears only when the database says you belong to a study, and disappears when you sign out or another account signs in (the workspace closes and clears). Every research action is written to the study's audit trail. Dashboard numbers are recalculated from verified findings each time the tab opens, with counts of 1–4 subjects withheld. Nothing is extracted or sent until a reviewer presses the button.</p>`},
   {id:'writing-check',title:'Spelling & grammar check',keywords:'spelling grammar check spellcheck proofread hartmann possessive eponym capital volvulus autocorrect auto-correct correct misspellings automatically undo ctrl+z keep typos rewrite sentence suggestions dictionary british english medical words underline red orange blue textarea notes tenses irregular verbs prepositions',html:`
     ${manWhen('You type in any note box: the visit clinical review, the discharge email, encounter and communication notes, operation findings and other free-text boxes.')}
@@ -943,8 +954,9 @@ let manualState={sec:null,pg:null};
 
 function manualVisibleSections(){
   const showPreview=window.ClinicAccount?.isJason?.()===true;
+  const live=window.RosterVersion?.launched?.()===true;
   return MANUAL_SECTIONS.filter(s=>showPreview||!s.previewOnly)
-    .map(s=>({...s,pages:s.pages.filter(p=>showPreview||!p.previewOnly)}));
+    .map(s=>({...s,pages:s.pages.filter(p=>(showPreview||!p.previewOnly)&&(live||!p.launchOnly))}));
 }
 function manualResetAccount(){
   manualState={sec:null,pg:null};

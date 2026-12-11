@@ -24,11 +24,34 @@ window.ClinicAccount=(()=>{
      else. Other nurses never see any of this. */
   let previewEpoch=0,redirectChecked=false;
   const RV=()=>window.RosterVersion;
-  function removePreview(){previewEpoch++;$('roster-2027-switch')?.remove();}
+  let launchTimer=null;
+  function removePreview(){previewEpoch++;$('roster-2027-switch')?.remove();clearTimeout(launchTimer);launchTimer=null;$('sr2027-launch-bar')?.remove();}
+  // A page left open over the launch moment offers 2027 straight away (it never
+  // jumps away by itself, so nothing being typed is lost); the next sign-in or
+  // reload opens 2027.
+  function watchLaunch(){
+    if(!RV()||!RV().ENABLED||RV().launched()||!user)return;
+    if(/[?&](stay|embed)=1\b/.test(location.search))return;
+    const wait=RV().LAUNCH_AT-Date.now();
+    if(wait>24*864e5)return; // timers cannot wait that long; the next load handles it
+    launchTimer=setTimeout(()=>{
+      launchTimer=null;
+      if(!user||!RV().prefers2027(user)||$('sr2027-launch-bar'))return;
+      installPreview();
+      const bar=document.createElement('div');bar.id='sr2027-launch-bar';bar.setAttribute('role','status');
+      const txt=document.createElement('span');txt.textContent='Stoma Roster 2027 is now live. Save what you are doing, then open it.';
+      const go=document.createElement('button');go.type='button';go.className='nbb-go';go.textContent='Open Stoma Roster 2027';
+      go.onclick=()=>{location.href=RV().PAGE_2027;};
+      bar.append(txt,go);document.body.appendChild(bar);
+    },Math.max(0,wait)+1000);
+  }
+  // Before the launch: Jason only. From 1 January 2027 00:01 (RosterVersion.
+  // LAUNCH_AT) every nurse has the button, and signing in opens 2027.
+  const mayUse2027=()=>!!RV()&&RV().isAllowed(user)&&(isJason()||RV().launched());
   function installPreview(){
-    if(!isJason()||!RV()||!RV().isAllowed(user)||$('roster-2027-switch'))return;
+    if(!mayUse2027()||$('roster-2027-switch'))return;
     const b=document.createElement('button');b.id='roster-2027-switch';b.type='button';b.className='btn-save';
-    b.textContent='Switch to Stoma Roster 2027 (private preview)';
+    b.textContent=RV().launched()?'Switch to Stoma Roster 2027':'Switch to Stoma Roster 2027 (private preview)';
     b.style.cssText='display:block;margin:16px 0;';
     b.onclick=()=>switchTo2027(b);
     $('profile-audit-tools')?.before(b);
@@ -39,7 +62,7 @@ window.ClinicAccount=(()=>{
     try{
       const {data,error}=await SB.auth.getUser();
       if(epoch!==previewEpoch)return;
-      if(error||!RV()||!RV().isAllowed(data?.user)){if(status)status.textContent='The 2027 preview is not available for this account.';return;}
+      if(error||!RV()||!RV().isAllowed(data?.user)){if(status)status.textContent='Stoma Roster 2027 is not available for this account yet.';return;}
       RV().write(data.user.id,{version:'2027'});
       await RV().toAccount(SB,data.user.id,0);
       if(epoch!==previewEpoch)return;
@@ -50,9 +73,9 @@ window.ClinicAccount=(()=>{
   // On sign-in only: open the preview when the account prefers it.
   function maybeOpen2027(){
     if(redirectChecked)return;redirectChecked=true;
-    if(!isJason()||!RV()||!RV().isAllowed(user))return;
-    if(/[?&]stay=1\b/.test(location.search))return;
-    if(RV().fromAccount(user).version==='2027')location.replace(RV().PAGE_2027);
+    if(!mayUse2027())return;
+    if(/[?&](stay|embed)=1\b/.test(location.search))return;
+    if(RV().prefers2027(user))location.replace(RV().PAGE_2027);
   }
   function clear(){
     removePreview();
@@ -78,6 +101,7 @@ window.ClinicAccount=(()=>{
     window.ClinicAccess?.start(SB,user.id);
     installPreview();
     maybeOpen2027();
+    watchLaunch();
     $('profile-email').textContent=user.email||'';
     $('profile-name').value=user.user_metadata?.full_name||'';
     $('login-audit-button').hidden=!isAdmin();

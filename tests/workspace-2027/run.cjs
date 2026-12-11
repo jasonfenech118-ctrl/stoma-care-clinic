@@ -15,6 +15,7 @@ const fixtures=require('./fixtures.js');
 const localToday=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
 const TODAY=localToday();
 const JASON={id:'dd084e24-e851-4243-883d-f6404299585c',email:'jason.test@example.test',user_metadata:{full_name:'Test Jason'}};
+const BEFORE_LAUNCH='2026-12-20T10:00:00Z',AFTER_LAUNCH='2027-01-01T08:00:00Z';
 const OTHER={id:'00000000-0000-4000-8000-000000000099',email:'nurse.test@example.test',user_metadata:{full_name:'Test Nurse'}};
 const PAGE=BASE+'/prototypes/workspace-2027.html';
 const PREF='sr2027-pref:'+JASON.id;
@@ -48,6 +49,9 @@ async function newPage(opt={}){
     if(first)for(const [k,v] of Object.entries(first)){try{if(!sessionStorage.getItem('__seeded'))localStorage.setItem(k,v);}catch(e){}}
     try{sessionStorage.setItem('__seeded','1');}catch(e){}
   },[db,opt.user===undefined?JASON:opt.user,opt.delay||0,opt.storage||null]);
+  // Launch (1 Jan 2027 00:01 Malta): tests about who may use 2027 pin the clock
+  // before or after it, so they keep meaning the same thing on any date.
+  if(opt.at)await ctx.clock.setFixedTime(new Date(opt.at));
   const page=await ctx.newPage();
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
@@ -123,7 +127,7 @@ function startServer(){
     eq(errors,[],'page errors');await ctx.close();
   });
   await test('another nurse is refused, loads no data and is sent back to the current version',async()=>{
-    const {page,ctx}=await newPage({user:OTHER});
+    const {page,ctx}=await newPage({user:OTHER,at:BEFORE_LAUNCH});
     await page.route(/index\.html/,r=>r.fulfill({body:'<!doctype html><title>current</title><p>current version</p>',contentType:'text/html'}));
     await page.goto(PAGE);
     await until(()=>page.textContent('#ws-gate').then(t=>/Returning to Stoma Roster/.test(t)),4000,'refusal shown');
@@ -162,7 +166,7 @@ function startServer(){
     await until(()=>page.isHidden('#ws-app'),2000,'locked after other-tab sign-out');await ctx.close();
   });
   await test('another account signing in on the same device closes the preview',async()=>{
-    const {page,ctx}=await newPage();await page.route(/index\.html/,r=>r.fulfill({body:'ok',contentType:'text/html'}));await openWs(page);
+    const {page,ctx}=await newPage({at:BEFORE_LAUNCH});await page.route(/index\.html/,r=>r.fulfill({body:'ok',contentType:'text/html'}));await openWs(page);
     await page.evaluate(()=>document.getElementById('v2-search').click());await page.waitForSelector('#v2-palette[open]');
     await page.evaluate(o=>window.__authEmit('SIGNED_IN',{user:o}),OTHER);
     await until(()=>page.textContent('#ws-gate').then(t=>/Returning to Stoma Roster/.test(t)),2000,'closed for other account');
@@ -670,7 +674,7 @@ function startServer(){
   /* ===== the current version (regression) ===== */
   const CURRENT=BASE+'/index.html';
   await test('current version: other nurses see no switch and are never redirected',async()=>{
-    const {page,errors,ctx}=await newPage({user:OTHER,storage:{['sr2027-pref:'+OTHER.id]:JSON.stringify({version:'2027'})}});
+    const {page,errors,ctx}=await newPage({user:OTHER,at:BEFORE_LAUNCH,storage:{['sr2027-pref:'+OTHER.id]:JSON.stringify({version:'2027'})}});
     await page.goto(CURRENT);await page.waitForFunction(()=>document.getElementById('app')&&document.getElementById('app').style.display==='block',null,{timeout:15000});
     await page.waitForTimeout(1500);
     assert(/index\.html/.test(page.url()),'still on the current version');
@@ -679,7 +683,7 @@ function startServer(){
   });
   await test('Classic Help hides 2027 and testing features from the team, including another administrator',async()=>{
     for(const user of [OTHER,{...OTHER,app_metadata:{clinic_admin:true}}]){
-      const {page,ctx}=await newPage({user});await page.goto(CURRENT+'?stay=1');
+      const {page,ctx}=await newPage({user,at:BEFORE_LAUNCH});await page.goto(CURRENT+'?stay=1');
       await page.waitForFunction(()=>document.getElementById('profile-email')?.textContent?.length>0);
       assert(await page.evaluate(()=>!document.getElementById('roster-2027-switch')),'no switch');
       assert(await page.isHidden('#sr-testing-banner'),'no banner');
@@ -709,6 +713,61 @@ function startServer(){
     eq(await page.evaluate(k=>JSON.parse(localStorage.getItem(k)).version,PREF),'current','preference back to current');
     await page.goto(CURRENT);await page.waitForFunction(()=>document.getElementById('app')&&document.getElementById('app').style.display==='block',null,{timeout:15000});
     await page.waitForTimeout(1500);assert(/index\.html/.test(page.url())&&!/workspace-2027/.test(page.url()),'stays on the current version');
+    await ctx.close();
+  });
+  /* ===== launch for every nurse: 1 January 2027 00:01 Malta ===== */
+  const appShown=page=>page.waitForFunction(()=>document.getElementById('app')&&document.getElementById('app').style.display==='block',null,{timeout:15000});
+  await test('launch: the switch moment is 00:01 on 1 January 2027, Malta time',async()=>{
+    const {page,ctx}=await newPage({user:OTHER,at:BEFORE_LAUNCH});await page.goto(CURRENT+'?stay=1');await appShown(page);
+    eq(await page.evaluate(()=>new Date(RosterVersion.LAUNCH_AT).toLocaleString('en-GB',{timeZone:'Europe/Malta'})),'01/01/2027, 00:01:00','launch time');
+    eq(await page.evaluate(()=>[RosterVersion.launched(Date.UTC(2026,11,31,23,0,59)),RosterVersion.launched(Date.UTC(2026,11,31,23,1,0))]),[false,true],'00:00:59 not yet, 00:01 yes');
+    await ctx.close();
+  });
+  await test('launch: after 00:01 another nurse signing in lands in 2027, as a nurse, with no testing features',async()=>{
+    const {page,errors,ctx}=await newPage({user:OTHER,at:AFTER_LAUNCH,
+      storage:{['sr2027-pref:'+OTHER.id]:JSON.stringify({version:'current',at:Date.parse(BEFORE_LAUNCH)})}});
+    await page.goto(CURRENT);await page.waitForURL(/workspace-2027\.html/,{timeout:15000});await page.waitForSelector('[data-metric="appointments"]',{timeout:10000});
+    assert(await page.$$eval('#v2-nav [data-nav],#v2-nav [data-area]',c=>c.length)>3,'navigation built');
+    eq(await page.textContent('#v2-side-tag'),'','no Preview tag after launch');
+    assert(!/Preview ·/.test(await page.textContent('#ws-data-note')),'no Preview data note');
+    await go(page,'admin');
+    await until(()=>page.textContent('#workspace').then(t=>/Role\s*Nurse/.test(t)),4000,'shown as a nurse, not an administrator');
+    eq(await page.evaluate(()=>RosterVersion.testing(window.__AUTH.user)),false,'no testing mode for another nurse');
+    eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'no page errors');await ctx.close();
+  });
+  await test('launch: inside the current version another nurse gets the switch and the public Help page, never the private ones',async()=>{
+    const {page,ctx}=await newPage({user:OTHER,at:AFTER_LAUNCH});await page.goto(CURRENT+'?stay=1');await appShown(page);
+    await page.waitForSelector('#roster-2027-switch',{state:'attached',timeout:8000});
+    eq(await page.textContent('#roster-2027-switch'),'Switch to Stoma Roster 2027','switch label');
+    assert(await page.isHidden('#sr-testing-banner'),'no testing banner');
+    assert(await page.evaluate(()=>getComputedStyle(document.getElementById('research-btn')).display==='none'),'no research button');
+    await page.evaluate(()=>{openManualDock();manualSearch('2027');});
+    const t=await page.textContent('#manual-dock-body');
+    assert(/Stoma Roster 2027/.test(t)&&!/Stoma Roster 2027 preview|Research workspace/.test(t),'public 2027 Help only');
+    await ctx.close();
+  });
+  await test('launch: a nurse who returns to the current version stays there, and can switch back from Profile',async()=>{
+    const {page,ctx}=await newPage({user:OTHER,at:AFTER_LAUNCH});await page.goto(CURRENT);await page.waitForURL(/workspace-2027\.html/,{timeout:15000});
+    await page.waitForSelector('#ws-return');await page.click('#ws-return');await page.waitForURL(/index\.html\?stay=1/,{timeout:8000});
+    await page.goto(CURRENT);await appShown(page);await page.waitForTimeout(1500);
+    assert(!/workspace-2027/.test(page.url()),'stays on the current version');
+    await page.waitForSelector('#roster-2027-switch',{state:'attached',timeout:8000});
+    await page.evaluate(()=>document.getElementById('roster-2027-switch').click());
+    await page.waitForURL(/workspace-2027\.html/,{timeout:8000});await page.waitForSelector('#v2-h1');await ctx.close();
+  });
+  await test('launch: a page left open over 00:01 offers 2027 without jumping away',async()=>{
+    const launch=Date.UTC(2026,11,31,23,1,0);
+    const {page,ctx}=await newPage({user:OTHER,at:new Date(launch-4000).toISOString()});await page.goto(CURRENT);await appShown(page);
+    assert(!/workspace-2027/.test(page.url()),'not redirected before launch');
+    assert(!(await page.$('#sr2027-launch-bar')),'no bar before launch');
+    await ctx.clock.setFixedTime(new Date(launch+1000));
+    await page.waitForSelector('#sr2027-launch-bar',{timeout:9000});
+    assert(!/workspace-2027/.test(page.url()),'did not jump away by itself');
+    await page.click('#sr2027-launch-bar .nbb-go');await page.waitForURL(/workspace-2027\.html/,{timeout:8000});await ctx.close();
+  });
+  await test('launch: before 00:01 Jason keeps the private preview; other nurses are untouched',async()=>{
+    const {page,ctx}=await newPage({user:OTHER,at:BEFORE_LAUNCH});await page.goto(CURRENT);await appShown(page);await page.waitForTimeout(1500);
+    assert(!/workspace-2027/.test(page.url())&&!(await page.$('#roster-2027-switch')),'no switch or redirect before launch');
     await ctx.close();
   });
   await test('current version: still loads and opens a patient record without errors; #tab= links open that page',async()=>{

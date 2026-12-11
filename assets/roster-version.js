@@ -2,9 +2,10 @@
    Which version of the Stoma Roster a user prefers: the current one (default
    for everyone) or the private Stoma Roster 2027 preview.
 
-   Only Jason's account — checked by its Supabase user id, verified with the
-   server, never by the name shown — can use the 2027 preview. Every other
-   nurse always gets the current version; nothing here changes their screen.
+   Until the launch (LAUNCH_AT) only Jason's account — checked by its Supabase
+   user id, verified with the server, never by the name shown — can use the
+   2027 preview; every other nurse gets the current version. From the launch,
+   2027 opens for everyone. Features still being tested stay Jason's only.
 
    The preference (and the 2027 dashboard layout) is kept per account:
    - on this device, in localStorage under the user id;
@@ -21,8 +22,19 @@ window.RosterVersion=(()=>{
   const ENABLED=true;
   const JASON_ID='dd084e24-e851-4243-883d-f6404299585c';
   const PAGE_2027='prototypes/workspace-2027.html';
+  // Launch for every nurse: 1 January 2027 at 00:01 Malta time (CET, UTC+1),
+  // i.e. 31 December 2026 23:01 UTC. Before then only Jason can use 2027.
+  // From then on, signing in opens 2027 for everyone; a nurse can still press
+  // "Return to the current version" and that choice is remembered.
+  // Uses this device's clock. To postpone, change the date and publish.
+  const LAUNCH_AT=Date.UTC(2026,11,31,23,1,0);
+  const launched=now=>ENABLED&&(now==null?Date.now():now)>=LAUNCH_AT;
   const key=uid=>'sr2027-pref:'+uid;
-  const isAllowed=user=>ENABLED&&!!user&&user.id===JASON_ID;
+  // Jason's own account (server-verified id): the preview before launch, the
+  // layout designer and the features still being tested.
+  const isOwner=user=>ENABLED&&!!user&&user.id===JASON_ID;
+  // May use 2027 at all: Jason, or anyone once it has launched.
+  const isAllowed=user=>!!user&&(isOwner(user)||launched());
   function clean(v){
     if(!v||typeof v!=='object'||Array.isArray(v))return {};
     const out={};
@@ -70,6 +82,15 @@ window.RosterVersion=(()=>{
   // Testing mode: the account may use the preview AND chose it with the Profile
   // button. Features still being tested appear only then, in both versions;
   // "Return to the current version" turns it off. Everyone else never sees them.
-  const testing=user=>isAllowed(user)&&fromAccount(user).version==='2027';
-  return {ENABLED,JASON_ID,PAGE_2027,isAllowed,testing,read,write,fromAccount,toAccount};
+  // Should signing in open 2027? Before launch: only Jason, when he chose it.
+  // After launch: everyone, unless they chose "Return to the current version"
+  // after the launch (a choice made before it does not hold them back).
+  function prefers2027(user){
+    if(!isAllowed(user))return false;
+    const p=fromAccount(user);
+    if(!launched())return p.version==='2027';
+    return !(p.version==='current'&&Number.isFinite(p.at)&&p.at>=LAUNCH_AT);
+  }
+  const testing=user=>isOwner(user)&&prefers2027(user);
+  return {ENABLED,JASON_ID,PAGE_2027,LAUNCH_AT,launched,isOwner,isAllowed,prefers2027,testing,read,write,fromAccount,toAccount};
 })();

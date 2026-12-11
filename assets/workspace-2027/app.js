@@ -82,7 +82,8 @@
   const stack=[],pageCache=new Map();
   const status=t=>{$('status').textContent=t||'';};
   const h=(...a)=>V.h(...a);
-  const isAdminUser=u=>!!u&&(RV.isAllowed(u)||/jacqueline\.?sammut/i.test(String(u.email||'')));
+  // Administrators: Jason, Jacqueline, or the server-set clinic_admin flag (same as the current version).
+  const isAdminUser=u=>!!u&&(RV.isOwner(u)||/jacqueline\.?sammut/i.test(String(u.email||''))||!!(u.app_metadata&&u.app_metadata.clinic_admin===true));
   const navItems=()=>NAV;
 
   /* ---------- leaving / access (same rules as V1) ---------- */
@@ -162,6 +163,7 @@
     $('ws-gate').hidden=true;$('ws-app').hidden=false;
     applyTheme(localTheme());
     applyMotion();
+    try{$('v2-side-tag').textContent=RV.launched()?'':'Preview';}catch(e){}
     buildNav();
     setCollapsed(!phone.matches&&localGet('sr2027-collapsed:'+u.id)==='1',false);
     dataNote();
@@ -484,7 +486,7 @@
   /* ---------- data note / refresh ---------- */
   function dataNote(){
     const t=new Date().toLocaleTimeString('en-MT',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Malta'});
-    $('ws-data-note').replaceChildren(WSIcons.svg('stomaPouch','v2-clinic-mark'),'Preview · data loaded '+t+' ',h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:refreshData},I('refresh'),'Refresh data'));
+    $('ws-data-note').replaceChildren(WSIcons.svg('stomaPouch','v2-clinic-mark'),(RV.launched()?'Data loaded ':'Preview · data loaded ')+t+' ',h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:refreshData},I('refresh'),'Refresh data'));
   }
   function refreshData(){
     if(!user)return;
