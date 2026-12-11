@@ -43,7 +43,7 @@ window.WSLibrary=(()=>{
       tx.oncomplete=()=>resolve(req.result);tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);
     });}finally{db.close();}
   }
-  function wipe(){privateData=null;privateEpoch++;}
+  function wipe(){privateData=null;privateEpoch++;if(window.StomaDriveReader)StomaDriveReader.wipe();}
   const privateChapters=[
     ['foreword','Foreword'],['ack','Acknowledgements'],['intro','Introduction'],['history','An historical note'],
     ['ch1','1. Intestinal and urological stomas: surgical aspects'],
@@ -129,6 +129,8 @@ window.WSLibrary=(()=>{
       if(!privateVisible()){showList();return;}
       let selected=4,fontOffset=0,busy=false,storedHandle=null;
       const epoch=privateEpoch,authorized=()=>privateVisible()&&epoch===privateEpoch;
+      const drive=window.StomaDriveReader;
+      let cloudBusy=false,cloudReady=false,cloudSource=false;
       const title=h('h2',{class:'v2-native-title'},privateRef.title);
       const nav=h('nav',{class:'v2-native-nav','aria-label':'Book chapters'});
       const article=h('article',{class:'v2-card v2-native-article','aria-label':'Chapter text'});
@@ -143,6 +145,56 @@ window.WSLibrary=(()=>{
         catch(e){status.textContent='Could not remove shortcut. Clear this site’s browser data.';}
       }},'Forget file shortcut');
       const download=h('a',{class:'ws-btn ws-btn-sm',href:'https://drive.google.com/uc?export=download&id=1b8GzoC21pKmE7aXpGJDoH7vfnKW9O_KV',target:'_blank',rel:'noopener noreferrer'},'Download book file');
+      const cloudStatus=h('p',{class:'ws-note',role:'status'});
+      const cloudConnect=h('button',{type:'button',class:'ws-btn v2-lib-read',disabled:true,onclick:connectCloud},'Open from Google Drive');
+      const cloudPick=h('button',{type:'button',class:'ws-btn ws-btn-sm',hidden:true,onclick:selectCloudFile},'Select atlas in Drive');
+      const cloudDisconnect=h('button',{type:'button',class:'ws-btn ws-btn-sm',hidden:true,onclick:()=>{
+        if(!authorized())return;drive.disconnect();if(cloudSource)privateData=null;cloudSource=false;cloudPick.hidden=cloudDisconnect.hidden=true;cloudStatus.textContent='Google Drive disconnected.';open(selected,false);
+      }},'Disconnect Drive');
+      const setup=h('details',{class:'v2-drive-setup'},h('summary',null,'Google Drive setup'));
+      const inputId=h('input',{type:'text',placeholder:'OAuth web client ID','aria-label':'OAuth web client ID',autocomplete:'off'});
+      const inputKey=h('input',{type:'text',placeholder:'Restricted browser API key','aria-label':'Restricted browser API key',autocomplete:'off'});
+      const inputProject=h('input',{type:'text',placeholder:'Google Cloud project number','aria-label':'Google Cloud project number',inputmode:'numeric',autocomplete:'off'});
+      const saved=drive&&drive.config();if(saved){inputId.value=saved.clientId;inputKey.value=saved.apiKey;inputProject.value=saved.projectNumber;}
+      setup.append(h('p',{class:'ws-note'},'One-time Google Cloud setup. These are public browser identifiers, not a client secret. Settings saved here apply to this browser only.'),
+        inputId,inputKey,inputProject,
+        h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:async()=>{
+          if(!authorized()||cloudBusy)return;
+          try{drive.saveConfig({clientId:inputId.value.trim(),apiKey:inputKey.value.trim(),projectNumber:inputProject.value.trim()});setup.open=false;await initCloud();}
+          catch(e){cloudStatus.textContent=e.message;}
+        }},'Save Drive configuration'),
+        h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:()=>{
+          if(!authorized()||cloudBusy)return;try{drive.clearConfig();cloudReady=false;cloudConnect.disabled=true;cloudPick.hidden=cloudDisconnect.hidden=true;inputId.value=inputKey.value=inputProject.value='';initCloud();}catch(e){cloudStatus.textContent=e.message;}
+        }},'Clear local configuration'),
+        h('a',{href:'https://github.com/jasonfenech118-ctrl/stoma-care-clinic/blob/main/docs/library/README.md#google-drive-connection',target:'_blank',rel:'noopener noreferrer'},'Setup instructions'));
+      async function initCloud(){
+        if(!authorized())return;
+        if(!drive||!drive.config()){cloudConnect.disabled=true;cloudStatus.textContent='Google Drive is not configured yet. Open setup or use the local file option.';return;}
+        cloudConnect.disabled=true;cloudStatus.textContent='Preparing secure Google Drive connection…';
+        try{await drive.prepare();if(!authorized())return;cloudReady=true;cloudConnect.disabled=false;cloudStatus.textContent='Ready to connect to Google Drive.';}
+        catch(e){if(authorized())cloudStatus.textContent=e.message+' Use the local file option if needed.';}
+      }
+      async function readCloud(access){
+        const blob=await drive.fetchBook(access);if(!authorized())return;
+        const ok=await loadCopy(blob);
+        if(ok&&authorized()){cloudSource=true;cloudPick.hidden=true;cloudDisconnect.hidden=false;cloudStatus.textContent='Book loaded securely from Google Drive.';}
+      }
+      async function connectCloud(){
+        if(!authorized()||!cloudReady||cloudBusy||busy)return;
+        cloudBusy=true;cloudConnect.disabled=true;cloudStatus.textContent='Connecting to Google Drive…';
+        try{const access=await drive.authorize(drive.config());if(!authorized())return;cloudDisconnect.hidden=false;cloudStatus.textContent='Loading enhanced atlas…';await readCloud(access);}
+        catch(e){if(authorized()){cloudPick.hidden=!e.needsPicker;cloudStatus.textContent=e.message;}}
+        finally{cloudBusy=false;if(authorized())cloudConnect.disabled=!cloudReady;}
+      }
+      async function selectCloudFile(){
+        if(!authorized()||cloudBusy||busy)return;
+        cloudBusy=true;cloudConnect.disabled=cloudPick.disabled=true;
+        try{const access=await drive.authorize(drive.config());if(!authorized())return;await drive.pickBook(drive.config(),access);if(!authorized())return;cloudStatus.textContent='Loading selected atlas…';await readCloud(access);}
+        catch(e){if(authorized())cloudStatus.textContent=e.message;}
+        finally{cloudBusy=false;if(authorized()){cloudConnect.disabled=!cloudReady;cloudPick.disabled=false;}}
+      }
+      const cloudPanel=h('section',{class:'v2-card v2-drive-panel','aria-label':'Private Google Drive connection'},
+        h('div',{class:'v2-drive-row'},cloudConnect,cloudPick,cloudDisconnect),cloudStatus,setup);
       const prev=h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:()=>open(selected-1,true)},I('chevronLeft'),'Previous');
       const next=h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:()=>open(selected+1,true)},'Next',I('chevronRight'));
       const label=h('span',{class:'v2-lib-meta','aria-live':'polite'});
@@ -216,7 +268,7 @@ window.WSLibrary=(()=>{
         if(!privateData){
           article.replaceChildren(heading,h('div',{class:'v2-native-empty'},
             h('h3',null,'Load book'),
-            h('p',null,'Download the private reading copy from Google Drive, then select the downloaded JSON file. The chapter text, images and progress will appear here. No book data is sent to Supabase.'),
+            h('p',null,'Use Open from Google Drive above to load the book directly after Google authorization. If Drive is unavailable, download and select the JSON using the fallback below.'),
             h('div',{class:'v2-native-load-actions'},
               h('a',{class:'ws-btn',href:download.getAttribute('href'),target:'_blank',rel:'noopener noreferrer'},'1. Download book'),
               h('button',{type:'button',class:'ws-btn v2-lib-read',disabled:busy,onclick:()=>file.click()},'2. Open downloaded book')),
@@ -244,7 +296,7 @@ window.WSLibrary=(()=>{
           if(chosen.size>80000000)throw Error('Reader file is too large.');
           const d=JSON.parse(await chosen.text());if(!validPrivate(d))throw Error('Choose the Stoma_Library_Clinical_Atlas_Enhanced.reader.json file, not the PDF.');
           if(!authorized())return false;
-          privateData=d;status.textContent='Book ready · private browser session';open(selected,false);return true;
+          privateData=d;cloudSource=false;status.textContent='Book ready · private browser session';open(selected,false);return true;
         }catch(e){if(authorized())status.textContent=e.message||'Could not open reading copy.';return false;}
         finally{busy=false;load.disabled=remember.disabled=reopen.disabled=false;file.value='';}
       }
@@ -284,7 +336,8 @@ window.WSLibrary=(()=>{
         h('div',{class:'v2-native-shell'},
           h('div',{class:'v2-native-toolbar'},h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:showList},I('back'),'All books'),title,
             h('div',{class:'v2-native-actions'},smaller,larger)),
-          h('div',{class:'v2-native-tools'},file,download,load,remember,reopen,forget,status),
+          cloudPanel,
+          h('details',{class:'v2-drive-fallback'},h('summary',null,'Local file fallback'),h('div',{class:'v2-native-tools'},file,download,load,remember,reopen,forget,status)),
           progress,
           h('div',{class:'v2-native-layout'},
             h('aside',{class:'v2-card v2-native-side'},h('h3',null,'Chapters'),search,picker,nav),
@@ -292,7 +345,7 @@ window.WSLibrary=(()=>{
               h('div',{class:'v2-lib-bar'},prev,label,next),
               h('footer',{class:'v2-native-footer'},'Historical reference · 2001 · verify current clinical guidance. ',h('a',{href:privateRef.url,target:'_blank',rel:'noopener noreferrer'},'Original PDF'))))));
       status.textContent=privateData?'Book ready · private browser session':'Select the downloaded book to begin.';
-      open(selected,false);restoreHandle();
+      open(selected,false);initCloud();if(!drive||!drive.config())restoreHandle();
     }
     function showList(){
       if(!list.length){

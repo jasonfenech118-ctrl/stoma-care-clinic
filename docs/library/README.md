@@ -40,3 +40,19 @@ The private atlas now uses a locally imported `stoma-library-native-v1` JSON rea
 The enhanced private reading copy contains the same chapter text with conservatively resampled and lightly sharpened images. No generative redrawing is used. Reading-position bars are approximate, weighted by original source-page counts, and the chapter selector adapts to the available workspace width. The original PDF remains the reference for clinical image interpretation.
 
 The reader downloads the private JSON from Google Drive and opens it locally. An optional personal-device file handle may be remembered via IndexedDB; it contains no book bytes. Shared workstations should not link a file. Logout clears the in-memory book. Supabase is not used for book storage.
+
+## Google Drive connection
+
+The owner-only reader can use Google Identity Services and Google Picker with the `drive.file` scope. The book stays private in Drive. The browser requests the exact enhanced atlas file through the Drive API, renders it in memory, and clears tokens and content on app sign-out. No client secret, refresh token, book bytes or patient records are sent to Supabase or committed to GitHub. Google’s browser SDKs load only in the private reader after configuration. The app does not automatically request permission to unrelated files; the scope technically allows read/write access to files granted to the app, but this implementation only reads the atlas.
+
+### One-time Google Cloud configuration
+1. Open https://console.cloud.google.com/ and create or select a dedicated project (Stoma Roster Library).
+2. Enable Google Drive API and Google Picker API in APIs & Services.
+3. Configure Google Auth Platform: Branding, Audience (External if using a personal Gmail account), and Data Access with `https://www.googleapis.com/auth/drive.file`. If Testing, add the Google account that owns the enhanced atlas as a test user. Follow Google's consent-screen requirements before publishing.
+4. Create an OAuth client of type **Web application**, with authorized JavaScript origin `https://jasonfenech118-ctrl.github.io` (no path and no trailing slash). No redirect URI or client secret is needed for this browser token flow.
+5. Create a browser API key in the same project. Restrict its websites to `https://jasonfenech118-ctrl.github.io/*` and restrict APIs to Google Picker API and Google Drive API. Use a dedicated key; the browser key is public by design.
+6. Copy the OAuth web client ID, restricted browser API key, and numeric Cloud project number. Enter them in **Stoma Library → Read book → Google Drive setup**, or configure the three public fields in `assets/library/drive-config.js` for every device and bump its script version. Never enter a client secret.
+7. Choose **Open from Google Drive**, authorize the Google account, and if requested choose **Select atlas in Drive** and select `Stoma_Library_Clinical_Atlas_Enhanced.reader.json`. The app accepts only the existing atlas file ID; a copy or another file will not work.
+8. Check the chapter text, images, search and progress. On shared workstations, sign out from both Stoma Roster and Google when finished. Do not enable public Drive sharing.
+
+Browser authorization may be needed again after reload, token expiry or on another computer. The current reader fetches the complete enhanced JSON (about 44 MB) into memory; it does not yet support chapter-by-chapter network retrieval or cloud bookmark synchronization. The local-file fallback remains available. Cloud configuration and end-to-end live authorization must be completed and tested by the project owner; the default deployed configuration is intentionally empty.
