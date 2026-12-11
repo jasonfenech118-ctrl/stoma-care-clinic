@@ -42,7 +42,7 @@ html.ws-embed{--navy:#14243D;--teal:#7864C5;}
 <script src="assets/account.js?v=2026.12.11-1008"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.11.21-834"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.11-1010"></script>
+<script src="assets/manual.js?v=2026.12.11-1011"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.10.10-504"/>
 <script src="assets/audit-restore.js?v=2026.10.10-504"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -102,6 +102,8 @@ html.ws-embed{--navy:#14243D;--teal:#7864C5;}
 .clr-enc-vitem:last-child{border-bottom:0}
 .clr-enc-vtext{white-space:pre-wrap;font-size:12.5px;line-height:1.45;color:#173f45;padding:0 4px}
 .clr-enc-vtext.is-old{color:#64748b;text-decoration:line-through;text-decoration-thickness:1.5px}
+.vrv-item>summary{list-style:none}.vrv-item>summary::-webkit-details-marker{display:none}.vrv-item>summary::before{content:'▸';font-size:10px;color:#0d7377}.vrv-item[open]>summary::before{content:'▾'}
+.vrv-note,.vrv-same{font-size:11.5px;color:#5a6b7b;padding:4px 4px 0}
 .pd-rep-sub{font-weight:700;color:#334155;margin-top:5px;font-size:12px}.pd-page .psm-tabs[hidden]{display:none!important}.pd-page .psm-panel[hidden]{display:none!important}@media(max-width:700px){.pd-page .pd-section>section{padding:12px}.pd-patient-details .psm-dgrid{grid-template-columns:repeat(2,minmax(0,1fr))}.pd-page .psm-name{font-size:22px}.pd-history-table{min-width:690px}.pd-home-actions{display:grid;grid-template-columns:1fr}.pd-history-controls{display:grid;grid-template-columns:1fr;gap:12px}.pd-history-controls label{justify-content:space-between}.pd-page .psm-page-bar{margin-bottom:12px}.pd-page .psm-foot-right{flex-wrap:wrap;gap:10px}}
 
 :root{
@@ -4253,7 +4255,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.11-1010';
+const APP_BUILD='2026.12.11-1011';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -22311,20 +22313,30 @@ function encounterVersionsControl(pid,e){
   return `<details class="clr-enc-vers"><summary>All versions <span class="clr-count">${vs.length}</span></summary><div class="clr-enc-vlist">${rows}</div></details>`;
   }catch(e){console.error('encounterVersionsControl failed',e);return '';}
 }
-// The same "All versions" dropdown for a seen follow-up visit's review: when the
-// review has been edited more than once, list every signed version newest-first,
-// each opening that exact version read-only (with its changes from the one before).
+// The versions dropdown for a seen follow-up visit's review, when the review has
+// been edited: only the EARLIER versions are listed (the current one is the
+// review shown above). Each opens as its own dropdown showing what the next
+// version changed in the clinical review — words taken out are crossed through.
 function visitReviewVersionsControl(a){
   try{
     const VR=window.VisitStomaReview;if(!VR||typeof VR.versionsOf!=='function')return '';
     const vs=VR.versionsOf(a);if(!vs||vs.length<2)return '';
-    const aid=jsSafe(String(a.id));
-    const rows=vs.map((v,i)=>({v,i})).reverse().map(({v,i})=>{
-      const when=fmtShortDate(String(v.saved_at||a.appt_date||'').slice(0,10));
+    const plain=t=>String(t==null?'':t).replace(/\{\/?(?:red|orange|green|blue|purple)\}/g,'').replace(/\*\*|__/g,'').replace(/\*([^*\n]+?)\*/g,'$1');
+    const textOf=v=>apptReviewInlineText({stoma_assessment:Array.isArray(v&&v.stomas)?v.stomas:[]},false);
+    const rows=vs.slice(0,-1).map((v,i)=>({v,i})).reverse().map(({v,i})=>{
+      const next=vs[i+1],when=fmtShortDate(String(v.saved_at||a.appt_date||'').slice(0,10));
       const by=v.author_name||v.author_email||'';
-      return `<button type="button" class="clr-enc-vbtn" onclick="openVisitReview('${aid}',{version:${i}})"><span class="clr-enc-v">V${v.version||i+1}</span><span class="clr-enc-vmeta">${htmlSafe(when)}${by?' · '+htmlSafe(by):''}</span></button>`;
+      const before=textOf(v),after=textOf(next);
+      let body;
+      if(plain(before)===plain(after))body='<div class="vrv-same">The clinical review wording was not changed in V'+htmlSafe(String(next.version||i+2))+'.</div>';
+      else{
+        const d=correspondenceWordDiff(before,after,plain);
+        body=d!=null?'<div class="vrv-note">Changed in V'+htmlSafe(String(next.version||i+2))+' — crossed-out words were taken out:</div><div class="clr-enc-vtext"><span class="pd-diff">'+(VR.renderMarkersInHtml?VR.renderMarkersInHtml(d):d)+'</span></div>'
+          :'<div class="clr-enc-vtext is-old">'+htmlSafe(plain(before))+'</div>';
+      }
+      return `<details class="clr-enc-vitem vrv-item"><summary class="clr-enc-vbtn"><span class="clr-enc-v">V${htmlSafe(String(v.version||i+1))}</span><span class="clr-enc-vmeta">${htmlSafe(when)}${by?' · '+htmlSafe(by):''}</span></summary>${body}</details>`;
     }).join('');
-    return `<details class="clr-enc-vers"><summary>All versions <span class="clr-count">${vs.length}</span></summary><div class="clr-enc-vlist">${rows}</div></details>`;
+    return `<details class="clr-enc-vers"><summary>Earlier versions <span class="clr-count">${vs.length-1}</span></summary><div class="clr-enc-vlist">${rows}</div></details>`;
   }catch(e){console.error('visitReviewVersionsControl failed',e);return '';}
 }
 function episodeCategoryHTML(meta,open){

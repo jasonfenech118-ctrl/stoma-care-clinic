@@ -30,7 +30,7 @@ test('multiple versions list newest first and open that exact version',()=>{
   const vs=[{version:1,saved_at:'2026-10-01',author_name:'Nurse A'},
             {version:2,saved_at:'2026-10-03',author_name:'Nurse B'},
             {version:3,saved_at:'2026-10-05',author_name:'Nurse C'}];
-  const c=ctx({window:{JasonEncounters:{versions:()=>vs}}});
+  const c=ctx({window:{JasonEncounters:{versions:()=>vs}},encPlain:t=>String(t==null?'':t)});
   vm.runInContext(fn('encounterVersionsControl'),c);
   const out=c.encounterVersionsControl('p1',{id:'e9',created_at:'2026-10-01'});
   assert.match(out,/All versions/);
@@ -50,21 +50,25 @@ test('a seen visit with one review version shows no versions dropdown',()=>{
   assert.equal(c.visitReviewVersionsControl({id:'a1',appt_date:'2026-10-01'}),'');
 });
 
-test('a seen visit review with several versions lists newest first and opens that exact version',()=>{
-  const vs=[{version:1,saved_at:'2026-10-01',author_name:'Nurse A',stomas:[]},
-            {version:2,saved_at:'2026-10-03',author_name:'Nurse B',stomas:[]},
-            {version:3,saved_at:'2026-10-05',author_name:'Nurse C',stomas:[]}];
-  const c=ctx({window:{VisitStomaReview:{versionsOf:()=>vs}}});
+test('a seen visit review lists only the EARLIER versions, each a dropdown with the words taken out crossed through',()=>{
+  const st=n=>[{uid:'s1',type:'Urostomy',notes:n}];
+  const vs=[{version:1,saved_at:'2026-10-01',author_name:'Nurse A',stomas:st('Stoma pink and new retracted. Trial deep convexity.')},
+            {version:2,saved_at:'2026-10-03',author_name:'Nurse B',stomas:st('Stoma pink and retracted. Trial deep convexity.')},
+            {version:3,saved_at:'2026-10-05',author_name:'Nurse C',stomas:st('Stoma pink and retracted. Trial deep convexity.')}];
+  const c=ctx({window:{VisitStomaReview:{versionsOf:()=>vs,rowsOf:v=>v}}});
+  c.window.VisitStomaReview.renderMarkersInHtml=h=>h;
+  c.VisitStomaReview=c.window.VisitStomaReview; // a browser global, as on window
+  vm.runInContext(fn('apptReviewInlineText'),c);
+  vm.runInContext(fn('correspondenceWordDiff'),c);
   vm.runInContext(fn('visitReviewVersionsControl'),c);
   const out=c.visitReviewVersionsControl({id:'a9',appt_date:'2026-10-01'});
-  assert.match(out,/All versions/);
-  assert.match(out,/class="clr-count">3</);
-  assert.ok(out.indexOf('V3')<out.indexOf('V2'));
-  assert.ok(out.indexOf('V2')<out.indexOf('V1'));
-  // each button opens its own version index (0-based) for the right appointment
-  assert.match(out,/openVisitReview\('a9',\{version:2\}\)/);
-  assert.match(out,/openVisitReview\('a9',\{version:1\}\)/);
-  assert.match(out,/openVisitReview\('a9',\{version:0\}\)/);
+  assert.match(out,/Earlier versions <span class="clr-count">2</);
+  assert.ok(!/>V3</.test(out),'the current version is not listed');
+  assert.ok(out.indexOf('>V2<')<out.indexOf('>V1<'),'newest first');
+  assert.ok(!/openVisitReview/.test(out),'earlier versions open as dropdowns, not buttons');
+  assert.match(out,/<details class="clr-enc-vitem vrv-item"><summary[^>]*>.*V1/);
+  assert.match(out,/<span class="jenc-deleted">new<\/span>/,'V1: the word taken out in V2 is crossed through');
+  assert.match(out,/wording was not changed in V3/,'V2 → V3 had no wording change');
 });
 
 test('openVisitReview honours a passed version index instead of defaulting to the latest',()=>{
