@@ -38,3 +38,5 @@ The owner-only private reference section links to an access-controlled Google Dr
 The private atlas now uses a locally imported `stoma-library-native-v1` JSON reading copy. It is not stored in the repository or database, and it remains only in browser memory until reload. The original PDF is linked separately. Reflowed text and extracted figures should be checked against the original where clinical details or table layout matter.
 
 The enhanced private reading copy contains the same chapter text with conservatively resampled and lightly sharpened images. No generative redrawing is used. Reading-position bars are approximate, weighted by original source-page counts, and the chapter selector adapts to the available workspace width. The original PDF remains the reference for clinical image interpretation.
+
+The reader downloads the private JSON from Google Drive and opens it locally. An optional personal-device file handle may be remembered via IndexedDB; it contains no book bytes. Shared workstations should not link a file. Logout clears the in-memory book. Supabase is not used for book storage.

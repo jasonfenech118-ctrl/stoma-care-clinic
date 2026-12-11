@@ -113,6 +113,7 @@
     if(lockedFor===reason)return;
     lockedFor=reason;
     try{WSData.wipe();}catch(e){}
+    try{window.WSLibrary&&WSLibrary.wipe();}catch(e){}
     pageCache.clear();stack.length=0;current=null;user=null;palIndex=null;
     closeOverlays();try{if($('v2-palette').open)$('v2-palette').close();if($('v2-confirm').open)$('v2-confirm').close();}catch(e){}
     areaOpen=null;lastActiveArea=null;$('v2-nav').replaceChildren();$('workspace').replaceChildren();status('');$('ws-data-note').replaceChildren();$('v2-crumbs').textContent='';$('v2-results').replaceChildren();

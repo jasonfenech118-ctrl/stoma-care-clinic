@@ -27,7 +27,23 @@ window.WSLibrary=(()=>{
   }
   const chapterUrl=(b,c)=>ROOT+b.id+'/'+c.file;
   // Private book content is imported from a local file and held in memory only.
-  let privateData=null;
+  let privateData=null,privateEpoch=0;
+  // Store only an optional local file handle, never the book contents or a Drive token.
+  // This is explicitly opt-in for personal devices; shared workstations use memory only.
+  const readerHandleKey='clinical-atlas-file-v1';
+  async function handleStore(mode,value){
+    const db=await new Promise((resolve,reject)=>{
+      const req=indexedDB.open('stoma-library-local-handles',1);
+      req.onupgradeneeded=()=>req.result.createObjectStore('handles');
+      req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
+    });
+    try{return await new Promise((resolve,reject)=>{
+      const tx=db.transaction('handles',mode==='get'?'readonly':'readwrite'),s=tx.objectStore('handles');
+      const req=mode==='get'?s.get(readerHandleKey):mode==='put'?s.put(value,readerHandleKey):s.delete(readerHandleKey);
+      tx.oncomplete=()=>resolve(req.result);tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);
+    });}finally{db.close();}
+  }
+  function wipe(){privateData=null;privateEpoch++;}
   const privateChapters=[
     ['foreword','Foreword'],['ack','Acknowledgements'],['intro','Introduction'],['history','An historical note'],
     ['ch1','1. Intestinal and urological stomas: surgical aspects'],
@@ -111,15 +127,22 @@ window.WSLibrary=(()=>{
     }
     function showPrivate(){
       if(!privateVisible()){showList();return;}
-      let selected=4,fontOffset=0;
+      let selected=4,fontOffset=0,busy=false,storedHandle=null;
+      const epoch=privateEpoch,authorized=()=>privateVisible()&&epoch===privateEpoch;
       const title=h('h2',{class:'v2-native-title'},privateRef.title);
       const nav=h('nav',{class:'v2-native-nav','aria-label':'Book chapters'});
       const article=h('article',{class:'v2-card v2-native-article','aria-label':'Chapter text'});
       const search=h('input',{type:'search',class:'v2-lib-q',placeholder:'Search chapters or book text…','aria-label':'Search book'});
       const status=h('p',{class:'ws-note',role:'status'});
       const file=h('input',{type:'file',accept:'.json,application/json',hidden:true,'aria-label':'Choose private reader file'});
-      const load=h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:()=>file.click()},'Open reader file');
-      const download=h('a',{class:'ws-btn ws-btn-sm',href:'https://drive.google.com/file/d/1b8GzoC21pKmE7aXpGJDoH7vfnKW9O_KV/view',target:'_blank',rel:'noopener noreferrer'},'Get enhanced reader file');
+      const load=h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:()=>file.click()},'Select downloaded file');
+      const remember=h('button',{type:'button',class:'ws-btn ws-btn-sm',hidden:!window.showOpenFilePicker,onclick:chooseRemembered},'Link file on personal device');
+      const reopen=h('button',{type:'button',class:'ws-btn ws-btn-sm',hidden:true,onclick:openRemembered},'Reopen linked file');
+      const forget=h('button',{type:'button',class:'ws-btn ws-btn-sm',hidden:true,onclick:async()=>{
+        try{await handleStore('delete');storedHandle=null;reopen.hidden=forget.hidden=true;status.textContent='File shortcut removed.';}
+        catch(e){status.textContent='Could not remove shortcut. Clear this site’s browser data.';}
+      }},'Forget file shortcut');
+      const download=h('a',{class:'ws-btn ws-btn-sm',href:'https://drive.google.com/uc?export=download&id=1b8GzoC21pKmE7aXpGJDoH7vfnKW9O_KV',target:'_blank',rel:'noopener noreferrer'},'Download book file');
       const prev=h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:()=>open(selected-1,true)},I('chevronLeft'),'Previous');
       const next=h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:()=>open(selected+1,true)},'Next',I('chevronRight'));
       const label=h('span',{class:'v2-lib-meta','aria-live':'polite'});
@@ -185,15 +208,19 @@ window.WSLibrary=(()=>{
       }
       function open(i,scroll){
         selected=Math.max(0,Math.min(privateChapters.length-1,i));
-        prev.disabled=selected===0;next.disabled=selected===privateChapters.length-1;
+        prev.disabled=!privateData||selected===0;next.disabled=!privateData||selected===privateChapters.length-1;
         label.textContent=(selected+1)+' / '+privateChapters.length;
         renderNav();
         const c=privateChapters[selected],q=search.value.trim().toLowerCase();
         const heading=h('h1',null,c[1]);
         if(!privateData){
           article.replaceChildren(heading,h('div',{class:'v2-native-empty'},
-            h('h3',null,'Open your private reading copy'),
-            h('p',null,'Download the enhanced reader file and select it using Open reader file. The book will then appear as flowing text and figures, not PDF pages. It stays in this browser session and is not uploaded to the app.')));
+            h('h3',null,'Load book'),
+            h('p',null,'Download the private reading copy from Google Drive, then select the downloaded JSON file. The chapter text, images and progress will appear here. No book data is sent to Supabase.'),
+            h('div',{class:'v2-native-load-actions'},
+              h('a',{class:'ws-btn',href:download.getAttribute('href'),target:'_blank',rel:'noopener noreferrer'},'1. Download book'),
+              h('button',{type:'button',class:'ws-btn v2-lib-read',disabled:busy,onclick:()=>file.click()},'2. Open downloaded book')),
+            h('p',{class:'ws-note'},'On shared clinic computers, use these two buttons. On a personal computer, you can optionally link the downloaded file for easier reopening.')));
         }else{
           const data=privateData.chapters[selected],nodes=[heading];
           for(const page of data.pages){
@@ -210,31 +237,62 @@ window.WSLibrary=(()=>{
         if(scroll)article.scrollIntoView({block:'start',behavior:'auto'});
         refreshReadingProgress();
       }
-      file.addEventListener('change',async()=>{
-        const chosen=file.files&&file.files[0];if(!chosen)return;
-        status.textContent='Opening reading copy…';load.disabled=true;
+      async function loadCopy(chosen){
+        if(!chosen||busy||!authorized())return false;
+        busy=true;status.textContent='Opening reading copy…';load.disabled=remember.disabled=reopen.disabled=true;
         try{
           if(chosen.size>80000000)throw Error('Reader file is too large.');
-          const d=JSON.parse(await chosen.text());if(!validPrivate(d))throw Error('Choose the Stoma Library reader JSON file.');
-          if(!privateVisible())return;
-          privateData=d;status.textContent='Reader loaded for this session.';open(selected,false);
-        }catch(e){status.textContent=e.message||'Could not open reading copy.';}
-        finally{load.disabled=false;file.value='';}
-      });
+          const d=JSON.parse(await chosen.text());if(!validPrivate(d))throw Error('Choose the Stoma_Library_Clinical_Atlas_Enhanced.reader.json file, not the PDF.');
+          if(!authorized())return false;
+          privateData=d;status.textContent='Book ready · private browser session';open(selected,false);return true;
+        }catch(e){if(authorized())status.textContent=e.message||'Could not open reading copy.';return false;}
+        finally{busy=false;load.disabled=remember.disabled=reopen.disabled=false;file.value='';}
+      }
+      async function chooseRemembered(){
+        if(!authorized()||busy||!window.showOpenFilePicker)return;
+        if(!window.confirm('Only use this on your personal device. Remember a shortcut to the downloaded book file? The book itself is not copied into browser storage.'))return;
+        try{
+          const [handle]=await window.showOpenFilePicker({multiple:false,types:[{description:'Stoma Library reader file',accept:{'application/json':['.json']}}]});
+          if(!handle||!authorized())return;
+          if(await loadCopy(await handle.getFile())&&authorized()){
+            storedHandle=handle;await handleStore('put',handle);
+            if(authorized()){reopen.hidden=forget.hidden=false;status.textContent='Book ready · local file shortcut linked';}
+          }
+        }catch(e){if(authorized()&&e.name!=='AbortError')status.textContent='Could not link file. Use Select downloaded file instead.';}
+      }
+      async function openRemembered(){
+        if(!storedHandle||!authorized()||busy)return;
+        try{
+          const permission=await storedHandle.requestPermission({mode:'read'});
+          if(permission!=='granted')throw Error('Permission not granted');
+          await loadCopy(await storedHandle.getFile());
+        }catch(e){if(authorized())status.textContent='Linked file unavailable. Select the downloaded JSON file again.';}
+      }
+      async function restoreHandle(){
+        if(!window.showOpenFilePicker||!window.indexedDB||!authorized())return;
+        try{
+          const handle=await handleStore('get');if(!handle||!authorized())return;
+          storedHandle=handle;reopen.hidden=forget.hidden=false;
+          if(!privateData&&!busy&&await handle.queryPermission({mode:'read'})==='granted'&&authorized()){
+            await loadCopy(await handle.getFile());
+          }else if(!privateData&&!busy){status.textContent='Linked file found. Select Reopen linked file to allow access.';}
+        }catch(e){/* unsupported or cleared local storage; ordinary file selection still works */}
+      }
+      file.addEventListener('change',()=>loadCopy(file.files&&file.files[0]));
       search.addEventListener('input',()=>{renderNav();if(privateData)open(selected,false);});
       root.replaceChildren(
         h('div',{class:'v2-native-shell'},
           h('div',{class:'v2-native-toolbar'},h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:showList},I('back'),'All books'),title,
             h('div',{class:'v2-native-actions'},smaller,larger)),
-          h('div',{class:'v2-native-tools'},file,download,load,status),
+          h('div',{class:'v2-native-tools'},file,download,load,remember,reopen,forget,status),
           progress,
           h('div',{class:'v2-native-layout'},
             h('aside',{class:'v2-card v2-native-side'},h('h3',null,'Chapters'),search,picker,nav),
             h('div',{class:'v2-native-content'},article,
               h('div',{class:'v2-lib-bar'},prev,label,next),
               h('footer',{class:'v2-native-footer'},'Historical reference · 2001 · verify current clinical guidance. ',h('a',{href:privateRef.url,target:'_blank',rel:'noopener noreferrer'},'Original PDF'))))));
-      status.textContent=privateData?'Reader loaded for this session.':'Private reader file required once per browser session.';
-      open(selected,false);
+      status.textContent=privateData?'Book ready · private browser session':'Select the downloaded book to begin.';
+      open(selected,false);restoreHandle();
     }
     function showList(){
       if(!list.length){
@@ -325,5 +383,5 @@ window.WSLibrary=(()=>{
     if(pre)showBook(pre,params.ch);else showList();
     return {el:root};
   }
-  return {view,allowed,books,readingProgress};
+  return {view,allowed,books,readingProgress,wipe};
 })();
