@@ -376,3 +376,10 @@ dialog.v2-palette[open]{animation:v2-pop var(--t-drawer) var(--ease)}
 .v2-embed{margin-top:var(--s2);overflow:hidden}
 .v2-embed-frame{display:block;width:100%;height:calc(100vh - 190px);min-height:560px;border:0;background:#F5F7FB}
 @media(max-width:760px){.v2-embed-frame{height:calc(100vh - 230px)}}
+/* Side menu buttons take their area's colour (the coloured line beside its
+   pages) when pressed: the open area, the page you are on, and a press/hover. */
+.v2-nav .v2-area-group{--area-solid:color-mix(in srgb,var(--area-color),#000 22%)}
+.v2-nav .v2-area-tab[aria-expanded="true"]:not([aria-current]){background:color-mix(in srgb,var(--area-color) 45%,var(--nav))}
+.v2-nav .v2-area-choice[aria-current="page"],:root[data-theme="dark"] .v2-nav .v2-area-choice[aria-current="page"]{background:var(--area-solid);color:#fff;box-shadow:inset 3px 0 0 #fff}
+.v2-nav :is(.v2-area-tab,.v2-area-choice):not([aria-current]):hover{background:color-mix(in srgb,var(--area-color) 28%,var(--nav))}
+.v2-nav :is(.v2-area-tab,.v2-area-choice):active{background:var(--area-solid);color:#fff}
