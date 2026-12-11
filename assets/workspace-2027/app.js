@@ -90,6 +90,7 @@
   const currentUrl=hash=>'../index.html?stay=1'+(hash?'#'+hash:'');
   const classicUrl=tab=>currentUrl(tab?'tab='+tab:'');
   function returnToCurrent(){
+    if(RV&&RV.launched())return;
     const go=()=>{location.href='../index.html?stay=1';};
     if(!user||!RV){go();return;}
     RV.write(user.id,{version:'current'});
@@ -164,6 +165,8 @@
     applyTheme(localTheme());
     applyMotion();
     try{$('v2-side-tag').textContent=RV.launched()?'':'Preview';}catch(e){}
+    // Official from the launch: no way back to the current version.
+    try{$('ws-return').hidden=RV.launched();}catch(e){}
     buildNav();
     setCollapsed(!phone.matches&&localGet('sr2027-collapsed:'+u.id)==='1',false);
     dataNote();

@@ -702,7 +702,7 @@ function startServer(){
     await ctx.close();
   });
   await test('current version: Jason gets the switch; it remembers 2027 and opens it',async()=>{
-    const {page,ctx}=await newPage();await page.goto(CURRENT+'?stay=1');
+    const {page,ctx}=await newPage({at:BEFORE_LAUNCH});await page.goto(CURRENT+'?stay=1');
     await page.waitForFunction(()=>!!document.getElementById('roster-2027-switch'),null,{timeout:15000});
     await page.evaluate(()=>document.getElementById('roster-2027-switch').click());
     await page.waitForURL(/workspace-2027\.html/,{timeout:8000});await page.waitForSelector('#v2-h1');
@@ -746,14 +746,17 @@ function startServer(){
     assert(/Stoma Roster 2027/.test(t)&&!/Stoma Roster 2027 preview|Research workspace/.test(t),'public 2027 Help only');
     await ctx.close();
   });
-  await test('launch: a nurse who returns to the current version stays there, and can switch back from Profile',async()=>{
-    const {page,ctx}=await newPage({user:OTHER,at:AFTER_LAUNCH});await page.goto(CURRENT);await page.waitForURL(/workspace-2027\.html/,{timeout:15000});
-    await page.waitForSelector('#ws-return');await page.click('#ws-return');await page.waitForURL(/index\.html\?stay=1/,{timeout:8000});
-    await page.goto(CURRENT);await appShown(page);await page.waitForTimeout(1500);
-    assert(!/workspace-2027/.test(page.url()),'stays on the current version');
-    await page.waitForSelector('#roster-2027-switch',{state:'attached',timeout:8000});
-    await page.evaluate(()=>document.getElementById('roster-2027-switch').click());
-    await page.waitForURL(/workspace-2027\.html/,{timeout:8000});await page.waitForSelector('#v2-h1');await ctx.close();
+  await test('launch: 2027 is official — no Return button, and an earlier "current" choice does not hold anyone back',async()=>{
+    for(const user of [OTHER,JASON]){
+      const {page,ctx}=await newPage({user,at:AFTER_LAUNCH,storage:{['sr2027-pref:'+user.id]:JSON.stringify({version:'current',at:Date.parse(AFTER_LAUNCH)})}});
+      await page.goto(CURRENT);await page.waitForURL(/workspace-2027\.html/,{timeout:15000});await page.waitForSelector('#v2-h1');
+      assert(await page.isHidden('#ws-return'),'no Return button in the side menu');
+      await go(page,'admin');
+      assert(!/Return to the current version/.test(await page.textContent('#workspace')),'no Return button on Administration');
+      await ctx.close();
+    }
+    const {page,ctx}=await newPage({at:BEFORE_LAUNCH});await openWs(page);
+    assert(await page.isVisible('#ws-return'),'Return button still there before launch');await ctx.close();
   });
   await test('launch: a page left open over 00:01 offers 2027 without jumping away',async()=>{
     const launch=Date.UTC(2026,11,31,23,1,0);
