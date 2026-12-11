@@ -208,6 +208,13 @@
     currentUrl,classic:classicUrl,
     get isAdmin(){return isAdminUser(user);},
     user:()=>user||{},
+    libraryToken:async()=>{
+      if(!user||!RV.isOwner(user)||!SB)throw Error('Library access restricted.');
+      const currentId=user.id;
+      const {data,error}=await SB.auth.getSession();
+      if(error||!data?.session?.access_token||data.session.user?.id!==currentId||user?.id!==currentId)throw Error('Sign in again to open the library.');
+      return data.session.access_token;
+    },
     recent:()=>user?listGet('sr2027-recent:'+user.id).slice(0,5):[],
     addRecent:pid=>{if(!user)return;const k='sr2027-recent:'+user.id;localSet(k,JSON.stringify([String(pid)].concat(listGet(k).filter(x=>x!==String(pid))).slice(0,5)));},
     favourites:()=>user?listGet('sr2027-fav:'+user.id):[],

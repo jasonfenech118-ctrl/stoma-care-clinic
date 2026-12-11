@@ -56,3 +56,15 @@ The owner-only reader can use Google Identity Services and Google Picker with th
 8. Check the chapter text, images, search and progress. On shared workstations, sign out from both Stoma Roster and Google when finished. Do not enable public Drive sharing.
 
 Browser authorization may be needed again after reload, token expiry or on another computer. The current reader fetches the complete enhanced JSON (about 44 MB) into memory; it does not yet support chapter-by-chapter network retrieval or cloud bookmark synchronization. The local-file fallback remains available. Cloud configuration and end-to-end live authorization must be completed and tested by the project owner; the default deployed configuration is intentionally empty.
+
+## Private Cloudflare R2 connection
+
+Deployment files are in `cloudflare-library/`. Keep the R2 bucket private (no r2.dev public URL or public custom domain). The Worker checks the existing Stoma Roster token against the fixed Supabase Auth user endpoint, then permits only the owner's verified account to GET the fixed book object. No patient database access, service-role key, or textbook bytes in GitHub or Supabase. Responses are not cached.
+
+1. Sign in at https://dash.cloudflare.com/ and enable R2 object storage (billing setup may be required). Create the private bucket `stoma-library-private`.
+2. Download the private enhanced reader JSON from Google Drive. Rename it `clinical-atlas.reader.json` and upload to the bucket using R2's dashboard. Verify the object size is about 44 MB.
+3. Create a Worker named `stoma-library-private` using `cloudflare-library/worker.mjs`, either via dashboard or Wrangler. Bind R2 as `ATLAS` to the private bucket. Set Worker secret `SUPABASE_PUBLIC_KEY` to the existing app's Supabase publishable/anon key, never a service-role key. For CLI deployment, run `npx wrangler login`, `npx wrangler secret put SUPABASE_PUBLIC_KEY` and `npx wrangler deploy` in the cloudflare-library directory.
+4. Only after confirming the Worker is owned by the account and deployed with the reviewed code, set `assets/library/r2-config.js` endpoint to its exact HTTPS workers.dev URL ending in /atlas, then bump its script version. Never accept an arbitrary user-entered token destination.
+5. Verify unauthenticated, invalid-token and non-owner requests cannot retrieve the object. Sign in as owner and verify native text, images and progress. Google Drive and local file loading remain fallbacks.
+
+Deployment and real network tests remain pending. The entire enhanced JSON loads into memory; chapter-specific transfer is not implemented.

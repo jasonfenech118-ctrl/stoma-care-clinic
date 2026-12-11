@@ -43,7 +43,13 @@ window.WSLibrary=(()=>{
       tx.oncomplete=()=>resolve(req.result);tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);
     });}finally{db.close();}
   }
-  function wipe(){privateData=null;privateEpoch++;if(window.StomaDriveReader)StomaDriveReader.wipe();}
+  let r2Request=null;
+  function wipe(){privateData=null;privateEpoch++;if(r2Request)r2Request.abort();r2Request=null;if(window.StomaDriveReader)StomaDriveReader.wipe();}
+  function r2Endpoint(){
+    const raw=window.StomaR2Config&&window.StomaR2Config.endpoint;
+    if(!raw)return null;
+    try{const u=new URL(raw);return u.protocol==='https:'&&u.hostname.endsWith('.workers.dev')&&u.pathname==='/atlas'&&!u.username&&!u.password&&!u.search&&!u.hash&&!u.port?u.href:null;}catch(_){return null;}
+  }
   const privateChapters=[
     ['foreword','Foreword'],['ack','Acknowledgements'],['intro','Introduction'],['history','An historical note'],
     ['ch1','1. Intestinal and urological stomas: surgical aspects'],
@@ -130,6 +136,7 @@ window.WSLibrary=(()=>{
       let selected=4,fontOffset=0,busy=false,storedHandle=null;
       const epoch=privateEpoch,authorized=()=>privateVisible()&&epoch===privateEpoch;
       const drive=window.StomaDriveReader;
+      const r2=r2Endpoint();
       let cloudBusy=false,cloudReady=false,cloudSource=false;
       const title=h('h2',{class:'v2-native-title'},privateRef.title);
       const nav=h('nav',{class:'v2-native-nav','aria-label':'Book chapters'});
@@ -193,6 +200,25 @@ window.WSLibrary=(()=>{
         catch(e){if(authorized())cloudStatus.textContent=e.message;}
         finally{cloudBusy=false;if(authorized()){cloudConnect.disabled=!cloudReady;cloudPick.disabled=false;}}
       }
+      const r2Status=h('p',{class:'ws-note',role:'status'},r2?'Private library ready.':'Cloudflare library setup is pending. Local file reading remains available.');
+      const r2Open=h('button',{type:'button',class:'ws-btn v2-lib-read',disabled:!r2,onclick:openR2},'Open private cloud book');
+      async function openR2(){
+        if(!r2||!authorized()||cloudBusy||busy||r2Request)return;
+        cloudBusy=true;r2Open.disabled=true;r2Status.textContent='Loading private cloud book…';
+        const controller=new AbortController();r2Request=controller;
+        const timer=setTimeout(()=>controller.abort(),120000);
+        try{
+          const access=await ctx.libraryToken();if(!authorized())return;
+          const response=await fetch(r2,{headers:{Authorization:'Bearer '+access},cache:'no-store',credentials:'omit',redirect:'error',signal:controller.signal});
+          if(!authorized())return;
+          if(!response.ok)throw Error(response.status===404?'The private book has not been uploaded yet.':response.status===401||response.status===403?'Sign in again or check library access.':'Private cloud library is unavailable.');
+          const size=Number(response.headers.get('content-length')||0);if(size>80000000)throw Error('Book file is too large.');
+          const blob=await response.blob();if(!authorized())return;
+          if(await loadCopy(blob)&&authorized()){r2Status.textContent='Book loaded from private Cloudflare storage.';}
+        }catch(e){if(authorized())r2Status.textContent=(e.name==='AbortError'?'Cloud loading timed out.':e.message)+' Use the local file fallback if needed.';}
+        finally{clearTimeout(timer);if(r2Request===controller)r2Request=null;cloudBusy=false;if(authorized())r2Open.disabled=false;}
+      }
+      const r2Panel=h('section',{class:'v2-card v2-drive-panel','aria-label':'Private Cloudflare library'},h('div',{class:'v2-drive-row'},r2Open),r2Status);
       const cloudPanel=h('section',{class:'v2-card v2-drive-panel','aria-label':'Private Google Drive connection'},
         h('div',{class:'v2-drive-row'},cloudConnect,cloudPick,cloudDisconnect),cloudStatus,setup);
       const prev=h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:()=>open(selected-1,true)},I('chevronLeft'),'Previous');
@@ -268,7 +294,7 @@ window.WSLibrary=(()=>{
         if(!privateData){
           article.replaceChildren(heading,h('div',{class:'v2-native-empty'},
             h('h3',null,'Load book'),
-            h('p',null,'Use Open from Google Drive above to load the book directly after Google authorization. If Drive is unavailable, download and select the JSON using the fallback below.'),
+            h('p',null,'The private cloud reader loads the book when configured. Until then, download and select the JSON using the fallback below.'),
             h('div',{class:'v2-native-load-actions'},
               h('a',{class:'ws-btn',href:download.getAttribute('href'),target:'_blank',rel:'noopener noreferrer'},'1. Download book'),
               h('button',{type:'button',class:'ws-btn v2-lib-read',disabled:busy,onclick:()=>file.click()},'2. Open downloaded book')),
@@ -336,7 +362,8 @@ window.WSLibrary=(()=>{
         h('div',{class:'v2-native-shell'},
           h('div',{class:'v2-native-toolbar'},h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:showList},I('back'),'All books'),title,
             h('div',{class:'v2-native-actions'},smaller,larger)),
-          cloudPanel,
+          r2Panel,
+          h('details',{class:'v2-drive-fallback'},h('summary',null,'Alternative Google Drive connection'),cloudPanel),
           h('details',{class:'v2-drive-fallback'},h('summary',null,'Local file fallback'),h('div',{class:'v2-native-tools'},file,download,load,remember,reopen,forget,status)),
           progress,
           h('div',{class:'v2-native-layout'},
@@ -345,7 +372,7 @@ window.WSLibrary=(()=>{
               h('div',{class:'v2-lib-bar'},prev,label,next),
               h('footer',{class:'v2-native-footer'},'Historical reference · 2001 · verify current clinical guidance. ',h('a',{href:privateRef.url,target:'_blank',rel:'noopener noreferrer'},'Original PDF'))))));
       status.textContent=privateData?'Book ready · private browser session':'Select the downloaded book to begin.';
-      open(selected,false);initCloud();if(!drive||!drive.config())restoreHandle();
+      open(selected,false);if(r2){if(!privateData)openR2();}else{initCloud();if(!drive||!drive.config())restoreHandle();}
     }
     function showList(){
       if(!list.length){
