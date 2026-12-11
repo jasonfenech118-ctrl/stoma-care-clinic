@@ -34,3 +34,5 @@ whose rights are incomplete. Never put patient information in a book.
 
 ## Restricted external references
 The owner-only private reference section links to an access-controlled Google Drive PDF; no PDF bytes are committed to this public repository. Drive independently enforces permissions. Do not enable public link sharing or distribute the file to staff unless the licence permits it. The public catalogue rights checks above remain unchanged.
+
+The private atlas now uses a locally imported `stoma-library-native-v1` JSON reading copy. It is not stored in the repository or database, and it remains only in browser memory until reload. The original PDF is linked separately. Reflowed text and extracted figures should be checked against the original where clinical details or table layout matter.

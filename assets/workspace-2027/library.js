@@ -26,6 +26,28 @@ window.WSLibrary=(()=>{
     return all.filter(allowed);
   }
   const chapterUrl=(b,c)=>ROOT+b.id+'/'+c.file;
+  // Private book content is imported from a local file and held in memory only.
+  let privateData=null;
+  const privateChapters=[
+    ['foreword','Foreword'],['ack','Acknowledgements'],['intro','Introduction'],['history','An historical note'],
+    ['ch1','1. Intestinal and urological stomas: surgical aspects'],
+    ['ch2','2. Stoma appliances and the specialist nurse'],
+    ['ch3','3. Irritant reactions and allergy (Dermatitis)'],
+    ['ch4','4. Infections'],
+    ['ch5','5. Pre-existing and coincident skin disease'],
+    ['ch6','6. Skin problems related to the primary abdominal disease'],
+    ['a1','Appendix 1. Glossary'],['a2','Appendix 2. Stoma appliance terminology'],
+    ['a3','Appendix 3. Skin physiology and response to injury'],
+    ['a4','Appendix 4. Topical corticosteroid treatments for peristomal rashes'],
+    ['a5','Appendix 5. Diagnostic guide'],['reading','Further reading'],['index','Index']
+  ];
+  function validPrivate(d){
+    return !!(d&&d.format==='stoma-library-native-v1'&&Array.isArray(d.chapters)&&d.chapters.length===privateChapters.length
+      &&d.chapters.every((c,i)=>c.id===privateChapters[i][0]&&Array.isArray(c.pages)&&c.pages.length
+        &&c.pages.every(p=>Number.isInteger(p.page)&&Array.isArray(p.blocks)&&p.blocks.every(b=>
+          b&&(['text','heading','caption'].includes(b.kind)&&typeof b.text==='string'||
+          ['figure','source'].includes(b.kind)&&typeof b.jpeg==='string'&&b.jpeg.length<4000000&&/^[A-Za-z0-9+/]+={0,2}$/.test(b.jpeg))))));
+  }
   const textCache=new Map();
   async function chapterText(b,c){
     const k=b.id+'/'+c.id;
@@ -69,15 +91,88 @@ window.WSLibrary=(()=>{
     }
     function showPrivate(){
       if(!privateVisible()){showList();return;}
+      let selected=4,font=17;
+      const title=h('h2',{class:'v2-native-title'},privateRef.title);
+      const nav=h('nav',{class:'v2-native-nav','aria-label':'Book chapters'});
+      const article=h('article',{class:'v2-card v2-native-article','aria-label':'Chapter text'});
+      const search=h('input',{type:'search',class:'v2-lib-q',placeholder:'Search chapters or book text…','aria-label':'Search book'});
+      const status=h('p',{class:'ws-note',role:'status'});
+      const file=h('input',{type:'file',accept:'.json,application/json',hidden:true,'aria-label':'Choose private reader file'});
+      const load=h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:()=>file.click()},'Open reader file');
+      const download=h('a',{class:'ws-btn ws-btn-sm',href:'https://drive.google.com/file/d/1YmdHdNEPiLVOpI1-4qd7GjoBMCkwMFcR/view',target:'_blank',rel:'noopener noreferrer'},'Get reader file');
+      const prev=h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:()=>open(selected-1,true)},I('chevronLeft'),'Previous');
+      const next=h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:()=>open(selected+1,true)},'Next',I('chevronRight'));
+      const label=h('span',{class:'v2-lib-meta','aria-live':'polite'});
+      function resize(delta){font=Math.max(14,Math.min(24,font+delta));article.style.setProperty('--reading-font',font+'px');}
+      const smaller=h('button',{type:'button',class:'ws-btn ws-btn-sm','aria-label':'Decrease reading text size',onclick:()=>resize(-1)},'A−');
+      const larger=h('button',{type:'button',class:'ws-btn ws-btn-sm','aria-label':'Increase reading text size',onclick:()=>resize(1)},'A+');
+      const links=privateChapters.map((c,i)=>h('button',{type:'button',class:'v2-lib-link',onclick:()=>open(i,true)},c[1]));
+      function renderNav(){
+        const q=search.value.trim().toLowerCase();
+        nav.replaceChildren(...links.map((b,i)=>{
+          const c=privateChapters[i],data=privateData&&privateData.chapters[i];
+          const hit=!q||c[1].toLowerCase().includes(q)||data&&data.pages.some(p=>p.blocks.some(x=>x.text&&x.text.toLowerCase().includes(q)));
+          if(!hit)return null;
+          if(i===selected)b.setAttribute('aria-current','true');else b.removeAttribute('aria-current');
+          return b;
+        }).filter(Boolean));
+        if(!nav.children.length)nav.append(h('p',{class:'ws-note'},'No matching chapters.'));
+      }
+      function textWithMatch(tag,value,q){
+        if(!q)return h(tag,null,value);
+        const low=value.toLowerCase(),parts=[];let at=0,pos;
+        while((pos=low.indexOf(q,at))!==-1){parts.push(value.slice(at,pos),h('mark',null,value.slice(pos,pos+q.length)));at=pos+q.length;}
+        parts.push(value.slice(at));return h(tag,null,...parts);
+      }
+      function open(i,scroll){
+        selected=Math.max(0,Math.min(privateChapters.length-1,i));
+        prev.disabled=selected===0;next.disabled=selected===privateChapters.length-1;
+        label.textContent=(selected+1)+' / '+privateChapters.length;
+        renderNav();
+        const c=privateChapters[selected],q=search.value.trim().toLowerCase();
+        const heading=h('h1',null,c[1]);
+        if(!privateData){
+          article.replaceChildren(heading,h('div',{class:'v2-native-empty'},
+            h('h3',null,'Open your private reading copy'),
+            h('p',null,'Download the reader file and select it using Open reader file. The book will then appear as flowing text and figures, not PDF pages. It stays in this browser session and is not uploaded to the app.')));
+        }else{
+          const data=privateData.chapters[selected],nodes=[heading];
+          for(const page of data.pages){
+            for(const b of page.blocks){
+              if(b.kind==='figure'||b.kind==='source'){
+                const img=h('img',{src:'data:image/jpeg;base64,'+b.jpeg,alt:'Source figure, reader page '+page.page,loading:'lazy',decoding:'async'});
+                nodes.push(b.kind==='source'?h('details',{class:'v2-native-source'},h('summary',null,'View original table or diagram · reader page '+page.page),img):h('figure',null,img));
+              }else nodes.push(textWithMatch(b.kind==='heading'?'h2':b.kind==='caption'?'figcaption':'p',b.text,q));
+            }
+          }
+          article.replaceChildren(...nodes);
+        }
+        article.style.setProperty('--reading-font',font+'px');
+        if(scroll)article.scrollIntoView({block:'start',behavior:'auto'});
+      }
+      file.addEventListener('change',async()=>{
+        const chosen=file.files&&file.files[0];if(!chosen)return;
+        status.textContent='Opening reading copy…';load.disabled=true;
+        try{
+          if(chosen.size>40000000)throw Error('Reader file is too large.');
+          const d=JSON.parse(await chosen.text());if(!validPrivate(d))throw Error('Choose the Stoma Library reader JSON file.');
+          if(!privateVisible())return;
+          privateData=d;status.textContent='Reader loaded for this session.';open(selected,false);
+        }catch(e){status.textContent=e.message||'Could not open reading copy.';}
+        finally{load.disabled=false;file.value='';}
+      });
+      search.addEventListener('input',()=>{renderNav();if(privateData)open(selected,false);});
       root.replaceChildren(
-        h('div',{class:'ws-panel-nav'},h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:showList},I('back'),'All books')),
-        h('section',{class:'v2-card'},
-          h('h2',null,privateRef.title),h('p',{class:'v2-lib-meta'},privateRef.meta),
-          h('p',{class:'ws-note'},'Historical reference, first published in 2001. Check current clinical guidance before applying recommendations. Copyright remains with the rights holder.'),
-          h('p',{class:'ws-note'},'Sign in to the authorized Google account. If the embedded viewer is blocked or lacks a search or zoom control, open the secure PDF in a new tab. Do not share without the appropriate licence.'),
-          h('a',{class:'ws-btn',href:privateRef.url,target:'_blank',rel:'noopener noreferrer'},'Open secure PDF in Google Drive')),
-        h('section',{class:'v2-card v2-lib-reader',style:'margin-top:12px','aria-label':'Private PDF reader'},
-          h('iframe',{class:'v2-lib-frame',src:privateRef.preview,title:privateRef.title,referrerpolicy:'no-referrer',allowfullscreen:true})));
+        h('div',{class:'v2-native-toolbar'},h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:showList},I('back'),'All books'),title,
+          h('div',{class:'v2-native-actions'},smaller,larger)),
+        h('div',{class:'v2-native-tools'},file,download,load,status),
+        h('div',{class:'v2-native-layout'},
+          h('aside',{class:'v2-card v2-native-side'},h('h3',null,'Chapters'),search,nav),
+          h('div',{class:'v2-native-content'},article,
+            h('div',{class:'v2-lib-bar'},prev,label,next),
+            h('footer',{class:'v2-native-footer'},'Historical reference · 2001 · verify current clinical guidance. ',h('a',{href:privateRef.url,target:'_blank',rel:'noopener noreferrer'},'Original PDF')))));
+      status.textContent=privateData?'Reader loaded for this session.':'Private reader file required once per browser session.';
+      open(selected,false);
     }
     function showList(){
       if(!list.length){
