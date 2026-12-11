@@ -29,12 +29,12 @@
     {id:'inventory',label:'Inventory',icon:'inventory',keys:'orders mml catalogue products codes appliances esrf'},
     {id:'analytics',label:'Analytics',icon:'analytics',keys:'intelligence research metrics reports service activity data quality'},
     {id:'admin',label:'Administration',icon:'admin',keys:'account audit access preview switch settings'},
-    {id:'library',label:'Stoma Library',icon:'book',keys:'library books reading chapters index stoma bible reference textbook'}];
+    {id:'library',label:'Stoma Library',icon:'book',keys:'library books reading chapters index reference textbook'}];
   const TITLES=Object.assign(Object.fromEntries(NAV.map(n=>[n.id,n.label])),{patient:'Patient',care:'Open complications'});
   const LEDE={overview:'',patients:'Every patient, their stomas and follow-up status.',appointments:'Clinic day, awaiting appointments, cancellations, sitings.',care:'Patients with a complication that is still open.',
     roster:'Shifts by month, week or day, with the same codes as the current roster.',inventory:'The weekly stores order catalogue and this week’s order.',analytics:'Defined metrics with filters and drill-down; predictive analytics inactive.',
     admin:'Account, preview and the administration pages of the current version.',
-    library:'Books the clinic may share, with their contents, index and search.',patient:''};
+    library:'Clinical references and licensed books, with private access where required.',patient:''};
   // Old 2027 V1 links keep working.
   const ALIAS={registry:'patients',holistic:'patient',handover:'care',intelligence:'analytics',service:'analytics',dashboard:'overview'};
   const BOTTOM=['overview','patients','appointments','care'];

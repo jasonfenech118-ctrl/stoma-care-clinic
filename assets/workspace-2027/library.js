@@ -42,12 +42,43 @@ window.WSLibrary=(()=>{
     const h=WSViews.h,I=n=>WSIcons.svg(n);
     const root=h('div',{class:'v2-lib'});
     const list=books();
+    // External private reference: public catalogue rules are unchanged.
+    // The owner-only UI is not an authorization boundary; Drive enforces access.
+    const privateRef={title:'Abdominal Stomas and their Skin Disorders',
+      meta:'Calum C. Lyon & Amanda J. Smith (eds.) · Martin Dunitz · 2001 · 228 PDF pages',
+      url:'https://drive.google.com/file/d/1tic1gYj1HkWz97Diy522R3txW56Tm4zL/view',
+      preview:'https://drive.google.com/file/d/1tic1gYj1HkWz97Diy522R3txW56Tm4zL/preview'};
+    const privateVisible=()=>!!(window.RosterVersion&&ctx&&typeof ctx.user==='function'&&window.RosterVersion.isOwner(ctx.user()));
+    function privateShelf(){
+      if(!privateVisible())return null;
+      return h('section',{class:'v2-card',style:'margin-top:16px'},
+        h('h2',null,'Private clinical references'),
+        h('p',{class:'ws-note'},'Owner access only. Google Drive independently controls access.'),
+        h('button',{type:'button',class:'v2-card v2-lib-book',onclick:showPrivate},
+          h('span',{class:'v2-lib-spine','aria-hidden':'true'},I('book')),
+          h('span',{class:'v2-lib-title'},privateRef.title),
+          h('span',{class:'v2-lib-meta'},privateRef.meta),
+          h('span',{class:'v2-lib-meta'},'Restricted PDF · Open reader')));
+    }
+    function showPrivate(){
+      if(!privateVisible()){showList();return;}
+      root.replaceChildren(
+        h('div',{class:'ws-panel-nav'},h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:showList},I('back'),'All books')),
+        h('section',{class:'v2-card'},
+          h('h2',null,privateRef.title),h('p',{class:'v2-lib-meta'},privateRef.meta),
+          h('p',{class:'ws-note'},'Historical reference, first published in 2001. Check current clinical guidance before applying recommendations. Copyright remains with the rights holder.'),
+          h('p',{class:'ws-note'},'Sign in to the authorized Google account. If the embedded viewer is blocked or lacks a search or zoom control, open the secure PDF in a new tab. Do not share without the appropriate licence.'),
+          h('a',{class:'ws-btn',href:privateRef.url,target:'_blank',rel:'noopener noreferrer'},'Open secure PDF in Google Drive')),
+        h('section',{class:'v2-card v2-lib-reader',style:'margin-top:12px','aria-label':'Private PDF reader'},
+          h('iframe',{class:'v2-lib-frame',src:privateRef.preview,title:privateRef.title,referrerpolicy:'no-referrer',allowfullscreen:true})));
+    }
     function showList(){
       if(!list.length){
         root.replaceChildren(h('section',{class:'v2-card v2-lib-empty'},
-          h('h2',null,'No books yet'),
+          h('h2',null,'No public books yet'),
           h('p',null,'A book appears here once the clinic has the right to publish it on this website: an open licence, written permission from the publisher, or material written by the clinic team.'),
           h('p',{class:'ws-note'},'This website is public, so permission for staff-only or internal use is not enough. Each book is added with its chapters, its contents page and its index, keeping the original wording and pictures.')));
+        const restricted=privateShelf();if(restricted)root.append(restricted);
         return;
       }
       root.replaceChildren(h('div',{class:'v2-lib-shelf'},list.map(b=>h('button',{type:'button',class:'v2-card v2-lib-book',dataset:{book:b.id},onclick:()=>showBook(b)},
@@ -55,6 +86,7 @@ window.WSLibrary=(()=>{
         h('span',{class:'v2-lib-title'},b.title),
         h('span',{class:'v2-lib-meta'},[b.authors,b.edition,b.publisher,b.year].filter(Boolean).join(' · ')),
         h('span',{class:'v2-lib-meta'},b.chapters.length+' chapter'+(b.chapters.length===1?'':'s'))))));
+      const restricted=privateShelf();if(restricted)root.append(restricted);
     }
     function showBook(b,chId,find){
       const frame=h('iframe',{class:'v2-lib-frame',title:b.title,sandbox:'allow-same-origin',referrerpolicy:'no-referrer'});

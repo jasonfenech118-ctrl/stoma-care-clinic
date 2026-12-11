@@ -31,3 +31,6 @@ whose rights are incomplete. Never put patient information in a book.
     index:[{term:'Peristomal skin', ch:'ch01', anchor:'skin'}]}
    ```
 4. Bump `?v=` on `catalogue.js` in `prototypes/workspace-2027.html`.
+
+## Restricted external references
+The owner-only private reference section links to an access-controlled Google Drive PDF; no PDF bytes are committed to this public repository. Drive independently enforces permissions. Do not enable public link sharing or distribute the file to staff unless the licence permits it. The public catalogue rights checks above remain unchanged.
