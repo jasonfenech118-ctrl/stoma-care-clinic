@@ -41,7 +41,7 @@
   const AREAS=[
     ['today','Today','#6d28d9','overview', [['overview','Today','overview']]],
     ['calendar','Clinic Calendar','#7c3aed','roster',[
-      ['roster','Monthly Roster','roster'],['daily-attendance','Daily Attendance'],['attendance-records','Attendance Records'],['cod','Change of Duty']]],
+      ['roster','Monthly Roster','roster'],['overtime','Overtime & Time in Lieu'],['daily-attendance','Daily Attendance'],['attendance-records','Attendance Records'],['cod','Change of Duty']]],
     ['appointments','Appointments','#2563eb','appointments',[
       ['appointments','Daily Clinic','appointments'],['staff-audit','Follow-up Planning'],['ot-followup','Overtime Follow-ups'],
       ['awaiting','Awaiting an appointment','appointments',{section:'awaiting'}],['cancelled','Cancelled appointments','appointments',{section:'cancelled'}]]],
@@ -72,7 +72,9 @@
   Object.assign(PAGE_AREA,{appointments:'appointments',handover:'handover',roster:'calendar',ordering:'ordering'});
   // "tab" is a Classic page key, or "record:<patient id>" for a full patient record.
   const validTab=t=>/^[a-z0-9-]{1,40}$/.test(String(t||''))||/^record:[A-Za-z0-9-]{1,64}$/.test(String(t||''));
-  const embedUrl=tab=>'../index.html?stay=1&embed=1#'+(String(tab).startsWith('record:')?'patient='+encodeURIComponent(tab.slice(7)):'tab='+encodeURIComponent(tab));
+  // Pages that show one part of a current-version page (view=…).
+  const EMBED_VIEW={overtime:['roster','ottil']};
+  const embedUrl=tab=>EMBED_VIEW[tab]?'../index.html?stay=1&embed=1&view='+EMBED_VIEW[tab][1]+'#tab='+EMBED_VIEW[tab][0]:'../index.html?stay=1&embed=1#'+(String(tab).startsWith('record:')?'patient='+encodeURIComponent(tab.slice(7)):'tab='+encodeURIComponent(tab));
   const pageLabel=tab=>PAGE_LABEL[tab]||(String(tab).startsWith('record:')?'Patient record':String(tab).replace(/-/g,' ').replace(/^./,c=>c.toUpperCase()));
   const AREA_BY_ROUTE={overview:'today',roster:'calendar',appointments:'appointments',care:'handover',inventory:'ordering',patients:'patients',patient:'patients',analytics:'audit',admin:'admin'};
   const DEFAULT_PAGE={overview:'overview',roster:'roster',appointments:'appointments',care:'handover',inventory:'ordering',patients:'patients',patient:'patients',analytics:'analytics',admin:'admin'};

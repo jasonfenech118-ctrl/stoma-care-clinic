@@ -715,6 +715,22 @@ function startServer(){
     await page.waitForTimeout(1500);assert(/index\.html/.test(page.url())&&!/workspace-2027/.test(page.url()),'stays on the current version');
     await ctx.close();
   });
+  await test('Overtime & Time in Lieu has its own page; the roster page inside 2027 no longer repeats it',async()=>{
+    const {page,ctx}=await newPage({at:BEFORE_LAUNCH});await openWs(page);
+    const grp=page.locator('#v2-nav [data-area="calendar"]');if(await grp.getAttribute('aria-expanded')==='false')await grp.click();
+    await page.click('#v2-nav [data-area-page="overtime"]');
+    await page.waitForSelector('iframe.v2-embed-frame');
+    const fr=await (await page.$('iframe.v2-embed-frame')).contentFrame();
+    await fr.waitForFunction(()=>document.querySelector('.page.active')?.id==='page-roster',null,{timeout:15000});
+    await until(()=>fr.evaluate(()=>!!document.querySelector('#ot-tbody tr td')&&!/Loading/.test(document.getElementById('ot-tbody').textContent)),15000,'overtime rows loaded');
+    eq(await fr.evaluate(()=>[...['roster-ot-list','roster-til-list','roster-ot-bar'].map(id=>getComputedStyle(document.getElementById(id)).display!=='none'),getComputedStyle(document.querySelector('#page-roster .roster-wrap')).display==='none']),[true,true,true,true],'only overtime and TIL shown (admin forms included)');
+    eq(await page.textContent('#v2-h1'),'Overtime & Time in Lieu','page title');
+    await page.goto(PAGE+'#page=roster');await page.reload();await page.waitForSelector('iframe.v2-embed-frame');
+    const fr2=await (await page.$('iframe.v2-embed-frame')).contentFrame();
+    await fr2.waitForFunction(()=>document.querySelector('.page.active')?.id==='page-roster',null,{timeout:15000});
+    eq(await fr2.evaluate(()=>[getComputedStyle(document.getElementById('roster-ot-list')).display,getComputedStyle(document.querySelector('#page-roster .roster-wrap')).display!=='none']),['none',true],'roster page: grid kept, overtime moved');
+    await ctx.close();
+  });
   /* ===== launch for every nurse: 1 January 2027 00:01 Malta ===== */
   const appShown=page=>page.waitForFunction(()=>document.getElementById('app')&&document.getElementById('app').style.display==='block',null,{timeout:15000});
   await test('launch: the switch moment is 00:01 on 1 January 2027, Malta time',async()=>{

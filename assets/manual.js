@@ -147,7 +147,7 @@ const MANUAL_SECTIONS=[
     ${manWhen('From 1 January 2027 the Stoma Roster opens as Stoma Roster 2027 for every nurse. It uses the same patients and data, and everything saves exactly as before.')}
     ${manSteps([
       `Sign in as usual: <b>Stoma Roster 2027</b> opens by itself. The side menu (bottom bar and <b>More</b> on a phone) opens every area and page.`,
-      `Pages open <b>inside 2027</b> and work exactly as before: add, edit, book and save as usual.`,
+      `Pages open <b>inside 2027</b> and work exactly as before: add, edit, book and save as usual. <b>Overtime &amp; Time in Lieu</b> has its own page under <b>Clinic Calendar</b> (administrators add and delete there).`,
       `<b>Search</b> (Ctrl+K or /) finds pages, patients, appointments, staff and product codes; <b>Alerts</b> lists what needs attention; <b>Theme</b> switches light or dark.`
     ])}
     ${manNote('auto','⏰','At 00:01 on 1 January 2027 the app switches by itself. A page already open then shows a bar to open 2027; the next sign-in opens it directly.')}
@@ -156,7 +156,7 @@ const MANUAL_SECTIONS=[
     ${manWhen('You are Jason and want to use Stoma Roster 2027 before it is introduced. Every other nurse sees none of it until <b>1 January 2027 at 00:01</b>, when signing in opens 2027 for everyone and the <b>Return to the current version</b> button is removed; the features being tested stay yours only.')}
     ${manSteps([
       `On your <b>Profile</b> page press <b>Switch to Stoma Roster 2027 (private preview)</b>. No second sign-in is needed; the account is checked with the server first.`,
-      `The side menu (bottom bar and <b>More</b> on a phone) opens every area. The 2027 overview cards are summaries; every other page (Postop Discharges, Follow-up Planning, New Patients, Daily Attendance and the rest) opens <b>inside 2027 in the 2027 style</b> and works exactly like this version, so you can edit and save there. Inside 2027 there is no Christmas theme and no paperclip helper. <b>New</b> opens the right page the same way.`,
+      `The side menu (bottom bar and <b>More</b> on a phone) opens every area. The 2027 overview cards are summaries; every other page (Postop Discharges, Follow-up Planning, New Patients, Daily Attendance and the rest) opens <b>inside 2027 in the 2027 style</b> and works exactly like this version, so you can edit and save there. <b>Overtime &amp; Time in Lieu</b> has its own page under <b>Clinic Calendar</b>. Inside 2027 there is no Christmas theme and no paperclip helper. <b>New</b> opens the right page the same way.`,
       `<b>Search</b> (Ctrl+K or /) finds pages, patients by name or ID card, appointments, staff and product codes; <b>Alerts</b> lists flange changes, Schedule V, letters, double bookings and pending follow-ups; <b>Theme</b> switches light or dark.`,
       `<b>Testing mode.</b> While 2027 is your chosen version, the patient records you open from it (or with <code>?stay=1</code>) show the features being tested: the <b>new Holistic summary</b> (a two-paragraph story with every link labelled documented, clinical suspicion, possible contributing factor or temporal association; oncology received, planned, declined or negated; each present stoma with its appliances) and the <b>🔬 Research workspace</b>. A lilac “Testing mode” strip shows when it is on; nobody else sees these.`,
       `Press <b>Return to the current version</b> in the side menu to come back. The app remembers the version you last chose; add <code>?stay=1</code> to the address to stay on this version.`

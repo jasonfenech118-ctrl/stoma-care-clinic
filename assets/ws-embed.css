@@ -73,4 +73,14 @@
   html.ws-embed #app .followup-owner-card.active .owner-name{color:#3b2d80;}
   html.ws-embed #app .followup-owner-card.active .owner-count{color:#5F6C82;}
   html.ws-embed #app :is(.subtab.active,.mob-nav-sub.active){background:#EAE4F7;color:#3b2d80;border-color:#7864C5;}
+
+  /* Overtime & Time in Lieu has its own 2027 page (view=ottil): it shows only
+     those parts of the Monthly Roster page; the roster page inside 2027 no
+     longer repeats them. Who may add or delete is unchanged (administrators). */
+  html.ws-embed.ws-view-ottil #page-roster > :not(#roster-ot-bar,#roster-ot-note,#roster-til-bar,#roster-til-note,.mnav,#roster-ot-list,#roster-til-list){display:none!important;}
+  html.ws-embed.ws-view-ottil #page-roster .mnav .jump-section{display:none!important;}
+  html.ws-embed.ws-view-ottil #page-roster .mnav{order:-1;}
+  html.ws-embed.ws-view-ottil #page-roster.active{display:flex!important;flex-direction:column;gap:6px;}
+  html.ws-embed.ws-view-ottil #page-roster > [hidden]{display:none!important;}
+  html.ws-embed:not(.ws-view-ottil) #page-roster :is(#roster-ot-bar,#roster-ot-note,#roster-til-bar,#roster-til-note,#roster-ot-list,#roster-til-list){display:none!important;}
 }

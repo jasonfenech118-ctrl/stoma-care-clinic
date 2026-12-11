@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <!-- Inside Stoma Roster 2027 (an iframe with ?embed=1) this page drops its own
      top bars and takes the 2027 look; 2027 provides the navigation around it. -->
-<script>try{if(/[?&]embed=1(&|$)/.test(location.search)&&window.top!==window)document.documentElement.classList.add('ws-embed');}catch(e){}</script>
+<script>try{if(/[?&]embed=1(&|$)/.test(location.search)&&window.top!==window){document.documentElement.classList.add('ws-embed');if(/[?&]view=ottil(&|$)/.test(location.search))document.documentElement.classList.add('ws-view-ottil');}}catch(e){}</script>
 <style>
 html.ws-embed .topbar,html.ws-embed .tabs,html.ws-embed .subtabs,html.ws-embed .mob-drawer,html.ws-embed .mob-drawer-overlay,
 html.ws-embed #sr-testing-banner,html.ws-embed #new-build-bar,html.ws-embed .page>.phdr>div:first-child{display:none!important;}
@@ -42,7 +42,7 @@ html.ws-embed{--navy:#14243D;--teal:#7864C5;}
 <script src="assets/account.js?v=2026.12.11-1008"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.11.21-834"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.11-1009"></script>
+<script src="assets/manual.js?v=2026.12.11-1010"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.10.10-504"/>
 <script src="assets/audit-restore.js?v=2026.10.10-504"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -2802,7 +2802,7 @@ tr.siting-dup-row td{background:#fffbeb;}
 <link rel="stylesheet" href="assets/visit-review-editor.css?v=2026.11.01-699"/>
 <script defer src="assets/discharge-archive.js?v=2026.11.30-944"></script>
 <link rel="stylesheet" href="assets/christmas.css?v=2026.11.18-817"/><script src="assets/christmas.js?v=2026.12.10-1007"></script>
-<link rel="stylesheet" href="assets/ws-embed.css?v=2026.12.10-1007" media="screen">
+<link rel="stylesheet" href="assets/ws-embed.css?v=2026.12.11-1010" media="screen">
 </head>
 <body>
 
@@ -4253,7 +4253,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.11-1009';
+const APP_BUILD='2026.12.11-1010';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
