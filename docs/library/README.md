@@ -36,3 +36,5 @@ whose rights are incomplete. Never put patient information in a book.
 The owner-only private reference section links to an access-controlled Google Drive PDF; no PDF bytes are committed to this public repository. Drive independently enforces permissions. Do not enable public link sharing or distribute the file to staff unless the licence permits it. The public catalogue rights checks above remain unchanged.
 
 The private atlas now uses a locally imported `stoma-library-native-v1` JSON reading copy. It is not stored in the repository or database, and it remains only in browser memory until reload. The original PDF is linked separately. Reflowed text and extracted figures should be checked against the original where clinical details or table layout matter.
+
+The enhanced private reading copy contains the same chapter text with conservatively resampled and lightly sharpened images. No generative redrawing is used. Reading-position bars are approximate, weighted by original source-page counts, and the chapter selector adapts to the available workspace width. The original PDF remains the reference for clinical image interpretation.

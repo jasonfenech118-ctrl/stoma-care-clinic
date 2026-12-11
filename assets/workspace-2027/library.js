@@ -48,6 +48,26 @@ window.WSLibrary=(()=>{
           b&&(['text','heading','caption'].includes(b.kind)&&typeof b.text==='string'||
           ['figure','source'].includes(b.kind)&&typeof b.jpeg==='string'&&b.jpeg.length<4000000&&/^[A-Za-z0-9+/]+={0,2}$/.test(b.jpeg))))));
   }
+  // Update only the mounted reader, including pages restored by the workspace cache.
+  let progressFrame=0;
+  function refreshReadingProgress(){
+    if(progressFrame)return;
+    progressFrame=requestAnimationFrame(()=>{
+      progressFrame=0;
+      const active=document.querySelector('.v2-native-progress');
+      if(active)active.dispatchEvent(new Event('readingprogress'));
+    });
+  }
+  window.addEventListener('scroll',refreshReadingProgress,{passive:true,capture:true});
+  window.addEventListener('resize',refreshReadingProgress,{passive:true});
+  const clamp01=n=>Math.max(0,Math.min(1,n));
+  function readingProgress(counts,selected,fraction){
+    const total=counts.reduce((sum,n)=>sum+n,0);
+    if(!total||selected<0||selected>=counts.length)return null;
+    const before=counts.slice(0,selected).reduce((sum,n)=>sum+n,0);
+    const book=100*(before+counts[selected]*clamp01(fraction))/total;
+    return {book:Math.floor(book+1e-8),chapter:Math.floor(100*clamp01(fraction)+1e-8)};
+  }
   const textCache=new Map();
   async function chapterText(b,c){
     const k=b.id+'/'+c.id;
@@ -91,7 +111,7 @@ window.WSLibrary=(()=>{
     }
     function showPrivate(){
       if(!privateVisible()){showList();return;}
-      let selected=4,font=17;
+      let selected=4,fontOffset=0;
       const title=h('h2',{class:'v2-native-title'},privateRef.title);
       const nav=h('nav',{class:'v2-native-nav','aria-label':'Book chapters'});
       const article=h('article',{class:'v2-card v2-native-article','aria-label':'Chapter text'});
@@ -99,24 +119,63 @@ window.WSLibrary=(()=>{
       const status=h('p',{class:'ws-note',role:'status'});
       const file=h('input',{type:'file',accept:'.json,application/json',hidden:true,'aria-label':'Choose private reader file'});
       const load=h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:()=>file.click()},'Open reader file');
-      const download=h('a',{class:'ws-btn ws-btn-sm',href:'https://drive.google.com/file/d/1YmdHdNEPiLVOpI1-4qd7GjoBMCkwMFcR/view',target:'_blank',rel:'noopener noreferrer'},'Get reader file');
+      const download=h('a',{class:'ws-btn ws-btn-sm',href:'https://drive.google.com/file/d/1b8GzoC21pKmE7aXpGJDoH7vfnKW9O_KV/view',target:'_blank',rel:'noopener noreferrer'},'Get enhanced reader file');
       const prev=h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:()=>open(selected-1,true)},I('chevronLeft'),'Previous');
       const next=h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:()=>open(selected+1,true)},'Next',I('chevronRight'));
       const label=h('span',{class:'v2-lib-meta','aria-live':'polite'});
-      function resize(delta){font=Math.max(14,Math.min(24,font+delta));article.style.setProperty('--reading-font',font+'px');}
+      function resize(delta){
+        fontOffset=Math.max(-3,Math.min(7,fontOffset+delta));
+        article.style.setProperty('--reading-adjust',fontOffset+'px');
+        refreshReadingProgress();
+      }
+      const bookValue=h('strong',null,'—'),chapterValue=h('strong',null,'—');
+      const bookBar=h('progress',{max:100,'aria-label':'Book reading position'});
+      const chapterBar=h('progress',{max:100,'aria-label':'Chapter reading position'});
+      const progress=h('div',{class:'v2-native-progress'},
+        h('div',{class:'v2-native-meter'},h('div',{class:'v2-native-meter-label'},h('span',null,'Book progress'),bookValue),bookBar),
+        h('div',{class:'v2-native-meter'},h('div',{class:'v2-native-meter-label'},h('span',null,'Chapter progress'),chapterValue),chapterBar));
+      function updateProgress(){
+        if(!privateData||!privateVisible()){
+          bookValue.textContent=chapterValue.textContent='—';
+          bookBar.removeAttribute('value');chapterBar.removeAttribute('value');
+          return;
+        }
+        const rect=article.getBoundingClientRect();
+        // Keep clear of the mobile bottom navigation and sticky progress bar.
+        const usable=Math.max(1,window.innerHeight-(window.matchMedia('(max-width:760px)').matches?85:12));
+        const top=Math.max(0,progress.getBoundingClientRect().bottom+8);
+        const travel=rect.height-Math.max(1,usable-top);
+        const fraction=rect.top>=usable?0:travel<=0?(rect.bottom<=usable?1:0):clamp01((top-rect.top)/travel);
+        const p=readingProgress(privateData.chapters.map(c=>c.pages.length),selected,fraction);
+        if(!p)return;
+        bookValue.textContent=p.book+'% · '+(100-p.book)+'% left';
+        chapterValue.textContent=p.chapter+'% · '+(100-p.chapter)+'% left';
+        bookBar.value=p.book;chapterBar.value=p.chapter;
+      }
+      progress.addEventListener('readingprogress',updateProgress);
+      // Image decoding and expanding source tables can change chapter height.
+      article.addEventListener('load',refreshReadingProgress,true);
+      article.addEventListener('toggle',refreshReadingProgress,true);
       const smaller=h('button',{type:'button',class:'ws-btn ws-btn-sm','aria-label':'Decrease reading text size',onclick:()=>resize(-1)},'A−');
       const larger=h('button',{type:'button',class:'ws-btn ws-btn-sm','aria-label':'Increase reading text size',onclick:()=>resize(1)},'A+');
       const links=privateChapters.map((c,i)=>h('button',{type:'button',class:'v2-lib-link',onclick:()=>open(i,true)},c[1]));
+      const picker=h('select',{class:'v2-native-picker','aria-label':'Choose chapter'});
+      picker.addEventListener('change',()=>open(Number(picker.value),true));
       function renderNav(){
         const q=search.value.trim().toLowerCase();
+        const matching=[];
         nav.replaceChildren(...links.map((b,i)=>{
           const c=privateChapters[i],data=privateData&&privateData.chapters[i];
           const hit=!q||c[1].toLowerCase().includes(q)||data&&data.pages.some(p=>p.blocks.some(x=>x.text&&x.text.toLowerCase().includes(q)));
           if(!hit)return null;
+          matching.push(i);
           if(i===selected)b.setAttribute('aria-current','true');else b.removeAttribute('aria-current');
           return b;
         }).filter(Boolean));
         if(!nav.children.length)nav.append(h('p',{class:'ws-note'},'No matching chapters.'));
+        const choices=matching.includes(selected)?matching:[selected,...matching];
+        picker.replaceChildren(...choices.map(i=>h('option',{value:i},privateChapters[i][1])));
+        picker.value=String(selected);
       }
       function textWithMatch(tag,value,q){
         if(!q)return h(tag,null,value);
@@ -134,7 +193,7 @@ window.WSLibrary=(()=>{
         if(!privateData){
           article.replaceChildren(heading,h('div',{class:'v2-native-empty'},
             h('h3',null,'Open your private reading copy'),
-            h('p',null,'Download the reader file and select it using Open reader file. The book will then appear as flowing text and figures, not PDF pages. It stays in this browser session and is not uploaded to the app.')));
+            h('p',null,'Download the enhanced reader file and select it using Open reader file. The book will then appear as flowing text and figures, not PDF pages. It stays in this browser session and is not uploaded to the app.')));
         }else{
           const data=privateData.chapters[selected],nodes=[heading];
           for(const page of data.pages){
@@ -147,14 +206,15 @@ window.WSLibrary=(()=>{
           }
           article.replaceChildren(...nodes);
         }
-        article.style.setProperty('--reading-font',font+'px');
+        article.style.setProperty('--reading-adjust',fontOffset+'px');
         if(scroll)article.scrollIntoView({block:'start',behavior:'auto'});
+        refreshReadingProgress();
       }
       file.addEventListener('change',async()=>{
         const chosen=file.files&&file.files[0];if(!chosen)return;
         status.textContent='Opening reading copy…';load.disabled=true;
         try{
-          if(chosen.size>40000000)throw Error('Reader file is too large.');
+          if(chosen.size>80000000)throw Error('Reader file is too large.');
           const d=JSON.parse(await chosen.text());if(!validPrivate(d))throw Error('Choose the Stoma Library reader JSON file.');
           if(!privateVisible())return;
           privateData=d;status.textContent='Reader loaded for this session.';open(selected,false);
@@ -163,14 +223,16 @@ window.WSLibrary=(()=>{
       });
       search.addEventListener('input',()=>{renderNav();if(privateData)open(selected,false);});
       root.replaceChildren(
-        h('div',{class:'v2-native-toolbar'},h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:showList},I('back'),'All books'),title,
-          h('div',{class:'v2-native-actions'},smaller,larger)),
-        h('div',{class:'v2-native-tools'},file,download,load,status),
-        h('div',{class:'v2-native-layout'},
-          h('aside',{class:'v2-card v2-native-side'},h('h3',null,'Chapters'),search,nav),
-          h('div',{class:'v2-native-content'},article,
-            h('div',{class:'v2-lib-bar'},prev,label,next),
-            h('footer',{class:'v2-native-footer'},'Historical reference · 2001 · verify current clinical guidance. ',h('a',{href:privateRef.url,target:'_blank',rel:'noopener noreferrer'},'Original PDF')))));
+        h('div',{class:'v2-native-shell'},
+          h('div',{class:'v2-native-toolbar'},h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:showList},I('back'),'All books'),title,
+            h('div',{class:'v2-native-actions'},smaller,larger)),
+          h('div',{class:'v2-native-tools'},file,download,load,status),
+          progress,
+          h('div',{class:'v2-native-layout'},
+            h('aside',{class:'v2-card v2-native-side'},h('h3',null,'Chapters'),search,picker,nav),
+            h('div',{class:'v2-native-content'},article,
+              h('div',{class:'v2-lib-bar'},prev,label,next),
+              h('footer',{class:'v2-native-footer'},'Historical reference · 2001 · verify current clinical guidance. ',h('a',{href:privateRef.url,target:'_blank',rel:'noopener noreferrer'},'Original PDF'))))));
       status.textContent=privateData?'Reader loaded for this session.':'Private reader file required once per browser session.';
       open(selected,false);
     }
@@ -263,5 +325,5 @@ window.WSLibrary=(()=>{
     if(pre)showBook(pre,params.ch);else showList();
     return {el:root};
   }
-  return {view,allowed,books};
+  return {view,allowed,books,readingProgress};
 })();
