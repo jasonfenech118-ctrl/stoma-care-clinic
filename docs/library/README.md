@@ -1,0 +1,33 @@
+# Stoma Library — adding a book
+
+The **Stoma Library** area in Stoma Roster 2027 shows books staff can read:
+a contents page, an A–Z index, search across the book and previous / next chapter.
+
+## Before a book can be added
+The app is served by **GitHub Pages, which is public**: every file in this
+repository can be opened by anyone on the internet. A book may only be added when
+the clinic has the right to publish it **on a public website**:
+
+| `rights.basis` | Meaning | `rights.reference` |
+|---|---|---|
+| `open-licence` | Published under an open licence (e.g. Creative Commons) | the licence, e.g. `CC BY 4.0` |
+| `publisher-permission` | Written permission from the copyright holder that covers a public website | letter reference and date |
+| `clinic-authored` | Written by the clinic team | author(s) and date |
+
+`rights.publicWebsite` must be `true`. Permission for internal or staff-only use
+is **not** enough while the site is public. The app refuses to list a book
+whose rights are incomplete. Never put patient information in a book.
+
+## Files
+1. Put each chapter in `assets/library/<book-id>/` as a plain HTML file
+   (e.g. `ch01.html`), with its pictures beside it. Keep the original wording and
+   pictures. Scripts in chapter files never run.
+2. Give headings an `id` where the index should point (e.g. `<h2 id="skin">`).
+3. Add the book to `assets/library/catalogue.js`:
+   ```js
+   {id:'stoma-guide', title:'…', authors:'…', edition:'…', publisher:'…', year:2026,
+    rights:{basis:'open-licence', reference:'CC BY 4.0', publicWebsite:true},
+    chapters:[{id:'ch01', title:'1. Introduction', file:'ch01.html'}],
+    index:[{term:'Peristomal skin', ch:'ch01', anchor:'skin'}]}
+   ```
+4. Bump `?v=` on `catalogue.js` in `prototypes/workspace-2027.html`.

@@ -113,7 +113,7 @@ function startServer(){
   /* ===== access and sessions ===== */
   await test('loads for Jason without errors; the overview shows the real figures',async()=>{
     const {page,errors,ctx,db}=await newPage();await openWs(page);
-    eq(await page.locator('#v2-nav [data-area]').count(),10,'all sidebar sections');
+    eq(await page.locator('#v2-nav [data-area]').count(),11,'all sidebar sections (incl. Stoma Library)');
     const fig=id=>page.textContent('[data-metric="'+id+'"] strong');
     eq(await fig('appointments'),String(db.appointments.filter(a=>a.appt_date===TODAY&&a.status!=='cancelled').length),'appointments today');
     eq(await fig('inpatients'),String(db.patients.filter(p=>p.is_inpatient).length),'inpatient reviews');
@@ -258,7 +258,7 @@ function startServer(){
       await openMenu();
       eq(Math.round((await side.boundingBox()).x),0,'navigation opens from the left');
       eq(await page.locator('.v2-main [data-area]').count(),0,'no duplicate tabs across the top');
-      eq(await bar.locator('[data-area]').evaluateAll(t=>t.map(x=>x.dataset.area)),['today',...classic.map(g=>g.key),'admin'],'Classic order');
+      eq(await bar.locator('[data-area]').evaluateAll(t=>t.map(x=>x.dataset.area)),['today',...classic.map(g=>g.key),'library','admin'],'Classic order, then Stoma Library, then Administration');
       await expand('appointments');
       assert(await item('appointments').isVisible(),'Daily Clinic expands inside Appointments');
       await item('appointments').click();
@@ -729,6 +729,34 @@ function startServer(){
     const fr2=await (await page.$('iframe.v2-embed-frame')).contentFrame();
     await fr2.waitForFunction(()=>document.querySelector('.page.active')?.id==='page-roster',null,{timeout:15000});
     eq(await fr2.evaluate(()=>[getComputedStyle(document.getElementById('roster-ot-list')).display,getComputedStyle(document.querySelector('#page-roster .roster-wrap')).display!=='none']),['none',true],'roster page: grid kept, overtime moved');
+    await ctx.close();
+  });
+  await test('Stoma Library: empty until a book with publishing rights is listed; a listed book has contents, index, search and next/previous',async()=>{
+    // No book is in the repository yet: the library explains how one is added.
+    let {page,ctx}=await newPage({at:BEFORE_LAUNCH});await openWs(page,PAGE+'#library');
+    await until(()=>page.textContent('#workspace').then(t=>/No books yet/.test(t)),6000,'empty library explained');await ctx.close();
+    // A made-up practice book served only inside this test (not in the repository).
+    ({page,ctx}=await newPage({at:BEFORE_LAUNCH}));
+    const book={id:'practice-book',title:'Practice Book',authors:'Test Author',year:2026,rights:{basis:'clinic-authored',reference:'Test only',publicWebsite:true},
+      chapters:[{id:'c1',title:'1. First chapter',file:'c1.html'},{id:'c2',title:'2. Second chapter',file:'c2.html'}],index:[{term:'Zebra term',ch:'c2',anchor:'z'}]};
+    const hidden={...book,id:'no-rights',title:'Book Without Rights',rights:{basis:'publisher-permission',reference:'internal only',publicWebsite:false}};
+    await page.route(/assets\/library\/catalogue\.js/,r=>r.fulfill({contentType:'text/javascript',body:'window.StomaLibraryCatalogue={books:'+JSON.stringify([book,hidden])+'};'}));
+    await page.route(/assets\/library\/practice-book\/c1\.html/,r=>r.fulfill({contentType:'text/html',body:'<!doctype html><title>c1</title><h1>First chapter</h1><p>Plain words about pouches.</p><script>window.parent.__ran=1</script>'}));
+    await page.route(/assets\/library\/practice-book\/c2\.html/,r=>r.fulfill({contentType:'text/html',body:'<!doctype html><title>c2</title><h1>Second chapter</h1><p id="z">Zebra term explained here, with a flange.</p>'}));
+    await openWs(page,PAGE+'#library');
+    await page.waitForSelector('[data-book="practice-book"]');
+    eq(await page.$$eval('.v2-lib-book',b=>b.length),1,'a book without public-website rights is not shown');
+    await page.click('[data-book="practice-book"]');
+    const fr=async()=>(await page.$('iframe.v2-lib-frame')).contentFrame();
+    await until(async()=>/First chapter/.test(await (await fr()).textContent('body').catch(()=>'')),6000,'first chapter shown');
+    eq(await page.evaluate(()=>window.__ran||0),0,'chapter scripts do not run');
+    await page.click('.v2-lib-bar button:last-child');
+    await until(async()=>/Second chapter/.test(await (await fr()).textContent('body').catch(()=>'')),6000,'next chapter');
+    await page.fill('.v2-lib-q','flange');
+    await until(()=>page.textContent('.v2-lib-results').then(t=>/2\. Second chapter/.test(t)),6000,'search finds the chapter');
+    await page.click('.v2-lib-bar button:first-child');
+    await page.click('.v2-lib-index summary');await page.click('.v2-lib-index .v2-lib-link');
+    await until(async()=>/Second chapter/.test(await (await fr()).textContent('body').catch(()=>'')),6000,'index opens the right chapter');
     await ctx.close();
   });
   /* ===== launch for every nurse: 1 January 2027 00:01 Malta ===== */
