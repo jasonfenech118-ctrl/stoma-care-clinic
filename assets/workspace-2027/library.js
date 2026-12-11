@@ -211,7 +211,22 @@ window.WSLibrary=(()=>{
           const access=await ctx.libraryToken();if(!authorized())return;
           const response=await fetch(r2,{headers:{Authorization:'Bearer '+access},cache:'no-store',credentials:'omit',redirect:'error',signal:controller.signal});
           if(!authorized())return;
-          if(!response.ok)throw Error(response.status===404?'The private book has not been uploaded yet.':response.status===401||response.status===403?'Sign in again or check library access.':'Private cloud library is unavailable.');
+          if(!response.ok){
+            const messages={
+              'Library not configured':'Cloudflare configuration incomplete: check the Supabase key and R2 binding.',
+              'Unable to verify sign-in':'Cloudflare could not verify the Supabase sign-in.',
+              'Library unavailable':'Cloudflare could not read the private R2 object.',
+              'Book has not been uploaded':'The configured book filename was not found in R2.',
+              'Book access restricted':'This account is not permitted to open the private book.',
+              'Sign in to Stoma Roster':'Sign in again to open the private book.',
+              'Forbidden':'The gateway rejected the application origin.',
+              'Not found':'The configured gateway route was not found.'
+            };
+            let detail='';
+            try{if((response.headers.get('content-type')||'').includes('text/plain'))detail=(await response.text()).trim();}catch(_){}
+            const message=Object.prototype.hasOwnProperty.call(messages,detail)?messages[detail]:response.status===404?'The private book or gateway route was not found.':response.status===401||response.status===403?'Sign in again or check library access.':'Private cloud library is unavailable.';
+            throw Error(message+' (HTTP '+response.status+')');
+          }
           const size=Number(response.headers.get('content-length')||0);if(size>80000000)throw Error('Book file is too large.');
           const blob=await response.blob();if(!authorized())return;
           if(await loadCopy(blob)&&authorized()){r2Status.textContent='Book loaded from private Cloudflare storage.';}
