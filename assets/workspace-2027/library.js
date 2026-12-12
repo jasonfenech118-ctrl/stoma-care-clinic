@@ -321,7 +321,7 @@ window.WSLibrary=(()=>{
           }
           const size=Number(response.headers.get('content-length')||0);if(size>80000000)throw Error('Book file is too large.');
           const blob=await response.blob();if(!authorized())return;
-          if(await loadCopy(blob)&&authorized()){r2Status.textContent='Book loaded from private Cloudflare storage.';r2Open.textContent='Reload cloud book';}
+          const loaded=await loadCopy(blob);if(authorized()){if(loaded){r2Status.textContent='Book loaded from private Cloudflare storage.';r2Open.textContent='Reload cloud book';}else r2Status.textContent='Cloud book received, but the reading copy could not be opened. Check Troubleshooting.';}
         }catch(e){if(authorized())r2Status.textContent=(e.name==='AbortError'?'Cloud loading timed out.':e.message)+' Use the local file fallback if needed.';}
         finally{clearTimeout(timer);if(r2Request===controller)r2Request=null;cloudBusy=false;if(authorized())r2Open.disabled=false;}
       }
@@ -332,6 +332,7 @@ window.WSLibrary=(()=>{
       const next=h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:()=>open(selected+1,true)},'Next',I('chevronRight'));
       const label=h('span',{class:'v2-lib-meta','aria-live':'polite'});
       function resize(delta){
+        if(!authorized())return;
         fontOffset=Math.max(-3,Math.min(7,fontOffset+delta));
         article.style.setProperty('--reading-adjust',fontOffset+'px');
         prefs.font=fontOffset;saveReaderPrefs(ownerId,prefs);
