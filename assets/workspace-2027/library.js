@@ -27,7 +27,8 @@ window.WSLibrary=(()=>{
   }
   const chapterUrl=(b,c)=>ROOT+b.id+'/'+c.file;
   // Private book content is imported from a local file and held in memory only.
-  let privateData=null,privateEpoch=0;
+  let privateData=null,privateEpoch=0,readerPrefs=null;
+  const readerCleanups=new Set();
   // Store only an optional local file handle, never the book contents or a Drive token.
   // This is explicitly opt-in for personal devices; shared workstations use memory only.
   const readerHandleKey='clinical-atlas-file-v1';
@@ -44,7 +45,7 @@ window.WSLibrary=(()=>{
     });}finally{db.close();}
   }
   let r2Request=null;
-  function wipe(){privateData=null;privateEpoch++;if(r2Request)r2Request.abort();r2Request=null;if(window.StomaDriveReader)StomaDriveReader.wipe();}
+  function wipe(){privateData=null;privateEpoch++;readerPrefs=null;if(r2Request)r2Request.abort();r2Request=null;for(const close of readerCleanups){try{close();}catch(_){}}readerCleanups.clear();if(window.StomaDriveReader)StomaDriveReader.wipe();}
   function r2Endpoint(){
     const raw=window.StomaR2Config&&window.StomaR2Config.endpoint;
     if(!raw)return null;
@@ -63,6 +64,31 @@ window.WSLibrary=(()=>{
     ['a4','Appendix 4. Topical corticosteroid treatments for peristomal rashes'],
     ['a5','Appendix 5. Diagnostic guide'],['reading','Further reading'],['index','Index']
   ];
+  // Only chapter identifiers and font preferences may be saved, never book bytes.
+  const readerKey=id=>'sr2027-atlas-prefs:'+id;
+  function normalizePrefs(value){
+    const v=value&&typeof value==='object'?value:{};
+    const ids=privateChapters.map(c=>c[0]);
+    return {remember:v.remember===true,last:ids.includes(v.last)?v.last:'ch1',
+      marks:Array.isArray(v.marks)?[...new Set(v.marks.filter(x=>ids.includes(x)))]:[],
+      font:Number.isInteger(v.font)?Math.max(-3,Math.min(7,v.font)):0};
+  }
+  function getReaderPrefs(id){
+    if(readerPrefs&&readerPrefs.id===id)return readerPrefs.value;
+    let value=normalizePrefs(null);
+    try{const saved=JSON.parse(localStorage.getItem(readerKey(id))||'null');if(saved&&saved.remember===true)value=normalizePrefs(saved);}catch(_){}
+    readerPrefs={id,value};return value;
+  }
+  function saveReaderPrefs(id,value){
+    try{if(value.remember)localStorage.setItem(readerKey(id),JSON.stringify(normalizePrefs(value)));
+      else localStorage.removeItem(readerKey(id));return true;}catch(_){return false;}
+  }
+  const topics=['Abscess','Allergic contact dermatitis','Bleeding','Candidiasis','Cellulitis','Dermatitis','Eczema','Erosion','Fistula','Folliculitis','Granuloma','Hernia','Hyperplasia','Infection','Ischaemia','Leakage','Mucocutaneous separation','Necrosis','Oedema','Prolapse','Psoriasis','Pyoderma gangrenosum','Retraction','Stenosis','Ulceration','Urostomy'];
+  function matchCount(data,q){
+    if(!data||!q)return 0;
+    let count=0;for(const p of data.pages)for(const b of p.blocks)if(typeof b.text==='string')count+=b.text.toLowerCase().split(q).length-1;
+    return count;
+  }
   function validPrivate(d){
     return !!(d&&d.format==='stoma-library-native-v1'&&Array.isArray(d.chapters)&&d.chapters.length===privateChapters.length
       &&d.chapters.every((c,i)=>c.id===privateChapters[i][0]&&Array.isArray(c.pages)&&c.pages.length
@@ -131,18 +157,84 @@ window.WSLibrary=(()=>{
             h('span',{class:'v2-lib-private-tag'},'Private access'),
             h('button',{type:'button',class:'ws-btn v2-lib-read',onclick:showPrivate},I('book'),'Read book'))));
     }
+    let closePrivate=null;
     function showPrivate(){
       if(!privateVisible()){showList();return;}
-      let selected=4,fontOffset=0,busy=false,storedHandle=null;
-      const epoch=privateEpoch,authorized=()=>privateVisible()&&epoch===privateEpoch;
+      if(closePrivate)closePrivate();
+      const ownerId=String(ctx.user().id||'');
+      const prefs=getReaderPrefs(ownerId);
+      let selected=Math.max(0,privateChapters.findIndex(c=>c[0]===prefs.last)),fontOffset=prefs.font,busy=false,storedHandle=null;
+      let closed=false;
+      const epoch=privateEpoch,authorized=()=>!closed&&privateVisible()&&epoch===privateEpoch&&String(ctx.user().id||'')===ownerId;
       const drive=window.StomaDriveReader;
       const r2=r2Endpoint();
       let cloudBusy=false,cloudReady=false,cloudSource=false;
       const title=h('h2',{class:'v2-native-title'},privateRef.title);
       const nav=h('nav',{class:'v2-native-nav','aria-label':'Book chapters'});
       const article=h('article',{class:'v2-card v2-native-article','aria-label':'Chapter text'});
+      const shell=h('div',{class:'v2-native-shell'});
+      const focus=h('button',{type:'button',class:'ws-btn ws-btn-sm','aria-pressed':'false',onclick:()=>setFocus(!shell.classList.contains('v2-reader-focus'))},'Focus mode');
+      function setFocus(on){
+        if(on&&!authorized())return;
+        shell.classList.toggle('v2-reader-focus',on);
+        focus.textContent=on?'Exit focus mode':'Focus mode';focus.setAttribute('aria-pressed',String(on));
+        if(shell.isConnected)focus.focus({preventScroll:true});refreshReadingProgress();
+      }
+      shell.addEventListener('keydown',e=>{if(e.key==='Escape'&&shell.classList.contains('v2-reader-focus')&&!imageDialog.open){e.preventDefault();setFocus(false);}});
+      const imageDialog=h('dialog',{class:'v2-image-dialog','aria-label':'Enlarged source image'});
+      const zoomImage=h('img',{alt:''});
+      const zoomStage=h('div',{class:'v2-image-stage'},zoomImage);
+      const zoomLabel=h('span',{'aria-live':'polite'},'100%');
+      let zoom=100;
+      function setZoom(value){zoom=Math.max(100,Math.min(300,value));zoomImage.style.width=zoom+'%';zoomLabel.textContent=zoom+'%';}
+      function closeImage(){if(imageDialog.open)imageDialog.close();zoomImage.removeAttribute('src');}
+      imageDialog.append(h('div',{class:'v2-image-tools'},
+        h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:()=>setZoom(zoom-25),'aria-label':'Zoom out'},'−'),
+        zoomLabel,h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:()=>setZoom(zoom+25),'aria-label':'Zoom in'},'+'),
+        h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:closeImage},'Close image')),zoomStage);
+      imageDialog.addEventListener('close',()=>zoomImage.removeAttribute('src'));
+      imageDialog.addEventListener('cancel',()=>zoomImage.removeAttribute('src'));
+      function enlarge(img){if(!authorized()||!privateData||imageDialog.open)return;zoomImage.src=img.src;zoomImage.alt=img.alt;setZoom(100);imageDialog.showModal();}
+      closePrivate=()=>{
+        if(closed)return;closed=true;closeImage();setFocus(false);article.replaceChildren();
+        if(r2Request){r2Request.abort();r2Request=null;}
+        readerCleanups.delete(closePrivate);
+      };
+      readerCleanups.add(closePrivate);
       const search=h('input',{type:'search',class:'v2-lib-q',placeholder:'Search chapters or book text…','aria-label':'Search book'});
       const status=h('p',{class:'ws-note',role:'status'});
+      const prefNote=h('p',{class:'ws-note',role:'status'});
+      const rememberPrefs=h('input',{type:'checkbox',checked:prefs.remember});
+      rememberPrefs.addEventListener('change',()=>{
+        if(!authorized())return;
+        if(rememberPrefs.checked&&!window.confirm('Save only chapter bookmarks, last chapter and text size on this personal device? Do not enable this on a shared clinic computer.')){rememberPrefs.checked=false;return;}
+        prefs.remember=rememberPrefs.checked;
+        const ok=saveReaderPrefs(ownerId,prefs);
+        prefNote.textContent=ok?(prefs.remember?'Reading preferences saved on this device.':'Device history cleared; current session only.'):'Browser storage unavailable. Check site settings to clear saved preferences.';
+        if(!ok&&prefs.remember){prefs.remember=false;rememberPrefs.checked=false;}
+      });
+      const bookmarks=h('select',{class:'v2-native-picker v2-bookmark-picker','aria-label':'Saved chapters'});
+      bookmarks.addEventListener('change',()=>{const id=bookmarks.value;const i=privateChapters.findIndex(c=>c[0]===id);if(i>=0&&authorized())open(i,true);});
+      const bookmark=h('button',{type:'button',class:'ws-btn ws-btn-sm','aria-pressed':'false',onclick:()=>{
+        if(!authorized()||!privateData)return;
+        const id=privateChapters[selected][0];
+        prefs.marks=prefs.marks.includes(id)?prefs.marks.filter(x=>x!==id):[...prefs.marks,id];
+        saveReaderPrefs(ownerId,prefs);updateBookmarks();
+      }},'Bookmark chapter');
+      function updateBookmarks(){
+        const marked=prefs.marks.includes(privateChapters[selected][0]);
+        bookmark.disabled=!privateData;bookmark.textContent=marked?'Remove bookmark':'Bookmark chapter';bookmark.setAttribute('aria-pressed',String(marked));
+        bookmarks.replaceChildren(h('option',{value:''},prefs.marks.length?'Jump to bookmark ('+prefs.marks.length+')':'No bookmarked chapters'),
+          ...privateChapters.filter(c=>prefs.marks.includes(c[0])).map(c=>h('option',{value:c[0]},c[1])));
+        bookmarks.disabled=!privateData||!prefs.marks.length;
+        bookmarks.value='';
+      }
+      const searchResults=h('div',{class:'v2-atlas-results','aria-live':'polite'});
+      const topicPicker=h('select',{class:'v2-native-picker v2-topic-picker','aria-label':'Complication topic index'});
+      topicPicker.replaceChildren(h('option',{value:''},'Choose a topic A–Z'),...topics.map(t=>h('option',{value:t},t)));
+      topicPicker.addEventListener('change',()=>{if(!authorized()||!topicPicker.value)return;search.value=topicPicker.value;renderNav();const q=search.value.toLowerCase();const i=privateData?privateData.chapters.findIndex(c=>c.id!=='index'&&matchCount(c,q)>0):-1;if(i>=0){open(i,true);article.querySelector('mark')?.scrollIntoView({block:'center'});}else open(selected,false);});
+      const indexButton=h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:()=>{if(!authorized())return;search.value='';topicPicker.value='';open(privateChapters.length-1,true);}},'Original book index');
+      const topicBox=h('details',{class:'v2-drive-fallback v2-topic-box'},h('summary',null,'Complications A–Z'),h('p',{class:'ws-note'},'Topic shortcuts search the actual book; they are not a new clinical guideline.'),topicPicker,indexButton);
       const file=h('input',{type:'file',accept:'.json,application/json',hidden:true,'aria-label':'Choose private reader file'});
       const load=h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:()=>file.click()},'Select downloaded file');
       const remember=h('button',{type:'button',class:'ws-btn ws-btn-sm',hidden:!window.showOpenFilePicker,onclick:chooseRemembered},'Link file on personal device');
@@ -229,7 +321,7 @@ window.WSLibrary=(()=>{
           }
           const size=Number(response.headers.get('content-length')||0);if(size>80000000)throw Error('Book file is too large.');
           const blob=await response.blob();if(!authorized())return;
-          if(await loadCopy(blob)&&authorized()){r2Status.textContent='Book loaded from private Cloudflare storage.';}
+          if(await loadCopy(blob)&&authorized()){r2Status.textContent='Book loaded from private Cloudflare storage.';r2Open.textContent='Reload cloud book';}
         }catch(e){if(authorized())r2Status.textContent=(e.name==='AbortError'?'Cloud loading timed out.':e.message)+' Use the local file fallback if needed.';}
         finally{clearTimeout(timer);if(r2Request===controller)r2Request=null;cloudBusy=false;if(authorized())r2Open.disabled=false;}
       }
@@ -242,6 +334,7 @@ window.WSLibrary=(()=>{
       function resize(delta){
         fontOffset=Math.max(-3,Math.min(7,fontOffset+delta));
         article.style.setProperty('--reading-adjust',fontOffset+'px');
+        prefs.font=fontOffset;saveReaderPrefs(ownerId,prefs);
         refreshReadingProgress();
       }
       const bookValue=h('strong',null,'—'),chapterValue=h('strong',null,'—');
@@ -278,11 +371,13 @@ window.WSLibrary=(()=>{
       const picker=h('select',{class:'v2-native-picker','aria-label':'Choose chapter'});
       picker.addEventListener('change',()=>open(Number(picker.value),true));
       function renderNav(){
-        const q=search.value.trim().toLowerCase();
-        const matching=[];
+        const raw=search.value.trim().toLowerCase(),q=raw.length>=2?raw:'';
+        const matching=[];const hits=[];
         nav.replaceChildren(...links.map((b,i)=>{
           const c=privateChapters[i],data=privateData&&privateData.chapters[i];
-          const hit=!q||c[1].toLowerCase().includes(q)||data&&data.pages.some(p=>p.blocks.some(x=>x.text&&x.text.toLowerCase().includes(q)));
+          const count=matchCount(data,q);
+          const hit=!q||c[1].toLowerCase().includes(q)||count>0;
+          if(q&&hit)hits.push({i,count});
           if(!hit)return null;
           matching.push(i);
           if(i===selected)b.setAttribute('aria-current','true');else b.removeAttribute('aria-current');
@@ -292,6 +387,9 @@ window.WSLibrary=(()=>{
         const choices=matching.includes(selected)?matching:[selected,...matching];
         picker.replaceChildren(...choices.map(i=>h('option',{value:i},privateChapters[i][1])));
         picker.value=String(selected);
+        searchResults.replaceChildren();
+        if(q&&privateData){searchResults.append(h('p',{class:'ws-note'},hits.length?hits.length+' matching chapter(s)':'No matching chapters in this book.'));
+          for(const hit of hits)searchResults.append(h('button',{type:'button',class:'v2-lib-link',onclick:()=>{if(!authorized())return;open(hit.i,true);article.querySelector('mark')?.scrollIntoView({block:'center'});}},privateChapters[hit.i][1]+' · '+hit.count+' text match(es)'));}
       }
       function textWithMatch(tag,value,q){
         if(!q)return h(tag,null,value);
@@ -300,27 +398,27 @@ window.WSLibrary=(()=>{
         parts.push(value.slice(at));return h(tag,null,...parts);
       }
       function open(i,scroll){
+        if(!authorized())return;
         selected=Math.max(0,Math.min(privateChapters.length-1,i));
+        if(privateData){prefs.last=privateChapters[selected][0];saveReaderPrefs(ownerId,prefs);}
+        updateBookmarks();topicPicker.disabled=indexButton.disabled=!privateData;
         prev.disabled=!privateData||selected===0;next.disabled=!privateData||selected===privateChapters.length-1;
         label.textContent=(selected+1)+' / '+privateChapters.length;
         renderNav();
-        const c=privateChapters[selected],q=search.value.trim().toLowerCase();
+        const c=privateChapters[selected],raw=search.value.trim().toLowerCase(),q=raw.length>=2?raw:'';
         const heading=h('h1',null,c[1]);
         if(!privateData){
           article.replaceChildren(heading,h('div',{class:'v2-native-empty'},
             h('h3',null,'Load book'),
-            h('p',null,'The private cloud reader loads the book when configured. Until then, download and select the JSON using the fallback below.'),
-            h('div',{class:'v2-native-load-actions'},
-              h('a',{class:'ws-btn',href:download.getAttribute('href'),target:'_blank',rel:'noopener noreferrer'},'1. Download book'),
-              h('button',{type:'button',class:'ws-btn v2-lib-read',disabled:busy,onclick:()=>file.click()},'2. Open downloaded book')),
-            h('p',{class:'ws-note'},'On shared clinic computers, use these two buttons. On a personal computer, you can optionally link the downloaded file for easier reopening.')));
+            h('p',null,'The private cloud reader loads the book automatically. If it cannot connect, retry above or open Troubleshooting for alternative access.')));
         }else{
           const data=privateData.chapters[selected],nodes=[heading];
           for(const page of data.pages){
             for(const b of page.blocks){
               if(b.kind==='figure'||b.kind==='source'){
                 const img=h('img',{src:'data:image/jpeg;base64,'+b.jpeg,alt:'Source figure, reader page '+page.page,loading:'lazy',decoding:'async'});
-                nodes.push(b.kind==='source'?h('details',{class:'v2-native-source'},h('summary',null,'View original table or diagram · reader page '+page.page),img):h('figure',null,img));
+                const imageButton=h('button',{type:'button',class:'v2-image-open','aria-label':'Enlarge source image on reader page '+page.page,onclick:()=>enlarge(img)},img,h('span',null,'Enlarge image'));
+                nodes.push(b.kind==='source'?h('details',{class:'v2-native-source'},h('summary',null,'View original table or diagram · reader page '+page.page),imageButton):h('figure',null,imageButton));
               }else nodes.push(textWithMatch(b.kind==='heading'?'h2':b.kind==='caption'?'figcaption':'p',b.text,q));
             }
           }
@@ -372,24 +470,29 @@ window.WSLibrary=(()=>{
         }catch(e){/* unsupported or cleared local storage; ordinary file selection still works */}
       }
       file.addEventListener('change',()=>loadCopy(file.files&&file.files[0]));
-      search.addEventListener('input',()=>{renderNav();if(privateData)open(selected,false);});
-      root.replaceChildren(
-        h('div',{class:'v2-native-shell'},
+      search.addEventListener('input',()=>{if(!authorized())return;topicPicker.value='';renderNav();if(privateData)open(selected,false);});
+      const troubleshooting=h('details',{class:'v2-drive-fallback v2-reader-troubleshoot'},h('summary',null,'Troubleshooting and alternative access'),
+          h('details',{class:'v2-drive-fallback',ontoggle:e=>{if(e.currentTarget.open&&!cloudReady)initCloud();}},h('summary',null,'Alternative Google Drive connection'),cloudPanel),
+          h('details',{class:'v2-drive-fallback',ontoggle:e=>{if(e.currentTarget.open)restoreHandle();}},h('summary',null,'Local file fallback'),h('div',{class:'v2-native-tools'},file,download,load,remember,reopen,forget,status)));
+      shell.append(
           h('div',{class:'v2-native-toolbar'},h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:showList},I('back'),'All books'),title,
-            h('div',{class:'v2-native-actions'},smaller,larger)),
-          r2Panel,
-          h('details',{class:'v2-drive-fallback'},h('summary',null,'Alternative Google Drive connection'),cloudPanel),
-          h('details',{class:'v2-drive-fallback'},h('summary',null,'Local file fallback'),h('div',{class:'v2-native-tools'},file,download,load,remember,reopen,forget,status)),
+            h('div',{class:'v2-native-actions'},focus,bookmark,smaller,larger)),
+          r2Panel,troubleshooting,
           progress,
           h('div',{class:'v2-native-layout'},
-            h('aside',{class:'v2-card v2-native-side'},h('h3',null,'Chapters'),search,picker,nav),
+            h('aside',{class:'v2-card v2-native-side'},h('h3',null,'Chapters'),search,picker,nav,searchResults,
+              h('h3',{class:'v2-reader-subhead'},'Bookmarks'),bookmarks,
+              h('label',{class:'v2-reader-pref'},rememberPrefs,' Remember reading preferences on this personal device'),prefNote,topicBox),
             h('div',{class:'v2-native-content'},article,
               h('div',{class:'v2-lib-bar'},prev,label,next),
-              h('footer',{class:'v2-native-footer'},'Historical reference · 2001 · verify current clinical guidance. ',h('a',{href:privateRef.url,target:'_blank',rel:'noopener noreferrer'},'Original PDF'))))));
+              h('footer',{class:'v2-native-footer'},'Historical reference · 2001 · verify current clinical guidance. ',h('a',{href:privateRef.url,target:'_blank',rel:'noopener noreferrer'},'Original PDF')))),
+          imageDialog);
+      root.replaceChildren(shell);
       status.textContent=privateData?'Book ready · private browser session':'Select the downloaded book to begin.';
-      open(selected,false);if(r2){if(!privateData)openR2();}else{initCloud();if(!drive||!drive.config())restoreHandle();}
+      open(selected,false);if(r2){if(!privateData)openR2();else{r2Status.textContent='Book ready · private browser session';r2Open.textContent='Reload cloud book';}}else{initCloud();if(!drive||!drive.config())restoreHandle();}
     }
     function showList(){
+      if(closePrivate){closePrivate();closePrivate=null;}
       if(!list.length){
         const privateSection=privateShelf();
         if(privateSection){root.replaceChildren(privateSection);return;}
