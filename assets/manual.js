@@ -10,7 +10,7 @@
    │  change, and bump the "Updated" date in MANUAL_META. See CLAUDE.md.  │
    └─────────────────────────────────────────────────────────────────────┘
    =========================================================================== */
-const MANUAL_META={updated:'12 December 2026 — On the handover, the ward box now widens to show the full ward name (e.g. ORTHO 2); if the column is narrow the bed number moves below it.'};
+const MANUAL_META={updated:'12 December 2026 — On the handover, the ward box fits the full ward name (e.g. ORTHO 2) with no spare space, keeping ward and bed on one line.'};
 
 /* ---- small picture helpers (crisp, printable, in-HTML) ------------------- */
 const MAN_TABS=[

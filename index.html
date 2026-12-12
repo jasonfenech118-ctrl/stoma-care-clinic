@@ -42,7 +42,7 @@ html.ws-embed{--navy:#14243D;--teal:#7864C5;}
 <script src="assets/account.js?v=2026.12.11-1008"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.11.21-834"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.12-1029"></script>
+<script src="assets/manual.js?v=2026.12.12-1030"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.10.10-504"/>
 <script src="assets/audit-restore.js?v=2026.10.10-504"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -1855,7 +1855,7 @@ table.np tr.np-abroad-row td.np-id{border-left:3px solid #c084fc;}
   font-family:inherit;font-size:inherit;color:inherit;padding:3px 4px;}
 .hv-xl .hv-inp:hover{border-color:#9aa6b2;}
 .hv-xl .hv-inp:focus{outline:none;border-color:#0369a1;background:#fff;box-shadow:0 0 0 2px rgba(3,105,161,.18);}
-.hv-xl .hv-wbin{display:flex;align-items:center;gap:2px;flex-wrap:wrap;}
+.hv-xl .hv-wbin{display:flex;align-items:center;gap:2px;flex-wrap:nowrap;}
 .hv-xl .hv-wb .hv-inp{flex:0 0 auto;width:auto;min-width:0;}
 .hv-xl .hv-wb .hv-ward{flex:0 0 auto;max-width:100%;}
 .hv-xl .hv-dash{color:#444;font-weight:700;padding:0 1px;}
@@ -4256,7 +4256,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.12-1029';
+const APP_BUILD='2026.12.12-1030';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -24627,7 +24627,7 @@ const HANDOVER_ROWS_PER_PAGE=16;
 /* The bed number reads as part of the ward — "SW4 - 4" — so each box is only as
    wide as what is typed in it rather than a fixed share of the column. */
 // Size a ward/bed box to its own text (measured in its font), so "ORTHO 2" is
-// never cut short; the bed wraps below the ward if the column is too narrow.
+// never cut short and carries no spare space, so ward - bed stay on one line.
 function fitWardBed(el){
   const n=Math.max(2,String(el.value||'').length);
   el.style.width='calc('+(n*1.1+1.4).toFixed(2)+'ch + 10px)';
@@ -24637,8 +24637,7 @@ function fitWardBed(el){
     c.font=cs.fontWeight+' '+cs.fontSize+' '+cs.fontFamily;
     const txt=cs.textTransform==='uppercase'?String(el.value||'').toUpperCase():String(el.value||'');
     const pad=parseFloat(cs.paddingLeft)+parseFloat(cs.paddingRight)+parseFloat(cs.borderLeftWidth)+parseFloat(cs.borderRightWidth);
-    const w=Math.ceil(c.measureText(txt||'00').width+pad+8);
-    if(w>el.offsetWidth)el.style.width=w+'px';
+    el.style.width=Math.ceil(c.measureText(txt||'00').width+pad+2)+'px';
   }catch(e){}
 }
 function fitAllWardBed(){document.querySelectorAll('#hv-table .hv-wb .hv-inp').forEach(fitWardBed);}
