@@ -292,6 +292,7 @@ window.WSLibrary=(()=>{
         if(!ensureVisionIndex()){visionChoices.replaceChildren(h('p',{class:'ws-note'},'Load the private book before choosing findings.'));return;}
         const q=foldReference(visionQuery.value);
         const choices=sourceTopics.filter(item=>!q||foldReference(item.label+' '+item.terms.join(' ')).includes(q));
+        const expanded=new Set([...visionChoices.querySelectorAll('details[open]')].map(el=>el.dataset.referenceGroup));
         const grouped=new Map();
         for(const item of choices){if(!grouped.has(item.group))grouped.set(item.group,[]);grouped.get(item.group).push(item);}
         visionChoices.replaceChildren(h('p',{class:'ws-note'},choices.length+' matching reference topics. Additional book terms can be searched directly.'));
@@ -301,7 +302,7 @@ window.WSLibrary=(()=>{
           else visionChoices.append(h('p',{class:'ws-note'},'No literal text match. Try another spelling or related term.'));
         }
         for(const [group,items] of grouped){
-          visionChoices.append(h('details',{open:!!q},h('summary',null,group+' ('+items.length+')'),
+          visionChoices.append(h('details',{open:!!q||expanded.has(group),dataset:{referenceGroup:group}},h('summary',null,group+' ('+items.length+')'),
             ...items.map(item=>h('label',{class:'v2-vision-choice'},h('input',{type:'checkbox',checked:selectedFindings.has(foldReference(item.label)),onchange:()=>toggleFinding(item)}),item.label))));
         }
       }
