@@ -238,7 +238,7 @@ window.WSLibrary=(()=>{
   }
   function matchCount(data,q){
     if(!data||!q)return 0;
-    let count=0;for(const p of data.pages)for(const b of p.blocks)if(typeof b.text==='string')count+=b.text.toLowerCase().split(q).length-1;
+    let count=0;for(const p of data.pages)for(const b of p.blocks)if(typeof b.text==='string')count+=readerText(b.text).text.toLowerCase().split(q).length-1;
     return count;
   }
   function validPrivate(d){
@@ -548,10 +548,10 @@ window.WSLibrary=(()=>{
       // Order of a position in the book, for the furthest page read (Resume reading).
       function posKey(x){if(!x)return -1;const ci=privateChapters.findIndex(c=>c[0]===x.ch);return ci<0?-1:ci*1e8+x.p*1e4+x.b;}
       function savePosition(){
-        if(!privateData||!authorized()||!root.isConnected)return;
+        if(resumePending||!privateData||!authorized()||!root.isConnected)return;
         const focusOn=shell.classList.contains('v2-reader-focus');
-        const top=focusOn?8:Math.max(0,progress.getBoundingClientRect().bottom+8);
-        const bottom=window.innerHeight-(focusOn?32:12);
+        const top=focusOn?52:Math.max(0,progress.getBoundingClientRect().bottom+8);
+        const bottom=window.innerHeight-(focusOn?64:12);
         const rect=article.getBoundingClientRect();
         // Do not replace the saved position while the reader is above the text,
         // in its menus, or after navigating to a different workspace.
@@ -562,7 +562,7 @@ window.WSLibrary=(()=>{
         if(!el)return;
         const pos={ch:privateChapters[selected][0],p:Number(el.dataset.p),b:Number(el.dataset.b)};
         if(!nat(pos.p)||!nat(pos.b)||!privateData.chapters[selected]?.pages[pos.p]?.blocks[pos.b])return;
-        if(prefs.pos&&prefs.pos.ch===pos.ch&&prefs.pos.p===pos.p&&prefs.pos.b===pos.b)return;
+        if(prefs.pos&&prefs.pos.ch===pos.ch&&prefs.pos.p===pos.p&&prefs.pos.b===pos.b){storeTabResume(ownerId,prefs,focusOn);return;}
         prefs.pos=pos;if(posKey(pos)>posKey(prefs.far))prefs.far=pos;
         saveReaderPrefs(ownerId,prefs);storeTabResume(ownerId,prefs,focusOn);syncResume();
       }
@@ -1024,7 +1024,7 @@ window.WSLibrary=(()=>{
       const kTheme=kIcon('Day or night','☾',()=>{if(!authorized())return;prefs.theme=prefs.theme==='dark'?'light':'dark';saveReaderPrefs(ownerId,prefs);applyDisplay();});
       const kTop=h('div',{class:'v2-k-top'},
         kIcon('Add a bookmark here','🔖',addPositionBookmark),kTheme,
-        kIcon('Reading brightness','☀',()=>{kPanel.hidden=false;brightnessInput.focus({preventScroll:true});}),
+        kIcon('Reading brightness','◐',()=>{kPanel.hidden=false;brightnessInput.focus({preventScroll:true});}),
         kIcon('Reading settings','⚙',()=>{kPanel.hidden=!kPanel.hidden;if(!kPanel.hidden){renderKBookmarks();kChapter.replaceChildren(...privateChapters.map((c,i)=>h('option',{value:String(i)},c[1])));kChapter.value=String(selected);}}),
         kIcon('Exit full screen','✕',()=>setFocus(false)));
       const kFoot=h('div',{class:'v2-k-foot','aria-live':'off'});
