@@ -31,8 +31,7 @@ window.WSLibrary=(()=>{
   const readerCleanups=new Set();
   // Deliberately fixed destination; no user-controlled API URL.
   const VISION_ENDPOINT='https://stoma-vision-ai.jasonfenech118.workers.dev/analyse';
-  let visionAttempts=0; // Five attempts per loaded page, not a server-side daily quota.
-  const VISION_ATTEMPT_LIMIT=5;
+
   // Store only an optional local file handle, never the book contents or a Drive token.
   // This is explicitly opt-in for personal devices; shared workstations use memory only.
   const readerHandleKey='clinical-atlas-file-v1';
@@ -996,7 +995,7 @@ window.WSLibrary=(()=>{
       let visionStream=null,visionGeneration=0,visionRequest=null,uploadBusy=false,pendingAuto=false;
       const educationalConsent=h('input',{type:'checkbox'});
       function updateAiButton(){
-        const unavailable=!authorized()||!!visionRequest||uploadBusy||visionAttempts>=VISION_ATTEMPT_LIMIT;
+        const unavailable=!authorized()||!!visionRequest||uploadBusy;
         uploadButton.disabled=unavailable;
         resetButton.hidden=visionCanvas.hidden&&!visionStream&&!visionRequest&&!uploadBusy;
       }
@@ -1040,7 +1039,7 @@ window.WSLibrary=(()=>{
         visionResults.hidden=false;
       }
       async function analyseVision(){
-        if(!authorized()||!root.isConnected||!privateData||visionCanvas.hidden||!educationalConsent.checked||visionRequest||visionAttempts>=VISION_ATTEMPT_LIMIT)return;
+        if(!authorized()||!root.isConnected||!privateData||visionCanvas.hidden||!educationalConsent.checked||visionRequest)return;
         pendingAuto=false;
         const generation=visionGeneration;
         const controller=new AbortController();visionRequest=controller;
@@ -1054,7 +1053,6 @@ window.WSLibrary=(()=>{
           if(image.length>1400000||!image.startsWith('data:image/jpeg;base64,'))throw Error('Image too large. Capture a simpler demonstration image.');
           const token=await ctx.libraryToken();if(!active())return;
           if(!token)throw Error('Sign in again before using AI.');
-          visionAttempts++;
           visionStatus.textContent='Analysing image… One request only; no automatic retries.';
           const response=await fetch(VISION_ENDPOINT,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({image,educational_only:true}),cache:'no-store',credentials:'omit',redirect:'error',signal:controller.signal});
           image='';if(!active())return;
@@ -1108,7 +1106,6 @@ window.WSLibrary=(()=>{
       function maybeAnalyse(){
         if(!pendingAuto||!authorized()||!root.isConnected||!educationalConsent.checked||visionCanvas.hidden||visionRequest)return;
         if(!privateData){visionStatus.textContent='Image ready. Waiting for the private atlas; no AI request has been sent.';return;}
-        if(visionAttempts>=VISION_ATTEMPT_LIMIT){pendingAuto=false;visionStatus.textContent='Practice limit reached for this page. No AI request sent.';return;}
         pendingAuto=false;analyseVision();
       }
       function afterImage(){
@@ -1142,7 +1139,7 @@ window.WSLibrary=(()=>{
         h('label',{class:'v2-reader-pref'},educationalConsent,' Non-patient images only. I agree to Cloudflare AI analysis for educational use, not clinical diagnosis.'),
         h('div',{class:'v2-image-tools'},...(mobileDevice?[startVision,snapVision]:[]),uploadButton,resetButton),
         uploadFile,...(mobileDevice?[visionVideo]:[]),visionCanvas,visionStatus,
-        h('p',{class:'ws-note'},'Automatic assessment and textbook references. Up to five attempts per loaded page; free-plan quota applies.'));
+        h('p',{class:'ws-note'},'Automatic assessment and textbook references. Cloudflare free-plan quota applies.'));
 
     const atlasStatus=h('p',{class:'ws-note',role:'status'},'Preparing private atlas…');
     const retryAtlas=h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:loadAtlas},'Retry atlas');
