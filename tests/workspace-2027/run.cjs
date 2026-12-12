@@ -114,7 +114,7 @@ function startServer(){
   /* ===== access and sessions ===== */
   await test('loads for Jason without errors; the overview shows the real figures',async()=>{
     const {page,errors,ctx,db}=await newPage();await openWs(page);
-    eq(await page.locator('#v2-nav [data-area]').count(),11,'all sidebar sections (incl. Stoma Library)');
+    eq(await page.locator('#v2-nav [data-area]').count(),12,'all sidebar sections (incl. Stoma Library and the owner-only Stoma Vision)');
     const fig=id=>page.textContent('[data-metric="'+id+'"] strong');
     eq(await fig('appointments'),String(db.appointments.filter(a=>a.appt_date===TODAY&&a.status!=='cancelled').length),'appointments today');
     eq(await fig('inpatients'),String(db.patients.filter(p=>p.is_inpatient).length),'inpatient reviews');
@@ -223,7 +223,7 @@ function startServer(){
   await test('phone: bottom navigation and left drawer (no scaled-down desktop)',async()=>{
     const {page,ctx,errors}=await newPage({viewport:{width:390,height:844},mobile:true,touch:true});await openWs(page);
     assert(await page.isHidden('.v2-side'),'no sidebar on a phone');assert(await page.isVisible('#v2-bottom'),'bottom navigation');
-    eq(await page.$$eval('#v2-bottom button',b=>b.map(x=>x.textContent.trim())),['Today','Patients','Appointments','Handover','Menu'],'bottom items');
+    eq(await page.$$eval('#v2-bottom button',b=>b.map(x=>x.textContent.trim())),['Today','Patients','Appointments','Handover','Camera','Menu'],'bottom items (Camera is the owner-only Stoma Vision shortcut)');
     await page.click('#v2-menu-btn');await page.waitForSelector('#v2-sidebar[aria-modal="true"]');
     eq(await page.getAttribute('#v2-menu-btn','aria-expanded'),'true','menu expanded');
     await page.keyboard.press('Escape');await until(()=>page.isHidden('#v2-sidebar'),2000,'Escape closes the drawer');
@@ -259,7 +259,7 @@ function startServer(){
       await openMenu();
       eq(Math.round((await side.boundingBox()).x),0,'navigation opens from the left');
       eq(await page.locator('.v2-main [data-area]').count(),0,'no duplicate tabs across the top');
-      eq(await bar.locator('[data-area]').evaluateAll(t=>t.map(x=>x.dataset.area)),['today',...classic.map(g=>g.key),'library','admin'],'Classic order, then Stoma Library, then Administration');
+      eq(await bar.locator('[data-area]').evaluateAll(t=>t.map(x=>x.dataset.area)),['today',...classic.map(g=>g.key),'library','vision','admin'],'Classic order, then Stoma Library, the owner-only Stoma Vision, then Administration');
       const hues=await bar.locator('.v2-area-group').evaluateAll(g=>g.map(x=>x.style.getPropertyValue('--area-color').trim()));
       eq(new Set(hues).size,hues.length,'every menu area has its own colour');
       await expand('appointments');
