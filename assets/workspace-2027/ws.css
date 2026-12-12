@@ -462,3 +462,6 @@ dialog.v2-palette[open]{animation:v2-pop var(--t-drawer) var(--ease)}
 .v2-reader-focus .v2-native-toolbar,.v2-reader-focus .v2-drive-panel,.v2-reader-focus .v2-reader-troubleshoot,.v2-reader-focus .v2-native-progress,.v2-reader-focus .v2-native-layout{max-width:1250px;margin-inline:auto}
 .v2-reader-focus .v2-native-article{max-width:940px}
 @container atlas (max-width:700px){.v2-native-shell .v2-native-actions{width:100%;justify-content:flex-start}.v2-native-shell .v2-native-actions .ws-btn{min-height:40px}.v2-native-side .v2-reader-pref{max-width:34ch}}
+
+/* Local camera demonstration, no patient image storage. */
+.v2-vision-dialog{overflow:auto;max-height:92dvh}.v2-vision-dialog video,.v2-vision-dialog canvas{display:block;width:100%;max-height:48dvh;object-fit:contain;background:var(--surface-2);border-radius:10px}.v2-vision-dialog [hidden]{display:none!important}.v2-vision-dialog .v2-topic-picker{display:block;margin:10px 0}.v2-vision-button{border-color:#0d9488;color:var(--ink)}
