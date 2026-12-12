@@ -10,7 +10,7 @@
    │  change, and bump the "Updated" date in MANUAL_META. See CLAUDE.md.  │
    └─────────────────────────────────────────────────────────────────────┘
    =========================================================================== */
-const MANUAL_META={updated:'12 December 2026 — Handover notes now wrap into paragraphs: the box grows to show the whole note and Enter starts a new line.'};
+const MANUAL_META={updated:'12 December 2026 — Handover notes now fit their text exactly, with no empty space below and no line cut off, even after the window or text size changes.'};
 
 /* ---- small picture helpers (crisp, printable, in-HTML) ------------------- */
 const MAN_TABS=[
