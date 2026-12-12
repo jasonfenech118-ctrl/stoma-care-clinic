@@ -29,12 +29,13 @@
     {id:'inventory',label:'Inventory',icon:'inventory',keys:'orders mml catalogue products codes appliances esrf'},
     {id:'analytics',label:'Analytics',icon:'analytics',keys:'intelligence research metrics reports service activity data quality'},
     {id:'admin',label:'Administration',icon:'admin',keys:'account audit access preview switch settings'},
-    {id:'library',label:'Stoma Library',icon:'book',keys:'library books reading chapters index reference textbook'}];
+    {id:'library',label:'Stoma Library',icon:'book',keys:'library books reading chapters index reference textbook'},
+    {id:'vision',label:'Stoma Vision',mobileLabel:'Camera',icon:'camera',keys:'stoma vision camera photo picture image upload practice'}];
   const TITLES=Object.assign(Object.fromEntries(NAV.map(n=>[n.id,n.label])),{patient:'Patient',care:'Open complications'});
   const LEDE={overview:'',patients:'Every patient, their stomas and follow-up status.',appointments:'Clinic day, awaiting appointments, cancellations, sitings.',care:'Patients with a complication that is still open.',
     roster:'Shifts by month, week or day, with the same codes as the current roster.',inventory:'The weekly stores order catalogue and this week’s order.',analytics:'Defined metrics with filters and drill-down; predictive analytics inactive.',
     admin:'Account, preview and the administration pages of the current version.',
-    library:'Clinical references and licensed books, with private access where required.',patient:''};
+    library:'Clinical references and licensed books, with private access where required.',vision:'Educational image assessment and matching clinical atlas references.',patient:''};
   // Old 2027 V1 links keep working.
   const ALIAS={registry:'patients',holistic:'patient',handover:'care',intelligence:'analytics',service:'analytics',dashboard:'overview'};
   const BOTTOM=['overview','patients','appointments','care'];
@@ -64,6 +65,7 @@
       ['analytics','Analytics','analytics']]],
     ['library','Stoma Library','#0d9488','library',[
       ['library','All books','library']]],
+    ['vision','Stoma Vision','#0f766e','vision',[['vision','Camera','vision']]],
     ['admin','Administration','#64748b','admin',[
       ['admin','Administration','admin'],['profile','My Profile'],['login-audit','App Access Audit']]]
   ];
@@ -80,8 +82,8 @@
   const EMBED_VIEW={overtime:['roster','ottil']};
   const embedUrl=tab=>EMBED_VIEW[tab]?'../index.html?stay=1&embed=1&view='+EMBED_VIEW[tab][1]+'#tab='+EMBED_VIEW[tab][0]:'../index.html?stay=1&embed=1#'+(String(tab).startsWith('record:')?'patient='+encodeURIComponent(tab.slice(7)):'tab='+encodeURIComponent(tab));
   const pageLabel=tab=>PAGE_LABEL[tab]||(String(tab).startsWith('record:')?'Patient record':String(tab).replace(/-/g,' ').replace(/^./,c=>c.toUpperCase()));
-  const AREA_BY_ROUTE={overview:'today',roster:'calendar',appointments:'appointments',care:'handover',inventory:'ordering',patients:'patients',patient:'patients',analytics:'audit',admin:'admin',library:'library'};
-  const DEFAULT_PAGE={overview:'overview',roster:'roster',appointments:'appointments',care:'complications',inventory:'ordering',patients:'patients',patient:'patients',analytics:'analytics',admin:'admin',library:'library'};
+  const AREA_BY_ROUTE={overview:'today',roster:'calendar',appointments:'appointments',care:'handover',inventory:'ordering',patients:'patients',patient:'patients',analytics:'audit',admin:'admin',library:'library',vision:'vision'};
+  const DEFAULT_PAGE={overview:'overview',roster:'roster',appointments:'appointments',care:'complications',inventory:'ordering',patients:'patients',patient:'patients',analytics:'analytics',admin:'admin',library:'library',vision:'vision'};
   let areaOpen=null,lastActiveArea=null,sideOpen=false;
   const phone=matchMedia('(max-width:760px)'), reduce=matchMedia('(prefers-reduced-motion: reduce)');
   let SB=null,user=null,lockedFor='',lastCheck=0,current=null,lastFocus=null;
@@ -90,7 +92,10 @@
   const h=(...a)=>V.h(...a);
   // Administrators: Jason, Jacqueline, or the server-set clinic_admin flag (same as the current version).
   const isAdminUser=u=>!!u&&(RV.isOwner(u)||/jacqueline\.?sammut/i.test(String(u.email||''))||!!(u.app_metadata&&u.app_metadata.clinic_admin===true));
-  const navItems=()=>NAV;
+  const visionAllowed=()=>!!(user&&RV.isOwner(user));
+  const navItems=()=>NAV.filter(n=>n.id!=='vision'||visionAllowed());
+  const visibleAreas=()=>AREAS.filter(a=>a[0]!=='vision'||visionAllowed());
+  const bottomItems=()=>visionAllowed()?[...BOTTOM,'vision']:BOTTOM;
 
   /* ---------- leaving / access (same rules as V1) ---------- */
   const currentUrl=hash=>'../index.html?stay=1'+(hash?'#'+hash:'');
@@ -239,6 +244,7 @@
     analytics:p=>V2.analytics(ctx,p),
     admin:()=>V2.admin(ctx),
     library:p=>window.WSLibrary?WSLibrary.view(ctx,p):{el:h('p',{class:'ws-alert'},'The library could not load.')},
+    vision:()=>visionAllowed()&&window.WSLibrary?.visionView?WSLibrary.visionView(ctx):{el:h('p',{class:'ws-alert'},'Stoma Vision is not available for this account.')},
     page:p=>{
       const tab=validTab(p.tab)?p.tab:'';
       if(!tab)return {el:h('p',{class:'ws-alert',role:'alert'},'This page is not available.')};
@@ -251,7 +257,7 @@
     id=ALIAS[id]||id;
     if(id==='care'&&(!params||!params.tab||params.tab==='handover')){id='page';params={tab:'handover'};}
     else if(id==='care'&&params.tab==='rotation'){id='page';params={tab:'surgical-rotation'};}
-    if(!user||!routes[id])return;
+    if(!user||!routes[id]||(id==='vision'&&!visionAllowed()))return;
     const key=keyOf(id,params);
     if(current&&current.key===key)return;
     if(current){stash();stack.push(current);if(stack.length>50)stack.shift();}
@@ -269,11 +275,13 @@
   function stash(){
     if(!current)return;
     const el=$('workspace').firstElementChild;
+    if(el&&current.id==='vision'){el._disposeView?.();pageCache.delete(current.key);return;}
     if(el&&el.classList.contains('v2-page'))pageCache.set(current.key,{el,scroll:window.scrollY});
   }
   function show(entry,initial){
+    if(entry.id==='vision'&&!visionAllowed())entry={id:'overview',params:{},key:keyOf('overview',{})};
     current=entry;document.documentElement.dataset.workspace=entry.id;closeOverlays();
-    const cached=entry.id==='overview'?null:pageCache.get(entry.key);
+    const cached=entry.id==='overview'||entry.id==='vision'||(entry.id==='library'&&entry.params?.atlas)?null:pageCache.get(entry.key);
     let page;
     if(cached){page=cached.el;$('workspace').replaceChildren(page);requestAnimationFrame(()=>window.scrollTo(0,cached.scroll||0));}
     else{page=build(entry);$('workspace').replaceChildren(page);window.scrollTo(0,0);}
@@ -294,10 +302,12 @@
       const fav=h('button',{type:'button',class:'ws-btn ws-btn-sm v2-fav','aria-pressed':String(on),onclick:()=>{const now=ctx.toggleFav(entry.params.pid);fav.setAttribute('aria-pressed',String(now));fav.lastChild.textContent=now?'Favourite':'Add to favourites';toast(now?'Added to favourites (this account).':'Removed from favourites.');}},I('star'),h('span',null,on?'Favourite':'Add to favourites'));
       head.append(fav);
     }
-    return h('section',{class:'v2-page v2-enter','aria-labelledby':'v2-h1'},head,
+    const page=h('section',{class:'v2-page v2-enter','aria-labelledby':'v2-h1'},head,
       h('h1',{id:'v2-h1',tabindex:'-1'},title),
       LEDE[entry.id]?h('p',{class:'v2-lede'},LEDE[entry.id]):null,
       view.el);
+    if(typeof view.dispose==='function')page._disposeView=view.dispose;
+    return page;
   }
   function onPop(e){
     if(!user)return;
@@ -375,25 +385,26 @@
     markAreas();
   }
   function buildNav(){
-    $('v2-nav').replaceChildren(...AREAS.map(([id,label,color,icon,pages])=>{
+    $('v2-nav').replaceChildren(...visibleAreas().map(([id,label,color,icon,pages])=>{
+      const direct=id==='today'||id==='vision';
       const listId='v2-group-'+id;
-      const button=h('button',{type:'button',class:'v2-area-tab',dataset:{area:id,...(id==='today'?{nav:'overview'}:{})},
-        'aria-expanded':id==='today'?undefined:'false','aria-controls':id==='today'?undefined:listId,
-        onclick:()=>id==='today'?chooseAreaRoute('overview'):toggleGroup(id)},
-        I(NAV.find(n=>n.id===icon).icon),h('span',{class:'v2-nav-label'},label),id==='today'?null:I('chevronDown'));
-      return h('div',{class:'v2-area-group',style:'--area-color:'+color},button,id==='today'?null:
+      const button=h('button',{type:'button',class:'v2-area-tab',dataset:{area:id,...(direct?{nav:id==='today'?'overview':'vision'}:{})},
+        'aria-expanded':direct?undefined:'false','aria-controls':direct?undefined:listId,
+        onclick:()=>direct?chooseAreaRoute(id==='today'?'overview':'vision'):toggleGroup(id)},
+        I(NAV.find(n=>n.id===icon).icon),h('span',{class:'v2-nav-label'},label),direct?null:I('chevronDown'));
+      return h('div',{class:'v2-area-group',style:'--area-color:'+color},button,direct?null:
         h('ul',{id:listId,class:'v2-area-links',hidden:true},pages.map(([key,label,route,params])=>
           h('li',null,route
             ?h('button',{type:'button',class:'v2-area-choice',dataset:{areaPage:key,nav:route},onclick:()=>chooseAreaRoute(route,params)},label)
             :h('button',{type:'button',class:'v2-area-choice',dataset:{areaPage:key,nav:'page'},onclick:()=>chooseAreaRoute('page',{tab:key})},label)))));
     }));
     const menu=h('button',{type:'button',id:'v2-menu-btn','aria-haspopup':'dialog','aria-expanded':'false','aria-controls':'v2-sidebar',onclick:()=>toggleSidebar()},I('more'),h('span',null,'Menu'));
-    $('v2-bottom').replaceChildren(...BOTTOM.map(id=>{const n=NAV.find(x=>x.id===id);return h('button',{type:'button',dataset:{nav:id},onclick:()=>chooseAreaRoute(id,id==='care'?{tab:'handover'}:null)},I(n.icon),h('span',null,n.mobileLabel||n.label));}),menu);
+    $('v2-bottom').replaceChildren(...bottomItems().map(id=>{const n=NAV.find(x=>x.id===id);return h('button',{type:'button',dataset:{nav:id},onclick:()=>chooseAreaRoute(id,id==='care'?{tab:'handover'}:null)},I(n.icon),h('span',null,n.mobileLabel||n.label));}),menu);
     markAreas();
   }
   function markNav(id){
     $('v2-bottom').querySelectorAll('[data-nav]').forEach(b=>{if(b.dataset.nav===id)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
-    const menu=$('v2-menu-btn');if(menu){if(id&&!BOTTOM.includes(id))menu.setAttribute('aria-current','page');else menu.removeAttribute('aria-current');}
+    const menu=$('v2-menu-btn');if(menu){if(id&&!bottomItems().includes(id))menu.setAttribute('aria-current','page');else menu.removeAttribute('aria-current');}
   }
   function setSidebarOpen(on){
     sideOpen=on;
@@ -509,6 +520,7 @@
   }
   function refreshData(){
     if(!user)return;
+    $('workspace').firstElementChild?._disposeView?.();
     WSData.init(SB,user.id);pageCache.clear();palIndex=null;dataNote();
     if(current){const keep=current;current=null;show(keep);}
     refreshAlerts();toast('Data refreshed.');
