@@ -41,6 +41,13 @@ The enhanced private reading copy contains the same chapter text with conservati
 
 The reader downloads the private JSON from Google Drive and opens it locally. An optional personal-device file handle may be remembered via IndexedDB; it contains no book bytes. Shared workstations should not link a file. Logout clears the in-memory book. Supabase is not used for book storage.
 
+### Optional device copy, highlights and notes (personal devices only)
+Two opt-in ticks in the private reader keep data in the owner's own browser:
+- **Remember…** stores display choices, the last reading position (chapter/page/paragraph numbers), highlights (character offsets) and the owner's own notes in `localStorage` under `sr2027-atlas-prefs:<owner id>`. No book text is stored there.
+- **Keep the book on this personal device** stores the reading-copy JSON in IndexedDB (`stoma-library-device-copy`, store `copies`, key `atlas:<owner id>`), so the reader opens from the device without a download. Unticking it deletes the copy; **Reload cloud book** fetches a fresh one.
+
+Neither tick may be used on a shared workstation. Nothing is sent to Supabase or GitHub. The book is still fetched whole the first time; chapter-by-chapter network loading would need the cloud copy split into per-chapter files and is not implemented.
+
 ## Google Drive connection
 
 The owner-only reader can use Google Identity Services and Google Picker with the `drive.file` scope. The book stays private in Drive. The browser requests the exact enhanced atlas file through the Drive API, renders it in memory, and clears tokens and content on app sign-out. No client secret, refresh token, book bytes or patient records are sent to Supabase or committed to GitHub. Google’s browser SDKs load only in the private reader after configuration. The app does not automatically request permission to unrelated files; the scope technically allows read/write access to files granted to the app, but this implementation only reads the atlas.

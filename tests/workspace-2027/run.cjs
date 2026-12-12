@@ -745,9 +745,12 @@ function startServer(){
     await ctx.close();
   });
   await test('Stoma Library: empty until a book with publishing rights is listed; a listed book has contents, index, search and next/previous',async()=>{
-    // No book is in the repository yet: the library explains how one is added.
-    let {page,ctx}=await newPage({at:BEFORE_LAUNCH});await openWs(page,PAGE+'#library');
-    await until(()=>page.textContent('#workspace').then(t=>/No books yet/.test(t)),6000,'empty library explained');await ctx.close();
+    // No public book is in the repository yet: a nurse sees how one is added; the owner sees the private shelf.
+    let {page,ctx}=await newPage({user:OTHER,at:AFTER_LAUNCH});await openWs(page,PAGE+'#library');
+    await until(()=>page.textContent('#workspace').then(t=>/No public books yet/.test(t)),6000,'empty library explained');
+    assert(!(await page.$('.v2-lib-private-shelf')),'no private shelf for other nurses');await ctx.close();
+    ({page,ctx}=await newPage({at:BEFORE_LAUNCH}));await openWs(page,PAGE+'#library');
+    await page.waitForSelector('.v2-lib-private-shelf .v2-lib-read',{timeout:6000});await ctx.close();
     // A made-up practice book served only inside this test (not in the repository).
     ({page,ctx}=await newPage({at:BEFORE_LAUNCH}));
     const book={id:'practice-book',title:'Practice Book',authors:'Test Author',year:2026,rights:{basis:'clinic-authored',reference:'Test only',publicWebsite:true},
@@ -771,6 +774,84 @@ function startServer(){
     await page.click('.v2-lib-index summary');await page.click('.v2-lib-index .v2-lib-link');
     await until(async()=>/Second chapter/.test(await (await fr()).textContent('body').catch(()=>'')),6000,'index opens the right chapter');
     await ctx.close();
+  });
+  await test('Stoma Library private reader: device copy, resume, highlights and notes, display, search snippets, figures, arrow keys',async()=>{
+    // A synthetic reading copy (made-up words only) in the private reader's format.
+    const ids=['foreword','ack','intro','history','ch1','ch2','ch3','ch4','ch5','ch6','a1','a2','a3','a4','a5','reading','index'];
+    const JPG='/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=';
+    let pg=1;
+    const synth={format:'stoma-library-native-v1',chapters:ids.map(id=>({id,pages:[
+      {page:pg++,blocks:[{kind:'heading',text:'Heading of '+id},{kind:'text',text:'Opening words for '+id+'. Practice sentence about a pouch.'},{kind:'figure',jpeg:JPG},{kind:'caption',text:'Figure caption for '+id}]},
+      {page:pg++,blocks:[{kind:'text',text:'Second page of '+id+'. The quokka term appears here once in '+id+'.'},{kind:'text',text:'Filler paragraph. '.repeat(40)}]}]}))};
+    const file=path.join(require('os').tmpdir(),'synthetic-reader-'+process.pid+'.json');fs.writeFileSync(file,JSON.stringify(synth));
+    const {page,ctx,errors}=await newPage({at:BEFORE_LAUNCH});
+    page.on('dialog',d=>d.accept());
+    const openReader=async()=>{await openWs(page,PAGE+'#library');await page.click('.v2-lib-private-shelf .v2-lib-read');await page.waitForSelector('.v2-native-article');};
+    const loadFile=async()=>{
+      await page.evaluate(()=>{document.querySelectorAll('.v2-reader-troubleshoot,.v2-reader-troubleshoot details').forEach(d=>d.open=true);});
+      await page.setInputFiles('.v2-native-shell input[type=file]',file);
+      await until(()=>page.textContent('.v2-native-article h1').then(t=>!/^$/.test(t)&&page.$('.v2-native-article [data-text]')),6000,'book loaded');
+    };
+    await openReader();await loadFile();
+    eq(await page.textContent('.v2-native-article h1'),'1. Intestinal and urological stomas: surgical aspects','opens on chapter 1 by default');
+    // Search: each match is listed with its sentence and jumps to that exact match.
+    await page.fill('.v2-native-side .v2-lib-q','quokka');
+    await until(()=>page.$$eval('.v2-snip',x=>x.length).then(n=>n===17),6000,'one snippet per chapter');
+    assert(/17 matches in 17 chapter/.test(await page.textContent('.v2-atlas-results')),'match count shown');
+    assert(/The quokka term appears here once in ch3/.test(await page.textContent('.v2-snip:nth-of-type(7), .v2-atlas-results')),'snippet shows the sentence');
+    await page.click('.v2-snip:has-text("once in ch3")');
+    await until(()=>page.textContent('.v2-native-article h1').then(t=>/^3\. /.test(t)),6000,'snippet opens its chapter');
+    await until(()=>page.$('mark.v2-mark-current'),4000,'the exact match is marked');
+    await page.fill('.v2-native-side .v2-lib-q','');await page.waitForTimeout(400);
+    // Highlight a few words in one paragraph, then add a note.
+    await page.evaluate(()=>{const p=document.querySelector('.v2-native-article p[data-text]');const t=p.firstChild;const r=document.createRange();r.setStart(t,0);r.setEnd(t,13);const s=getSelection();s.removeAllRanges();s.addRange(r);});
+    await page.waitForSelector('.v2-hl-bar:not([hidden])',{timeout:4000});
+    await page.click('.v2-hl-bar button:has-text("Highlight")');
+    await until(()=>page.$('.v2-native-article .v2-hl'),4000,'highlight drawn');
+    eq(await page.textContent('.v2-native-article .v2-hl'),'Opening words','highlighted text');
+    eq(await page.textContent('.v2-hl-box summary'),'My highlights & notes (1)','listed in the side panel');
+    await page.click('.v2-native-article .v2-hl');
+    await page.waitForSelector('.v2-note-dialog[open]');await page.fill('.v2-note-dialog textarea','Synthetic note');await page.click('.v2-note-dialog button:has-text("Save note")');
+    await until(()=>page.$('.v2-native-article .v2-hl-note'),4000,'note marked on the highlight');
+    // Display choices and figures.
+    await page.click('.v2-display-box summary');await page.selectOption('.v2-display-select[aria-label="Page colour"]','sepia');
+    assert(await page.$('.v2-native-article.v2-t-sepia'),'sepia page colour');
+    await page.selectOption('.v2-display-select[aria-label="Text width"]','narrow');
+    eq(await page.getAttribute('.v2-native-article','data-width'),'narrow','text width');
+    await page.click('.v2-native-title');
+    eq(await page.textContent('.v2-native-actions button:has-text("Figures")'),'Figures (1)','figure count');
+    await page.click('.v2-native-actions button:has-text("Figures")');
+    await page.waitForSelector('.v2-gallery-dialog[open] .v2-gallery-item');
+    assert(/Figure caption for ch3/.test(await page.textContent('.v2-gallery-dialog')),'caption beside the figure');
+    await page.click('.v2-gallery-dialog button:has-text("Close")');
+    // Arrow keys turn chapters.
+    await page.keyboard.press('ArrowRight');
+    await until(()=>page.textContent('.v2-native-article h1').then(t=>/^4\. /.test(t)),4000,'ArrowRight opens the next chapter');
+    await page.keyboard.press('ArrowLeft');
+    await until(()=>page.textContent('.v2-native-article h1').then(t=>/^3\. /.test(t)),4000,'ArrowLeft goes back');
+    // Remember on this device, scroll down, keep a copy on the device.
+    await page.check('.v2-reader-pref:has-text("Remember") input');
+    await page.check('.v2-reader-pref:has-text("Keep the book") input');
+    await until(()=>page.textContent('.v2-native-side').then(t=>/copy is kept on this device/.test(t)),6000,'device copy kept');
+    await page.evaluate(()=>document.querySelectorAll('.v2-native-article [data-p="1"][data-b="1"]')[0].scrollIntoView({block:'start'}));
+    await page.waitForTimeout(1200);
+    // After a reload the book opens from the device with no file chosen, at the same paragraph,
+    // with the highlight, note and display choices kept.
+    await page.goto('about:blank');await openReader();
+    await until(()=>page.$('.v2-native-article [data-text]'),8000,'book opened from the device copy');
+    assert(/opened from this device/.test(await page.textContent('.v2-native-shell')),'says it opened from this device');
+    assert(/^3\. /.test(await page.textContent('.v2-native-article h1')),'resumed in the same chapter');
+    assert(await page.evaluate(()=>{const el=document.querySelector('.v2-native-article [data-p="1"][data-b="1"]');const r=el.getBoundingClientRect();return r.bottom>0&&r.top<innerHeight;}),'resumed at the same paragraph');
+    assert(await page.$('.v2-native-article .v2-hl-note'),'highlight and note kept');
+    assert(await page.$('.v2-native-article.v2-t-sepia[data-width="narrow"]'),'display choices kept');
+    // Nothing of the book text is in the saved preferences.
+    const saved=await page.evaluate(id=>localStorage.getItem('sr2027-atlas-prefs:'+id),JASON.id);
+    assert(saved&&!/Opening words|quokka/.test(saved)&&/Synthetic note/.test(saved),'preferences hold positions and the note, not book text');
+    // Removing the device copy works.
+    await page.uncheck('.v2-reader-pref:has-text("Keep the book") input');
+    await until(()=>page.textContent('.v2-native-side').then(t=>/copy was removed/.test(t)),4000,'device copy removed');
+    eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'no page errors');
+    await ctx.close();fs.unlinkSync(file);
   });
   /* ===== launch for every nurse: 1 January 2027 00:01 Malta ===== */
   const appShown=page=>page.waitForFunction(()=>document.getElementById('app')&&document.getElementById('app').style.display==='block',null,{timeout:15000});
