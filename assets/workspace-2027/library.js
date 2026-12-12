@@ -1138,8 +1138,8 @@ window.WSLibrary=(()=>{
         finally{URL.revokeObjectURL(url);if(generation===visionGeneration){uploadBusy=false;if(!visionRequest)startVision.disabled=false;updateAiButton();}}
       });
       const resetButton=h('button',{type:'button',class:'ws-btn ws-btn-sm',hidden:true,onclick:clearVision},'Clear image');
-      visionDialog.append(h('h2',null,mobileDevice?'Take or upload an image':'Upload an image'),h('p',{class:'ws-note'},'Educational use only. Use simulated or non-patient images without identifying information. Images are sent to Cloudflare Workers AI for analysis. Not for clinical decisions.'),
-        h('label',{class:'v2-reader-pref'},educationalConsent,' I confirm educational use and agree to automatic image analysis.'),
+      visionDialog.append(h('h2',null,mobileDevice?'Take or upload an image':'Upload an image'),
+        h('label',{class:'v2-reader-pref'},educationalConsent,' Non-patient images only. I agree to Cloudflare AI analysis for educational use, not clinical diagnosis.'),
         h('div',{class:'v2-image-tools'},...(mobileDevice?[startVision,snapVision]:[]),uploadButton,resetButton),
         uploadFile,...(mobileDevice?[visionVideo]:[]),visionCanvas,visionStatus,
         h('p',{class:'ws-note'},'Automatic assessment and textbook references. Up to five attempts per loaded page; free-plan quota applies.'));
