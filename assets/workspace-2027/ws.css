@@ -529,12 +529,12 @@ dialog.v2-palette[open]{animation:v2-pop var(--t-drawer) var(--ease)}
 .v2-native-shell[data-width="full"] .v2-native-content>.v2-lib-bar,.v2-native-shell[data-width="full"] .v2-native-footer{max-width:none}
 /* Full-screen reader (e-reader style): only the page, small corner icons and a percentage footer */
 .v2-k-top,.v2-k-panel,.v2-k-foot,.v2-k-toast{display:none}
-.v2-native-shell.v2-reader-focus{padding:44px clamp(14px,4vw,48px) 40px;transition:background .2s}
+.v2-native-shell.v2-reader-focus{padding:44px clamp(12px,2.5vw,32px) 40px;transition:background .2s}
 .v2-native-shell.v2-reader-focus[data-theme="sepia"]{background:#f6eedb}
 .v2-native-shell.v2-reader-focus[data-theme="dark"]{background:#1b1e23;--ink:#e7e2d8;--muted:#a8a294;--surface:#262a31;--line:#3a3f48;color-scheme:dark}
 .v2-reader-focus :is(.v2-native-toolbar,.v2-drive-panel,.v2-reader-troubleshoot,.v2-native-progress,.v2-native-side,.v2-native-content>.v2-lib-bar,.v2-native-footer){display:none!important}
 .v2-reader-focus .v2-native-layout{display:block;max-width:none}
-.v2-native-shell.v2-reader-focus .v2-native-article{max-width:860px;margin:0 auto;border:0;box-shadow:none;background:transparent;padding:0 0 24px}
+.v2-native-shell.v2-reader-focus .v2-native-article{max-width:none;width:100%;margin:0;border:0;box-shadow:none;background:transparent;padding:0 0 24px}
 .v2-reader-focus .v2-k-top{display:flex;position:fixed;top:8px;right:8px;gap:6px;z-index:10002}
 .v2-k-btn{width:32px;height:32px;padding:0;border-radius:50%;border:1px solid var(--line);background:var(--surface);color:var(--ink);font-size:15px;line-height:1;cursor:pointer;opacity:.72;display:grid;place-items:center}
 .v2-k-btn:hover,.v2-k-btn:focus-visible{opacity:1}

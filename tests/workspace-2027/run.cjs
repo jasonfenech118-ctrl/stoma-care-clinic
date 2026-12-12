@@ -836,6 +836,7 @@ function startServer(){
     await page.waitForSelector('.v2-reader-focus .v2-k-top');
     eq(await page.evaluate(()=>['.v2-native-side','.v2-native-toolbar','.v2-native-progress'].map(s=>getComputedStyle(document.querySelector(s)).display)),['none','none','none'],'side navigation and menus hidden');
     eq(await page.$$eval('.v2-k-top .v2-k-btn',b=>b.map(x=>x.getAttribute('aria-label'))),['Add a bookmark here','Day or night','Reading settings','Exit full screen'],'corner icons');
+    assert(await page.evaluate(()=>document.querySelector('.v2-native-article').getBoundingClientRect().width>=innerWidth-80),'the text takes the whole screen width');
     assert(await page.evaluate(()=>{const r=document.querySelector('.v2-k-top').getBoundingClientRect();return r.right>innerWidth-30&&r.top<20;}),'icons sit in the top right corner');
     await page.click('.v2-k-btn[aria-label="Add a bookmark here"]');
     await until(()=>page.textContent('.v2-k-toast').then(t=>/Bookmark added · page/.test(t)),3000,'bookmark toast');
