@@ -10,7 +10,7 @@
    │  change, and bump the "Updated" date in MANUAL_META. See CLAUDE.md.  │
    └─────────────────────────────────────────────────────────────────────┘
    =========================================================================== */
-const MANUAL_META={updated:'12 December 2026 — Ortho 1 and 2 (Yellow block, 3rd floor) and Ortho 3 (Green block, 2nd floor) are now on the handover ward plan and in the ward list.'};
+const MANUAL_META={updated:'12 December 2026 — On the handover, the ward box now widens to show the full ward name (e.g. ORTHO 2); if the column is narrow the bed number moves below it.'};
 
 /* ---- small picture helpers (crisp, printable, in-HTML) ------------------- */
 const MAN_TABS=[
