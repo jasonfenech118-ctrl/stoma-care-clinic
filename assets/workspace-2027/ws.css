@@ -553,3 +553,9 @@ dialog.v2-palette[open]{animation:v2-pop var(--t-drawer) var(--ease)}
 .v2-reader-focus .v2-k-foot{display:block;position:fixed;bottom:0;left:0;right:0;padding:6px 12px 8px;text-align:center;font-size:12px;color:var(--muted);pointer-events:none;z-index:10001;background:linear-gradient(transparent,var(--k-bg,var(--surface)) 45%)}
 .v2-reader-focus[data-theme="sepia"]{--k-bg:#f6eedb}.v2-reader-focus[data-theme="dark"]{--k-bg:#1b1e23}
 .v2-reader-focus .v2-k-toast:not([hidden]){display:block;position:fixed;left:50%;bottom:38px;transform:translateX(-50%);z-index:10003;padding:7px 14px;border-radius:999px;background:#222;color:#fff;font-size:13px;box-shadow:0 2px 10px #0005}
+/* E-reader behaviour: icons hide while reading (tap the middle to bring them back); taps never zoom */
+.v2-native-shell.v2-reader-focus{touch-action:manipulation;-webkit-tap-highlight-color:transparent;padding-top:max(44px,calc(env(safe-area-inset-top) + 40px));padding-bottom:max(40px,calc(env(safe-area-inset-bottom) + 34px))}
+.v2-reader-focus .v2-k-top{transition:opacity .2s}
+.v2-reader-focus.v2-k-hide .v2-k-top{opacity:0;pointer-events:none}
+.v2-reader-focus .v2-k-foot{padding-bottom:max(8px,env(safe-area-inset-bottom))}
+@media (max-width:600px){.v2-native-shell.v2-reader-focus{padding-left:14px;padding-right:14px}.v2-reader-focus .v2-native-article{--reading-base:18px}}

@@ -852,6 +852,26 @@ function startServer(){
     eq(await page.getAttribute('.v2-native-shell','data-theme'),'sepia','page colour from settings');
     await page.click('.v2-native-article h1');
     assert(await page.$('.v2-k-panel[hidden]'),'settings close on a tap outside');
+    // Kindle-style pages on a phone: tap right = next page, tap left = back, tap middle = icons; nothing closes full screen by mistake.
+    await page.evaluate(()=>document.fullscreenElement&&document.exitFullscreen());await page.waitForTimeout(300);
+    assert(await page.$('.v2-reader-focus'),'leaving the browser full screen (back gesture) keeps the reader in full screen');
+    await page.setViewportSize({width:390,height:760});await page.waitForTimeout(300);
+    const st=()=>page.evaluate(()=>document.querySelector('.v2-native-shell').scrollTop);
+    eq(await st(),0,'starts at the top of the chapter');
+    await page.mouse.click(370,400);await page.waitForTimeout(150);
+    const s1=await st();assert(s1>300,'tap on the right turns to the next page ('+s1+')');
+    assert(await page.$('.v2-reader-focus.v2-k-hide'),'icons hide while reading');
+    await page.mouse.click(195,400);await page.waitForTimeout(150);
+    assert(await page.$('.v2-reader-focus:not(.v2-k-hide)'),'tap in the middle shows the icons');
+    await page.mouse.click(195,400);await page.mouse.click(195,300);await page.waitForTimeout(150);
+    assert(await page.$('.v2-reader-focus'),'stray taps never leave full screen');
+    await page.mouse.click(20,400);await page.waitForTimeout(150);
+    eq(await st(),0,'tap on the left turns back a page');
+    await page.keyboard.press('ArrowRight');await page.waitForTimeout(150);
+    assert(await st()>300,'arrow key turns the page in full screen');
+    assert(/^3\. /.test(await page.textContent('.v2-native-article h1')),'still the same chapter');
+    await page.evaluate(()=>document.querySelector('.v2-native-shell').scrollTop=0);
+    await page.setViewportSize({width:1280,height:800});
     await page.waitForTimeout(1000);
     await page.mouse.move(400,400);
     for(let i=0;i<40&&/^3\. /.test(await page.textContent('.v2-native-article h1'));i++){await page.mouse.wheel(0,1500);await page.waitForTimeout(120);}
@@ -859,6 +879,8 @@ function startServer(){
     await page.mouse.wheel(0,200);await page.waitForTimeout(300);
     assert(/% of book · \d+% of chapter/.test(await page.textContent('.v2-k-foot')),'reading percentage at the foot');
     assert(await page.isVisible('.v2-k-foot'),'footer visible');
+    await page.mouse.click(640,400);
+    await page.waitForSelector('.v2-reader-focus:not(.v2-k-hide)');
     await page.click('.v2-k-btn[aria-label="Exit full screen"]');
     assert(!await page.$('.v2-reader-focus'),'X leaves full screen');
     assert(await page.isVisible('.v2-native-side'),'side panel back');

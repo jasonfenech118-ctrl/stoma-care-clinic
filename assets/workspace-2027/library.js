@@ -298,10 +298,11 @@ window.WSLibrary=(()=>{
           if(on&&shell.requestFullscreen&&!document.fullscreenElement)shell.requestFullscreen({navigationUI:'hide'}).catch(()=>{});
           if(!on&&document.fullscreenElement)document.exitFullscreen().catch(()=>{});
         }catch(_){}
-        if(on)shell.scrollTop=0;
+        if(on){shell.scrollTop=0;shell.classList.remove('v2-k-hide');}
         if(shell.isConnected&&!on)focus.focus({preventScroll:true});refreshReadingProgress();
       }
-      const onFsChange=()=>{if(!document.fullscreenElement&&shell.classList.contains('v2-reader-focus'))setFocus(false);};
+      // Leaving the browser's own full screen (back gesture, a stray key) keeps the reader in full screen; only ✕ (or Esc) closes it.
+      const onFsChange=()=>{refreshReadingProgress();};
       document.addEventListener('fullscreenchange',onFsChange);
       shell.addEventListener('keydown',e=>{if(e.key==='Escape'&&shell.classList.contains('v2-reader-focus')&&!imageDialog.open){e.preventDefault();setFocus(false);}});
       const imageDialog=h('dialog',{class:'v2-image-dialog','aria-label':'Enlarged source image'});
@@ -478,12 +479,12 @@ window.WSLibrary=(()=>{
           displayChoice('theme','Page colour',[['light','Light'],['sepia','Sepia'],['dark','Dark']]),
           displayChoice('spacing','Line spacing',[['normal','Normal'],['relaxed','Relaxed'],['loose','Extra']]),
           displayChoice('width','Text width',[['narrow','Narrow'],['medium','Medium'],['wide','Wide'],['full','Full width']]),
-          h('p',{class:'ws-note'},'Turn pages with the ← → keys, or swipe left / right on a phone or tablet.')));
+          h('p',{class:'ws-note'},'Change chapter with the ← → keys, or swipe left / right on a phone or tablet. In Full screen, tap the right or left side to turn pages and the middle to show the icons.')));
       const onDocClick=e=>{if(displayBox.open&&!displayBox.contains(e.target))displayBox.open=false;};
       document.addEventListener('click',onDocClick);
 
       /* ---- Where to jump after a chapter is drawn ---- */
-      let pendingJump=null,lastOpenAt=-1e9,userScrolled=false;
+      let pendingJump=null,lastOpenAt=-1e9,lastTurnAt=-1e9,userScrolled=false;
       let visionJump=params?.atlas===true?{chapter:params.chapter,page:params.page,term:params.term}:null;
       const blockEl=(pi,bi)=>article.querySelector('[data-p="'+pi+'"][data-b="'+bi+'"]');
       function flash(el){if(!el)return;el.classList.remove('v2-flash');void el.offsetWidth;el.classList.add('v2-flash');setTimeout(()=>el.classList.remove('v2-flash'),2200);}
@@ -646,6 +647,7 @@ window.WSLibrary=(()=>{
       const onKey=e=>{
         if(!root.isConnected||!privateData||!authorized()||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||typing(e.target))return;
         if(document.querySelector('dialog[open]'))return;
+        if(shell.classList.contains('v2-reader-focus')&&['ArrowLeft','ArrowRight','PageDown','PageUp'].includes(e.key)){e.preventDefault();turnPage(e.key==='ArrowRight'||e.key==='PageDown'?1:-1);return;}
         if(e.key==='ArrowLeft'&&selected>0){e.preventDefault();open(selected-1,true);}
         else if(e.key==='ArrowRight'&&selected<privateChapters.length-1){e.preventDefault();open(selected+1,true);}
       };
@@ -658,6 +660,7 @@ window.WSLibrary=(()=>{
         const dx=e.changedTouches[0].clientX-t0.x,dy=e.changedTouches[0].clientY-t0.y;
         if(Date.now()-t0.t>700||Math.abs(dx)<90||Math.abs(dy)>Math.abs(dx)*0.5)return;
         if(e.target.closest&&e.target.closest('.v2-image-open,details'))return;
+        if(shell.classList.contains('v2-reader-focus')){turnPage(dx<0?1:-1);return;}
         if(dx<0&&selected<privateChapters.length-1)open(selected+1,true);else if(dx>0&&selected>0)open(selected-1,true);
       },{passive:true});
 
@@ -724,7 +727,7 @@ window.WSLibrary=(()=>{
         bookBar.value=p.book;chapterBar.value=p.chapter;
         kFoot.textContent=privateChapters[selected][1]+' · '+p.book+'% of book · '+p.chapter+'% of chapter';
         // Continuous reading: at the end of a chapter the next one follows on.
-        if(prefs.cont&&fraction>=1&&rect.bottom<=usable+2&&selected<privateChapters.length-1&&performance.now()-lastOpenAt>900&&userScrolled){
+        if(prefs.cont&&fraction>=1&&rect.bottom<=usable+2&&selected<privateChapters.length-1&&performance.now()-lastOpenAt>900&&performance.now()-lastTurnAt>800&&userScrolled){
           userScrolled=false;open(selected+1,false);
           if(shell.classList.contains('v2-reader-focus'))shell.scrollTop=0;else article.scrollIntoView({block:'start'});
         }
@@ -930,10 +933,33 @@ window.WSLibrary=(()=>{
         else if(e.type==='touchstart'){lastTouchY=e.touches[0]?e.touches[0].clientY:null;return;}
         else if(e.type==='touchmove'){const y=e.touches[0]?e.touches[0].clientY:null;down=lastTouchY!=null&&y!=null&&y<lastTouchY-4;if(y!=null)lastTouchY=y;}
         else{const y=shell.classList.contains('v2-reader-focus')?shell.scrollTop:window.scrollY;down=y>lastScrollY;lastScrollY=y;}
-        if(down){userScrolled=true;refreshReadingProgress();}
+        if(down){userScrolled=true;refreshReadingProgress();if(kPanel.hidden)shell.classList.add('v2-k-hide');}
       };
       ['wheel','touchstart','touchmove','scroll'].forEach(t=>window.addEventListener(t,markScrolled,{passive:true,capture:true}));
-      shell.addEventListener('click',e=>{if(!kPanel.hidden&&!kPanel.contains(e.target)&&!kTop.contains(e.target))kPanel.hidden=true;});
+      // Kindle-style pages: one screen at a time, keeping a line of overlap; at a chapter's edge the
+      // next or previous chapter opens. Tap right = next page, tap left = previous, tap middle = show or hide icons.
+      function turnPage(dir){
+        if(!privateData||!authorized()||!shell.classList.contains('v2-reader-focus'))return;
+        shell.classList.add('v2-k-hide');kPanel.hidden=true;lastTurnAt=performance.now();userScrolled=false;
+        const step=Math.max(120,shell.clientHeight-110);
+        const atEnd=shell.scrollTop+shell.clientHeight>=shell.scrollHeight-4,atTop=shell.scrollTop<=2;
+        if(dir>0){
+          if(!atEnd){shell.scrollTop+=step;return;}
+          if(selected<privateChapters.length-1){open(selected+1,false);shell.scrollTop=0;}else toast('End of the book');
+        }else{
+          if(!atTop){shell.scrollTop-=step;return;}
+          if(selected>0){open(selected-1,false);shell.scrollTop=shell.scrollHeight;}else toast('Start of the book');
+        }
+      }
+      shell.addEventListener('click',e=>{
+        if(!shell.classList.contains('v2-reader-focus'))return;
+        if(!kPanel.hidden){if(!kPanel.contains(e.target)&&!kTop.contains(e.target))kPanel.hidden=true;return;}
+        if(kTop.contains(e.target)||kPanel.contains(e.target))return;
+        if(e.target.closest&&e.target.closest('a,button,input,select,textarea,label,summary,details,dialog,.v2-hl,.v2-image-open,img'))return;
+        const sel=window.getSelection&&window.getSelection();if(sel&&!sel.isCollapsed)return;
+        const x=e.clientX/Math.max(1,window.innerWidth);
+        if(x<0.3)turnPage(-1);else if(x>0.7)turnPage(1);else shell.classList.toggle('v2-k-hide');
+      });
       shell.append(
           h('div',{class:'v2-native-toolbar'},h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:showList},I('back'),'All books'),title,
             h('div',{class:'v2-native-actions'},focus,bookmark,figuresButton,displayBox,smaller,larger)),
