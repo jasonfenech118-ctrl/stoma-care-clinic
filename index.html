@@ -42,7 +42,7 @@ html.ws-embed{--navy:#14243D;--teal:#7864C5;}
 <script src="assets/account.js?v=2026.12.11-1008"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.11.21-834"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.12-1030"></script>
+<script src="assets/manual.js?v=2026.12.12-1031"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.10.10-504"/>
 <script src="assets/audit-restore.js?v=2026.10.10-504"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -2094,6 +2094,7 @@ td.hv-appl-cell.hv-encountered .hv-appl{background:#f0fdf4;border-color:#bbf7d0;
 .hv-inp{width:100%;min-width:90px;padding:6px 8px;border:1.5px solid var(--border);border-radius:7px;font-size:12.5px;font-family:inherit;color:var(--navy);background:#fff;}
 .hv-inp:focus{outline:none;border-color:var(--teal);}
 .hv-ward{font-weight:800;text-transform:uppercase;}
+.sit-book-card{background:#fff;border:1px solid var(--border);border-radius:12px;padding:16px 18px;max-width:860px;}
 /* The readable hospital name under a separate-hospital ward acronym (e.g. SAMOC). */
 .hv-ward-hosp{margin-top:3px;font-size:9.5px;font-weight:800;line-height:1.2;color:#5b21b6;text-transform:none;letter-spacing:.1px;}
 /* Click to move a document on: not done, left in the ward, signed. The colour
@@ -3606,12 +3607,16 @@ tr.siting-dup-row td{background:#fffbeb;}
     <div class="page" id="page-siting">
       <div class="phdr">
         <div><h2><span class="page-heading-icon" aria-hidden="true">📍</span><span>Siting Session</span></h2></div>
-        <div class="page-actions" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-          <button class="btn-add" onclick="openSitingBooking()" style="background:#1baf7a;">＋ Book siting session</button>
-          <button class="btn-add" onclick="loadSitingSessions()">Refresh</button>
-        </div>
       </div>
       <div id="siting-body"><div class="report-note">Loading siting sessions…</div></div>
+    </div>
+
+    <div class="page" id="page-siting-book">
+      <div class="phdr">
+        <div><h2><span class="page-heading-icon" aria-hidden="true">➕</span><span>Book Siting Session</span></h2><p>A pre-operative stoma siting — one hour long, booked as a single session.</p></div>
+      </div>
+      <div id="siting-book-done"></div>
+      <div id="siting-book-body" class="sit-book-card"></div>
     </div>
 
     <div class="page" id="page-nostoma">
@@ -4256,7 +4261,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.12-1030';
+const APP_BUILD='2026.12.12-1031';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -4407,6 +4412,7 @@ const TAB_GROUPS=[
   {key:'siting',label:'Siting',icon:'📍',color:'#0891b2',  /* cyan */
    pages:[
      {tab:'siting',label:'Siting Session',icon:'📍',color:'#7c3aed'},
+     {tab:'siting-book',label:'Book Siting Session',icon:'➕',color:'#7c3aed'},
      {tab:'stomaperformed',label:'Performed Stoma',icon:'🩺',color:'#7c3aed'},
      {tab:'nostoma',label:'No Stomas Performed',icon:'📋',color:'#7c3aed'},
      {tab:'siting-cancelled',label:'Cancelled Stoma Appointments',icon:'🚫',color:'#7c3aed'}
@@ -4583,6 +4589,7 @@ function switchTab(name,opts){
   if(name==='appointment-outcomes')loadAppointmentOutcomes();
   if(name==='handover')return loadHandover();
   if(name==='siting')loadSitingSessions();
+  if(name==='siting-book')openSitingBookPage();
   if(name==='nostoma')loadNoStomaOps();
   if(name==='stomaperformed')loadStomaPerformed();
   if(name==='siting-cancelled')loadCancelledSitingSessions();
@@ -26437,7 +26444,7 @@ async function loadSitingSessions(){
   if(!rows.length){
     body.innerHTML=emptyStateHTML('📍','No siting sessions booked',
       'A siting session is an hour with the patient before surgery, to mark where the stoma will sit.',
-      `<button class="btn-save" onclick="openSitingBooking()">＋ Book siting session</button>`);
+      'Use the <strong>Book Siting Session</strong> tab to book one.');
     return;
   }
   const trs=rows.map(r=>`<tr>
@@ -26688,8 +26695,18 @@ async function openSitingEdit(id){
   if(error||!ss){alert('Could not open this session: '+(error?error.message:'not found'));return;}
   openSitingBooking(ss.session_date||TODAY,String(ss.session_slot||'').slice(0,5),ss);
 }
-function openSitingBooking(presetDate,presetSlot,edit){
+// The Book Siting Session tab: the same booking form, on its own page.
+let sitingInline=false;
+function openSitingBookPage(){
+  const el=document.getElementById('siting-book-body');
+  if(el)openSitingBooking('','',null,el);
+}
+function openSitingBooking(presetDate,presetSlot,edit,inlineEl){
   sitingChosenSlot=presetSlot||'';
+  sitingInline=!!inlineEl;
+  // Only one booking form may be in the page at a time (they share field ids):
+  // opening the pop-up form empties the tab's copy.
+  if(!sitingInline){const ib=document.getElementById('siting-book-body');if(ib)ib.innerHTML='';}
   sitingEditId=edit&&edit.id?edit.id:null;
   const e=edit||{};
   const sf=e.siting_for||'';
@@ -26700,10 +26717,9 @@ function openSitingBooking(presetDate,presetSlot,edit){
   const sfHas=t=>new RegExp(t,'i').test(sf);
   const sitedForBox=SITING_STOMA_TYPES.map(t=>
     `<label class="sit-for-opt"><input type="checkbox" class="sit-for-ck" value="${t}" ${sfHas(t)?'checked':''}/> ${t}</label>`).join('');
-  const mb=document.getElementById('mb');
-  mb.className='mb mb-wide';
-  mb.innerHTML=`<h2>📍 ${sitingEditId?'Edit siting session':'Book siting session'}</h2>
-    <div class="msub">A pre-operative stoma siting — one hour long, booked as a single session.</div>
+  const formHead=sitingInline?'':`<h2>📍 ${sitingEditId?'Edit siting session':'Book siting session'}</h2>
+    <div class="msub">A pre-operative stoma siting — one hour long, booked as a single session.</div>`;
+  const formHTML=`${formHead}
     <div class="edit-seen-grid">
       <div class="fg"><label>ID card *</label><input type="text" id="sit-idcard" placeholder="e.g. 404261M" value="${htmlSafe(e.id_card||'')}" oninput="sitingIdLookupSoon()" onblur="sitingIdLookup()" autocomplete="off"/></div>
       <div class="fg"><label>First name *</label><input type="text" id="sit-first" placeholder="Given name" value="${htmlSafe(e.first_name||'')}"/></div>
@@ -26718,9 +26734,10 @@ function openSitingBooking(presetDate,presetSlot,edit){
       <div class="fg" style="grid-column:1 / -1;"><label>Pick a free hour *</label><div id="sit-slot-avail"><div class="ap-hint">Choose a date to see the free hours.</div></div></div>
     </div>
     <div id="sit-msg"></div>
-    <div class="mact"><button class="btn-cancel" onclick="closeModal()">Cancel</button>
+    <div class="mact">${sitingInline?'<button class="btn-cancel" onclick="document.getElementById(\'siting-book-done\').innerHTML=\'\';openSitingBookPage()">Clear</button>':'<button class="btn-cancel" onclick="closeModal()">Cancel</button>'}
       <button class="btn-save" onclick="saveSitingSession()">${sitingEditId?'Save changes':'Book session'}</button></div>`;
-  openMo();
+  if(sitingInline){inlineEl.innerHTML=formHTML;}
+  else{const mb=document.getElementById('mb');mb.className='mb mb-wide';mb.innerHTML=formHTML;openMo();}
   sitingRegistry={rows:null,match:null,near:[],id:''};
   if(e.id_card)sitingIdLookup();
   refreshSitingSlotAvail();
@@ -26922,7 +26939,7 @@ async function saveSitingSession(){
   // One save at a time: a double click used to book the same siting twice.
   if(sitingSaveBusy)return;
   sitingSaveBusy=true;
-  const saveBtn=document.querySelector('#mb .btn-save');if(saveBtn)saveBtn.disabled=true;
+  const saveBtn=document.querySelector((sitingInline?'#siting-book-body':'#mb')+' .btn-save');if(saveBtn)saveBtn.disabled=true;
   try{return await saveSitingSessionInner();}
   finally{sitingSaveBusy=false;if(saveBtn&&document.body.contains(saveBtn))saveBtn.disabled=false;}
 }
@@ -27000,7 +27017,12 @@ async function saveSitingSessionInner(){
     return;
   }
   sitingEditId=null;
-  closeModal();
+  if(sitingInline){
+    // Booked from the tab: say so, and give a fresh form for the next booking.
+    const done=document.getElementById('siting-book-done');
+    if(done)done.innerHTML=`<div class="hban" style="background:#ecfdf5;border-color:#6ee7b7;color:#065f46;">✅ Booked: <strong>${htmlSafe(((payload.first_name||'')+' '+(payload.surname||'')).trim())}</strong> on ${htmlSafe(fmtShortDate(payload.session_date))}, ${htmlSafe(sitingSlotLabel(payload.session_slot))}. It is listed under <strong>Siting Session</strong>.</div>`;
+    openSitingBookPage();
+  }else closeModal();
   if(document.getElementById('siting-body'))loadSitingSessions();
   if(document.getElementById('page-appointments')?.classList.contains('active'))loadAppts();
   refreshRecordSiting();

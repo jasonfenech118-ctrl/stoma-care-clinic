@@ -48,7 +48,7 @@
       ['appointments','Daily Clinic','appointments'],['staff-audit','Follow-up Planning'],['ot-followup','Overtime Follow-ups'],
       ['awaiting','Awaiting an appointment','appointments',{section:'awaiting'}],['cancelled','Cancelled appointments','appointments',{section:'cancelled'}]]],
     ['siting','Siting','#0891b2','care',[
-      ['siting','Siting Session'],['stomaperformed','Performed Stoma'],['nostoma','No Stomas Performed'],['siting-cancelled','Cancelled Stoma Appointments']]],
+      ['siting','Siting Session'],['siting-book','Book Siting Session'],['stomaperformed','Performed Stoma'],['nostoma','No Stomas Performed'],['siting-cancelled','Cancelled Stoma Appointments']]],
     ['handover','Handover','#ea580c','care',[
       ['handover','Handover'],['postop','Postop Discharges'],['snapshots','Archived Handover'],
       ['complications','Open complications','care',{tab:'complications'}]]],
