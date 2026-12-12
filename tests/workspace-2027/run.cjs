@@ -223,7 +223,7 @@ function startServer(){
   await test('phone: bottom navigation and left drawer (no scaled-down desktop)',async()=>{
     const {page,ctx,errors}=await newPage({viewport:{width:390,height:844},mobile:true,touch:true});await openWs(page);
     assert(await page.isHidden('.v2-side'),'no sidebar on a phone');assert(await page.isVisible('#v2-bottom'),'bottom navigation');
-    eq(await page.$$eval('#v2-bottom button',b=>b.map(x=>x.textContent.trim())),['Today','Patients','Appointments','Handover','Camera','Menu'],'bottom items (Camera is the owner-only Stoma Vision shortcut)');
+    eq(await page.$$eval('#v2-bottom button',b=>b.map(x=>x.textContent.trim())),['Today','Patients','Appointments','Handover','Stoma Vision','Menu'],'bottom items (Stoma Vision is the owner-only camera shortcut)');
     await page.click('#v2-menu-btn');await page.waitForSelector('#v2-sidebar[aria-modal="true"]');
     eq(await page.getAttribute('#v2-menu-btn','aria-expanded'),'true','menu expanded');
     await page.keyboard.press('Escape');await until(()=>page.isHidden('#v2-sidebar'),2000,'Escape closes the drawer');
