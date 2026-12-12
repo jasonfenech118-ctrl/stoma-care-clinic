@@ -10,7 +10,7 @@
    │  change, and bump the "Updated" date in MANUAL_META. See CLAUDE.md.  │
    └─────────────────────────────────────────────────────────────────────┘
    =========================================================================== */
-const MANUAL_META={updated:'12 December 2026 — Siting sessions are now booked from a new Book Siting Session tab, as a page instead of a pop-up. The Siting Session list no longer has the Book and Refresh buttons.'};
+const MANUAL_META={updated:'12 December 2026 — Siting Session keeps its Book siting session and Refresh buttons; the booking form can also open as a page of its own.'};
 
 /* ---- small picture helpers (crisp, printable, in-HTML) ------------------- */
 const MAN_TABS=[
@@ -476,7 +476,7 @@ const MANUAL_SECTIONS=[
     ${manMap('siting')}
     ${manWhen('A patient (often not yet on the registry) needs their stoma site marked before surgery.')}
     ${manSteps([
-      `Open ${manBtn('📍 Siting','#efe7fb','#5b3aa8')} → the ${manBtn('➕ Book Siting Session','#efe7fb','#5b3aa8')} tab. The booking form is a page of its own (not a pop-up). Press <b>Book session</b>; a green note confirms it and a fresh form is ready for the next one. <b>Clear</b> empties the form.`,
+      `Open ${manBtn('📍 Siting','#efe7fb','#5b3aa8')} → ${manBtn('📍 Siting Session','#efe7fb','#5b3aa8')} → ${manBtn('＋ Book siting session','#e7f7ef','#1c8f5f')}. In the 2027 view there are no buttons here: open the <b>Book Siting Session</b> tab under Siting, where the form is a page of its own; after <b>Book session</b> a green note confirms it and a fresh form is ready.`,
       `Enter the patient, the firm/consultant, what they are sited for and the planned surgery date.`,
       `Type the <b>ID card</b> first. If the patient is already in the Registry the box turns green and fills their name and firm from the record, so no duplicate patient is made (<b>Open profile</b> shows their details).`,
       `On the day, mark the site and complete the assessment (you can add a photograph).`
@@ -879,7 +879,7 @@ const MANUAL_SECTIONS=[
         ['✍️','Operation wording and stoma type from Hospital records','The stoma formed on the day of a pasted operation note, procedure or case summary gets the arranged one-sentence wording as its Operation performed and its exact stoma type (same kind only; a refashioning keeps its type). Only fills an empty box (or updates its own earlier wording) — what a nurse typed is never replaced. Undo in the message; kept in the Audit Trail.','Patient profile › Stomas & surgery'],
         ['📝','Operations arranged in one sentence','Each pasted operation is written as “operation with … and formation of … due to …” from the note’s Procedure/s performed, Procedure text and Indications, by fixed rules inside the app (no AI).','Patient profile › Hospital records'],
         ['📍','Awaiting surgery / reversal','A sited patient (surgery day) or a planned reversal (reversal day) appears at the top of the handover automatically.','Handover'],
-        ['🪪','Siting checks the Registry for duplicates','Typing an ID when booking a siting looks the patient up in the Registry (leading zeros, spaces and letter case ignored). An existing patient’s name and firm are filled and locked; a near-identical ID or same name under another ID is flagged before a new patient is booked.','Siting › Book Siting Session'],
+        ['🪪','Siting checks the Registry for duplicates','Typing an ID when booking a siting looks the patient up in the Registry (leading zeros, spaces and letter case ignored). An existing patient’s name and firm are filled and locked; a near-identical ID or same name under another ID is flagged before a new patient is booked.','Siting › Book siting session'],
         ['📍','Siting diagram stays with its sites','New assessments and printed forms use the cropped black-and-white abdomen. Saved sites retain the diagram on which they were marked, so their positions do not shift. Clear all starts a fresh map on the current diagram.','Siting › Pre-operative Assessment'],
         ['↩','Closure keeps the stoma history','Saving reversal / closure closes only the selected stoma, retains its history and clears the planned reversal date. Other present stomas remain open; follow-up is updated from the remaining stomas.','Registry › Outcome'],
         ['↺','Outcome recalculated after reversion','After Yes, revert, the outcome is recalculated from the remaining record. Reverting Reversed reopens the latest closure and keeps earlier stoma history; other recorded outcome dates are retained.','Registry › Outcome'],

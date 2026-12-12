@@ -42,7 +42,7 @@ html.ws-embed{--navy:#14243D;--teal:#7864C5;}
 <script src="assets/account.js?v=2026.12.11-1008"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.11.21-834"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.12-1031"></script>
+<script src="assets/manual.js?v=2026.12.12-1032"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.10.10-504"/>
 <script src="assets/audit-restore.js?v=2026.10.10-504"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -2094,6 +2094,8 @@ td.hv-appl-cell.hv-encountered .hv-appl{background:#f0fdf4;border-color:#bbf7d0;
 .hv-inp{width:100%;min-width:90px;padding:6px 8px;border:1.5px solid var(--border);border-radius:7px;font-size:12.5px;font-family:inherit;color:var(--navy);background:#fff;}
 .hv-inp:focus{outline:none;border-color:var(--teal);}
 .hv-ward{font-weight:800;text-transform:uppercase;}
+/* Classic-only controls: the 2027 view (html.ws-embed) uses its own tab instead. */
+html.ws-embed .classic-only{display:none!important;}
 .sit-book-card{background:#fff;border:1px solid var(--border);border-radius:12px;padding:16px 18px;max-width:860px;}
 /* The readable hospital name under a separate-hospital ward acronym (e.g. SAMOC). */
 .hv-ward-hosp{margin-top:3px;font-size:9.5px;font-weight:800;line-height:1.2;color:#5b21b6;text-transform:none;letter-spacing:.1px;}
@@ -3607,6 +3609,10 @@ tr.siting-dup-row td{background:#fffbeb;}
     <div class="page" id="page-siting">
       <div class="phdr">
         <div><h2><span class="page-heading-icon" aria-hidden="true">📍</span><span>Siting Session</span></h2></div>
+        <div class="page-actions classic-only" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <button class="btn-add" onclick="openSitingBooking()" style="background:#1baf7a;">＋ Book siting session</button>
+          <button class="btn-add" onclick="loadSitingSessions()">Refresh</button>
+        </div>
       </div>
       <div id="siting-body"><div class="report-note">Loading siting sessions…</div></div>
     </div>
@@ -4261,7 +4267,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.12-1031';
+const APP_BUILD='2026.12.12-1032';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -4412,7 +4418,6 @@ const TAB_GROUPS=[
   {key:'siting',label:'Siting',icon:'📍',color:'#0891b2',  /* cyan */
    pages:[
      {tab:'siting',label:'Siting Session',icon:'📍',color:'#7c3aed'},
-     {tab:'siting-book',label:'Book Siting Session',icon:'➕',color:'#7c3aed'},
      {tab:'stomaperformed',label:'Performed Stoma',icon:'🩺',color:'#7c3aed'},
      {tab:'nostoma',label:'No Stomas Performed',icon:'📋',color:'#7c3aed'},
      {tab:'siting-cancelled',label:'Cancelled Stoma Appointments',icon:'🚫',color:'#7c3aed'}
@@ -4444,7 +4449,7 @@ const TAB_GROUPS=[
      {tab:'audit-trail',label:'Audit Trail',icon:'🧾',color:'#475569'}
    ]}
 ];
-const TAB_LABELS={'audit-trail':'Audit Trail',profile:'My Profile','login-audit':'App Access Audit'};
+const TAB_LABELS={'audit-trail':'Audit Trail','siting-book':'Book Siting Session',profile:'My Profile','login-audit':'App Access Audit'};
 TAB_GROUPS.forEach(g=>g.pages.forEach(p=>{TAB_LABELS[p.tab]=p.label;}));
 function groupForTab(name){
   if(name==='patient-record')name='patients';
@@ -26444,7 +26449,7 @@ async function loadSitingSessions(){
   if(!rows.length){
     body.innerHTML=emptyStateHTML('📍','No siting sessions booked',
       'A siting session is an hour with the patient before surgery, to mark where the stoma will sit.',
-      'Use the <strong>Book Siting Session</strong> tab to book one.');
+      document.documentElement.classList.contains('ws-embed')?'Use the <strong>Book Siting Session</strong> tab to book one.':`<button class="btn-save" onclick="openSitingBooking()">＋ Book siting session</button>`);
     return;
   }
   const trs=rows.map(r=>`<tr>
