@@ -1085,6 +1085,67 @@ window.WSLibrary=(()=>{
     if(params?.atlas===true&&privateVisible())showPrivate();else if(pre)showBook(pre,params.ch);else showList();
     return {el:root};
   }
+
+  // Search vocabulary is educational retrieval, not a classifier or a diagnostic score.
+  const visionConcepts=[
+    {id:'hair',re:/\b(hair|shav\w*|follic\w*)\b/i,terms:['folliculitis','hair follicles','hair removal','shaving'],note:'Visible hair alone does not demonstrate folliculitis. Review hair removal and adhesive removal technique. Look for follicle-centred papules or pustules before considering folliculitis.',evidence:'hair'},
+    {id:'prolapse',re:/\b(prolaps\w*|redundant stoma|elongated stoma)\b/i,terms:['prolapse','prolapsed','prolapsed stomas'],note:'Compare with usual stoma length and appearance. Assess change with position, symptoms and function; protrusion alone does not confirm prolapse.',evidence:'surgical'},
+    {id:'junction',re:/\b(mucocutaneous|junctional separation|dehiscence)\b/i,terms:['mucocutaneous separation','mucocutaneous junction','mucocutaneous dehiscence','dehiscence'],note:'Inspect the junction directly and establish whether there is an actual gap, its depth and postoperative timing; uneven appearance is not proof of separation.',evidence:'junction'},
+    {id:'skin',re:/\b(erythema|redness|irritation|irritant|excoriation|dermatitis|erosion|skin breakdown|moisture.associated)\b/i,terms:['irritant contact dermatitis','irritant dermatitis','faecal irritant dermatitis','urine irritant dermatitis','excoriation','erythema'],note:'Assess distribution, symptoms, leakage and pouch fit before assigning a cause to redness or skin damage.',evidence:'skin'},
+    {id:'candida',re:/\b(candid\w*|moniliasis|fungal)\b/i,terms:['candidiasis','candida','moniliasis'],note:'Assess the distribution and satellite lesions; redness alone is nonspecific.',evidence:'skin'},
+    {id:'retraction',re:/\b(retract\w*)\b/i,terms:['retracted stomas','retraction','retracted'],note:'Assess stomal height and surrounding contour in different positions.',evidence:'surgical'},
+    {id:'hernia',re:/\b(herni\w*)\b/i,terms:['parastomal hernia','parastomal hernias'],note:'A photograph alone cannot establish a parastomal hernia; assess contour and change with position.',evidence:'surgical'},
+    {id:'ischaemia',re:/\b(ischaem\w*|ischem\w*|necros\w*|gangren\w*)\b/i,terms:['ischaemic stomas','ischaemia','necrosis','gangrene'],note:'Colour in a photograph cannot establish perfusion or exclude compromised viability. Suspected compromise requires prompt clinical evaluation.',evidence:'surgical'}
+  ];
+  const visionEvidence={
+    hair:[{title:'WOCN Peristomal Skin Assessment Guide for Clinicians — Folliculitis',url:'https://psag.wocn.org/index.html',year:'Current online guidance; checked 12 Dec 2026',summary:'When indicated, clip hair or shave carefully away from the stoma in the direction of growth. Avoid dry shaving and minimise hair traction when removing adhesive.'}],
+    skin:[{title:'WOCN Peristomal Skin Assessment Guide for Clinicians',url:'https://psag.wocn.org/index.html',year:'Current online guidance; checked 12 Dec 2026',summary:'Assess skin damage distribution, colour, tissue characteristics and reported symptoms; review leakage and barrier fit.'},{title:'Peristomal Skin Health: A WOCN Society Consensus Conference',url:'https://pubmed.ncbi.nlm.nih.gov/33951712/',year:'2021 · consensus and scoping review',summary:'Evidence- and consensus-informed principles for maintaining adult peristomal skin health.'}],
+    surgical:[{title:'Stoma Complications',url:'https://pmc.ncbi.nlm.nih.gov/articles/PMC11466528/',year:'2024 · clinical review',summary:'Review of surgical stoma complications and the importance of clinical assessment and pouching considerations.'}],
+    junction:[{title:'Separating Fact From Fiction: Mucocutaneous Dehiscence and Use of Convexity',url:'https://pubmed.ncbi.nlm.nih.gov/43043844/',year:'2026 · international consensus',summary:'Emphasises comprehensive assessment, documentation and individualised management of mucocutaneous separation.'}]
+  };
+  function visionTerms(f,topics){
+    const label=String(f.condition||'');
+    const concepts=visionConcepts.filter(x=>x.re.test(label));
+    const key=foldReference(label);
+    const seeds=topics.filter(x=>foldReference(x.label)===key||x.terms.some(t=>foldReference(t)===key));
+    const terms=[...new Set([label,...concepts.flatMap(x=>x.terms),...seeds.flatMap(x=>x.terms),...(Array.isArray(f.search_terms)?f.search_terms.filter(t=>typeof t==='string'):[])].map(foldReference).filter(t=>t.length>=4&&t.length<=100&&!/^(skin|stoma|redness|hair|inflammation|irritation|junction|swelling|lesion|pain|bleeding)$/.test(t)))].slice(0,35);
+    return {concepts,terms};
+  }
+  function visionTextHits(book,index,terms){
+    // Use real source blocks, never generated quotations. Exclude the index.
+    const raw=referenceHits(index,terms).filter(h=>privateChapters[h.ci][0]!=='index');
+    return raw.flatMap(hit=>{
+      const page=book.chapters[hit.ci].pages[hit.pi];
+      const choices=page.blocks.flatMap((b,bi)=>{
+        if(b.kind!=='text'||typeof b.text!=='string')return [];
+        const low=foldReference(b.text),matched=terms.filter(t=>low.includes(t));
+        if(!matched.length)return [];
+        const strongest=matched.sort((a,b)=>b.length-a.length)[0];
+        // Preserve the actual source wording; use a contiguous short excerpt around the term.
+        const words=[...b.text.matchAll(/\S+/g)];
+        if(!words.length)return [];
+        let wi=words.findIndex((w,i)=>foldReference(words.slice(i,i+Math.min(10,strongest.split(' ').length+2)).map(z=>z[0]).join(' ')).includes(strongest));
+        if(wi<0)return [];
+        const start=Math.max(0,wi-5),end=Math.min(words.length,start+25);
+        const quote=b.text.slice(words[start].index,words[end-1].index+words[end-1][0].length);
+        return [{...hit,bi,quote,term:strongest,score:hit.score+Math.min(strongest.length,50)/10}];
+      });
+      return choices.sort((a,b)=>b.score-a.score).slice(0,1);
+    }).sort((a,b)=>b.score-a.score).slice(0,3);
+  }
+  function visionFigureHits(book,terms){
+    const out=[];
+    book.chapters.forEach((c,ci)=>c.pages.forEach((p,pi)=>p.blocks.forEach((b,bi)=>{
+      if(b.kind!=='figure'||!b.jpeg)return;
+      // Only a directly adjacent caption; do not borrow a caption across another figure or paragraph.
+      const adjacent=p.blocks[bi+1]?.kind==='caption'?p.blocks[bi+1]:null;
+      if(!adjacent||!adjacent.text)return;
+      const cap=foldReference(adjacent.text);
+      const matched=terms.filter(t=>cap.includes(t));
+      if(matched.length)out.push({ci,pi,page:p.page,jpeg:b.jpeg,caption:adjacent.text,score:Math.max(...matched.map(t=>t.length)),term:matched.sort((a,b)=>b.length-a.length)[0]});
+    })));
+    return out.sort((a,b)=>b.score-a.score).slice(0,2);
+  }
   function visionView(ctx){
     const h=WSViews.h,I=n=>WSIcons.svg(n);
     const root=h('div',{class:'v2-lib v2-vision-page'});
@@ -1112,7 +1173,7 @@ window.WSLibrary=(()=>{
         if(indexedBook!==privateData){sourceIndex=referenceIndex(privateData);sourceTopics=referenceTopics(sourceIndex);indexedBook=privateData;}
         return true;
       }
-      let visionStream=null,visionGeneration=0,visionRequest=null,uploadBusy=false,pendingAuto=false;
+      let visionStream=null,visionGeneration=0,visionRequest=null,uploadBusy=false,pendingAuto=false,comparisonTimer=null;
       const educationalConsent=h('input',{type:'checkbox'});
       function updateAiButton(){
         const unavailable=!authorized()||!!visionRequest||uploadBusy;
@@ -1122,41 +1183,75 @@ window.WSLibrary=(()=>{
       educationalConsent.addEventListener('change',()=>{updateAiButton();if(educationalConsent.checked&&!visionCanvas.hidden){pendingAuto=true;maybeAnalyse();}});
       function safeVisionText(value,max=800){return typeof value==='string'?value.trim().slice(0,max):'';}
       function safeVisionList(value){return Array.isArray(value)?value.slice(0,20).map(x=>safeVisionText(x,300)).filter(Boolean):[];}
-      function renderAiReport(report){
+      function clearReport(){
+        if(comparisonTimer){clearTimeout(comparisonTimer);comparisonTimer=null;}
+        for(const img of visionResults.querySelectorAll('img[data-demo-image]'))img.removeAttribute('src');
+        visionResults.replaceChildren();visionResults.hidden=true;
+      }
+      function atlasLink(hit,label){
+        return h('button',{type:'button',class:'v2-lib-link',onclick:()=>{if(authorized()&&privateData)ctx.open('library',{atlas:true,chapter:hit.ci,page:hit.pi,term:hit.term||''});}},label||privateChapters[hit.ci][1]+' · reader page '+hit.page);
+      }
+      function evidenceBlock(concepts,label){
+        const entries=[...new Map(concepts.flatMap(c=>visionEvidence[c.evidence]||[]).map(e=>[e.url,e])).values()];
+        const box=h('details',{open:true},h('summary',null,'Further evidence & assessment considerations'));
+        for(const c of concepts)box.append(h('p',null,c.note));
+        for(const e of entries)box.append(h('p',null,h('strong',null,e.year),' · ',e.summary,' ',h('a',{href:e.url,target:'_blank',rel:'noopener noreferrer'},e.title)));
+        if(!entries.length)box.append(h('p',{class:'ws-note'},'No reviewed evidence entry for this specific finding. Use the literature search below; no clinical recommendation has been generated.'));
+        const query='(ostomy OR stoma OR peristomal) AND '+String(label).replace(/[^a-zA-Z0-9 -]/g,' ').slice(0,100);
+        box.append(h('a',{href:'https://pubmed.ncbi.nlm.nih.gov/?term='+encodeURIComponent(query)+'&sort=date',target:'_blank',rel:'noopener noreferrer'},'Search newer PubMed evidence'),h('p',{class:'ws-note'},'Reviewed source summaries are separate from AI observations. Literature search opens externally; it does not transmit the image or report.'));
+        return box;
+      }
+      function renderAiReport(report,sentImage){
         if(!authorized()||!ensureVisionIndex())return;
         if(!report||report.educational_only!==true||!Array.isArray(report.findings))throw Error('The AI returned an unexpected response.');
         const findings=report.findings.filter(f=>f&&typeof f==='object'&&safeVisionText(f.condition,150)).slice(0,40);
-        visionResults.replaceChildren(h('h3',null,'AI practice assessment · '+findings.length+' possible finding(s)'),
-          h('p',{class:'ws-note'},'Experimental educational suggestions, not a diagnosis. The model has not been clinically validated. A photograph cannot rule out serious conditions. The atlas is a historical reference (2001).'),
-          h('p',null,'Image quality: '+(safeVisionText(report.image_quality)||'Not reported')),
+        clearReport();
+        visionResults.replaceChildren(h('h3',null,'Unverified AI observations · '+findings.length+' possible finding(s)'),
+          h('p',{class:'ws-note'},'Not a diagnosis or validated accuracy estimate. Each suggestion may be wrong. Textbook matches and similar photographs are educational references, not confirmation. The atlas dates from 2001.'),
+          h('p',null,'AI-reported image quality: '+(safeVisionText(report.image_quality)||'Not reported')),
           h('p',null,safeVisionText(report.summary)));
         if(!findings.length)visionResults.append(h('p',null,'No possible condition was suggested. This does not establish that the stoma or skin is healthy.'));
         for(const finding of findings){
-          const label=safeVisionText(finding.condition,150),key=foldReference(label);
-          const seed=sourceTopics.find(x=>foldReference(x.label)===key||x.terms.some(t=>foldReference(t)===key));
-          const terms=[...new Set([label,...(seed?seed.terms:[]),...safeVisionList(finding.search_terms)].filter(t=>t.length>=3))];
-          const hits=referenceHits(sourceIndex,terms);
+          const label=safeVisionText(finding.condition,150);
+          const {concepts,terms}=visionTerms(finding,sourceTopics);
+          const hits=visionTextHits(privateData,sourceIndex,terms);
+          // Prefer established concept terms; AI-generated alternative terms cannot select a comparison figure.
+          const figureTerms=[...new Set([label,...concepts.flatMap(c=>c.terms),...sourceTopics.filter(x=>foldReference(x.label)===foldReference(label)||x.terms.some(t=>foldReference(t)===foldReference(label))).flatMap(x=>x.terms)].map(foldReference).filter(t=>t.length>=4&&!/^(skin|stoma|hair|redness|irritation|erythema|junction|shaving|hair removal|hair follicles)$/.test(t)))];
+          const figs=visionFigureHits(privateData,figureTerms);
           const card=h('section',{class:'v2-vision-reference'},h('strong',null,label),
-            h('p',{class:'ws-note'},'Possible finding · '+(safeVisionText(finding.location,300)||'Location not specified')));
-          for(const [heading,items] of [['Visible observations',safeVisionList(finding.observations)],['Alternative explanations',safeVisionList(finding.alternatives)]]){
+            h('p',{class:'ws-note'},'Unverified possibility · '+(safeVisionText(finding.location,300)||'Location not specified')));
+          for(const [heading,items] of [['AI-reported visible features',safeVisionList(finding.observations)],['Other possible explanations (not confirmed)',safeVisionList(finding.alternatives)]]){
             if(items.length)card.append(h('h4',null,heading),h('ul',null,...items.map(x=>h('li',null,x))));
           }
+          if(figs.length&&sentImage){
+            const f=figs[0],grid=h('div',{class:'v2-vision-compare',style:'display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start'});
+            const picture=(src,alt,attrs={})=>h('img',{src,alt,...attrs,style:'width:100%;max-height:300px;object-fit:contain;display:block;border-radius:8px'});
+            grid.append(h('figure',{style:'margin:0'},picture(sentImage,'Your submitted demonstration image',{'data-demo-image':'true'}),h('figcaption',null,'Submitted image · temporary preview')),
+              h('figure',{style:'margin:0'},picture('data:image/jpeg;base64,'+f.jpeg,'Atlas illustration; caption matched'),h('figcaption',null,'Atlas illustration · reader page '+f.page),h('p',{class:'ws-note'},f.caption),atlasLink(f,'Open atlas figure')));
+            card.append(h('h4',null,'Side-by-side visual reference'),grid,h('p',{class:'ws-note'},'Matched by the original caption, not by validated image similarity.'));
+          }else card.append(h('p',{class:'ws-note'},'No sufficiently matched, captioned atlas figure available for this possibility.'));
           if(hits.length){
-            const pages=h('details',{open:true},h('summary',null,'Atlas text matches · '+hits.length+' reader page(s)'));
-            for(const hit of hits){
-              pages.append(h('button',{type:'button',class:'v2-lib-link',onclick:()=>{
-                if(!authorized()||!privateData)return;
-                ctx.open('library',{atlas:true,chapter:hit.ci,page:hit.pi,term:hit.matched[0]||''});
-              }},privateChapters[hit.ci][1]+' · reader page '+hit.page+' · matched: '+hit.matched.join(', ')));
-            }
-            card.append(h('p',{class:'ws-note'},'Literal matches retrieved from the book, not proof of diagnosis or verified clinical agreement.'),pages);
-          }else card.append(h('p',{class:'ws-note'},'No matching atlas text found for the suggested terms. No reference has been invented.'));
+            const excerpts=h('details',{open:true},h('summary',null,'Original textbook excerpts'));
+            for(const hit of hits)excerpts.append(h('blockquote',null,'“'+hit.quote+'”'),atlasLink(hit),h('p',{class:'ws-note'},'Abdominal Stomas and their Skin Disorders (2001) · excerpt, not diagnostic evidence.'));
+            card.append(excerpts);
+          }else card.append(h('p',{class:'ws-note'},'No verified matching textbook passage found. No quotation has been generated.'));
+          card.append(evidenceBlock(concepts,label));
           visionResults.append(card);
+        }
+        // Hair is a preventive consideration, not an extra inferred diagnosis.
+        const hairContext=[safeVisionText(report.summary),...findings.flatMap(f=>[...safeVisionList(f.observations),...safeVisionList(f.alternatives),safeVisionText(f.condition)])].join(' ');
+        if(/\b(hair|hairs|shav\w*|follic\w*)\b/i.test(hairContext)){
+          const hair=visionConcepts.find(c=>c.id==='hair');
+          const section=h('section',{class:'v2-vision-reference'},h('h4',null,'Prevention consideration — peristomal hair / folliculitis'),h('p',{class:'ws-note'},'Separate from the possible diagnoses above.'));
+          for(const hit of visionTextHits(privateData,sourceIndex,hair.terms.map(foldReference)).slice(0,2))section.append(h('blockquote',null,'“'+hit.quote+'”'),atlasLink(hit));
+          section.append(evidenceBlock([hair],'peristomal folliculitis hair removal'));
+          visionResults.append(section);
         }
         const limits=safeVisionList(report.limitations);
         if(limits.length)visionResults.append(h('h4',null,'Assessment limitations'),h('ul',null,...limits.map(x=>h('li',null,x))));
-        visionResults.append(h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:()=>{visionResults.replaceChildren();visionResults.hidden=true;}},'Clear assessment'));
+        visionResults.append(h('p',{class:'ws-note'},'Submitted image is displayed temporarily for comparison and cleared after 5 minutes, on clearing the assessment, or when leaving/hiding this page. No image is intentionally saved by the app.'),h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:()=>{clearReport();clearVision();}},'Clear assessment'));
         visionResults.hidden=false;
+        comparisonTimer=setTimeout(()=>{for(const img of visionResults.querySelectorAll('img[data-demo-image]')){img.removeAttribute('src');img.replaceWith(h('p',{class:'ws-note'},'Temporary image cleared.'));}comparisonTimer=null;},300000);
       }
       async function analyseVision(){
         if(!authorized()||!root.isConnected||!privateData||visionCanvas.hidden||!educationalConsent.checked||visionRequest)return;
@@ -1175,14 +1270,14 @@ window.WSLibrary=(()=>{
           if(!token)throw Error('Sign in again before using AI.');
           visionStatus.textContent='Analysing image… One request only; no automatic retries.';
           const response=await fetch(VISION_ENDPOINT,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({image,educational_only:true}),cache:'no-store',credentials:'omit',redirect:'error',signal:controller.signal});
-          image='';if(!active())return;
+          if(!active())return;
           let report=null;try{report=await response.json();}catch(_){}
           if(!active())return;
           if(!response.ok){
             const errors={400:'The Worker rejected the image or request.',401:'Sign in again.',403:'AI access is restricted.',404:'AI endpoint not found.',429:'Free AI quota or capacity reached. Do not upgrade.',503:'AI or authentication unavailable. Check Vision Worker logs.'};
             throw Error((errors[response.status]||'AI request failed')+' (HTTP '+response.status+').');
           }
-          renderAiReport(report);clearVision();visionResults.scrollIntoView({block:'start'});
+          renderAiReport(report,image);image='';clearVision();visionResults.scrollIntoView({block:'start'});
         }catch(error){
           if(authorized()&&root.isConnected&&visionGeneration===generation&&visionRequest===controller)visionStatus.textContent=controller.signal.aborted?'Analysis timed out. No automatic retry.':safeVisionText(error?.message)||'Analysis failed.';
         }finally{
@@ -1229,7 +1324,7 @@ window.WSLibrary=(()=>{
         pendingAuto=false;analyseVision();
       }
       function afterImage(){
-        visionResults.replaceChildren();visionResults.hidden=true;
+        clearReport();
         visionStatus.textContent=educationalConsent.checked?'Image ready. Preparing automatic assessment…':'Image ready. Confirm educational use to start the assessment.';
         pendingAuto=educationalConsent.checked;updateAiButton();maybeAnalyse();
       }
@@ -1254,9 +1349,9 @@ window.WSLibrary=(()=>{
         }catch(e){if(authorized()&&generation===visionGeneration)visionStatus.textContent='Could not open this image. Choose a smaller JPEG, PNG or WebP.';}
         finally{URL.revokeObjectURL(url);if(generation===visionGeneration){uploadBusy=false;if(!visionRequest)startVision.disabled=false;updateAiButton();}}
       });
-      const resetButton=h('button',{type:'button',class:'ws-btn ws-btn-sm',hidden:true,onclick:clearVision},'Clear image');
+      const resetButton=h('button',{type:'button',class:'ws-btn ws-btn-sm',hidden:true,onclick:()=>{clearReport();clearVision();}},'Clear image');
       visionDialog.append(h('h2',null,mobileDevice?'Take or upload an image':'Upload an image'),
-        h('label',{class:'v2-reader-pref'},educationalConsent,' Non-patient images only. I agree to Cloudflare AI analysis for educational use, not clinical diagnosis.'),
+        h('label',{class:'v2-reader-pref'},educationalConsent,' Non-patient images only. I agree to Cloudflare AI analysis and temporary on-screen comparison for educational use, not clinical diagnosis.'),
         h('div',{class:'v2-image-tools'},...(mobileDevice?[startVision,snapVision]:[]),uploadButton,resetButton),
         uploadFile,...(mobileDevice?[visionVideo]:[]),visionCanvas,visionStatus,
         h('p',{class:'ws-note'},'Automatic assessment and textbook references. Cloudflare free-plan quota applies.'));
@@ -1282,10 +1377,10 @@ window.WSLibrary=(()=>{
       }catch(e){if(authorized())atlasStatus.textContent=c.signal.aborted?'Atlas loading timed out. Retry manually.':(e.message||'Atlas loading failed.');}
       finally{clearTimeout(timer);if(atlasRequest===c)atlasRequest=null;if(authorized())retryAtlas.disabled=false;}
     }
-    function onVisibility(){if(document.hidden)clearVision();else if(authorized()&&root.isConnected){updateAiButton();maybeAnalyse();}}
+    function onVisibility(){if(document.hidden){clearVision();clearReport();}else if(authorized()&&root.isConnected){updateAiButton();maybeAnalyse();}}
     function dispose(){
       if(closed)return;closed=true;clearVision();if(atlasRequest)atlasRequest.abort();atlasRequest=null;
-      visionResults.replaceChildren();visionResults.hidden=true;sourceIndex=[];sourceTopics=[];indexedBook=null;
+      clearReport();sourceIndex=[];sourceTopics=[];indexedBook=null;
       document.removeEventListener('visibilitychange',onVisibility);window.removeEventListener('pagehide',dispose);readerCleanups.delete(dispose);
     }
     root.append(h('section',{class:'v2-card v2-vision-atlas'},h('strong',null,'Clinical atlas'),atlasStatus,retryAtlas,h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:()=>{if(authorized())ctx.open('library',{atlas:true});}},'Open Stoma Library')),visionDialog,visionResults);
