@@ -846,7 +846,7 @@ function startServer(){
     eq(await page.evaluate(()=>getComputedStyle(document.querySelector('.v2-native-shell')).backgroundColor),'rgb(27, 30, 35)','dark page');
     await page.click('.v2-k-btn[aria-label="Reading settings"]');
     await page.waitForSelector('.v2-k-panel:not([hidden])');
-    assert(await page.isChecked('.v2-k-check input'),'continuous reading on by default');
+    eq(await page.$$eval('.v2-k-seg button[data-k="flow"]',b=>b.map(x=>x.textContent+':'+x.getAttribute('aria-pressed'))),['Swipe pages:true','Scroll chapter:false','Scroll whole book:false'],'page turning choices, swipe pages by default');
     assert(/ch3|3\. /.test(await page.textContent('.v2-k-bms')),'bookmark listed in settings');
     await page.click('.v2-k-seg button:has-text("Sepia")');
     eq(await page.getAttribute('.v2-native-shell','data-theme'),'sepia','page colour from settings');
@@ -872,6 +872,17 @@ function startServer(){
     assert(/^3\. /.test(await page.textContent('.v2-native-article h1')),'still the same chapter');
     await page.evaluate(()=>document.querySelector('.v2-native-shell').scrollTop=0);
     await page.setViewportSize({width:1280,height:800});
+    eq(await page.evaluate(()=>getComputedStyle(document.querySelector('.v2-native-shell')).overflowY),'hidden','swipe pages: no free scrolling');
+    await page.mouse.move(640,400);await page.mouse.wheel(0,300);await page.waitForTimeout(200);
+    assert(await st()>0&&/^3\. /.test(await page.textContent('.v2-native-article h1')),'mouse wheel turns a page in swipe-pages mode');
+    // Scroll whole book: free scrolling that carries on into the next chapter.
+    await page.mouse.click(640,400);await page.waitForSelector('.v2-reader-focus:not(.v2-k-hide)');
+    await page.click('.v2-k-btn[aria-label="Reading settings"]');
+    await page.click('.v2-k-seg button:has-text("Scroll whole book")');
+    eq(await page.getAttribute('.v2-native-shell','data-flow'),'book','scroll whole book chosen');
+    eq(await page.evaluate(()=>getComputedStyle(document.querySelector('.v2-native-shell')).overflowY),'auto','scrolling allowed');
+    eq(await st(),0,'back to the top of the chapter');
+    await page.click('.v2-native-article h1');
     await page.waitForTimeout(1000);
     await page.mouse.move(400,400);
     for(let i=0;i<40&&/^3\. /.test(await page.textContent('.v2-native-article h1'));i++){await page.mouse.wheel(0,1500);await page.waitForTimeout(120);}
