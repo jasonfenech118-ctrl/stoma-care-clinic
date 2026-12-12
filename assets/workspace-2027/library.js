@@ -83,7 +83,38 @@ window.WSLibrary=(()=>{
     try{if(value.remember)localStorage.setItem(readerKey(id),JSON.stringify(normalizePrefs(value)));
       else localStorage.removeItem(readerKey(id));return true;}catch(_){return false;}
   }
-  const topics=['Abscess','Allergic contact dermatitis','Bleeding','Candidiasis','Cellulitis','Dermatitis','Eczema','Erosion','Fistula','Folliculitis','Granuloma','Hernia','Hyperplasia','Infection','Ischaemia','Leakage','Mucocutaneous separation','Necrosis','Oedema','Prolapse','Psoriasis','Pyoderma gangrenosum','Retraction','Stenosis','Ulceration','Urostomy'];
+  // Clinical term seeds reviewed against the original atlas index and diagnostic guide.
+  // Search results are always resolved against the loaded private text, never invented.
+  const referenceSeeds=[{"label":"Ischaemic stomas","group":"Surgical and stomal conditions","terms":["ischaemia","ischaemic"]},{"label":"Gangrene","group":"Surgical and stomal conditions","terms":["Gangrene"]},{"label":"Mucocutaneous separation","group":"Surgical and stomal conditions","terms":["mucocutaneous junction","dehiscence"]},{"label":"Sepsis","group":"Surgical and stomal conditions","terms":["Sepsis"]},{"label":"Prolonged ileus","group":"Surgical and stomal conditions","terms":["Prolonged ileus"]},{"label":"Retracted stomas","group":"Surgical and stomal conditions","terms":["retraction","retracted"]},{"label":"Prolapsed stomas","group":"Surgical and stomal conditions","terms":["prolapse","prolapsed"]},{"label":"Stenosed stomas","group":"Surgical and stomal conditions","terms":["stenosis","stenosed"]},{"label":"Parastomal hernias","group":"Surgical and stomal conditions","terms":["parastomal hernia","hernia"]},{"label":"Fistulas","group":"Surgical and stomal conditions","terms":["fistula"]},{"label":"Sinuses","group":"Surgical and stomal conditions","terms":["sinus"]},{"label":"Mechanical obstruction","group":"Surgical and stomal conditions","terms":["obstruction"]},{"label":"Bleeding stomas","group":"Surgical and stomal conditions","terms":["stomal bleeding","bleeding"]},{"label":"Variceal bleeding","group":"Surgical and stomal conditions","terms":["variceal bleeding","varices"]},{"label":"Ileostomy flux","group":"Surgical and stomal conditions","terms":["Ileostomy flux"]},{"label":"Excoriation","group":"Surgical and stomal conditions","terms":["excoriation"]},{"label":"Wound dehiscence","group":"Surgical and stomal conditions","terms":["wound dehiscence"]},{"label":"Allergic contact dermatitis","group":"Irritant and allergic reactions","terms":["Allergic contact dermatitis"]},{"label":"Irritant contact dermatitis","group":"Irritant and allergic reactions","terms":["Irritant contact dermatitis"]},{"label":"Faecal/urine dermatitis","group":"Irritant and allergic reactions","terms":["faecal irritant dermatitis","urine irritant dermatitis","faecal/urine dermatitis"]},{"label":"Eroded dermatitis","group":"Irritant and allergic reactions","terms":["erosive dermatitis","eroded dermatitis"]},{"label":"Chemical irritant reactions","group":"Irritant and allergic reactions","terms":["chemical irritant"]},{"label":"Physical irritant reactions","group":"Irritant and allergic reactions","terms":["physical irritant"]},{"label":"Non-specific dermatitis","group":"Irritant and allergic reactions","terms":["non-specific dermatitis","nonspecific dermatitis"]},{"label":"Dermatitis artefacta","group":"Irritant and allergic reactions","terms":["Dermatitis artefacta"]},{"label":"Acanthomas","group":"Irritant and allergic reactions","terms":["acanthoma"]},{"label":"Papular over-granulation","group":"Irritant and allergic reactions","terms":["over-granulation","overgranulation"]},{"label":"Bowel metaplasia","group":"Irritant and allergic reactions","terms":["Bowel metaplasia"]},{"label":"Chronic papillomatous dermatitis","group":"Irritant and allergic reactions","terms":["chronic papillomatous dermatitis","pseudoverrucous","pseudoepitheliomatous hyperplasia"]},{"label":"Napkin dermatitis-like reactions","group":"Irritant and allergic reactions","terms":["napkin dermatitis","napkin rash"]},{"label":"Neoplasm-like irritant reactions","group":"Irritant and allergic reactions","terms":["neoplasm-like"]},{"label":"Crystalline excrescences","group":"Irritant and allergic reactions","terms":["Crystalline excrescences"]},{"label":"Hyperpigmentation","group":"Irritant and allergic reactions","terms":["Hyperpigmentation"]},{"label":"Vascular proliferation","group":"Irritant and allergic reactions","terms":["Vascular proliferation"]},{"label":"Anaphylaxis","group":"Irritant and allergic reactions","terms":["Anaphylaxis"]},{"label":"Folliculitis","group":"Infections","terms":["Folliculitis"]},{"label":"Impetigo","group":"Infections","terms":["Impetigo"]},{"label":"Impetiginized skin disease","group":"Infections","terms":["impetiginized"]},{"label":"Superficial skin infections","group":"Infections","terms":["superficial skin infection"]},{"label":"Secondary bacterial infection","group":"Infections","terms":["secondary infection"]},{"label":"Cellulitis","group":"Infections","terms":["Cellulitis"]},{"label":"Erythrasma","group":"Infections","terms":["Erythrasma"]},{"label":"Gas gangrene","group":"Infections","terms":["Gas gangrene"]},{"label":"Synergistic gangrene","group":"Infections","terms":["Synergistic gangrene"]},{"label":"Herpes zoster","group":"Infections","terms":["herpes zoster","shingles"]},{"label":"Herpes simplex","group":"Infections","terms":["Herpes simplex"]},{"label":"Viral warts","group":"Infections","terms":["Viral warts"]},{"label":"Molluscum contagiosum","group":"Infections","terms":["Molluscum contagiosum"]},{"label":"Candidiasis","group":"Infections","terms":["candidiasis","moniliasis"]},{"label":"Dermatophyte infections","group":"Infections","terms":["dermatophyte","ringworm","tinea"]},{"label":"Tinea pedis","group":"Infections","terms":["Tinea pedis"]},{"label":"Tinea capitis","group":"Infections","terms":["Tinea capitis"]},{"label":"Malassezia infections","group":"Infections","terms":["malassezia","pityrosporum"]},{"label":"Pityriasis versicolor","group":"Infections","terms":["Pityriasis versicolor"]},{"label":"Psoriasis","group":"Pre-existing and coincident skin disease","terms":["Psoriasis"]},{"label":"Guttate psoriasis","group":"Pre-existing and coincident skin disease","terms":["Guttate psoriasis"]},{"label":"Pustular psoriasis","group":"Pre-existing and coincident skin disease","terms":["Pustular psoriasis"]},{"label":"Erythroderma","group":"Pre-existing and coincident skin disease","terms":["Erythroderma"]},{"label":"Sebopsoriasis","group":"Pre-existing and coincident skin disease","terms":["Sebopsoriasis"]},{"label":"Eczema","group":"Pre-existing and coincident skin disease","terms":["Eczema"]},{"label":"Atopic eczema","group":"Pre-existing and coincident skin disease","terms":["Atopic eczema"]},{"label":"Asteatotic eczema","group":"Pre-existing and coincident skin disease","terms":["asteatotic","eczema craquelé"]},{"label":"Discoid eczema","group":"Pre-existing and coincident skin disease","terms":["discoid","nummular"]},{"label":"Vesicular eczema","group":"Pre-existing and coincident skin disease","terms":["vesicular eczema","dyshidrotic","pompholyx"]},{"label":"Varicose eczema","group":"Pre-existing and coincident skin disease","terms":["Varicose eczema"]},{"label":"Irritant eczema","group":"Pre-existing and coincident skin disease","terms":["Irritant eczema"]},{"label":"Seborrhoeic dermatitis","group":"Pre-existing and coincident skin disease","terms":["Seborrhoeic dermatitis"]},{"label":"Lichen sclerosus","group":"Pre-existing and coincident skin disease","terms":["lichen sclerosus","lichen sclerosis"]},{"label":"Pemphigoid","group":"Pre-existing and coincident skin disease","terms":["Pemphigoid"]},{"label":"Pemphigus","group":"Pre-existing and coincident skin disease","terms":["Pemphigus"]},{"label":"Hidradenitis suppurativa","group":"Pre-existing and coincident skin disease","terms":["Hidradenitis suppurativa"]},{"label":"Epidermolysis bullosa","group":"Pre-existing and coincident skin disease","terms":["Epidermolysis bullosa"]},{"label":"Ichthyoses","group":"Pre-existing and coincident skin disease","terms":["ichthyoses","ichthyosis"]},{"label":"Pityriasis lichenoides chronica","group":"Pre-existing and coincident skin disease","terms":["Pityriasis lichenoides chronica"]},{"label":"Dermographism","group":"Pre-existing and coincident skin disease","terms":["Dermographism"]},{"label":"Seborrhoeic warts","group":"Pre-existing and coincident skin disease","terms":["Seborrhoeic warts"]},{"label":"Naevi","group":"Pre-existing and coincident skin disease","terms":["naevi","moles"]},{"label":"Cherry angiomas","group":"Pre-existing and coincident skin disease","terms":["cherry angioma","Campbell de Morgan"]},{"label":"Basal cell carcinomas","group":"Pre-existing and coincident skin disease","terms":["basal cell carcinoma"]},{"label":"Squamous cell carcinomas","group":"Pre-existing and coincident skin disease","terms":["squamous cell carcinoma"]},{"label":"Malignant melanoma","group":"Pre-existing and coincident skin disease","terms":["melanoma"]},{"label":"Marjolin’s ulcer","group":"Pre-existing and coincident skin disease","terms":["marjolin"]},{"label":"Cutaneous Crohn’s disease","group":"Primary bowel disease and associated disorders","terms":["Crohn's disease of the skin","Crohn’s disease of the skin","cutaneous Crohn","Crohn"]},{"label":"Pyoderma gangrenosum","group":"Primary bowel disease and associated disorders","terms":["Pyoderma gangrenosum"]},{"label":"Primary peristomal adenocarcinoma","group":"Primary bowel disease and associated disorders","terms":["primary peristomal","adenocarcinoma"]},{"label":"Metastatic skin disease","group":"Primary bowel disease and associated disorders","terms":["metastatic","metastases"]},{"label":"Polyarteritis nodosum","group":"Primary bowel disease and associated disorders","terms":["Polyarteritis nodosum"]},{"label":"Systemic sclerosis","group":"Primary bowel disease and associated disorders","terms":["Systemic sclerosis"]},{"label":"Acrodermatitis enteropathica","group":"Primary bowel disease and associated disorders","terms":["Acrodermatitis enteropathica"]},{"label":"Zinc deficiency","group":"Primary bowel disease and associated disorders","terms":["Zinc deficiency"]},{"label":"Riboflavin deficiency","group":"Primary bowel disease and associated disorders","terms":["Riboflavin deficiency"]},{"label":"Vitamin deficiencies","group":"Primary bowel disease and associated disorders","terms":["vitamin deficiency","vitamin deficiencies"]},{"label":"Malnutrition-related disorders","group":"Primary bowel disease and associated disorders","terms":["malnutrition"]},{"label":"Drug-related skin diseases","group":"Iatrogenic and other skin findings","terms":["drug-related","drug related"]},{"label":"Chemotherapy-related skin problems","group":"Iatrogenic and other skin findings","terms":["chemotherapy"]},{"label":"Radiotherapy-related skin diseases","group":"Iatrogenic and other skin findings","terms":["radiotherapy"]},{"label":"Toxic erythema","group":"Iatrogenic and other skin findings","terms":["Toxic erythema"]},{"label":"Erythema multiforme","group":"Iatrogenic and other skin findings","terms":["Erythema multiforme"]},{"label":"Purpura","group":"Iatrogenic and other skin findings","terms":["Purpura"]},{"label":"Stevens–Johnson syndrome","group":"Iatrogenic and other skin findings","terms":["stevens"]},{"label":"Toxic epidermal necrolysis","group":"Iatrogenic and other skin findings","terms":["Toxic epidermal necrolysis"]},{"label":"Telangiectasias","group":"Iatrogenic and other skin findings","terms":["telangiectasia"]},{"label":"Ulceration","group":"Iatrogenic and other skin findings","terms":["ulceration","ulcer"]},{"label":"Raised lesions","group":"Iatrogenic and other skin findings","terms":["raised lesions","papules","nodules"]},{"label":"Rash","group":"Iatrogenic and other skin findings","terms":["rash","inflammation"]},{"label":"Pigmentation changes","group":"Iatrogenic and other skin findings","terms":["pigmentation","discoloration"]}];
+  const topics=referenceSeeds.map(x=>x.label).sort((a,b)=>a.localeCompare(b,'en'));
+  const foldReference=x=>String(x||'').normalize('NFKC').toLowerCase().replace(/[‘’]/g,"'").replace(/[‐‑‒–—]/g,'-').replace(/-\s*\n\s*/g,'').replace(/\s+/g,' ').trim();
+  function referenceIndex(book){
+    if(!book)return [];
+    return book.chapters.flatMap((c,ci)=>c.pages.map((p,pi)=>{
+      const blocks=p.blocks.filter(b=>typeof b.text==='string');
+      return {ci,pi,page:p.page,text:foldReference(blocks.map(b=>b.text).join(' ')),headings:blocks.filter(b=>b.kind==='heading').map(b=>b.text)};
+    }));
+  }
+  function referenceHits(index,terms){
+    const queries=[...new Set(terms.map(foldReference).filter(t=>t.length>=2))];
+    return index.flatMap(p=>{
+      const matched=queries.filter(t=>p.text.includes(t));
+      if(!matched.length)return [];
+      const score=matched.reduce((n,t)=>n+(p.headings.some(h=>foldReference(h).includes(t))?4:1),0);
+      return [{ci:p.ci,pi:p.pi,page:p.page,matched,score}];
+    }).sort((a,b)=>b.score-a.score||a.ci-b.ci||a.pi-b.pi);
+  }
+  function referenceTopics(index){
+    const known=referenceSeeds.filter(x=>referenceHits(index,x.terms).length);
+    const seen=new Set(known.map(x=>foldReference(x.label)));
+    const extras=[];
+    for(const p of index)for(const raw of p.headings){
+      const label=String(raw).replace(/\s+/g,' ').trim(),key=foldReference(label);
+      if(label.length<4||label.length>100||seen.has(key))continue;
+      seen.add(key);extras.push({label,group:'Other headings from the book',terms:[label]});
+    }
+    return [...known,...extras].sort((a,b)=>a.label.localeCompare(b.label,'en'));
+  }
   function matchCount(data,q){
     if(!data||!q)return 0;
     let count=0;for(const p of data.pages)for(const b of p.blocks)if(typeof b.text==='string')count+=b.text.toLowerCase().split(q).length-1;
@@ -235,7 +266,70 @@ window.WSLibrary=(()=>{
       const visionVideo=h('video',{autoplay:true,playsinline:true,muted:true,hidden:true,'aria-label':'Live camera preview'});
       visionVideo.muted=true;
       const visionCanvas=h('canvas',{hidden:true,'aria-label':'Temporary captured demonstration image'});
-      const visionTopic=h('select',{class:'v2-native-picker v2-topic-picker','aria-label':'Manually select a possible finding'},h('option',{value:''},'Select a possible finding manually'),...topics.map(t=>h('option',{value:t},t)));
+      const visionQuery=h('input',{type:'search',class:'v2-lib-q',placeholder:'Search any condition or term in the book…',maxlength:'120','aria-label':'Search atlas terms'});
+      const visionChoices=h('div',{class:'v2-vision-choices'});
+      const visionSelected=h('div',{class:'v2-vision-selected','aria-live':'polite'});
+      const visionResults=h('section',{class:'v2-card v2-vision-results',hidden:true,'aria-label':'Selected findings and textbook references'});
+      const selectedFindings=new Map();
+      let sourceIndex=[],sourceTopics=[],indexedBook=null;
+      function ensureVisionIndex(){
+        if(!privateData)return false;
+        if(indexedBook!==privateData){sourceIndex=referenceIndex(privateData);sourceTopics=referenceTopics(sourceIndex);indexedBook=privateData;}
+        return true;
+      }
+      function updateSelected(){
+        visionSelected.replaceChildren(h('strong',null,selectedFindings.size+' selected finding(s)'),
+          ...[...selectedFindings.values()].map(item=>h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:()=>{if(!authorized())return;selectedFindings.delete(foldReference(item.label));renderVisionChoices();}},item.label+' ×')));
+      }
+      function toggleFinding(item){
+        if(!authorized())return;
+        const key=foldReference(item.label);
+        if(selectedFindings.has(key))selectedFindings.delete(key);else selectedFindings.set(key,item);
+        renderVisionChoices();
+      }
+      function renderVisionChoices(){
+        updateSelected();
+        if(!ensureVisionIndex()){visionChoices.replaceChildren(h('p',{class:'ws-note'},'Load the private book before choosing findings.'));return;}
+        const q=foldReference(visionQuery.value);
+        const choices=sourceTopics.filter(item=>!q||foldReference(item.label+' '+item.terms.join(' ')).includes(q));
+        const grouped=new Map();
+        for(const item of choices){if(!grouped.has(item.group))grouped.set(item.group,[]);grouped.get(item.group).push(item);}
+        visionChoices.replaceChildren(h('p',{class:'ws-note'},choices.length+' matching reference topics. Additional book terms can be searched directly.'));
+        if(q.length>=2&&!choices.some(item=>foldReference(item.label)===q)){
+          const hits=referenceHits(sourceIndex,[q]);
+          if(hits.length)visionChoices.append(h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:()=>toggleFinding({label:visionQuery.value.trim(),group:'Full-text search',terms:[q]})},'Add full-text term · '+hits.length+' matching page(s)'));
+          else visionChoices.append(h('p',{class:'ws-note'},'No literal text match. Try another spelling or related term.'));
+        }
+        for(const [group,items] of grouped){
+          visionChoices.append(h('details',{open:!!q},h('summary',null,group+' ('+items.length+')'),
+            ...items.map(item=>h('label',{class:'v2-vision-choice'},h('input',{type:'checkbox',checked:selectedFindings.has(foldReference(item.label)),onchange:()=>toggleFinding(item)}),item.label))));
+        }
+      }
+      visionQuery.addEventListener('input',()=>{if(authorized())renderVisionChoices();});
+      function showVisionReferences(){
+        if(!authorized()||!ensureVisionIndex()||!selectedFindings.size){visionStatus.textContent=privateData?'Select one or more possible findings first.':'Load the private book first.';return;}
+        const findings=[...selectedFindings.values()];
+        visionResults.replaceChildren(h('h3',null,'Textbook references · '+findings.length+' selected finding(s)'),
+          h('p',{class:'ws-note'},'Manually selected topics, not AI diagnoses. Matches are literal text references, not proof of the condition. Verify historical guidance and clinical findings independently.'));
+        for(const item of findings){
+          const hits=referenceHits(sourceIndex,item.terms);
+          const card=h('section',{class:'v2-vision-reference'},h('strong',null,item.label),h('p',{class:'ws-note'},hits.length?hits.length+' matching reader page(s)':'No verified text match. Do not infer a diagnosis or citation.'));
+          if(hits.length){
+            const pages=h('details',{open:true},h('summary',null,'Source pages'));
+            for(const hit of hits){
+              pages.append(h('button',{type:'button',class:'v2-lib-link',onclick:()=>{
+                if(!authorized()||!privateData)return;
+                search.value=hit.matched[0]||'';open(hit.ci,false);
+                article.querySelector('[data-reader-page-index="'+hit.pi+'"]')?.scrollIntoView({block:'start'});
+              }},privateChapters[hit.ci][1]+' · reader page '+hit.page));
+            }
+            card.append(pages);
+          }
+          visionResults.append(card);
+        }
+        visionResults.append(h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:()=>{visionResults.replaceChildren();visionResults.hidden=true;}},'Clear reference results'));
+        visionResults.hidden=false;clearVision();visionResults.scrollIntoView({block:'start'});
+      }
       let visionStream=null,visionGeneration=0,visionWatch=null;
       function stopVisionStream(){
         if(visionStream){for(const track of visionStream.getTracks())track.stop();visionStream=null;}
@@ -243,7 +337,7 @@ window.WSLibrary=(()=>{
       }
       function clearVision(){
         visionGeneration++;stopVisionStream();visionCanvas.width=0;visionCanvas.height=0;visionCanvas.hidden=true;
-        visionTopic.value='';visionStatus.textContent='Camera is off.';startVision.disabled=false;
+        selectedFindings.clear();visionQuery.value='';visionChoices.replaceChildren();visionSelected.replaceChildren();visionStatus.textContent='Camera is off.';startVision.disabled=false;
         if(visionWatch){visionWatch.disconnect();visionWatch=null;}
         if(visionDialog.open)visionDialog.close();
       }
@@ -270,35 +364,30 @@ window.WSLibrary=(()=>{
         const context=visionCanvas.getContext('2d');if(!context){stopVisionStream();startVision.disabled=false;visionStatus.textContent='Capture unavailable.';return;}
         context.drawImage(visionVideo,0,0,visionCanvas.width,visionCanvas.height);
         visionCanvas.hidden=false;stopVisionStream();startVision.disabled=false;
-        visionStatus.textContent='Temporary preview only. AI analysis is not enabled. Select a finding manually to search the book.';
+        visionStatus.textContent='Temporary preview only. AI analysis is not enabled. Select one or more possible findings manually to search the book.';
       }},'Capture');
-      const findVision=h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:()=>{
-        if(!authorized()||!privateData||!visionTopic.value){visionStatus.textContent=privateData?'Select a possible finding first.':'Load the private book first.';return;}
-        const term=visionTopic.value;clearVision();search.value=term;topicPicker.value=term;renderNav();
-        const i=privateData.chapters.findIndex(c=>c.id!=='index'&&matchCount(c,term.toLowerCase())>0);
-        if(i>=0){open(i,true);article.querySelector('mark')?.scrollIntoView({block:'center'});}else open(selected,false);
-      }},'Find references in book');
+      const findVision=h('button',{type:'button',class:'ws-btn v2-lib-read',onclick:showVisionReferences},'Find references for selected findings');
       visionDialog.append(h('h2',null,'Stoma Vision AI · prototype'),h('p',{class:'ws-note'},'Demonstration only: use a stoma model or other non-patient subject. Automatic image analysis is not connected. Nothing is uploaded or saved by this feature.'),
         h('div',{class:'v2-image-tools'},startVision,snapVision,h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:clearVision},'Close')),
         visionVideo,visionCanvas,visionStatus,
-        h('h3',null,'Manual textbook reference'),visionTopic,findVision);
+        h('h3',null,'Multiple manual findings · entire book'),visionQuery,visionSelected,visionChoices,findVision);
       visionDialog.addEventListener('cancel',e=>{e.preventDefault();clearVision();});
       visionDialog.addEventListener('close',()=>{if(visionDialog.open)return;clearVision();});
       const visionButton=h('button',{type:'button',class:'ws-btn ws-btn-sm v2-vision-button',onclick:()=>{
         if(!authorized()||!root.isConnected||visionDialog.open)return;
-        visionDialog.showModal();
+        visionResults.replaceChildren();visionResults.hidden=true;renderVisionChoices();visionDialog.showModal();
         if(typeof MutationObserver!=='undefined'){visionWatch=new MutationObserver(()=>{if(!root.isConnected||!authorized())clearVision();});visionWatch.observe(document.body,{childList:true,subtree:true});}
       }},'Camera · Stoma Vision AI');
       function visionVisibility(){if(document.hidden&&visionDialog.open)clearVision();}
       document.addEventListener('visibilitychange',visionVisibility);
       const oldClosePrivate=closePrivate;
       readerCleanups.delete(oldClosePrivate);
-      closePrivate=()=>{clearVision();document.removeEventListener('visibilitychange',visionVisibility);oldClosePrivate();};
+      closePrivate=()=>{clearVision();visionResults.replaceChildren();visionResults.hidden=true;sourceIndex=[];sourceTopics=[];indexedBook=null;document.removeEventListener('visibilitychange',visionVisibility);oldClosePrivate();};
       readerCleanups.add(closePrivate);
       const searchResults=h('div',{class:'v2-atlas-results','aria-live':'polite'});
       const topicPicker=h('select',{class:'v2-native-picker v2-topic-picker','aria-label':'Complication topic index'});
       topicPicker.replaceChildren(h('option',{value:''},'Choose a topic A–Z'),...topics.map(t=>h('option',{value:t},t)));
-      topicPicker.addEventListener('change',()=>{if(!authorized()||!topicPicker.value)return;search.value=topicPicker.value;renderNav();const q=search.value.toLowerCase();const i=privateData?privateData.chapters.findIndex(c=>c.id!=='index'&&matchCount(c,q)>0):-1;if(i>=0){open(i,true);article.querySelector('mark')?.scrollIntoView({block:'center'});}else open(selected,false);});
+      topicPicker.addEventListener('change',()=>{if(!authorized()||!topicPicker.value||!ensureVisionIndex())return;const item=sourceTopics.find(x=>x.label===topicPicker.value);const hits=referenceHits(sourceIndex,item?item.terms:[topicPicker.value]);const hit=hits.find(x=>privateChapters[x.ci][0]!=='index')||hits[0];if(hit){search.value=hit.matched[0];open(hit.ci,false);article.querySelector('[data-reader-page-index="'+hit.pi+'"]')?.scrollIntoView({block:'start'});}});
       const indexButton=h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:()=>{if(!authorized())return;search.value='';topicPicker.value='';open(privateChapters.length-1,true);}},'Original book index');
       const topicBox=h('details',{class:'v2-drive-fallback v2-topic-box'},h('summary',null,'Complications A–Z'),h('p',{class:'ws-note'},'Topic shortcuts search the actual book; they are not a new clinical guideline.'),topicPicker,indexButton);
       const file=h('input',{type:'file',accept:'.json,application/json',hidden:true,'aria-label':'Choose private reader file'});
@@ -480,7 +569,8 @@ window.WSLibrary=(()=>{
             h('p',null,'The private cloud reader loads the book automatically. If it cannot connect, retry above or open Troubleshooting for alternative access.')));
         }else{
           const data=privateData.chapters[selected],nodes=[heading];
-          for(const page of data.pages){
+          for(const [pageIndex,page] of data.pages.entries()){
+            nodes.push(h('div',{class:'v2-reader-page-anchor',dataset:{readerPageIndex:pageIndex}},'Reader page '+page.page));
             for(const b of page.blocks){
               if(b.kind==='figure'||b.kind==='source'){
                 const img=h('img',{src:'data:image/jpeg;base64,'+b.jpeg,alt:'Source figure, reader page '+page.page,loading:'lazy',decoding:'async'});
@@ -502,7 +592,7 @@ window.WSLibrary=(()=>{
           if(chosen.size>80000000)throw Error('Reader file is too large.');
           const d=JSON.parse(await chosen.text());if(!validPrivate(d))throw Error('Choose the Stoma_Library_Clinical_Atlas_Enhanced.reader.json file, not the PDF.');
           if(!authorized())return false;
-          privateData=d;cloudSource=false;status.textContent='Book ready · private browser session';open(selected,false);return true;
+          privateData=d;cloudSource=false;status.textContent='Book ready · private browser session';ensureVisionIndex();topicPicker.replaceChildren(h('option',{value:''},'Choose a topic A–Z'),...sourceTopics.map(t=>h('option',{value:t.label},t.label)));open(selected,false);return true;
         }catch(e){if(authorized())status.textContent=e.message||'Could not open reading copy.';return false;}
         finally{busy=false;load.disabled=remember.disabled=reopen.disabled=false;file.value='';}
       }
@@ -545,7 +635,7 @@ window.WSLibrary=(()=>{
           h('div',{class:'v2-native-toolbar'},h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:showList},I('back'),'All books'),title,
             h('div',{class:'v2-native-actions'},visionButton,focus,bookmark,smaller,larger)),
           r2Panel,troubleshooting,
-          progress,
+          visionResults,progress,
           h('div',{class:'v2-native-layout'},
             h('aside',{class:'v2-card v2-native-side'},h('h3',null,'Chapters'),search,picker,nav,searchResults,
               h('h3',{class:'v2-reader-subhead'},'Bookmarks'),bookmarks,
