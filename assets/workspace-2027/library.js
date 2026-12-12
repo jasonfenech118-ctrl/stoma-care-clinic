@@ -229,6 +229,72 @@ window.WSLibrary=(()=>{
         bookmarks.disabled=!privateData||!prefs.marks.length;
         bookmarks.value='';
       }
+      // Owner-only local camera prototype. No model, network upload or photo storage.
+      const visionDialog=h('dialog',{class:'v2-image-dialog v2-vision-dialog','aria-label':'Stoma Vision AI prototype'});
+      const visionStatus=h('p',{class:'ws-note',role:'status'},'Camera is off.');
+      const visionVideo=h('video',{autoplay:true,playsinline:true,muted:true,hidden:true,'aria-label':'Live camera preview'});
+      visionVideo.muted=true;
+      const visionCanvas=h('canvas',{hidden:true,'aria-label':'Temporary captured demonstration image'});
+      const visionTopic=h('select',{class:'v2-native-picker v2-topic-picker','aria-label':'Manually select a possible finding'},h('option',{value:''},'Select a possible finding manually'),...topics.map(t=>h('option',{value:t},t)));
+      let visionStream=null,visionGeneration=0,visionWatch=null;
+      function stopVisionStream(){
+        if(visionStream){for(const track of visionStream.getTracks())track.stop();visionStream=null;}
+        visionVideo.srcObject=null;visionVideo.hidden=true;snapVision.disabled=true;
+      }
+      function clearVision(){
+        visionGeneration++;stopVisionStream();visionCanvas.width=0;visionCanvas.height=0;visionCanvas.hidden=true;
+        visionTopic.value='';visionStatus.textContent='Camera is off.';startVision.disabled=false;
+        if(visionWatch){visionWatch.disconnect();visionWatch=null;}
+        if(visionDialog.open)visionDialog.close();
+      }
+      const startVision=h('button',{type:'button',class:'ws-btn v2-lib-read',onclick:async()=>{
+        if(!authorized()||!visionDialog.open||!root.isConnected)return;
+        if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){visionStatus.textContent='Camera not supported in this browser. You can still select a topic manually.';return;}
+        const generation=++visionGeneration;startVision.disabled=true;stopVisionStream();
+        visionCanvas.width=0;visionCanvas.height=0;visionCanvas.hidden=true;
+        visionStatus.textContent='Requesting camera permission…';
+        try{
+          const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
+          if(!authorized()||!visionDialog.open||!root.isConnected||generation!==visionGeneration||document.hidden){for(const track of stream.getTracks())track.stop();if(generation===visionGeneration&&visionDialog.open){startVision.disabled=false;visionStatus.textContent='Camera stopped. Try again.';}return;}
+          visionStream=stream;visionVideo.srcObject=stream;visionVideo.hidden=false;
+          await visionVideo.play();
+          if(generation!==visionGeneration||!authorized()||!visionDialog.open)return;
+          snapVision.disabled=false;visionStatus.textContent='Frame the demonstration subject, then capture.';
+        }catch(_){if(generation===visionGeneration&&visionDialog.open){stopVisionStream();visionStatus.textContent='Camera unavailable or permission denied.';startVision.disabled=false;}}
+      }},'Start camera');
+      const snapVision=h('button',{type:'button',class:'ws-btn ws-btn-sm',disabled:true,onclick:()=>{
+        if(!authorized()||!visionStream||!visionVideo.videoWidth||!visionVideo.videoHeight)return;
+        const ratio=Math.min(1,1600/Math.max(visionVideo.videoWidth,visionVideo.videoHeight));
+        visionCanvas.width=Math.max(1,Math.round(visionVideo.videoWidth*ratio));
+        visionCanvas.height=Math.max(1,Math.round(visionVideo.videoHeight*ratio));
+        const context=visionCanvas.getContext('2d');if(!context){stopVisionStream();startVision.disabled=false;visionStatus.textContent='Capture unavailable.';return;}
+        context.drawImage(visionVideo,0,0,visionCanvas.width,visionCanvas.height);
+        visionCanvas.hidden=false;stopVisionStream();startVision.disabled=false;
+        visionStatus.textContent='Temporary preview only. AI analysis is not enabled. Select a finding manually to search the book.';
+      }},'Capture');
+      const findVision=h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:()=>{
+        if(!authorized()||!privateData||!visionTopic.value){visionStatus.textContent=privateData?'Select a possible finding first.':'Load the private book first.';return;}
+        const term=visionTopic.value;clearVision();search.value=term;topicPicker.value=term;renderNav();
+        const i=privateData.chapters.findIndex(c=>c.id!=='index'&&matchCount(c,term.toLowerCase())>0);
+        if(i>=0){open(i,true);article.querySelector('mark')?.scrollIntoView({block:'center'});}else open(selected,false);
+      }},'Find references in book');
+      visionDialog.append(h('h2',null,'Stoma Vision AI · prototype'),h('p',{class:'ws-note'},'Demonstration only: use a stoma model or other non-patient subject. Automatic image analysis is not connected. Nothing is uploaded or saved by this feature.'),
+        h('div',{class:'v2-image-tools'},startVision,snapVision,h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:clearVision},'Close')),
+        visionVideo,visionCanvas,visionStatus,
+        h('h3',null,'Manual textbook reference'),visionTopic,findVision);
+      visionDialog.addEventListener('cancel',e=>{e.preventDefault();clearVision();});
+      visionDialog.addEventListener('close',()=>{if(visionDialog.open)return;clearVision();});
+      const visionButton=h('button',{type:'button',class:'ws-btn ws-btn-sm v2-vision-button',onclick:()=>{
+        if(!authorized()||!root.isConnected||visionDialog.open)return;
+        visionDialog.showModal();
+        if(typeof MutationObserver!=='undefined'){visionWatch=new MutationObserver(()=>{if(!root.isConnected||!authorized())clearVision();});visionWatch.observe(document.body,{childList:true,subtree:true});}
+      }},'Camera · Stoma Vision AI');
+      function visionVisibility(){if(document.hidden&&visionDialog.open)clearVision();}
+      document.addEventListener('visibilitychange',visionVisibility);
+      const oldClosePrivate=closePrivate;
+      readerCleanups.delete(oldClosePrivate);
+      closePrivate=()=>{clearVision();document.removeEventListener('visibilitychange',visionVisibility);oldClosePrivate();};
+      readerCleanups.add(closePrivate);
       const searchResults=h('div',{class:'v2-atlas-results','aria-live':'polite'});
       const topicPicker=h('select',{class:'v2-native-picker v2-topic-picker','aria-label':'Complication topic index'});
       topicPicker.replaceChildren(h('option',{value:''},'Choose a topic A–Z'),...topics.map(t=>h('option',{value:t},t)));
@@ -477,7 +543,7 @@ window.WSLibrary=(()=>{
           h('details',{class:'v2-drive-fallback',ontoggle:e=>{if(e.currentTarget.open)restoreHandle();}},h('summary',null,'Local file fallback'),h('div',{class:'v2-native-tools'},file,download,load,remember,reopen,forget,status)));
       shell.append(
           h('div',{class:'v2-native-toolbar'},h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:showList},I('back'),'All books'),title,
-            h('div',{class:'v2-native-actions'},focus,bookmark,smaller,larger)),
+            h('div',{class:'v2-native-actions'},visionButton,focus,bookmark,smaller,larger)),
           r2Panel,troubleshooting,
           progress,
           h('div',{class:'v2-native-layout'},
@@ -487,7 +553,7 @@ window.WSLibrary=(()=>{
             h('div',{class:'v2-native-content'},article,
               h('div',{class:'v2-lib-bar'},prev,label,next),
               h('footer',{class:'v2-native-footer'},'Historical reference · 2001 · verify current clinical guidance. ',h('a',{href:privateRef.url,target:'_blank',rel:'noopener noreferrer'},'Original PDF')))),
-          imageDialog);
+          imageDialog,visionDialog);
       root.replaceChildren(shell);
       status.textContent=privateData?'Book ready · private browser session':'Select the downloaded book to begin.';
       open(selected,false);if(r2){if(!privateData)openR2();else{r2Status.textContent='Book ready · private browser session';r2Open.textContent='Reload cloud book';}}else{initCloud();if(!drive||!drive.config())restoreHandle();}
