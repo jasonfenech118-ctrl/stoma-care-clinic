@@ -1044,7 +1044,7 @@ window.WSLibrary=(()=>{
         visionResults.append(h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:()=>{visionResults.replaceChildren();visionResults.hidden=true;}},'Clear reference results'));
         visionResults.hidden=false;clearVision();visionResults.scrollIntoView({block:'start'});
       }
-      let visionStream=null,visionGeneration=0,visionWatch=null,visionRequest=null,uploadBusy=false,pendingAuto=false;
+      let visionStream=null,visionGeneration=0,visionRequest=null,uploadBusy=false,pendingAuto=false;
       const educationalConsent=h('input',{type:'checkbox'});
       const aiButton=h('button',{type:'button',class:'ws-btn v2-lib-read',disabled:true,onclick:analyseVision},'Analyse demonstration image');
       function updateAiButton(){
@@ -1090,12 +1090,12 @@ window.WSLibrary=(()=>{
         visionResults.hidden=false;
       }
       async function analyseVision(){
-        if(!authorized()||!root.isConnected||!root.isConnected||!privateData||visionCanvas.hidden||!educationalConsent.checked||visionRequest||visionAttempts>=VISION_ATTEMPT_LIMIT)return;
+        if(!authorized()||!root.isConnected||!privateData||visionCanvas.hidden||!educationalConsent.checked||visionRequest||visionAttempts>=VISION_ATTEMPT_LIMIT)return;
         pendingAuto=false;
         const generation=visionGeneration;
         const controller=new AbortController();visionRequest=controller;
         const timer=setTimeout(()=>controller.abort(),90000);
-        const active=()=>authorized()&&root.isConnected&&root.isConnected&&visionGeneration===generation&&visionRequest===controller&&!controller.signal.aborted;
+        const active=()=>authorized()&&root.isConnected&&visionGeneration===generation&&visionRequest===controller&&!controller.signal.aborted;
         updateAiButton();startVision.disabled=true;snapVision.disabled=true;
         visionStatus.textContent='Preparing the educational image…';
         try{
@@ -1116,7 +1116,7 @@ window.WSLibrary=(()=>{
           }
           renderAiReport(report);clearVision();visionResults.scrollIntoView({block:'start'});
         }catch(error){
-          if(authorized()&&root.isConnected&&root.isConnected&&visionGeneration===generation&&visionRequest===controller)visionStatus.textContent=controller.signal.aborted?'Analysis timed out. No automatic retry.':safeVisionText(error?.message)||'Analysis failed.';
+          if(authorized()&&root.isConnected&&visionGeneration===generation&&visionRequest===controller)visionStatus.textContent=controller.signal.aborted?'Analysis timed out. No automatic retry.':safeVisionText(error?.message)||'Analysis failed.';
         }finally{
           clearTimeout(timer);
           if(visionRequest===controller){visionRequest=null;startVision.disabled=false;updateAiButton();}
@@ -1129,7 +1129,6 @@ window.WSLibrary=(()=>{
       function clearVision(){
         pendingAuto=false;uploadBusy=false;uploadFile.value='';visionGeneration++;if(visionRequest){visionRequest.abort();visionRequest=null;}stopVisionStream();visionCanvas.width=0;visionCanvas.height=0;visionCanvas.hidden=true;educationalConsent.checked=false;updateAiButton();
         selectedFindings.clear();visionQuery.value='';visionChoices.replaceChildren();visionSelected.replaceChildren();visionStatus.textContent='Camera is off.';startVision.disabled=false;
-        if(visionWatch){visionWatch.disconnect();visionWatch=null;}
         if(root.isConnected&&authorized())renderVisionChoices();
       }
       const startVision=h('button',{type:'button',class:'ws-btn v2-lib-read',onclick:async()=>{
@@ -1140,7 +1139,7 @@ window.WSLibrary=(()=>{
         visionStatus.textContent='Requesting camera permission…';
         try{
           const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
-          if(!authorized()||!root.isConnected||!root.isConnected||generation!==visionGeneration||document.hidden){for(const track of stream.getTracks())track.stop();if(generation===visionGeneration&&root.isConnected){startVision.disabled=false;visionStatus.textContent='Camera stopped. Try again.';}return;}
+          if(!authorized()||!root.isConnected||generation!==visionGeneration||document.hidden){for(const track of stream.getTracks())track.stop();if(generation===visionGeneration&&root.isConnected){startVision.disabled=false;visionStatus.textContent='Camera stopped. Try again.';}return;}
           visionStream=stream;visionVideo.srcObject=stream;visionVideo.hidden=false;
           await visionVideo.play();
           if(generation!==visionGeneration||!authorized()||!root.isConnected)return;
@@ -1218,7 +1217,7 @@ window.WSLibrary=(()=>{
       }catch(e){if(authorized())atlasStatus.textContent=c.signal.aborted?'Atlas loading timed out. Retry manually.':(e.message||'Atlas loading failed.');}
       finally{clearTimeout(timer);if(atlasRequest===c)atlasRequest=null;if(authorized())retryAtlas.disabled=false;}
     }
-    function onVisibility(){if(document.hidden)clearVision();}
+    function onVisibility(){if(document.hidden)clearVision();else if(authorized()&&root.isConnected){updateAiButton();maybeAnalyse();}}
     function dispose(){
       if(closed)return;closed=true;clearVision();if(atlasRequest)atlasRequest.abort();atlasRequest=null;
       visionResults.replaceChildren();visionResults.hidden=true;sourceIndex=[];sourceTopics=[];indexedBook=null;

@@ -511,6 +511,19 @@ dialog.v2-palette[open]{animation:v2-pop var(--t-drawer) var(--ease)}
 .v2-gallery-item{margin:0;display:grid;gap:6px;align-content:start}.v2-gallery-item figcaption{display:grid;gap:3px;font-size:12px;line-height:1.4;color:var(--ink)}
 .v2-gallery-thumb{padding:4px;border:1px solid var(--line);border-radius:8px;background:var(--surface);cursor:zoom-in}.v2-gallery-thumb img{display:block;width:100%;height:150px;object-fit:contain}
 
+/* Dedicated Stoma Vision workspace and mobile shortcut. */
+.v2-vision-page{display:grid;gap:14px;max-width:1080px;margin-inline:auto}
+.v2-vision-page .v2-vision-workspace{max-height:none;overflow:visible;padding:clamp(12px,3vw,24px)}
+.v2-vision-page .v2-image-tools{justify-content:flex-start}
+.v2-vision-page .v2-image-tools .ws-btn{min-height:44px}
+.v2-vision-atlas{padding:14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.v2-vision-atlas .ws-note{flex:1;min-width:170px;margin:0}
+.v2-vision-page .v2-vision-results{margin:0}
+.v2-vision-page .v2-vision-choices{max-height:40dvh}
+@media(max-width:760px){.v2-vision-page .v2-image-tools .ws-btn{flex:1 1 40%;justify-content:center}.v2-bottom button[data-nav="vision"]{color:#99f6e4}.v2-bottom button[data-nav="vision"][aria-current="page"]{color:#fff}.v2-bottom button[data-nav="vision"] .ws-icon{width:24px;height:24px}}
+
+@media(max-width:760px){.v2-bottom button[data-nav="vision"] span{white-space:normal;line-height:1.05;font-size:10px;overflow:visible;text-overflow:clip}}
+
 /* Full width: the chapter fills the reading area from one side to the other. */
 .v2-native-article[data-width="full"]{max-width:none}.v2-native-article[data-width="full"] p{max-width:none}
 .v2-native-shell[data-width="full"] .v2-native-content>.v2-lib-bar,.v2-native-shell[data-width="full"] .v2-native-footer{max-width:none}
