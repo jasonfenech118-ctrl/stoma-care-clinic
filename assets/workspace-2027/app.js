@@ -30,7 +30,7 @@
     {id:'analytics',label:'Analytics',icon:'analytics',keys:'intelligence research metrics reports service activity data quality'},
     {id:'admin',label:'Administration',icon:'admin',keys:'account audit access preview switch settings'},
     {id:'library',label:'Stoma Library',icon:'book',keys:'library books reading chapters index reference textbook'},
-    {id:'vision',label:'Stoma Vision',mobileLabel:'Camera',icon:'camera',keys:'stoma vision camera photo picture image upload practice'}];
+    {id:'vision',label:'Stoma Vision',mobileLabel:'Stoma Vision',icon:'camera',keys:'stoma vision camera photo picture image upload practice'}];
   const TITLES=Object.assign(Object.fromEntries(NAV.map(n=>[n.id,n.label])),{patient:'Patient',care:'Open complications'});
   const LEDE={overview:'',patients:'Every patient, their stomas and follow-up status.',appointments:'Clinic day, awaiting appointments, cancellations, sitings.',care:'Patients with a complication that is still open.',
     roster:'Shifts by month, week or day, with the same codes as the current roster.',inventory:'The weekly stores order catalogue and this week’s order.',analytics:'Defined metrics with filters and drill-down; predictive analytics inactive.',
