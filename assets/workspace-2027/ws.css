@@ -599,3 +599,11 @@ dialog.v2-palette[open]{animation:v2-pop var(--t-drawer) var(--ease)}
 @media (min-width:1800px){.v2-reader-focus .v2-native-article{--reading-base:22px}}
 .v2-native-shell.v2-reader-focus{height:100dvh}
 .v2-native-shell.v2-reader-focus .v2-native-article p,.v2-native-shell.v2-reader-focus .v2-native-article :is(h1,h2,figcaption){max-width:none}
+
+/* Reading comfort: dim the reader only; never change system brightness. */
+.v2-native-shell.v2-reader-focus::after{content:"";position:fixed;inset:0;background:#000;opacity:var(--reader-dim,0);z-index:10005;pointer-events:none;transition:opacity .1s linear}
+.v2-k-bright-label{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;font-variant-numeric:tabular-nums}
+.v2-k-panel input[type="range"]{display:block;width:100%;min-height:32px;accent-color:var(--accent,#2563eb);touch-action:pan-x;cursor:pointer}
+.v2-native-shell.v2-reader-focus{scroll-padding-top:52px;scroll-padding-bottom:72px}
+.v2-reader-focus .v2-k-foot{background:var(--k-bg,var(--surface));padding-top:8px;line-height:1.35}
+.v2-native-article :is(p,h1,h2,figcaption){letter-spacing:normal;word-spacing:normal;text-align:start}
