@@ -794,6 +794,8 @@ function startServer(){
     };
     await openReader();await loadFile();
     eq(await page.textContent('.v2-native-article h1'),'1. Intestinal and urological stomas: surgical aspects','opens on chapter 1 by default');
+    eq(await page.getAttribute('.v2-native-article','data-width'),'full','full width by default');
+    assert(await page.evaluate(()=>{const a=document.querySelector('.v2-native-article'),c=a.parentElement;return a.getBoundingClientRect().width>=c.getBoundingClientRect().width-40;}),'the chapter fills the reading area');
     // Search: each match is listed with its sentence and jumps to that exact match.
     await page.fill('.v2-native-side .v2-lib-q','quokka');
     await until(()=>page.$$eval('.v2-snip',x=>x.length).then(n=>n===17),6000,'one snippet per chapter');

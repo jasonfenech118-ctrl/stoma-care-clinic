@@ -144,7 +144,8 @@ window.WSLibrary=(()=>{
       font:Number.isInteger(v.font)?Math.max(-3,Math.min(7,v.font)):0,
       theme:oneOf(v.theme,['light','sepia','dark'],'light'),
       spacing:oneOf(v.spacing,['normal','relaxed','loose'],'normal'),
-      width:oneOf(v.width,['narrow','medium','wide'],'medium'),
+      // Settings saved before Full width existed move once from the old Medium default to Full.
+      width:v.wv===2?oneOf(v.width,['narrow','medium','wide','full'],'full'):(v.width==='medium'?'full':oneOf(v.width,['narrow','medium','wide','full'],'full')),wv:2,
       pos,hl};
   }
   function getReaderPrefs(id){
@@ -574,7 +575,7 @@ window.WSLibrary=(()=>{
         h('div',{class:'v2-display-panel'},
           displayChoice('theme','Page colour',[['light','Light'],['sepia','Sepia'],['dark','Dark']]),
           displayChoice('spacing','Line spacing',[['normal','Normal'],['relaxed','Relaxed'],['loose','Extra']]),
-          displayChoice('width','Text width',[['narrow','Narrow'],['medium','Medium'],['wide','Wide']]),
+          displayChoice('width','Text width',[['narrow','Narrow'],['medium','Medium'],['wide','Wide'],['full','Full width']]),
           h('p',{class:'ws-note'},'Turn pages with the ← → keys, or swipe left / right on a phone or tablet.')));
       const onDocClick=e=>{if(displayBox.open&&!displayBox.contains(e.target))displayBox.open=false;};
       document.addEventListener('click',onDocClick);
