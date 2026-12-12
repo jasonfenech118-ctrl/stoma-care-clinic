@@ -338,211 +338,12 @@ window.WSLibrary=(()=>{
         bookmarks.disabled=!privateData||!prefs.marks.length;
         bookmarks.value='';
       }
-      // Owner-only educational vision. Explicit permission before sending a demo image.
-      const visionDialog=h('dialog',{class:'v2-image-dialog v2-vision-dialog','aria-label':'Stoma Vision AI educational assessment'});
-      const visionStatus=h('p',{class:'ws-note',role:'status'},'Camera is off.');
-      const visionVideo=h('video',{autoplay:true,playsinline:true,muted:true,hidden:true,'aria-label':'Live camera preview'});
-      visionVideo.muted=true;
-      const visionCanvas=h('canvas',{hidden:true,'aria-label':'Temporary captured demonstration image'});
-      const visionQuery=h('input',{type:'search',class:'v2-lib-q',placeholder:'Search any condition or term in the book…',maxlength:'120','aria-label':'Search atlas terms'});
-      const visionChoices=h('div',{class:'v2-vision-choices'});
-      const visionSelected=h('div',{class:'v2-vision-selected','aria-live':'polite'});
-      const visionResults=h('section',{class:'v2-card v2-vision-results',hidden:true,'aria-label':'Selected findings and textbook references'});
-      const selectedFindings=new Map();
       let sourceIndex=[],sourceTopics=[],indexedBook=null;
       function ensureVisionIndex(){
         if(!privateData)return false;
         if(indexedBook!==privateData){sourceIndex=referenceIndex(privateData);sourceTopics=referenceTopics(sourceIndex);indexedBook=privateData;}
         return true;
       }
-      function updateSelected(){
-        visionSelected.replaceChildren(h('strong',null,selectedFindings.size+' selected finding(s)'),
-          ...[...selectedFindings.values()].map(item=>h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:()=>{if(!authorized())return;selectedFindings.delete(foldReference(item.label));renderVisionChoices();}},item.label+' ×')));
-      }
-      function toggleFinding(item){
-        if(!authorized())return;
-        const key=foldReference(item.label);
-        if(selectedFindings.has(key))selectedFindings.delete(key);else selectedFindings.set(key,item);
-        renderVisionChoices();
-      }
-      function renderVisionChoices(){
-        updateSelected();
-        if(!ensureVisionIndex()){visionChoices.replaceChildren(h('p',{class:'ws-note'},'Load the private book before choosing findings.'));return;}
-        const q=foldReference(visionQuery.value);
-        const choices=sourceTopics.filter(item=>!q||foldReference(item.label+' '+item.terms.join(' ')).includes(q));
-        const expanded=new Set([...visionChoices.querySelectorAll('details[open]')].map(el=>el.dataset.referenceGroup));
-        const grouped=new Map();
-        for(const item of choices){if(!grouped.has(item.group))grouped.set(item.group,[]);grouped.get(item.group).push(item);}
-        visionChoices.replaceChildren(h('p',{class:'ws-note'},choices.length+' matching reference topics. Additional book terms can be searched directly.'));
-        if(q.length>=2&&!choices.some(item=>foldReference(item.label)===q)){
-          const hits=referenceHits(sourceIndex,[q]);
-          if(hits.length)visionChoices.append(h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:()=>toggleFinding({label:visionQuery.value.trim(),group:'Full-text search',terms:[q]})},'Add full-text term · '+hits.length+' matching page(s)'));
-          else visionChoices.append(h('p',{class:'ws-note'},'No literal text match. Try another spelling or related term.'));
-        }
-        for(const [group,items] of grouped){
-          visionChoices.append(h('details',{open:!!q||expanded.has(group),dataset:{referenceGroup:group}},h('summary',null,group+' ('+items.length+')'),
-            ...items.map(item=>h('label',{class:'v2-vision-choice'},h('input',{type:'checkbox',checked:selectedFindings.has(foldReference(item.label)),onchange:()=>toggleFinding(item)}),item.label))));
-        }
-      }
-      visionQuery.addEventListener('input',()=>{if(authorized())renderVisionChoices();});
-      function showVisionReferences(){
-        if(!authorized()||!ensureVisionIndex()||!selectedFindings.size){visionStatus.textContent=privateData?'Select one or more possible findings first.':'Load the private book first.';return;}
-        const findings=[...selectedFindings.values()];
-        visionResults.replaceChildren(h('h3',null,'Textbook references · '+findings.length+' selected finding(s)'),
-          h('p',{class:'ws-note'},'Manually selected topics, not AI diagnoses. Matches are literal text references, not proof of the condition. Verify historical guidance and clinical findings independently.'));
-        for(const item of findings){
-          const hits=referenceHits(sourceIndex,item.terms);
-          const card=h('section',{class:'v2-vision-reference'},h('strong',null,item.label),h('p',{class:'ws-note'},hits.length?hits.length+' matching reader page(s)':'No verified text match. Do not infer a diagnosis or citation.'));
-          if(hits.length){
-            const pages=h('details',{open:true},h('summary',null,'Source pages'));
-            for(const hit of hits){
-              pages.append(h('button',{type:'button',class:'v2-lib-link',onclick:()=>{
-                if(!authorized()||!privateData)return;
-                search.value=hit.matched[0]||'';open(hit.ci,false);
-                article.querySelector('[data-reader-page-index="'+hit.pi+'"]')?.scrollIntoView({block:'start'});
-              }},privateChapters[hit.ci][1]+' · reader page '+hit.page));
-            }
-            card.append(pages);
-          }
-          visionResults.append(card);
-        }
-        visionResults.append(h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:()=>{visionResults.replaceChildren();visionResults.hidden=true;}},'Clear reference results'));
-        visionResults.hidden=false;clearVision();visionResults.scrollIntoView({block:'start'});
-      }
-      let visionStream=null,visionGeneration=0,visionWatch=null,visionRequest=null;
-      const educationalConsent=h('input',{type:'checkbox'});
-      const aiButton=h('button',{type:'button',class:'ws-btn v2-lib-read',disabled:true,onclick:analyseVision},'Analyse demonstration image');
-      function updateAiButton(){
-        aiButton.disabled=!authorized()||!privateData||visionCanvas.hidden||!educationalConsent.checked||!!visionRequest||visionAttempts>=VISION_ATTEMPT_LIMIT;
-      }
-      educationalConsent.addEventListener('change',updateAiButton);
-      function safeVisionText(value,max=800){return typeof value==='string'?value.trim().slice(0,max):'';}
-      function safeVisionList(value){return Array.isArray(value)?value.slice(0,20).map(x=>safeVisionText(x,300)).filter(Boolean):[];}
-      function renderAiReport(report){
-        if(!authorized()||!ensureVisionIndex())return;
-        if(!report||report.educational_only!==true||!Array.isArray(report.findings))throw Error('The AI returned an unexpected response.');
-        const findings=report.findings.filter(f=>f&&typeof f==='object'&&safeVisionText(f.condition,150)).slice(0,40);
-        visionResults.replaceChildren(h('h3',null,'AI practice assessment · '+findings.length+' possible finding(s)'),
-          h('p',{class:'ws-note'},'Experimental educational suggestions, not a diagnosis. The model has not been clinically validated. A photograph cannot rule out serious conditions. The atlas is a historical reference (2001).'),
-          h('p',null,'Image quality: '+(safeVisionText(report.image_quality)||'Not reported')),
-          h('p',null,safeVisionText(report.summary)));
-        if(!findings.length)visionResults.append(h('p',null,'No possible condition was suggested. This does not establish that the stoma or skin is healthy.'));
-        for(const finding of findings){
-          const label=safeVisionText(finding.condition,150),key=foldReference(label);
-          const seed=sourceTopics.find(x=>foldReference(x.label)===key||x.terms.some(t=>foldReference(t)===key));
-          const terms=[...new Set([label,...(seed?seed.terms:[]),...safeVisionList(finding.search_terms)].filter(t=>t.length>=3))];
-          const hits=referenceHits(sourceIndex,terms);
-          const card=h('section',{class:'v2-vision-reference'},h('strong',null,label),
-            h('p',{class:'ws-note'},'Possible finding · '+(safeVisionText(finding.location,300)||'Location not specified')));
-          for(const [heading,items] of [['Visible observations',safeVisionList(finding.observations)],['Alternative explanations',safeVisionList(finding.alternatives)]]){
-            if(items.length)card.append(h('h4',null,heading),h('ul',null,...items.map(x=>h('li',null,x))));
-          }
-          if(hits.length){
-            const pages=h('details',{open:true},h('summary',null,'Atlas text matches · '+hits.length+' reader page(s)'));
-            for(const hit of hits){
-              pages.append(h('button',{type:'button',class:'v2-lib-link',onclick:()=>{
-                if(!authorized()||!privateData)return;
-                search.value=hit.matched[0]||'';open(hit.ci,false);
-                article.querySelector('[data-reader-page-index="'+hit.pi+'"]')?.scrollIntoView({block:'start'});
-              }},privateChapters[hit.ci][1]+' · reader page '+hit.page+' · matched: '+hit.matched.join(', ')));
-            }
-            card.append(h('p',{class:'ws-note'},'Literal matches retrieved from the book, not proof of diagnosis or verified clinical agreement.'),pages);
-          }else card.append(h('p',{class:'ws-note'},'No matching atlas text found for the suggested terms. No reference has been invented.'));
-          visionResults.append(card);
-        }
-        const limits=safeVisionList(report.limitations);
-        if(limits.length)visionResults.append(h('h4',null,'Assessment limitations'),h('ul',null,...limits.map(x=>h('li',null,x))));
-        visionResults.append(h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:()=>{visionResults.replaceChildren();visionResults.hidden=true;}},'Clear assessment'));
-        visionResults.hidden=false;
-      }
-      async function analyseVision(){
-        if(!authorized()||!root.isConnected||!visionDialog.open||!privateData||visionCanvas.hidden||!educationalConsent.checked||visionRequest||visionAttempts>=VISION_ATTEMPT_LIMIT)return;
-        if(!window.confirm('Send this non-patient demonstration image to Cloudflare Workers AI for one experimental assessment? Do not send real patient photographs or identifying information.'))return;
-        const generation=visionGeneration;
-        const controller=new AbortController();visionRequest=controller;
-        const timer=setTimeout(()=>controller.abort(),90000);
-        const active=()=>authorized()&&root.isConnected&&visionDialog.open&&visionGeneration===generation&&visionRequest===controller&&!controller.signal.aborted;
-        updateAiButton();startVision.disabled=true;snapVision.disabled=true;
-        visionStatus.textContent='Preparing the educational image…';
-        try{
-          let image=visionCanvas.toDataURL('image/jpeg',0.78);
-          if(image.length>1400000)image=visionCanvas.toDataURL('image/jpeg',0.5);
-          if(image.length>1400000||!image.startsWith('data:image/jpeg;base64,'))throw Error('Image too large. Capture a simpler demonstration image.');
-          const token=await ctx.libraryToken();if(!active())return;
-          if(!token)throw Error('Sign in again before using AI.');
-          visionAttempts++;
-          visionStatus.textContent='Analysing image… One request only; no automatic retries.';
-          const response=await fetch(VISION_ENDPOINT,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({image,educational_only:true}),cache:'no-store',credentials:'omit',redirect:'error',signal:controller.signal});
-          image='';if(!active())return;
-          let report=null;try{report=await response.json();}catch(_){}
-          if(!active())return;
-          if(!response.ok){
-            const errors={400:'The Worker rejected the image or request.',401:'Sign in again.',403:'AI access is restricted.',404:'AI endpoint not found.',429:'Free AI quota or capacity reached. Do not upgrade.',503:'AI or authentication unavailable. Check Vision Worker logs.'};
-            throw Error((errors[response.status]||'AI request failed')+' (HTTP '+response.status+').');
-          }
-          renderAiReport(report);clearVision();visionResults.scrollIntoView({block:'start'});
-        }catch(error){
-          if(authorized()&&root.isConnected&&visionDialog.open&&visionGeneration===generation&&visionRequest===controller)visionStatus.textContent=controller.signal.aborted?'Analysis timed out. No automatic retry.':safeVisionText(error?.message)||'Analysis failed.';
-        }finally{
-          clearTimeout(timer);
-          if(visionRequest===controller){visionRequest=null;startVision.disabled=false;updateAiButton();}
-        }
-      }
-      function stopVisionStream(){
-        if(visionStream){for(const track of visionStream.getTracks())track.stop();visionStream=null;}
-        visionVideo.srcObject=null;visionVideo.hidden=true;snapVision.disabled=true;
-      }
-      function clearVision(){
-        visionGeneration++;if(visionRequest){visionRequest.abort();visionRequest=null;}stopVisionStream();visionCanvas.width=0;visionCanvas.height=0;visionCanvas.hidden=true;educationalConsent.checked=false;updateAiButton();
-        selectedFindings.clear();visionQuery.value='';visionChoices.replaceChildren();visionSelected.replaceChildren();visionStatus.textContent='Camera is off.';startVision.disabled=false;
-        if(visionWatch){visionWatch.disconnect();visionWatch=null;}
-        if(visionDialog.open)visionDialog.close();
-      }
-      const startVision=h('button',{type:'button',class:'ws-btn v2-lib-read',onclick:async()=>{
-        if(!authorized()||!visionDialog.open||!root.isConnected||visionRequest)return;
-        if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){visionStatus.textContent='Camera not supported in this browser. You can still select a topic manually.';return;}
-        const generation=++visionGeneration;startVision.disabled=true;stopVisionStream();
-        visionCanvas.width=0;visionCanvas.height=0;visionCanvas.hidden=true;educationalConsent.checked=false;updateAiButton();
-        visionStatus.textContent='Requesting camera permission…';
-        try{
-          const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
-          if(!authorized()||!visionDialog.open||!root.isConnected||generation!==visionGeneration||document.hidden){for(const track of stream.getTracks())track.stop();if(generation===visionGeneration&&visionDialog.open){startVision.disabled=false;visionStatus.textContent='Camera stopped. Try again.';}return;}
-          visionStream=stream;visionVideo.srcObject=stream;visionVideo.hidden=false;
-          await visionVideo.play();
-          if(generation!==visionGeneration||!authorized()||!visionDialog.open)return;
-          snapVision.disabled=false;visionStatus.textContent='Frame the demonstration subject, then capture.';
-        }catch(_){if(generation===visionGeneration&&visionDialog.open){stopVisionStream();visionStatus.textContent='Camera unavailable or permission denied.';startVision.disabled=false;}}
-      }},'Start camera');
-      const snapVision=h('button',{type:'button',class:'ws-btn ws-btn-sm',disabled:true,onclick:()=>{
-        if(!authorized()||!visionStream||!visionVideo.videoWidth||!visionVideo.videoHeight)return;
-        const ratio=Math.min(1,1600/Math.max(visionVideo.videoWidth,visionVideo.videoHeight));
-        visionCanvas.width=Math.max(1,Math.round(visionVideo.videoWidth*ratio));
-        visionCanvas.height=Math.max(1,Math.round(visionVideo.videoHeight*ratio));
-        const context=visionCanvas.getContext('2d');if(!context){stopVisionStream();startVision.disabled=false;visionStatus.textContent='Capture unavailable.';return;}
-        context.drawImage(visionVideo,0,0,visionCanvas.width,visionCanvas.height);
-        visionCanvas.hidden=false;stopVisionStream();startVision.disabled=false;
-        visionStatus.textContent='Temporary preview. Confirm educational use to analyse, or choose findings manually below.';updateAiButton();
-      }},'Capture');
-      const findVision=h('button',{type:'button',class:'ws-btn v2-lib-read',onclick:showVisionReferences},'Find references for selected findings');
-      visionDialog.append(h('h2',null,'Stoma Vision AI · educational beta'),h('p',{class:'ws-note'},'Use simulated or non-patient demonstration images only. Analyse sends the image to Cloudflare Workers AI. The app does not intentionally save images or reports. Do not use for clinical decisions.'),
-        h('div',{class:'v2-image-tools'},startVision,snapVision,h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:clearVision},'Close')),
-        visionVideo,visionCanvas,visionStatus,
-        h('label',{class:'v2-reader-pref'},educationalConsent,' I confirm this is a non-patient demonstration image with no personal information.'),aiButton,
-        h('p',{class:'ws-note'},'Maximum five AI attempts per loaded page; Cloudflare free-plan quota also applies. No automatic retries.'),
-        h('h3',null,'Multiple manual findings · entire book'),visionQuery,visionSelected,visionChoices,findVision);
-      visionDialog.addEventListener('cancel',e=>{e.preventDefault();clearVision();});
-      visionDialog.addEventListener('close',()=>{if(visionDialog.open)return;clearVision();});
-      const visionButton=h('button',{type:'button',class:'ws-btn ws-btn-sm v2-vision-button',onclick:()=>{
-        if(!authorized()||!root.isConnected||visionDialog.open)return;
-        visionResults.replaceChildren();visionResults.hidden=true;renderVisionChoices();visionDialog.showModal();updateAiButton();
-        if(typeof MutationObserver!=='undefined'){visionWatch=new MutationObserver(()=>{if(!root.isConnected||!authorized())clearVision();});visionWatch.observe(document.body,{childList:true,subtree:true});}
-      }},'Camera · Stoma Vision AI');
-      function visionVisibility(){if(document.hidden&&visionDialog.open)clearVision();}
-      document.addEventListener('visibilitychange',visionVisibility);
-      const oldClosePrivate=closePrivate;
-      readerCleanups.delete(oldClosePrivate);
-      closePrivate=()=>{clearVision();visionResults.replaceChildren();visionResults.hidden=true;sourceIndex=[];sourceTopics=[];indexedBook=null;document.removeEventListener('visibilitychange',visionVisibility);oldClosePrivate();};
-      readerCleanups.add(closePrivate);
       const searchResults=h('div',{class:'v2-atlas-results','aria-live':'polite'});
       const topicPicker=h('select',{class:'v2-native-picker v2-topic-picker','aria-label':'Complication topic index'});
       topicPicker.replaceChildren(h('option',{value:''},'Choose a topic A–Z'),...topics.map(t=>h('option',{value:t},t)));
@@ -665,6 +466,7 @@ window.WSLibrary=(()=>{
 
       /* ---- Where to jump after a chapter is drawn ---- */
       let pendingJump=null;
+      let visionJump=params?.atlas===true?{chapter:params.chapter,page:params.page,term:params.term}:null;
       const blockEl=(pi,bi)=>article.querySelector('[data-p="'+pi+'"][data-b="'+bi+'"]');
       function flash(el){if(!el)return;el.classList.remove('v2-flash');void el.offsetWidth;el.classList.add('v2-flash');setTimeout(()=>el.classList.remove('v2-flash'),2200);}
       function runJump(){
@@ -979,6 +781,13 @@ window.WSLibrary=(()=>{
         else if(scroll)article.scrollIntoView({block:'start',behavior:'auto'});
         refreshReadingProgress();
       }
+      function jumpFromVision(){
+        if(!visionJump||!privateData||!authorized())return;
+        const j=visionJump;visionJump=null;
+        if(!Number.isInteger(j.chapter)||!privateData.chapters[j.chapter]||!Number.isInteger(j.page)||!privateData.chapters[j.chapter].pages[j.page])return;
+        search.value=typeof j.term==='string'?j.term.slice(0,300):'';open(j.chapter,false);
+        requestAnimationFrame(()=>{if(authorized()&&root.isConnected)article.querySelector('[data-reader-page-index="'+j.page+'"]')?.scrollIntoView({block:'start'});});
+      }
       async function loadCopy(chosen,source){
         if(!chosen||busy||!authorized())return false;
         busy=true;status.textContent='Opening reading copy…';load.disabled=remember.disabled=reopen.disabled=true;
@@ -991,7 +800,7 @@ window.WSLibrary=(()=>{
           // Resume at the paragraph where reading stopped.
           const pos=prefs.pos,ci=pos?privateChapters.findIndex(c=>c[0]===pos.ch):-1;
           if(ci>=0&&d.chapters[ci].pages[pos.p]&&d.chapters[ci].pages[pos.p].blocks[pos.b]){selected=ci;pendingJump={p:pos.p,b:pos.b,align:'start',flash:false};status.textContent='Book ready · resumed where you stopped';}
-          renderHighlights();open(selected,false);return true;
+          renderHighlights();open(selected,false);jumpFromVision();return true;
         }catch(e){if(authorized())status.textContent=e.message||'Could not open reading copy.';return false;}
         finally{busy=false;load.disabled=remember.disabled=reopen.disabled=false;file.value='';}
       }
@@ -1033,9 +842,9 @@ window.WSLibrary=(()=>{
           h('details',{class:'v2-drive-fallback',ontoggle:e=>{if(e.currentTarget.open)restoreHandle();}},h('summary',null,'Local file fallback'),h('div',{class:'v2-native-tools'},file,download,load,remember,reopen,forget,status)));
       shell.append(
           h('div',{class:'v2-native-toolbar'},h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:showList},I('back'),'All books'),title,
-            h('div',{class:'v2-native-actions'},visionButton,focus,bookmark,figuresButton,displayBox,smaller,larger)),
+            h('div',{class:'v2-native-actions'},focus,bookmark,figuresButton,displayBox,smaller,larger)),
           r2Panel,troubleshooting,
-          visionResults,progress,
+          progress,
           h('div',{class:'v2-native-layout'},
             h('aside',{class:'v2-card v2-native-side'},h('h3',null,'Chapters'),search,picker,nav,searchResults,
               h('h3',{class:'v2-reader-subhead'},'Bookmarks'),bookmarks,
@@ -1045,10 +854,10 @@ window.WSLibrary=(()=>{
             h('div',{class:'v2-native-content'},article,
               h('div',{class:'v2-lib-bar'},prev,label,next),
               h('footer',{class:'v2-native-footer'},'Historical reference · 2001 · verify current clinical guidance. ',h('a',{href:privateRef.url,target:'_blank',rel:'noopener noreferrer'},'Original PDF')))),
-          imageDialog,visionDialog,noteDialog,galleryDialog,hlBar);
+          imageDialog,noteDialog,galleryDialog,hlBar);
       root.replaceChildren(shell);
       status.textContent=privateData?'Book ready · private browser session':'Select the downloaded book to begin.';
-      renderHighlights();open(selected,false);
+      renderHighlights();open(selected,false);jumpFromVision();
       (async()=>{
         let kept=null;
         try{if(window.indexedDB)kept=await copyStore('get',copyKey);}catch(_){}
@@ -1153,8 +962,271 @@ window.WSLibrary=(()=>{
       open(start,find||null);
     }
     const pre=params&&params.book?list.find(b=>b.id===params.book):null;
-    if(pre)showBook(pre,params.ch);else showList();
+    if(params?.atlas===true&&privateVisible())showPrivate();else if(pre)showBook(pre,params.ch);else showList();
     return {el:root};
   }
-  return {view,allowed,books,readingProgress,wipe};
+  function visionView(ctx){
+    const h=WSViews.h,I=n=>WSIcons.svg(n);
+    const root=h('div',{class:'v2-lib v2-vision-page'});
+    const owner=()=>!!(window.RosterVersion&&ctx?.user&&window.RosterVersion.isOwner(ctx.user()));
+    if(!owner())return {el:h('p',{class:'ws-alert',role:'alert'},'Stoma Vision is restricted to the owner account.')};
+    const ownerId=String(ctx.user().id||''),epoch=privateEpoch;
+    let closed=false,atlasRequest=null;
+    const authorized=()=>!closed&&owner()&&epoch===privateEpoch&&String(ctx.user().id||'')===ownerId;
+      // Owner-only educational vision. Explicit permission before sending a demo image.
+      const visionDialog=h('section',{class:'v2-card v2-vision-dialog v2-vision-workspace','aria-label':'Stoma Vision educational assessment'});
+      const visionStatus=h('p',{class:'ws-note',role:'status'},'Camera is off.');
+      const visionVideo=h('video',{autoplay:true,playsinline:true,muted:true,hidden:true,'aria-label':'Live camera preview'});
+      visionVideo.muted=true;
+      const visionCanvas=h('canvas',{hidden:true,'aria-label':'Temporary captured demonstration image'});
+      const visionQuery=h('input',{type:'search',class:'v2-lib-q',placeholder:'Search any condition or term in the book…',maxlength:'120','aria-label':'Search atlas terms'});
+      const visionChoices=h('div',{class:'v2-vision-choices'});
+      const visionSelected=h('div',{class:'v2-vision-selected','aria-live':'polite'});
+      const visionResults=h('section',{class:'v2-card v2-vision-results',hidden:true,'aria-label':'Selected findings and textbook references'});
+      const selectedFindings=new Map();
+      let sourceIndex=[],sourceTopics=[],indexedBook=null;
+      function ensureVisionIndex(){
+        if(!privateData)return false;
+        if(indexedBook!==privateData){sourceIndex=referenceIndex(privateData);sourceTopics=referenceTopics(sourceIndex);indexedBook=privateData;}
+        return true;
+      }
+      function updateSelected(){
+        visionSelected.replaceChildren(h('strong',null,selectedFindings.size+' selected finding(s)'),
+          ...[...selectedFindings.values()].map(item=>h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:()=>{if(!authorized())return;selectedFindings.delete(foldReference(item.label));renderVisionChoices();}},item.label+' ×')));
+      }
+      function toggleFinding(item){
+        if(!authorized())return;
+        const key=foldReference(item.label);
+        if(selectedFindings.has(key))selectedFindings.delete(key);else selectedFindings.set(key,item);
+        renderVisionChoices();
+      }
+      function renderVisionChoices(){
+        updateSelected();
+        if(!ensureVisionIndex()){visionChoices.replaceChildren(h('p',{class:'ws-note'},'Load the private book before choosing findings.'));return;}
+        const q=foldReference(visionQuery.value);
+        const choices=sourceTopics.filter(item=>!q||foldReference(item.label+' '+item.terms.join(' ')).includes(q));
+        const expanded=new Set([...visionChoices.querySelectorAll('details[open]')].map(el=>el.dataset.referenceGroup));
+        const grouped=new Map();
+        for(const item of choices){if(!grouped.has(item.group))grouped.set(item.group,[]);grouped.get(item.group).push(item);}
+        visionChoices.replaceChildren(h('p',{class:'ws-note'},choices.length+' matching reference topics. Additional book terms can be searched directly.'));
+        if(q.length>=2&&!choices.some(item=>foldReference(item.label)===q)){
+          const hits=referenceHits(sourceIndex,[q]);
+          if(hits.length)visionChoices.append(h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:()=>toggleFinding({label:visionQuery.value.trim(),group:'Full-text search',terms:[q]})},'Add full-text term · '+hits.length+' matching page(s)'));
+          else visionChoices.append(h('p',{class:'ws-note'},'No literal text match. Try another spelling or related term.'));
+        }
+        for(const [group,items] of grouped){
+          visionChoices.append(h('details',{open:!!q||expanded.has(group),dataset:{referenceGroup:group}},h('summary',null,group+' ('+items.length+')'),
+            ...items.map(item=>h('label',{class:'v2-vision-choice'},h('input',{type:'checkbox',checked:selectedFindings.has(foldReference(item.label)),onchange:()=>toggleFinding(item)}),item.label))));
+        }
+      }
+      visionQuery.addEventListener('input',()=>{if(authorized())renderVisionChoices();});
+      function showVisionReferences(){
+        if(!authorized()||!ensureVisionIndex()||!selectedFindings.size){visionStatus.textContent=privateData?'Select one or more possible findings first.':'Load the private book first.';return;}
+        const findings=[...selectedFindings.values()];
+        visionResults.replaceChildren(h('h3',null,'Textbook references · '+findings.length+' selected finding(s)'),
+          h('p',{class:'ws-note'},'Manually selected topics, not AI diagnoses. Matches are literal text references, not proof of the condition. Verify historical guidance and clinical findings independently.'));
+        for(const item of findings){
+          const hits=referenceHits(sourceIndex,item.terms);
+          const card=h('section',{class:'v2-vision-reference'},h('strong',null,item.label),h('p',{class:'ws-note'},hits.length?hits.length+' matching reader page(s)':'No verified text match. Do not infer a diagnosis or citation.'));
+          if(hits.length){
+            const pages=h('details',{open:true},h('summary',null,'Source pages'));
+            for(const hit of hits){
+              pages.append(h('button',{type:'button',class:'v2-lib-link',onclick:()=>{
+                if(!authorized()||!privateData)return;
+                ctx.open('library',{atlas:true,chapter:hit.ci,page:hit.pi,term:hit.matched[0]||''});
+              }},privateChapters[hit.ci][1]+' · reader page '+hit.page));
+            }
+            card.append(pages);
+          }
+          visionResults.append(card);
+        }
+        visionResults.append(h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:()=>{visionResults.replaceChildren();visionResults.hidden=true;}},'Clear reference results'));
+        visionResults.hidden=false;clearVision();visionResults.scrollIntoView({block:'start'});
+      }
+      let visionStream=null,visionGeneration=0,visionWatch=null,visionRequest=null,uploadBusy=false,pendingAuto=false;
+      const educationalConsent=h('input',{type:'checkbox'});
+      const aiButton=h('button',{type:'button',class:'ws-btn v2-lib-read',disabled:true,onclick:analyseVision},'Analyse demonstration image');
+      function updateAiButton(){
+        aiButton.disabled=!authorized()||!privateData||visionCanvas.hidden||!educationalConsent.checked||!!visionRequest||visionAttempts>=VISION_ATTEMPT_LIMIT;
+      }
+      educationalConsent.addEventListener('change',()=>{updateAiButton();if(educationalConsent.checked&&!visionCanvas.hidden){pendingAuto=true;maybeAnalyse();}});
+      function safeVisionText(value,max=800){return typeof value==='string'?value.trim().slice(0,max):'';}
+      function safeVisionList(value){return Array.isArray(value)?value.slice(0,20).map(x=>safeVisionText(x,300)).filter(Boolean):[];}
+      function renderAiReport(report){
+        if(!authorized()||!ensureVisionIndex())return;
+        if(!report||report.educational_only!==true||!Array.isArray(report.findings))throw Error('The AI returned an unexpected response.');
+        const findings=report.findings.filter(f=>f&&typeof f==='object'&&safeVisionText(f.condition,150)).slice(0,40);
+        visionResults.replaceChildren(h('h3',null,'AI practice assessment · '+findings.length+' possible finding(s)'),
+          h('p',{class:'ws-note'},'Experimental educational suggestions, not a diagnosis. The model has not been clinically validated. A photograph cannot rule out serious conditions. The atlas is a historical reference (2001).'),
+          h('p',null,'Image quality: '+(safeVisionText(report.image_quality)||'Not reported')),
+          h('p',null,safeVisionText(report.summary)));
+        if(!findings.length)visionResults.append(h('p',null,'No possible condition was suggested. This does not establish that the stoma or skin is healthy.'));
+        for(const finding of findings){
+          const label=safeVisionText(finding.condition,150),key=foldReference(label);
+          const seed=sourceTopics.find(x=>foldReference(x.label)===key||x.terms.some(t=>foldReference(t)===key));
+          const terms=[...new Set([label,...(seed?seed.terms:[]),...safeVisionList(finding.search_terms)].filter(t=>t.length>=3))];
+          const hits=referenceHits(sourceIndex,terms);
+          const card=h('section',{class:'v2-vision-reference'},h('strong',null,label),
+            h('p',{class:'ws-note'},'Possible finding · '+(safeVisionText(finding.location,300)||'Location not specified')));
+          for(const [heading,items] of [['Visible observations',safeVisionList(finding.observations)],['Alternative explanations',safeVisionList(finding.alternatives)]]){
+            if(items.length)card.append(h('h4',null,heading),h('ul',null,...items.map(x=>h('li',null,x))));
+          }
+          if(hits.length){
+            const pages=h('details',{open:true},h('summary',null,'Atlas text matches · '+hits.length+' reader page(s)'));
+            for(const hit of hits){
+              pages.append(h('button',{type:'button',class:'v2-lib-link',onclick:()=>{
+                if(!authorized()||!privateData)return;
+                ctx.open('library',{atlas:true,chapter:hit.ci,page:hit.pi,term:hit.matched[0]||''});
+              }},privateChapters[hit.ci][1]+' · reader page '+hit.page+' · matched: '+hit.matched.join(', ')));
+            }
+            card.append(h('p',{class:'ws-note'},'Literal matches retrieved from the book, not proof of diagnosis or verified clinical agreement.'),pages);
+          }else card.append(h('p',{class:'ws-note'},'No matching atlas text found for the suggested terms. No reference has been invented.'));
+          visionResults.append(card);
+        }
+        const limits=safeVisionList(report.limitations);
+        if(limits.length)visionResults.append(h('h4',null,'Assessment limitations'),h('ul',null,...limits.map(x=>h('li',null,x))));
+        visionResults.append(h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:()=>{visionResults.replaceChildren();visionResults.hidden=true;}},'Clear assessment'));
+        visionResults.hidden=false;
+      }
+      async function analyseVision(){
+        if(!authorized()||!root.isConnected||!root.isConnected||!privateData||visionCanvas.hidden||!educationalConsent.checked||visionRequest||visionAttempts>=VISION_ATTEMPT_LIMIT)return;
+        pendingAuto=false;
+        const generation=visionGeneration;
+        const controller=new AbortController();visionRequest=controller;
+        const timer=setTimeout(()=>controller.abort(),90000);
+        const active=()=>authorized()&&root.isConnected&&root.isConnected&&visionGeneration===generation&&visionRequest===controller&&!controller.signal.aborted;
+        updateAiButton();startVision.disabled=true;snapVision.disabled=true;
+        visionStatus.textContent='Preparing the educational image…';
+        try{
+          let image=visionCanvas.toDataURL('image/jpeg',0.78);
+          if(image.length>1400000)image=visionCanvas.toDataURL('image/jpeg',0.5);
+          if(image.length>1400000||!image.startsWith('data:image/jpeg;base64,'))throw Error('Image too large. Capture a simpler demonstration image.');
+          const token=await ctx.libraryToken();if(!active())return;
+          if(!token)throw Error('Sign in again before using AI.');
+          visionAttempts++;
+          visionStatus.textContent='Analysing image… One request only; no automatic retries.';
+          const response=await fetch(VISION_ENDPOINT,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({image,educational_only:true}),cache:'no-store',credentials:'omit',redirect:'error',signal:controller.signal});
+          image='';if(!active())return;
+          let report=null;try{report=await response.json();}catch(_){}
+          if(!active())return;
+          if(!response.ok){
+            const errors={400:'The Worker rejected the image or request.',401:'Sign in again.',403:'AI access is restricted.',404:'AI endpoint not found.',429:'Free AI quota or capacity reached. Do not upgrade.',503:'AI or authentication unavailable. Check Vision Worker logs.'};
+            throw Error((errors[response.status]||'AI request failed')+' (HTTP '+response.status+').');
+          }
+          renderAiReport(report);clearVision();visionResults.scrollIntoView({block:'start'});
+        }catch(error){
+          if(authorized()&&root.isConnected&&root.isConnected&&visionGeneration===generation&&visionRequest===controller)visionStatus.textContent=controller.signal.aborted?'Analysis timed out. No automatic retry.':safeVisionText(error?.message)||'Analysis failed.';
+        }finally{
+          clearTimeout(timer);
+          if(visionRequest===controller){visionRequest=null;startVision.disabled=false;updateAiButton();}
+        }
+      }
+      function stopVisionStream(){
+        if(visionStream){for(const track of visionStream.getTracks())track.stop();visionStream=null;}
+        visionVideo.srcObject=null;visionVideo.hidden=true;snapVision.disabled=true;
+      }
+      function clearVision(){
+        pendingAuto=false;uploadBusy=false;uploadFile.value='';visionGeneration++;if(visionRequest){visionRequest.abort();visionRequest=null;}stopVisionStream();visionCanvas.width=0;visionCanvas.height=0;visionCanvas.hidden=true;educationalConsent.checked=false;updateAiButton();
+        selectedFindings.clear();visionQuery.value='';visionChoices.replaceChildren();visionSelected.replaceChildren();visionStatus.textContent='Camera is off.';startVision.disabled=false;
+        if(visionWatch){visionWatch.disconnect();visionWatch=null;}
+        if(root.isConnected&&authorized())renderVisionChoices();
+      }
+      const startVision=h('button',{type:'button',class:'ws-btn v2-lib-read',onclick:async()=>{
+        if(!authorized()||!root.isConnected||visionRequest||uploadBusy)return;
+        if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){visionStatus.textContent='Camera not supported in this browser. You can still select a topic manually.';return;}
+        const generation=++visionGeneration;startVision.disabled=true;stopVisionStream();
+        pendingAuto=false;visionCanvas.width=0;visionCanvas.height=0;visionCanvas.hidden=true;updateAiButton();
+        visionStatus.textContent='Requesting camera permission…';
+        try{
+          const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
+          if(!authorized()||!root.isConnected||!root.isConnected||generation!==visionGeneration||document.hidden){for(const track of stream.getTracks())track.stop();if(generation===visionGeneration&&root.isConnected){startVision.disabled=false;visionStatus.textContent='Camera stopped. Try again.';}return;}
+          visionStream=stream;visionVideo.srcObject=stream;visionVideo.hidden=false;
+          await visionVideo.play();
+          if(generation!==visionGeneration||!authorized()||!root.isConnected)return;
+          snapVision.disabled=false;visionStatus.textContent='Frame the demonstration subject, then capture.';
+        }catch(_){if(generation===visionGeneration&&root.isConnected){stopVisionStream();visionStatus.textContent='Camera unavailable or permission denied.';startVision.disabled=false;}}
+      }},'Start camera');
+      const snapVision=h('button',{type:'button',class:'ws-btn ws-btn-sm',disabled:true,onclick:()=>{
+        if(!authorized()||!visionStream||!visionVideo.videoWidth||!visionVideo.videoHeight)return;
+        const ratio=Math.min(1,1600/Math.max(visionVideo.videoWidth,visionVideo.videoHeight));
+        visionCanvas.width=Math.max(1,Math.round(visionVideo.videoWidth*ratio));
+        visionCanvas.height=Math.max(1,Math.round(visionVideo.videoHeight*ratio));
+        const context=visionCanvas.getContext('2d');if(!context){stopVisionStream();startVision.disabled=false;visionStatus.textContent='Capture unavailable.';return;}
+        context.drawImage(visionVideo,0,0,visionCanvas.width,visionCanvas.height);
+        visionCanvas.hidden=false;stopVisionStream();startVision.disabled=false;
+        afterImage();
+      }},'Capture');
+      function maybeAnalyse(){
+        if(!pendingAuto||!authorized()||!root.isConnected||!educationalConsent.checked||visionCanvas.hidden||visionRequest)return;
+        if(!privateData){visionStatus.textContent='Image ready. Waiting for the private atlas; no AI request has been sent.';return;}
+        if(visionAttempts>=VISION_ATTEMPT_LIMIT){pendingAuto=false;visionStatus.textContent='Practice limit reached for this page. No AI request sent.';return;}
+        pendingAuto=false;analyseVision();
+      }
+      function afterImage(){
+        visionResults.replaceChildren();visionResults.hidden=true;
+        visionStatus.textContent=educationalConsent.checked?'Image ready. Preparing automatic assessment…':'Image ready. Confirm educational use to start the assessment.';
+        pendingAuto=educationalConsent.checked;updateAiButton();maybeAnalyse();
+      }
+      const uploadFile=h('input',{type:'file',accept:'image/jpeg,image/png,image/webp',hidden:true,'aria-label':'Choose a demonstration image'});
+      const uploadButton=h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:()=>{if(authorized()&&root.isConnected&&!visionRequest&&!uploadBusy)uploadFile.click();}},'Upload image');
+      uploadFile.addEventListener('change',async()=>{
+        const file=uploadFile.files?.[0];uploadFile.value='';
+        if(!file||!authorized()||!root.isConnected||visionRequest||uploadBusy)return;
+        if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>15000000){visionStatus.textContent='Choose a JPEG, PNG or WebP under 15 MB.';return;}
+        const generation=++visionGeneration;pendingAuto=false;stopVisionStream();visionCanvas.width=0;visionCanvas.height=0;visionCanvas.hidden=true;updateAiButton();
+        uploadBusy=true;startVision.disabled=true;
+        const url=URL.createObjectURL(file);
+        try{
+          const img=new Image();img.src=url;await img.decode();
+          if(!authorized()||!root.isConnected||generation!==visionGeneration||document.hidden)return;
+          if(!img.naturalWidth||!img.naturalHeight||img.naturalWidth*img.naturalHeight>50000000)throw Error('Image dimensions too large.');
+          const ratio=Math.min(1,1600/Math.max(img.naturalWidth,img.naturalHeight));
+          visionCanvas.width=Math.max(1,Math.round(img.naturalWidth*ratio));visionCanvas.height=Math.max(1,Math.round(img.naturalHeight*ratio));
+          const c=visionCanvas.getContext('2d');if(!c)throw Error('Image preview unavailable.');
+          c.fillStyle='#fff';c.fillRect(0,0,visionCanvas.width,visionCanvas.height);c.drawImage(img,0,0,visionCanvas.width,visionCanvas.height);
+          visionCanvas.hidden=false;afterImage();
+        }catch(e){if(authorized()&&generation===visionGeneration)visionStatus.textContent='Could not open this image. Choose a smaller JPEG, PNG or WebP.';}
+        finally{URL.revokeObjectURL(url);if(generation===visionGeneration){uploadBusy=false;if(!visionRequest)startVision.disabled=false;updateAiButton();}}
+      });
+      const findVision=h('button',{type:'button',class:'ws-btn v2-lib-read',onclick:showVisionReferences},'Find references for selected findings');
+      visionDialog.append(h('h2',null,'Camera & image upload'),h('p',{class:'ws-note'},'Use simulated or non-patient demonstration images only. Analyse sends the image to Cloudflare Workers AI. The app does not intentionally save images or reports. Do not use for clinical decisions.'),
+        h('label',{class:'v2-reader-pref'},educationalConsent,' I confirm this is a non-patient demonstration image without personal information and agree to send it to Cloudflare Workers AI automatically after capture or selection.'),
+        h('div',{class:'v2-image-tools'},startVision,snapVision,uploadButton,h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:clearVision},'Reset camera')),
+        uploadFile,visionVideo,visionCanvas,visionStatus,aiButton,
+        h('p',{class:'ws-note'},'Maximum five AI attempts per loaded page; Cloudflare free-plan quota also applies. No automatic retries.'),
+        h('h3',null,'Multiple manual findings · entire book'),visionQuery,visionSelected,visionChoices,findVision);
+
+    const atlasStatus=h('p',{class:'ws-note',role:'status'},'Preparing private atlas…');
+    const retryAtlas=h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:loadAtlas},'Retry atlas');
+    async function loadAtlas(){
+      if(!authorized()||atlasRequest)return;
+      if(privateData){atlasStatus.textContent='Private atlas ready.';renderVisionChoices();updateAiButton();maybeAnalyse();return;}
+      const endpoint=r2Endpoint();if(!endpoint){atlasStatus.textContent='Private atlas endpoint is not configured.';return;}
+      const c=new AbortController();atlasRequest=c;retryAtlas.disabled=true;
+      const timer=setTimeout(()=>c.abort(),120000);
+      try{
+        atlasStatus.textContent='Loading private atlas in the background…';
+        const token=await ctx.libraryToken();if(!authorized()||c.signal.aborted)return;
+        const response=await fetch(endpoint,{headers:{Authorization:'Bearer '+token},cache:'no-store',credentials:'omit',redirect:'error',signal:c.signal});
+        if(!response.ok)throw Error('Private atlas unavailable (HTTP '+response.status+').');
+        const size=Number(response.headers.get('content-length')||0);if(size>80000000)throw Error('Atlas too large.');
+        const blob=await response.blob();if(blob.size>80000000)throw Error('Atlas too large.');
+        const d=JSON.parse(await blob.text());if(!authorized()||c.signal.aborted||!root.isConnected)return;
+        if(!validPrivate(d))throw Error('Invalid atlas reading copy.');
+        privateData=d;atlasStatus.textContent='Private atlas ready.';renderVisionChoices();updateAiButton();maybeAnalyse();
+      }catch(e){if(authorized())atlasStatus.textContent=c.signal.aborted?'Atlas loading timed out. Retry manually.':(e.message||'Atlas loading failed.');}
+      finally{clearTimeout(timer);if(atlasRequest===c)atlasRequest=null;if(authorized())retryAtlas.disabled=false;}
+    }
+    function onVisibility(){if(document.hidden)clearVision();}
+    function dispose(){
+      if(closed)return;closed=true;clearVision();if(atlasRequest)atlasRequest.abort();atlasRequest=null;
+      visionResults.replaceChildren();visionResults.hidden=true;sourceIndex=[];sourceTopics=[];indexedBook=null;
+      document.removeEventListener('visibilitychange',onVisibility);window.removeEventListener('pagehide',dispose);readerCleanups.delete(dispose);
+    }
+    root.append(h('section',{class:'v2-card v2-vision-atlas'},h('strong',null,'Clinical atlas'),atlasStatus,retryAtlas,h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:()=>{if(authorized())ctx.open('library',{atlas:true});}},'Open Stoma Library')),visionDialog,visionResults);
+    readerCleanups.add(dispose);document.addEventListener('visibilitychange',onVisibility);window.addEventListener('pagehide',dispose);
+    renderVisionChoices();requestAnimationFrame(()=>{if(authorized()&&root.isConnected)loadAtlas();});
+    return {el:root,dispose};
+  }
+  return {view,visionView,allowed,books,readingProgress,wipe};
 })();
