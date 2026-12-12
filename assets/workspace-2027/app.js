@@ -29,12 +29,12 @@
     {id:'inventory',label:'Inventory',icon:'inventory',keys:'orders mml catalogue products codes appliances esrf'},
     {id:'analytics',label:'Analytics',icon:'analytics',keys:'intelligence research metrics reports service activity data quality'},
     {id:'admin',label:'Administration',icon:'admin',keys:'account audit access preview switch settings'},
-    {id:'library',label:'Stoma Library',icon:'book',keys:'library books reading chapters index stoma bible reference textbook'}];
+    {id:'library',label:'Stoma Library',icon:'book',keys:'library books reading chapters index reference textbook'}];
   const TITLES=Object.assign(Object.fromEntries(NAV.map(n=>[n.id,n.label])),{patient:'Patient',care:'Open complications'});
   const LEDE={overview:'',patients:'Every patient, their stomas and follow-up status.',appointments:'Clinic day, awaiting appointments, cancellations, sitings.',care:'Patients with a complication that is still open.',
     roster:'Shifts by month, week or day, with the same codes as the current roster.',inventory:'The weekly stores order catalogue and this week’s order.',analytics:'Defined metrics with filters and drill-down; predictive analytics inactive.',
     admin:'Account, preview and the administration pages of the current version.',
-    library:'Books the clinic may share, with their contents, index and search.',patient:''};
+    library:'Clinical references and licensed books, with private access where required.',patient:''};
   // Old 2027 V1 links keep working.
   const ALIAS={registry:'patients',holistic:'patient',handover:'care',intelligence:'analytics',service:'analytics',dashboard:'overview'};
   const BOTTOM=['overview','patients','appointments','care'];
@@ -113,6 +113,7 @@
     if(lockedFor===reason)return;
     lockedFor=reason;
     try{WSData.wipe();}catch(e){}
+    try{window.WSLibrary&&WSLibrary.wipe();}catch(e){}
     pageCache.clear();stack.length=0;current=null;user=null;palIndex=null;
     closeOverlays();try{if($('v2-palette').open)$('v2-palette').close();if($('v2-confirm').open)$('v2-confirm').close();}catch(e){}
     areaOpen=null;lastActiveArea=null;$('v2-nav').replaceChildren();$('workspace').replaceChildren();status('');$('ws-data-note').replaceChildren();$('v2-crumbs').textContent='';$('v2-results').replaceChildren();
@@ -207,6 +208,13 @@
     currentUrl,classic:classicUrl,
     get isAdmin(){return isAdminUser(user);},
     user:()=>user||{},
+    libraryToken:async()=>{
+      if(!user||!RV.isOwner(user)||!SB)throw Error('Library access restricted.');
+      const currentId=user.id;
+      const {data,error}=await SB.auth.getSession();
+      if(error||!data?.session?.access_token||data.session.user?.id!==currentId||user?.id!==currentId)throw Error('Sign in again to open the library.');
+      return data.session.access_token;
+    },
     recent:()=>user?listGet('sr2027-recent:'+user.id).slice(0,5):[],
     addRecent:pid=>{if(!user)return;const k='sr2027-recent:'+user.id;localSet(k,JSON.stringify([String(pid)].concat(listGet(k).filter(x=>x!==String(pid))).slice(0,5)));},
     favourites:()=>user?listGet('sr2027-fav:'+user.id):[],
