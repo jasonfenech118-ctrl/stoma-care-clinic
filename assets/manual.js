@@ -10,7 +10,7 @@
    │  change, and bump the "Updated" date in MANUAL_META. See CLAUDE.md.  │
    └─────────────────────────────────────────────────────────────────────┘
    =========================================================================== */
-const MANUAL_META={updated:'12 December 2026 — A new 🖨 Print button on the Daily Clinic prints the day’s list, one column per nurse with each booked patient.'};
+const MANUAL_META={updated:'12 December 2026 — Buġibba is now on the Locality list; on the Registry map it counts under St Paul’s Bay.'};
 
 /* ---- small picture helpers (crisp, printable, in-HTML) ------------------- */
 const MAN_TABS=[
@@ -233,7 +233,7 @@ const MANUAL_SECTIONS=[
       <li>${manBtn('⏸ Paused','#b45309','#ffffff')} — <b>amber</b> bar with a pause mark.</li>
       <li>${manBtn('🕗 Awaiting feedback','#475569','#ffffff')} — <b>slate</b> bar with a clock.</li>
     </ul>
-    ${manNote('tip','📍','The <b>Locality</b> sits in its own prominent green row in Patient details, with the local council flag (or a neat initials marker when a town has no flag on file).')}
+    ${manNote('tip','📍','The <b>Locality</b> sits in its own prominent green row in Patient details, with the local council flag (or a neat initials marker when a town has no flag on file). The list holds the Maltese councils plus <b>Buġibba</b>; on the Registry map Buġibba counts under St Paul’s Bay.')}
     ${manNote('tip','🗂','In the <b>Registry list</b>, outcome rows use a <b>soft background tint, dark readable wording and a strong coloured stripe</b> — charcoal for deceased, violet for reversed, blue for Gozo and teal for overseas. An <b>amber left stripe</b> marks a non-finalised record still missing a required field. A <b>surgery date or stoma type recorded on a stoma</b> (a later / new stoma or a refashioning) counts as complete — the record is not flagged for it. Finalised deceased and reversed records keep their own outcome stripe.')}
   `},
   {id:'communications',title:'Community & patient correspondence',keywords:'bold italic underline font colour color formatting community correspondence communication contact telephone phone email letter patient relative carer GP nursing care home service organisation incoming outgoing advice follow-up action date status awaiting response completed resolved reopen issues contact updates reminder bell date overdue episodes version edit correction history',html:`

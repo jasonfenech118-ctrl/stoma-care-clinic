@@ -42,7 +42,7 @@ html.ws-embed{--navy:#14243D;--teal:#7864C5;}
 <script src="assets/account.js?v=2026.12.11-1008"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.11.21-834"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.12-1026"></script>
+<script src="assets/manual.js?v=2026.12.12-1027"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.10.10-504"/>
 <script src="assets/audit-restore.js?v=2026.10.10-504"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -4256,7 +4256,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.12-1026';
+const APP_BUILD='2026.12.12-1027';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -15681,7 +15681,7 @@ function refreshPatientFormLists(){
 // The patient's town or village. The list lives in the localities table so it
 // can be managed in-app; this is the fallback used before it loads or when the
 // table is missing. Standard Maltese localities, plus an "Add locality…" choice.
-const LOCALITIES_DEFAULT=['Attard','Balzan','Birgu (Vittoriosa)','Birkirkara','Birżebbuġa','Bormla (Cospicua)','Dingli','Fgura','Floriana','Fontana','Għajnsielem','Għarb','Għargħur','Għasri','Għaxaq','Gudja','Gżira','Ħamrun','Iklin','Isla (Senglea)','Kalkara','Kerċem','Kirkop','Lija','Luqa','Marsa','Marsaskala','Marsaxlokk','Mdina','Mellieħa','Mġarr','Mosta','Mqabba','Msida','Mtarfa','Munxar','Nadur','Naxxar','Paola','Pembroke','Pietà','Qala','Qormi','Qrendi','Rabat','Safi',"San Ġiljan (St Julian's)",'San Ġwann','San Lawrenz',"San Pawl il-Baħar (St Paul's Bay)",'Sannat','Santa Luċija','Santa Venera','Siġġiewi','Sliema','Swieqi','Tarxien',"Ta' Xbiex",'Valletta','Victoria (Rabat, Gozo)','Xagħra','Xewkija','Xgħajra','Żabbar','Żebbuġ (Malta)','Żebbuġ (Gozo)','Żejtun','Żurrieq'];
+const LOCALITIES_DEFAULT=['Attard','Balzan','Birgu (Vittoriosa)','Birkirkara','Birżebbuġa','Bormla (Cospicua)','Buġibba','Dingli','Fgura','Floriana','Fontana','Għajnsielem','Għarb','Għargħur','Għasri','Għaxaq','Gudja','Gżira','Ħamrun','Iklin','Isla (Senglea)','Kalkara','Kerċem','Kirkop','Lija','Luqa','Marsa','Marsaskala','Marsaxlokk','Mdina','Mellieħa','Mġarr','Mosta','Mqabba','Msida','Mtarfa','Munxar','Nadur','Naxxar','Paola','Pembroke','Pietà','Qala','Qormi','Qrendi','Rabat','Safi',"San Ġiljan (St Julian's)",'San Ġwann','San Lawrenz',"San Pawl il-Baħar (St Paul's Bay)",'Sannat','Santa Luċija','Santa Venera','Siġġiewi','Sliema','Swieqi','Tarxien',"Ta' Xbiex",'Valletta','Victoria (Rabat, Gozo)','Xagħra','Xewkija','Xgħajra','Żabbar','Żebbuġ (Malta)','Żebbuġ (Gozo)','Żejtun','Żurrieq'];
 let localityList=LOCALITIES_DEFAULT.slice();
 let localitiesAvailable=false;   // true once the DB table has been read
 let localitiesError='';          // last load error, shown in the manager

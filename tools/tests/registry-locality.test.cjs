@@ -42,3 +42,10 @@ test('a clean locality value still resolves to itself',()=>{
   assert.equal(c.patientLocality({locality:'Sliema'}),'Sliema');
   assert.equal(c.patientLocality({locality:'Mosta'}),'Mosta');
 });
+
+test('Buġibba is on the list and matches with or without the ġ',()=>{
+  const c=ctx();
+  assert.ok(vm.runInContext("LOCALITIES_DEFAULT.includes('Buġibba')",c));
+  assert.equal(c.patientLocality({locality:'Buġibba'}),'Buġibba');
+  assert.equal(c.patientLocality({locality:'12 Triq it-Turisti Bugibba'}),'Buġibba');
+});
