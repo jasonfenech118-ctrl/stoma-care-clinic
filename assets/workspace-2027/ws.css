@@ -521,3 +521,5 @@ dialog.v2-palette[open]{animation:v2-pop var(--t-drawer) var(--ease)}
 .v2-vision-page .v2-vision-results{margin:0}
 .v2-vision-page .v2-vision-choices{max-height:40dvh}
 @media(max-width:760px){.v2-vision-page .v2-image-tools .ws-btn{flex:1 1 40%;justify-content:center}.v2-bottom button[data-nav="vision"]{color:#99f6e4}.v2-bottom button[data-nav="vision"][aria-current="page"]{color:#fff}.v2-bottom button[data-nav="vision"] .ws-icon{width:24px;height:24px}}
+
+@media(max-width:760px){.v2-bottom button[data-nav="vision"] span{white-space:normal;line-height:1.05;font-size:10px;overflow:visible;text-overflow:clip}}
