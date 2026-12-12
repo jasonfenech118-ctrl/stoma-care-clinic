@@ -29,7 +29,7 @@ test('every nurse can still set the appliance, write notes and open complication
   const cell=row(true,true);
   assert.equal(cell.querySelector('.replaced-cell'),null,'the cell is not replaced by a read-only encounter summary');
   assert.match(cell.querySelector('button.hv-appl').getAttribute('onclick'),/openHandoverAppliance\('p1'\)/);
-  assert.equal(cell.querySelector('input.hv-note').value,'Skin intact');
+  assert.equal(cell.querySelector('textarea.hv-note').value,'Skin intact');
   assert.match(cell.querySelector('.hv-cmp-btn').getAttribute('onclick'),/openComplicationsManager/);
   const enc=cell.querySelector('.hv-enc-btn');assert.match(enc.textContent,/Encounter ✓/);assert.ok(cell.classList.contains('hv-encountered'));
 });

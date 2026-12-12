@@ -42,7 +42,7 @@ html.ws-embed{--navy:#14243D;--teal:#7864C5;}
 <script src="assets/account.js?v=2026.12.11-1008"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.11.21-834"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.12-1032"></script>
+<script src="assets/manual.js?v=2026.12.12-1033"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.10.10-504"/>
 <script src="assets/audit-restore.js?v=2026.10.10-504"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -1895,7 +1895,7 @@ table.np tr.np-abroad-row td.np-id{border-left:3px solid #c084fc;}
 .hv-appl.hv-appl-await{background:#fff6e0;border-color:#e0a83a;color:#8a5a00;}
 .hv-appl.hv-appl-await:hover{background:#ffeec2;border-color:#c78a1f;}
 .hv-appl-await-txt{font-weight:800;font-style:normal;}
-.hv-note{width:100%;box-sizing:border-box;margin-top:5px;}
+.hv-note{width:100%;box-sizing:border-box;margin-top:5px;display:block;resize:vertical;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.35;min-height:2em;font-family:inherit;}
 /* A typed handover note is highlighted orange so it stands out on the ward
    sheet; an empty box stays plain — on infection (red) rows too. */
 .hv-note:not(:placeholder-shown){background:#ff9f1c;color:#3d1f00;font-weight:800;border-color:#e07b00;}
@@ -4267,7 +4267,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.12-1032';
+const APP_BUILD='2026.12.12-1033';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -24389,7 +24389,12 @@ async function setHandoverDoc(patientId,kind,value,restore){
 // anything "+ve" (MRSA +ve, ESBL +ve, …) turns the handover cell bright red.
 function hvIsInfectionNote(t){return /\bcre\b|\bvre\b|\+\s*ve\b/i.test(String(t||''));}
 // Live: re-colour the Appliance/notes cell as the nurse types in the note.
+// The handover note wraps into paragraphs (Enter starts a new line) and the box
+// grows to show all of it, so nothing is hidden past the edge.
+function hvFitNote(el){if(!el)return;el.style.height='auto';el.style.height=(el.scrollHeight+2)+'px';}
+function hvFitAllNotes(){document.querySelectorAll('#hv-table textarea.hv-note').forEach(hvFitNote);}
 function hvNoteInput(el){
+  hvFitNote(el);
   const td=el.closest('td'); if(!td)return;
   const appl=td.querySelector('.hv-appl')?.getAttribute('data-appliance')||'';
   td.classList.toggle('hv-inf',hvIsInfectionNote(el.value)||hvIsInfectionNote(appl));
@@ -24617,7 +24622,7 @@ async function loadHandover(){
   // has no screen UI, and ward/bed edits are still read directly from the inputs.
   const printPatients=[...awaiting,...revDue,...surgDue,...rows];
   body.querySelectorAll('#hv-table tbody tr').forEach((tr,i)=>{tr._handoverPrintPatient=printPatients[i];});
-  fitAllWardBed();
+  fitAllWardBed();hvFitAllNotes();
 }
 /* The sheet prints at one fixed size — it has to match the ward's paper copy. */
 const HANDOVER_FONT_PX=13;
@@ -24629,7 +24634,7 @@ function setHandoverFont(value){
   if(handoverManualFont===null)page.style.removeProperty('--handover-manual-font');
   else page.style.setProperty('--handover-manual-font',handoverManualFont+'px');
   document.getElementById('hv-font-value').textContent=handoverManualFont===null?'Auto':handoverManualFont+' px';
-  fitAllWardBed();
+  fitAllWardBed();hvFitAllNotes();
 }
 function changeHandoverFont(delta){setHandoverFont((handoverManualFont??HANDOVER_FONT_PX)+delta);}
 /* How many rows fit on one A4 landscape sheet at that size, title, date banner,
@@ -25075,8 +25080,8 @@ function handoverRowHTML(p,cls){
           title="${applLine?'Set appliance':'Awaiting first review — tap to set the appliance once the patient is seen'}" onclick="openHandoverAppliance('${p.id}')">${applLine
             ?htmlSafe(applLine)
             :'<span class="hv-appl-await-txt">🔎 Awaiting first review — tap to set appliance</span>'}</button>
-        <input type="text" class="hv-inp hv-note" value="${htmlSafe(p.inpatient_nurse_notes||'')}" placeholder="Notes…"
-          oninput="hvNoteInput(this)" onchange="saveHandoverField('${p.id}','inpatient_nurse_notes',this.value.trim())"/>${flangeDueChipHTML(p,rawAppl)}${handoverRodPrintCarrier(p)}
+        <textarea class="hv-inp hv-note" rows="1" placeholder="Notes…"
+          oninput="hvNoteInput(this)" onchange="saveHandoverField('${p.id}','inpatient_nurse_notes',this.value.trim())">${htmlSafe(p.inpatient_nurse_notes||'')}</textarea>${flangeDueChipHTML(p,rawAppl)}${handoverRodPrintCarrier(p)}
         ${cmpLine?`<div class="hv-cmp-line" title="Open complications — tap the Complications button for the full timeline">⚠️ ${htmlSafe(cmpLine)}</div>`:''}
         <button type="button" class="ncb-btn hv-cmp-btn" style="background:#fdf0e1;color:#b45309;" onclick="openComplicationsManager('${p.id}')" title="${rodApplies?'Complications timeline (tied to a stoma) and the ROD removal date':'Complications timeline, tied to a stoma'}">⚠️ ${rodApplies?'Complications/ROD':'Complications'}${cmpOpen?` (${cmpOpen})`:''}</button>
         ${encUser?`<button type="button" class="ncb-btn hv-enc-btn${encDone?' is-done':''}" onclick="openEncounter('${p.id}')" title="Stoma assessment & nursing report for this admission">📝 Encounter${encDone?' ✓':''}</button>`:''}`}
@@ -28596,7 +28601,8 @@ function handoverSheetDocHTML(opts){
     .replace(/\b([\w][\w \/.-]{0,18}?\+\s?ve)\b/ig,'<span class="pinf">$1</span>')
     .replace(/(flange due[^,;·]*)/ig,'<b>$1</b>')
     .replace(/(rod (?:due|out)[^,;·]*)/ig,'<b>$1</b>')
-    .replace(/(Complication:.*)$/i,'<b>$1</b>');
+    .replace(/(Complication:.*)$/i,'<b>$1</b>')
+    .replace(/\n/g,'<br>');   // a note written in paragraphs prints its line breaks
   // Shade by ward group (like the Excel sheet): each ward's block of rows keeps
   // one shade, and the shade flips to the next ward — not per-row zebra striping.
   let prevWard=null, wg=0;

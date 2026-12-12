@@ -10,7 +10,7 @@
    │  change, and bump the "Updated" date in MANUAL_META. See CLAUDE.md.  │
    └─────────────────────────────────────────────────────────────────────┘
    =========================================================================== */
-const MANUAL_META={updated:'12 December 2026 — Siting Session keeps its Book siting session and Refresh buttons; the booking form can also open as a page of its own.'};
+const MANUAL_META={updated:'12 December 2026 — Handover notes now wrap into paragraphs: the box grows to show the whole note and Enter starts a new line.'};
 
 /* ---- small picture helpers (crisp, printable, in-HTML) ------------------- */
 const MAN_TABS=[
@@ -520,7 +520,7 @@ const MANUAL_SECTIONS=[
     ${manH2('📋','What each part of the Appliance + notes cell means')}
     <ul class="man-ul">
       <li><b>Appliance line</b> — only the latest appliance &amp; accessories for each present stoma (e.g. "Colo: Lentell 100mm"). Older unlinked entries and appliances belonging to closed stomas remain in history and do not appear beside the current selection.</li>
-      <li><b>Notes</b> — free text you can type straight onto the sheet; once something is typed the box is highlighted <b>orange</b> so it stands out, even on a red infection row.</li>
+      <li><b>Notes</b> — free text you can type straight onto the sheet; once something is typed the box is highlighted <b>orange</b> so it stands out, even on a red infection row. Long notes wrap and the box grows to show all of it; press <b>Enter</b> to start a new line, and the printed sheet keeps the line breaks.</li>
       <li><b>Flange due</b> chip — colours by urgency; overdue turns red. A patient with two stomas on a two-piece (e.g. ileostomy and mucus fistula) gets one chip per stoma — <b>Ileo flange due</b>, <b>MF flange due</b> — each with its own date.</li>
       <li><b>Schedule V permit</b> — tapping the button opens a small menu: choose <b>Not done, Left in ward, Signed, Collected</b> or the <b>black box</b> on purpose (a stray tap changes nothing; <b>Not done</b> asks first because it clears the dates, and an <b>Undo</b> appears after every change). The Discharge letter button works the same way. The <b>black box</b> (previous admission, e.g. episode 2) is set <b>automatically</b> when the patient is readmitted — any Schedule V or Done discharge letter dated before this admission turns black — and shows <b>no dates</b> under it. “Left in ward” records today's date and starts green; the handover colour then changes every calendar day through yellow and orange, red on day six and dark red from day seven (from the saved Left in ward date). “Signed” and the new “<b>Collected</b>” (the patient collected the controlled-drugs items from pharmacy) each stamp their own date and clear the waiting warning. A step's date is <b>recorded once and never reset</b> by cycling the button, so clicking through does not mix up the dates; the black box keeps every date (previous-admission permit). To correct a date, tap <b>Open permit</b> in the bell and edit the Left in ward / Signed / Collected boxes. Each step is also <b>recorded in the patient's encounters</b> — on the open admission if there is one, otherwise on its own — so Left in ward / Signed / Collected show in the patient profile history.</li>
       <li><b>⚠️ Complication line</b> — open complications, named, with the latest trend.</li>
