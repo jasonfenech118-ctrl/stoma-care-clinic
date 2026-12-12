@@ -29,6 +29,10 @@ window.WSLibrary=(()=>{
   // Private book content is imported from a local file and held in memory only.
   let privateData=null,privateEpoch=0,readerPrefs=null;
   const readerCleanups=new Set();
+  // Deliberately fixed destination; no user-controlled API URL.
+  const VISION_ENDPOINT='https://stoma-vision-ai.jasonfenech118.workers.dev/analyse';
+  let visionAttempts=0; // Five attempts per loaded page, not a server-side daily quota.
+  const VISION_ATTEMPT_LIMIT=5;
   // Store only an optional local file handle, never the book contents or a Drive token.
   // This is explicitly opt-in for personal devices; shared workstations use memory only.
   const readerHandleKey='clinical-atlas-file-v1';
@@ -334,8 +338,8 @@ window.WSLibrary=(()=>{
         bookmarks.disabled=!privateData||!prefs.marks.length;
         bookmarks.value='';
       }
-      // Owner-only local camera prototype. No model, network upload or photo storage.
-      const visionDialog=h('dialog',{class:'v2-image-dialog v2-vision-dialog','aria-label':'Stoma Vision AI prototype'});
+      // Owner-only educational vision. Explicit permission before sending a demo image.
+      const visionDialog=h('dialog',{class:'v2-image-dialog v2-vision-dialog','aria-label':'Stoma Vision AI educational assessment'});
       const visionStatus=h('p',{class:'ws-note',role:'status'},'Camera is off.');
       const visionVideo=h('video',{autoplay:true,playsinline:true,muted:true,hidden:true,'aria-label':'Live camera preview'});
       visionVideo.muted=true;
@@ -405,22 +409,100 @@ window.WSLibrary=(()=>{
         visionResults.append(h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:()=>{visionResults.replaceChildren();visionResults.hidden=true;}},'Clear reference results'));
         visionResults.hidden=false;clearVision();visionResults.scrollIntoView({block:'start'});
       }
-      let visionStream=null,visionGeneration=0,visionWatch=null;
+      let visionStream=null,visionGeneration=0,visionWatch=null,visionRequest=null;
+      const educationalConsent=h('input',{type:'checkbox'});
+      const aiButton=h('button',{type:'button',class:'ws-btn v2-lib-read',disabled:true,onclick:analyseVision},'Analyse demonstration image');
+      function updateAiButton(){
+        aiButton.disabled=!authorized()||!privateData||visionCanvas.hidden||!educationalConsent.checked||!!visionRequest||visionAttempts>=VISION_ATTEMPT_LIMIT;
+      }
+      educationalConsent.addEventListener('change',updateAiButton);
+      function safeVisionText(value,max=800){return typeof value==='string'?value.trim().slice(0,max):'';}
+      function safeVisionList(value){return Array.isArray(value)?value.slice(0,20).map(x=>safeVisionText(x,300)).filter(Boolean):[];}
+      function renderAiReport(report){
+        if(!authorized()||!ensureVisionIndex())return;
+        if(!report||report.educational_only!==true||!Array.isArray(report.findings))throw Error('The AI returned an unexpected response.');
+        const findings=report.findings.filter(f=>f&&typeof f==='object'&&safeVisionText(f.condition,150)).slice(0,40);
+        visionResults.replaceChildren(h('h3',null,'AI practice assessment · '+findings.length+' possible finding(s)'),
+          h('p',{class:'ws-note'},'Experimental educational suggestions, not a diagnosis. The model has not been clinically validated. A photograph cannot rule out serious conditions. The atlas is a historical reference (2001).'),
+          h('p',null,'Image quality: '+(safeVisionText(report.image_quality)||'Not reported')),
+          h('p',null,safeVisionText(report.summary)));
+        if(!findings.length)visionResults.append(h('p',null,'No possible condition was suggested. This does not establish that the stoma or skin is healthy.'));
+        for(const finding of findings){
+          const label=safeVisionText(finding.condition,150),key=foldReference(label);
+          const seed=sourceTopics.find(x=>foldReference(x.label)===key||x.terms.some(t=>foldReference(t)===key));
+          const terms=[...new Set([label,...(seed?seed.terms:[]),...safeVisionList(finding.search_terms)].filter(t=>t.length>=3))];
+          const hits=referenceHits(sourceIndex,terms);
+          const card=h('section',{class:'v2-vision-reference'},h('strong',null,label),
+            h('p',{class:'ws-note'},'Possible finding · '+(safeVisionText(finding.location,300)||'Location not specified')));
+          for(const [heading,items] of [['Visible observations',safeVisionList(finding.observations)],['Alternative explanations',safeVisionList(finding.alternatives)]]){
+            if(items.length)card.append(h('h4',null,heading),h('ul',null,...items.map(x=>h('li',null,x))));
+          }
+          if(hits.length){
+            const pages=h('details',{open:true},h('summary',null,'Atlas text matches · '+hits.length+' reader page(s)'));
+            for(const hit of hits){
+              pages.append(h('button',{type:'button',class:'v2-lib-link',onclick:()=>{
+                if(!authorized()||!privateData)return;
+                search.value=hit.matched[0]||'';open(hit.ci,false);
+                article.querySelector('[data-reader-page-index="'+hit.pi+'"]')?.scrollIntoView({block:'start'});
+              }},privateChapters[hit.ci][1]+' · reader page '+hit.page+' · matched: '+hit.matched.join(', ')));
+            }
+            card.append(h('p',{class:'ws-note'},'Literal matches retrieved from the book, not proof of diagnosis or verified clinical agreement.'),pages);
+          }else card.append(h('p',{class:'ws-note'},'No matching atlas text found for the suggested terms. No reference has been invented.'));
+          visionResults.append(card);
+        }
+        const limits=safeVisionList(report.limitations);
+        if(limits.length)visionResults.append(h('h4',null,'Assessment limitations'),h('ul',null,...limits.map(x=>h('li',null,x))));
+        visionResults.append(h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:()=>{visionResults.replaceChildren();visionResults.hidden=true;}},'Clear assessment'));
+        visionResults.hidden=false;
+      }
+      async function analyseVision(){
+        if(!authorized()||!root.isConnected||!visionDialog.open||!privateData||visionCanvas.hidden||!educationalConsent.checked||visionRequest||visionAttempts>=VISION_ATTEMPT_LIMIT)return;
+        if(!window.confirm('Send this non-patient demonstration image to Cloudflare Workers AI for one experimental assessment? Do not send real patient photographs or identifying information.'))return;
+        const generation=visionGeneration;
+        const controller=new AbortController();visionRequest=controller;
+        const timer=setTimeout(()=>controller.abort(),90000);
+        const active=()=>authorized()&&root.isConnected&&visionDialog.open&&visionGeneration===generation&&visionRequest===controller&&!controller.signal.aborted;
+        updateAiButton();startVision.disabled=true;snapVision.disabled=true;
+        visionStatus.textContent='Preparing the educational image…';
+        try{
+          let image=visionCanvas.toDataURL('image/jpeg',0.78);
+          if(image.length>1400000)image=visionCanvas.toDataURL('image/jpeg',0.5);
+          if(image.length>1400000||!image.startsWith('data:image/jpeg;base64,'))throw Error('Image too large. Capture a simpler demonstration image.');
+          const token=await ctx.libraryToken();if(!active())return;
+          if(!token)throw Error('Sign in again before using AI.');
+          visionAttempts++;
+          visionStatus.textContent='Analysing image… One request only; no automatic retries.';
+          const response=await fetch(VISION_ENDPOINT,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({image,educational_only:true}),cache:'no-store',credentials:'omit',redirect:'error',signal:controller.signal});
+          image='';if(!active())return;
+          let report=null;try{report=await response.json();}catch(_){}
+          if(!active())return;
+          if(!response.ok){
+            const errors={400:'The Worker rejected the image or request.',401:'Sign in again.',403:'AI access is restricted.',404:'AI endpoint not found.',429:'Free AI quota or capacity reached. Do not upgrade.',503:'AI or authentication unavailable. Check Vision Worker logs.'};
+            throw Error((errors[response.status]||'AI request failed')+' (HTTP '+response.status+').');
+          }
+          renderAiReport(report);clearVision();visionResults.scrollIntoView({block:'start'});
+        }catch(error){
+          if(authorized()&&root.isConnected&&visionDialog.open&&visionGeneration===generation&&visionRequest===controller)visionStatus.textContent=controller.signal.aborted?'Analysis timed out. No automatic retry.':safeVisionText(error?.message)||'Analysis failed.';
+        }finally{
+          clearTimeout(timer);
+          if(visionRequest===controller){visionRequest=null;startVision.disabled=false;updateAiButton();}
+        }
+      }
       function stopVisionStream(){
         if(visionStream){for(const track of visionStream.getTracks())track.stop();visionStream=null;}
         visionVideo.srcObject=null;visionVideo.hidden=true;snapVision.disabled=true;
       }
       function clearVision(){
-        visionGeneration++;stopVisionStream();visionCanvas.width=0;visionCanvas.height=0;visionCanvas.hidden=true;
+        visionGeneration++;if(visionRequest){visionRequest.abort();visionRequest=null;}stopVisionStream();visionCanvas.width=0;visionCanvas.height=0;visionCanvas.hidden=true;educationalConsent.checked=false;updateAiButton();
         selectedFindings.clear();visionQuery.value='';visionChoices.replaceChildren();visionSelected.replaceChildren();visionStatus.textContent='Camera is off.';startVision.disabled=false;
         if(visionWatch){visionWatch.disconnect();visionWatch=null;}
         if(visionDialog.open)visionDialog.close();
       }
       const startVision=h('button',{type:'button',class:'ws-btn v2-lib-read',onclick:async()=>{
-        if(!authorized()||!visionDialog.open||!root.isConnected)return;
+        if(!authorized()||!visionDialog.open||!root.isConnected||visionRequest)return;
         if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){visionStatus.textContent='Camera not supported in this browser. You can still select a topic manually.';return;}
         const generation=++visionGeneration;startVision.disabled=true;stopVisionStream();
-        visionCanvas.width=0;visionCanvas.height=0;visionCanvas.hidden=true;
+        visionCanvas.width=0;visionCanvas.height=0;visionCanvas.hidden=true;educationalConsent.checked=false;updateAiButton();
         visionStatus.textContent='Requesting camera permission…';
         try{
           const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
@@ -439,18 +521,20 @@ window.WSLibrary=(()=>{
         const context=visionCanvas.getContext('2d');if(!context){stopVisionStream();startVision.disabled=false;visionStatus.textContent='Capture unavailable.';return;}
         context.drawImage(visionVideo,0,0,visionCanvas.width,visionCanvas.height);
         visionCanvas.hidden=false;stopVisionStream();startVision.disabled=false;
-        visionStatus.textContent='Temporary preview only. AI analysis is not enabled. Select one or more possible findings manually to search the book.';
+        visionStatus.textContent='Temporary preview. Confirm educational use to analyse, or choose findings manually below.';updateAiButton();
       }},'Capture');
       const findVision=h('button',{type:'button',class:'ws-btn v2-lib-read',onclick:showVisionReferences},'Find references for selected findings');
-      visionDialog.append(h('h2',null,'Stoma Vision AI · prototype'),h('p',{class:'ws-note'},'Demonstration only: use a stoma model or other non-patient subject. Automatic image analysis is not connected. Nothing is uploaded or saved by this feature.'),
+      visionDialog.append(h('h2',null,'Stoma Vision AI · educational beta'),h('p',{class:'ws-note'},'Use simulated or non-patient demonstration images only. Analyse sends the image to Cloudflare Workers AI. The app does not intentionally save images or reports. Do not use for clinical decisions.'),
         h('div',{class:'v2-image-tools'},startVision,snapVision,h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:clearVision},'Close')),
         visionVideo,visionCanvas,visionStatus,
+        h('label',{class:'v2-reader-pref'},educationalConsent,' I confirm this is a non-patient demonstration image with no personal information.'),aiButton,
+        h('p',{class:'ws-note'},'Maximum five AI attempts per loaded page; Cloudflare free-plan quota also applies. No automatic retries.'),
         h('h3',null,'Multiple manual findings · entire book'),visionQuery,visionSelected,visionChoices,findVision);
       visionDialog.addEventListener('cancel',e=>{e.preventDefault();clearVision();});
       visionDialog.addEventListener('close',()=>{if(visionDialog.open)return;clearVision();});
       const visionButton=h('button',{type:'button',class:'ws-btn ws-btn-sm v2-vision-button',onclick:()=>{
         if(!authorized()||!root.isConnected||visionDialog.open)return;
-        visionResults.replaceChildren();visionResults.hidden=true;renderVisionChoices();visionDialog.showModal();
+        visionResults.replaceChildren();visionResults.hidden=true;renderVisionChoices();visionDialog.showModal();updateAiButton();
         if(typeof MutationObserver!=='undefined'){visionWatch=new MutationObserver(()=>{if(!root.isConnected||!authorized())clearVision();});visionWatch.observe(document.body,{childList:true,subtree:true});}
       }},'Camera · Stoma Vision AI');
       function visionVisibility(){if(document.hidden&&visionDialog.open)clearVision();}
