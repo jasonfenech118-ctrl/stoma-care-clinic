@@ -775,7 +775,7 @@ function startServer(){
     await until(async()=>/Second chapter/.test(await (await fr()).textContent('body').catch(()=>'')),6000,'index opens the right chapter');
     await ctx.close();
   });
-  await test('Stoma Library private reader: device copy, resume, highlights and notes, display, search snippets, figures, arrow keys',async()=>{
+  await test('Stoma Library private reader: device copy, resume, highlights and notes, display, search snippets, figures, arrow keys, full screen',async()=>{
     // A synthetic reading copy (made-up words only) in the private reader's format.
     const ids=['foreword','ack','intro','history','ch1','ch2','ch3','ch4','ch5','ch6','a1','a2','a3','a4','a5','reading','index'];
     const JPG='/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=';
@@ -831,6 +831,38 @@ function startServer(){
     await until(()=>page.textContent('.v2-native-article h1').then(t=>/^4\. /.test(t)),4000,'ArrowRight opens the next chapter');
     await page.keyboard.press('ArrowLeft');
     await until(()=>page.textContent('.v2-native-article h1').then(t=>/^3\. /.test(t)),4000,'ArrowLeft goes back');
+    // Full screen reads like an e-reader: no menus, small corner icons, a percentage footer.
+    await page.click('.v2-native-actions button:has-text("Full screen")');
+    await page.waitForSelector('.v2-reader-focus .v2-k-top');
+    eq(await page.evaluate(()=>['.v2-native-side','.v2-native-toolbar','.v2-native-progress'].map(s=>getComputedStyle(document.querySelector(s)).display)),['none','none','none'],'side navigation and menus hidden');
+    eq(await page.$$eval('.v2-k-top .v2-k-btn',b=>b.map(x=>x.getAttribute('aria-label'))),['Add a bookmark here','Day or night','Reading settings','Exit full screen'],'corner icons');
+    assert(await page.evaluate(()=>{const r=document.querySelector('.v2-k-top').getBoundingClientRect();return r.right>innerWidth-30&&r.top<20;}),'icons sit in the top right corner');
+    await page.click('.v2-k-btn[aria-label="Add a bookmark here"]');
+    await until(()=>page.textContent('.v2-k-toast').then(t=>/Bookmark added · page/.test(t)),3000,'bookmark toast');
+    assert(await page.$('.v2-bookmark-picker option[value^="pos:"]'),'bookmark listed in the side panel picker');
+    await page.click('.v2-k-btn[aria-label="Day or night"]');
+    eq(await page.getAttribute('.v2-native-shell','data-theme'),'dark','night mode');
+    eq(await page.evaluate(()=>getComputedStyle(document.querySelector('.v2-native-shell')).backgroundColor),'rgb(27, 30, 35)','dark page');
+    await page.click('.v2-k-btn[aria-label="Reading settings"]');
+    await page.waitForSelector('.v2-k-panel:not([hidden])');
+    assert(await page.isChecked('.v2-k-check input'),'continuous reading on by default');
+    assert(/ch3|3\. /.test(await page.textContent('.v2-k-bms')),'bookmark listed in settings');
+    await page.click('.v2-k-seg button:has-text("Sepia")');
+    eq(await page.getAttribute('.v2-native-shell','data-theme'),'sepia','page colour from settings');
+    await page.click('.v2-native-article h1');
+    assert(await page.$('.v2-k-panel[hidden]'),'settings close on a tap outside');
+    await page.waitForTimeout(1000);
+    await page.mouse.move(400,400);
+    for(let i=0;i<40&&/^3\. /.test(await page.textContent('.v2-native-article h1'));i++){await page.mouse.wheel(0,1500);await page.waitForTimeout(120);}
+    await until(()=>page.textContent('.v2-native-article h1').then(t=>/^4\. /.test(t)),4000,'scrolling past the end continues into the next chapter');
+    await page.mouse.wheel(0,200);await page.waitForTimeout(300);
+    assert(/% of book · \d+% of chapter/.test(await page.textContent('.v2-k-foot')),'reading percentage at the foot');
+    assert(await page.isVisible('.v2-k-foot'),'footer visible');
+    await page.click('.v2-k-btn[aria-label="Exit full screen"]');
+    assert(!await page.$('.v2-reader-focus'),'X leaves full screen');
+    assert(await page.isVisible('.v2-native-side'),'side panel back');
+    await page.keyboard.press('ArrowLeft');
+    await until(()=>page.textContent('.v2-native-article h1').then(t=>/^3\. /.test(t)),4000,'back to chapter 3');
     // Remember on this device, scroll down, keep a copy on the device.
     await page.check('.v2-reader-pref:has-text("Remember") input');
     await page.check('.v2-reader-pref:has-text("Keep the book") input');

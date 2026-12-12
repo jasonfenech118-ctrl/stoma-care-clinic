@@ -150,6 +150,9 @@ window.WSLibrary=(()=>{
       spacing:oneOf(v.spacing,['normal','relaxed','loose'],'normal'),
       // Settings saved before Full width existed move once from the old Medium default to Full.
       width:v.wv===2?oneOf(v.width,['narrow','medium','wide','full'],'full'):(v.width==='medium'?'full':oneOf(v.width,['narrow','medium','wide','full'],'full')),wv:2,
+      bm:(Array.isArray(v.bm)?v.bm:[]).filter(x=>x&&typeof x.id==='string'&&/^[a-z0-9]{4,24}$/.test(x.id)&&ids.includes(x.ch)&&nat(x.p)&&nat(x.b))
+        .slice(0,300).map(x=>({id:x.id,ch:x.ch,p:x.p,b:x.b,at:Number.isFinite(x.at)?Number(x.at):0})),
+      cont:v.cont!==false,
       pos,hl};
   }
   function getReaderPrefs(id){
@@ -283,13 +286,24 @@ window.WSLibrary=(()=>{
       const nav=h('nav',{class:'v2-native-nav','aria-label':'Book chapters'});
       const article=h('article',{class:'v2-card v2-native-article','aria-label':'Chapter text'});
       const shell=h('div',{class:'v2-native-shell'});
-      const focus=h('button',{type:'button',class:'ws-btn ws-btn-sm','aria-pressed':'false',onclick:()=>setFocus(!shell.classList.contains('v2-reader-focus'))},'Focus mode');
+      const focus=h('button',{type:'button',class:'ws-btn ws-btn-sm','aria-pressed':'false',onclick:()=>setFocus(!shell.classList.contains('v2-reader-focus'))},'Full screen');
+      // Full screen reads like an e-reader: the menus and chapter list are hidden,
+      // with only small corner icons (bookmark, day/night, settings, close) and the
+      // reading percentage at the foot of the page.
       function setFocus(on){
         if(on&&!authorized())return;
         shell.classList.toggle('v2-reader-focus',on);
-        focus.textContent=on?'Exit focus mode':'Focus mode';focus.setAttribute('aria-pressed',String(on));
-        if(shell.isConnected)focus.focus({preventScroll:true});refreshReadingProgress();
+        focus.textContent=on?'Exit full screen':'Full screen';focus.setAttribute('aria-pressed',String(on));
+        if(!on&&typeof kPanel!=='undefined')kPanel.hidden=true;
+        try{
+          if(on&&shell.requestFullscreen&&!document.fullscreenElement)shell.requestFullscreen({navigationUI:'hide'}).catch(()=>{});
+          if(!on&&document.fullscreenElement)document.exitFullscreen().catch(()=>{});
+        }catch(_){}
+        if(on)shell.scrollTop=0;
+        if(shell.isConnected&&!on)focus.focus({preventScroll:true});refreshReadingProgress();
       }
+      const onFsChange=()=>{if(!document.fullscreenElement&&shell.classList.contains('v2-reader-focus'))setFocus(false);};
+      document.addEventListener('fullscreenchange',onFsChange);
       shell.addEventListener('keydown',e=>{if(e.key==='Escape'&&shell.classList.contains('v2-reader-focus')&&!imageDialog.open){e.preventDefault();setFocus(false);}});
       const imageDialog=h('dialog',{class:'v2-image-dialog','aria-label':'Enlarged source image'});
       const zoomImage=h('img',{alt:''});
@@ -306,7 +320,7 @@ window.WSLibrary=(()=>{
       imageDialog.addEventListener('cancel',()=>zoomImage.removeAttribute('src'));
       function enlarge(img){if(!authorized()||!privateData||imageDialog.open)return;zoomImage.src=img.src;zoomImage.alt=img.alt;setZoom(100);imageDialog.showModal();}
       closePrivate=()=>{
-        if(closed)return;closed=true;closeImage();setFocus(false);article.replaceChildren();
+        if(closed)return;closed=true;document.removeEventListener('fullscreenchange',onFsChange);['wheel','touchstart','touchmove','scroll'].forEach(t=>window.removeEventListener(t,markScrolled,{capture:true}));closeImage();setFocus(false);article.replaceChildren();
         if(r2Request){r2Request.abort();r2Request=null;}
         readerCleanups.delete(closePrivate);
       };
@@ -324,7 +338,7 @@ window.WSLibrary=(()=>{
         if(!ok&&prefs.remember){prefs.remember=false;rememberPrefs.checked=false;}
       });
       const bookmarks=h('select',{class:'v2-native-picker v2-bookmark-picker','aria-label':'Saved chapters'});
-      bookmarks.addEventListener('change',()=>{const id=bookmarks.value;const i=privateChapters.findIndex(c=>c[0]===id);if(i>=0&&authorized())open(i,true);});
+      bookmarks.addEventListener('change',()=>{const id=bookmarks.value;if(id.startsWith('pos:')){if(authorized())jumpToBookmark(id.slice(4));return;}const i=privateChapters.findIndex(c=>c[0]===id);if(i>=0&&authorized())open(i,true);});
       const bookmark=h('button',{type:'button',class:'ws-btn ws-btn-sm','aria-pressed':'false',onclick:()=>{
         if(!authorized()||!privateData)return;
         const id=privateChapters[selected][0];
@@ -334,9 +348,11 @@ window.WSLibrary=(()=>{
       function updateBookmarks(){
         const marked=prefs.marks.includes(privateChapters[selected][0]);
         bookmark.disabled=!privateData;bookmark.textContent=marked?'Remove bookmark':'Bookmark chapter';bookmark.setAttribute('aria-pressed',String(marked));
-        bookmarks.replaceChildren(h('option',{value:''},prefs.marks.length?'Jump to bookmark ('+prefs.marks.length+')':'No bookmarked chapters'),
-          ...privateChapters.filter(c=>prefs.marks.includes(c[0])).map(c=>h('option',{value:c[0]},c[1])));
-        bookmarks.disabled=!privateData||!prefs.marks.length;
+        const n=prefs.marks.length+prefs.bm.length;
+        bookmarks.replaceChildren(h('option',{value:''},n?'Jump to bookmark ('+n+')':'No bookmarks yet'),
+          ...privateChapters.filter(c=>prefs.marks.includes(c[0])).map(c=>h('option',{value:c[0]},c[1])),
+          ...(privateData?prefs.bm.map(x=>h('option',{value:'pos:'+x.id},'🔖 '+bmLabel(x))):[]));
+        bookmarks.disabled=!privateData||!n;
         bookmarks.value='';
       }
       let sourceIndex=[],sourceTopics=[],indexedBook=null;
@@ -448,7 +464,9 @@ window.WSLibrary=(()=>{
       function applyDisplay(){
         article.classList.remove('v2-t-light','v2-t-sepia','v2-t-dark');article.classList.add('v2-t-'+prefs.theme);
         article.dataset.spacing=prefs.spacing;article.dataset.width=prefs.width;
-        shell.dataset.width=prefs.width;
+        shell.dataset.width=prefs.width;shell.dataset.theme=prefs.theme;
+        if(typeof displayBox!=='undefined')displayBox.querySelectorAll('select').forEach(sel=>{const k={'Page colour':'theme','Text width':'width','Line spacing':'spacing'}[sel.getAttribute('aria-label')];if(k)sel.value=prefs[k];});
+        if(typeof kSync==='function')kSync();
       }
       const displayChoice=(name,label,options)=>{
         const sel=h('select',{class:'v2-native-picker v2-display-select','aria-label':label});
@@ -466,7 +484,7 @@ window.WSLibrary=(()=>{
       document.addEventListener('click',onDocClick);
 
       /* ---- Where to jump after a chapter is drawn ---- */
-      let pendingJump=null;
+      let pendingJump=null,lastOpenAt=-1e9,userScrolled=false;
       let visionJump=params?.atlas===true?{chapter:params.chapter,page:params.page,term:params.term}:null;
       const blockEl=(pi,bi)=>article.querySelector('[data-p="'+pi+'"][data-b="'+bi+'"]');
       function flash(el){if(!el)return;el.classList.remove('v2-flash');void el.offsetWidth;el.classList.add('v2-flash');setTimeout(()=>el.classList.remove('v2-flash'),2200);}
@@ -694,8 +712,10 @@ window.WSLibrary=(()=>{
         }
         const rect=article.getBoundingClientRect();
         // Keep clear of the mobile bottom navigation and sticky progress bar.
-        const usable=Math.max(1,window.innerHeight-(window.matchMedia('(max-width:760px)').matches?85:12));
-        const top=Math.max(0,progress.getBoundingClientRect().bottom+8);
+        // In full screen the progress bar and bottom navigation are hidden; only the small footer remains.
+        const focusOn=shell.classList.contains('v2-reader-focus');
+        const usable=Math.max(1,window.innerHeight-(focusOn?32:window.matchMedia('(max-width:760px)').matches?85:12));
+        const top=focusOn?8:Math.max(0,progress.getBoundingClientRect().bottom+8);
         const travel=rect.height-Math.max(1,usable-top);
         const fraction=rect.top>=usable?0:travel<=0?(rect.bottom<=usable?1:0):clamp01((top-rect.top)/travel);
         const p=readingProgress(privateData.chapters.map(c=>c.pages.length),selected,fraction);
@@ -703,6 +723,12 @@ window.WSLibrary=(()=>{
         bookValue.textContent=p.book+'% · '+(100-p.book)+'% left';
         chapterValue.textContent=p.chapter+'% · '+(100-p.chapter)+'% left';
         bookBar.value=p.book;chapterBar.value=p.chapter;
+        kFoot.textContent=privateChapters[selected][1]+' · '+p.book+'% of book · '+p.chapter+'% of chapter';
+        // Continuous reading: at the end of a chapter the next one follows on.
+        if(prefs.cont&&fraction>=1&&rect.bottom<=usable+2&&selected<privateChapters.length-1&&performance.now()-lastOpenAt>900&&userScrolled){
+          userScrolled=false;open(selected+1,false);
+          if(shell.classList.contains('v2-reader-focus'))shell.scrollTop=0;else article.scrollIntoView({block:'start'});
+        }
         savePosition();
       }
       progress.addEventListener('readingprogress',updateProgress);
@@ -747,6 +773,7 @@ window.WSLibrary=(()=>{
       }
       function open(i,scroll){
         if(!authorized())return;
+        lastOpenAt=performance.now();
         selected=Math.max(0,Math.min(privateChapters.length-1,i));
         if(privateData){prefs.last=privateChapters[selected][0];saveReaderPrefs(ownerId,prefs);}
         updateBookmarks();topicPicker.disabled=indexButton.disabled=!privateData;
@@ -841,6 +868,73 @@ window.WSLibrary=(()=>{
       const troubleshooting=h('details',{class:'v2-drive-fallback v2-reader-troubleshoot'},h('summary',null,'Troubleshooting and alternative access'),
           h('details',{class:'v2-drive-fallback',ontoggle:e=>{if(e.currentTarget.open&&!cloudReady)initCloud();}},h('summary',null,'Alternative Google Drive connection'),cloudPanel),
           h('details',{class:'v2-drive-fallback',ontoggle:e=>{if(e.currentTarget.open)restoreHandle();}},h('summary',null,'Local file fallback'),h('div',{class:'v2-native-tools'},file,download,load,remember,reopen,forget,status)));
+      /* ---- Full-screen (e-reader) chrome ---- */
+      const kIcon=(label,txt,fn)=>h('button',{type:'button',class:'v2-k-btn','aria-label':label,title:label,onclick:fn},txt);
+      const kToast=h('div',{class:'v2-k-toast',role:'status','aria-live':'polite',hidden:true});
+      let kToastTimer=0;
+      const toast=t=>{kToast.textContent=t;kToast.hidden=false;clearTimeout(kToastTimer);kToastTimer=setTimeout(()=>{kToast.hidden=true;},1800);};
+      const topBlock=()=>{
+        const top=shell.classList.contains('v2-reader-focus')?8:Math.max(0,progress.getBoundingClientRect().bottom+8);
+        return [...article.querySelectorAll('[data-p]')].find(x=>x.getBoundingClientRect().bottom>top+4)||null;
+      };
+      function addPositionBookmark(){
+        if(!privateData||!authorized())return;
+        const el=topBlock();if(!el)return;
+        const bm={id:hlId(),ch:privateChapters[selected][0],p:Number(el.dataset.p),b:Number(el.dataset.b),at:Date.now()};
+        const same=prefs.bm.find(x=>x.ch===bm.ch&&x.p===bm.p&&x.b===bm.b);
+        if(same){toast('Already bookmarked here');return;}
+        prefs.bm=[bm,...prefs.bm].slice(0,300);saveReaderPrefs(ownerId,prefs);updateBookmarks();renderKBookmarks();
+        const page=privateData.chapters[selected].pages[bm.p];
+        toast('Bookmark added · page '+(page?page.page:bm.p+1));
+      }
+      const bmLabel=x=>{const ci=privateChapters.findIndex(c=>c[0]===x.ch);const pg=privateData&&privateData.chapters[ci]&&privateData.chapters[ci].pages[x.p];
+        return (ci>=0?privateChapters[ci][1]:x.ch)+' · page '+(pg?pg.page:x.p+1);};
+      function jumpToBookmark(id){
+        const x=prefs.bm.find(y=>y.id===id);if(!x||!privateData)return;
+        const ci=privateChapters.findIndex(c=>c[0]===x.ch);if(ci<0)return;
+        pendingJump={p:x.p,b:x.b,align:'start',flash:true};open(ci,false);kPanel.hidden=true;
+      }
+      const kBookmarks=h('div',{class:'v2-k-bms'});
+      function renderKBookmarks(){
+        kBookmarks.replaceChildren(...(prefs.bm.length?prefs.bm.map(x=>h('div',{class:'v2-k-bm'},
+          h('button',{type:'button',class:'v2-lib-link',onclick:()=>jumpToBookmark(x.id)},bmLabel(x)),
+          h('button',{type:'button',class:'v2-k-del','aria-label':'Remove bookmark',onclick:()=>{prefs.bm=prefs.bm.filter(y=>y.id!==x.id);saveReaderPrefs(ownerId,prefs);updateBookmarks();renderKBookmarks();}},'✕'))):[h('p',{class:'ws-note'},'No bookmarks yet. Tap 🔖 to bookmark where you are.')]));
+      }
+      const kSeg=(opts,key,after)=>h('div',{class:'v2-k-seg'},...opts.map(([v,t])=>h('button',{type:'button',dataset:{k:key,v},onclick:()=>{if(!authorized())return;prefs[key]=v;saveReaderPrefs(ownerId,prefs);applyDisplay();refreshReadingProgress();if(after)after();}},t)));
+      const kCont=h('input',{type:'checkbox'});
+      kCont.addEventListener('change',()=>{prefs.cont=kCont.checked;saveReaderPrefs(ownerId,prefs);});
+      const kChapter=h('select',{class:'v2-native-picker','aria-label':'Go to chapter'});
+      kChapter.addEventListener('change',()=>{const i=Number(kChapter.value);if(Number.isInteger(i)&&i>=0){open(i,false);shell.scrollTop=0;kPanel.hidden=true;}});
+      const kPanel=h('div',{class:'v2-k-panel',role:'dialog','aria-label':'Reading settings',hidden:true},
+        h('div',{class:'v2-k-row'},h('span',null,'Page'),kSeg([['light','☀ Day'],['sepia','Sepia'],['dark','☾ Night']],'theme')),
+        h('div',{class:'v2-k-row'},h('span',null,'Text size'),h('div',{class:'v2-k-seg'},h('button',{type:'button',onclick:()=>resize(-1)},'A−'),h('button',{type:'button',onclick:()=>resize(1)},'A+'))),
+        h('div',{class:'v2-k-row'},h('span',null,'Spacing'),kSeg([['normal','Normal'],['relaxed','Relaxed'],['loose','Loose']],'spacing')),
+        h('label',{class:'v2-k-row v2-k-check'},kCont,h('span',null,'Continuous reading — keep scrolling into the next chapter')),
+        h('div',{class:'v2-k-row'},h('span',null,'Chapter'),kChapter),
+        h('div',{class:'v2-k-sub'},'Bookmarks'),kBookmarks);
+      const kTheme=kIcon('Day or night','☾',()=>{if(!authorized())return;prefs.theme=prefs.theme==='dark'?'light':'dark';saveReaderPrefs(ownerId,prefs);applyDisplay();});
+      const kTop=h('div',{class:'v2-k-top'},
+        kIcon('Add a bookmark here','🔖',addPositionBookmark),kTheme,
+        kIcon('Reading settings','⚙',()=>{kPanel.hidden=!kPanel.hidden;if(!kPanel.hidden){renderKBookmarks();kChapter.replaceChildren(...privateChapters.map((c,i)=>h('option',{value:String(i)},c[1])));kChapter.value=String(selected);}}),
+        kIcon('Exit full screen','✕',()=>setFocus(false)));
+      const kFoot=h('div',{class:'v2-k-foot','aria-live':'off'});
+      function kSync(){
+        kTheme.textContent=prefs.theme==='dark'?'☀':'☾';kCont.checked=prefs.cont;
+        kPanel.querySelectorAll('[data-k]').forEach(b=>b.setAttribute('aria-pressed',String(prefs[b.dataset.k]===b.dataset.v)));
+      }
+      // Only a downward scroll by the reader (wheel, swipe up or scroll) may carry on into the next chapter,
+      // including a further swipe once the end of a chapter is already reached.
+      let lastTouchY=null,lastScrollY=0;
+      const markScrolled=e=>{
+        let down=false;
+        if(e.type==='wheel')down=e.deltaY>0;
+        else if(e.type==='touchstart'){lastTouchY=e.touches[0]?e.touches[0].clientY:null;return;}
+        else if(e.type==='touchmove'){const y=e.touches[0]?e.touches[0].clientY:null;down=lastTouchY!=null&&y!=null&&y<lastTouchY-4;if(y!=null)lastTouchY=y;}
+        else{const y=shell.classList.contains('v2-reader-focus')?shell.scrollTop:window.scrollY;down=y>lastScrollY;lastScrollY=y;}
+        if(down){userScrolled=true;refreshReadingProgress();}
+      };
+      ['wheel','touchstart','touchmove','scroll'].forEach(t=>window.addEventListener(t,markScrolled,{passive:true,capture:true}));
+      shell.addEventListener('click',e=>{if(!kPanel.hidden&&!kPanel.contains(e.target)&&!kTop.contains(e.target))kPanel.hidden=true;});
       shell.append(
           h('div',{class:'v2-native-toolbar'},h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:showList},I('back'),'All books'),title,
             h('div',{class:'v2-native-actions'},focus,bookmark,figuresButton,displayBox,smaller,larger)),
@@ -855,7 +949,7 @@ window.WSLibrary=(()=>{
             h('div',{class:'v2-native-content'},article,
               h('div',{class:'v2-lib-bar'},prev,label,next),
               h('footer',{class:'v2-native-footer'},'Historical reference · 2001 · verify current clinical guidance. ',h('a',{href:privateRef.url,target:'_blank',rel:'noopener noreferrer'},'Original PDF')))),
-          imageDialog,noteDialog,galleryDialog,hlBar);
+          imageDialog,noteDialog,galleryDialog,hlBar,kTop,kPanel,kFoot,kToast);
       root.replaceChildren(shell);
       status.textContent=privateData?'Book ready · private browser session':'Select the downloaded book to begin.';
       renderHighlights();open(selected,false);jumpFromVision();
