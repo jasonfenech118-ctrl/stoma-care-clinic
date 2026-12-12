@@ -64,14 +64,46 @@ window.WSLibrary=(()=>{
       tx.oncomplete=()=>resolve(req.result);tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);
     });}finally{db.close();}
   }
+
+  // Presentation-only OCR repair. Preserve original letters and raw highlight offsets.
+  // Only repair known words/phrases; do not guess missing letters or change clinical wording.
+  const readerWords='treated preferred rectal cancer particularly surface formation temporary permanent colostomy ileostomy urostomy peristomal mucocutaneous abdominal abdominoperineal radiotherapy resection anterior posterior anorectal peritonitis diverticular penetrating congenital indication indications intestinal urinary surgical specialist dermatitis folliculitis irritation inflammation separation complications prolapse retraction ischaemia necrosis stenosis fistula herniation hernia appliance adhesive management treatment patients patient disease diseases diagnosis clinical assessment infection infections epithelial epidermis granulation ulceration excoriation erythema dermatitis candidiasis psoriasis carcinoma chemotherapy nutritional appropriate surrounding therefore however because associated following usually sometimes occasionally particularly children elderly previous subsequent different difficult normal abnormal bowel faecal function functioning procedure procedures necessary prevention protective protection preferred performed present pressure problems problems related severe chronic acute primarily secondary generally specific significant important considerable considerable approximately skin disorders reconstruction continence incontinence defaecation proctectomy Hirschsprung'.split(' ');
+  const readerWordPattern=new RegExp('\\b(?:'+[...new Set(readerWords)].sort((a,b)=>b.length-a.length).map(w=>w.split('').join('[ \\t]*')).join('|')+')\\b','gi');
+  const joinedPhrases=/\b(rectalcancer|rectal[ \t]+cancer|peristomalskin|stomatype|endcolostomy|loopcolostomy|endileostomy|loopileostomy|smallbowel|largebowel|skinbreakdown|hairremoval|faecalperitonitis|bowelresection|stomaformation|stomaappliance)\b/gi;
+  const joinedSplits={rectalcancer:6,peristomalskin:10,stomatype:5,endcolostomy:3,loopcolostomy:4,endileostomy:3,loopileostomy:4,smallbowel:5,largebowel:5,skinbreakdown:4,hairremoval:4,faecalperitonitis:6,bowelresection:5,stomaformation:5,stomaappliance:5};
+  function readerText(raw){
+    const remove=new Set(),insert=new Set();
+    for(const m of raw.matchAll(readerWordPattern)){
+      const t=m[0];if(!/[ \t]/.test(t))continue;
+      // Do not collapse a normal two-word phrase just because it forms a dictionary word.
+      if(t.split(/[ \t]+/).length<3&&t.length<8)continue;
+      for(let i=0;i<t.length;i++)if(/[ \t]/.test(t[i]))remove.add(m.index+i);
+    }
+    let text='',map=[];
+    for(let i=0;i<raw.length;i++){
+      if(remove.has(i))continue;
+      map.push(i);text+=raw[i];
+    }
+    for(const m of text.matchAll(joinedPhrases)){const n=joinedSplits[m[0].toLowerCase()];if(n)insert.add(m.index+n);}
+    let cleaned='',offsets=[];
+    for(let i=0;i<text.length;i++){if(insert.has(i)){cleaned+=' ';offsets.push(map[i]);}cleaned+=text[i];offsets.push(map[i]);}
+    offsets.push(raw.length);
+    return {text:cleaned,offsets};
+  }
+  function displayOffset(offsets,n){let lo=0,hi=offsets.length-1;while(lo<hi){const mid=(lo+hi)>>1;if(offsets[mid]<n)lo=mid+1;else hi=mid;}return lo;}
+  const resumeSessionKey='sr2027-atlas-tab-resume';
+  function tabResume(id){try{const x=JSON.parse(sessionStorage.getItem(resumeSessionKey)||'null');return x?.owner===id?x:null;}catch(_){return null;}}
+  function storeTabResume(id,prefs,full){try{sessionStorage.setItem(resumeSessionKey,JSON.stringify({owner:id,pos:prefs.pos,full:!!full,brightness:prefs.brightness}));}catch(_){}}
   // Split a paragraph into runs so search matches (<mark>) and the owner's
   // highlights (<span class="v2-hl">) can overlap without changing the text.
   function textRuns(h,tag,attrs,value,q,hls){
+    const clean=readerText(value);value=clean.text;
+    hls=(hls||[]).map(x=>({...x,s:displayOffset(clean.offsets,x.s),e:displayOffset(clean.offsets,x.e)})).filter(x=>x.e>x.s);
     const cuts=new Set([0,value.length]),found=[];
     if(q){const low=value.toLowerCase();let at=0,pos;while((pos=low.indexOf(q,at))!==-1){found.push([pos,pos+q.length]);cuts.add(pos);cuts.add(pos+q.length);at=pos+q.length;}}
     const ranges=(hls||[]).filter(x=>x.s<value.length).map(x=>({id:x.id,note:x.note,s:x.s,e:Math.min(x.e,value.length)}));
     for(const r of ranges){cuts.add(r.s);cuts.add(r.e);}
-    const pts=[...cuts].sort((a,b)=>a-b),el=h(tag,attrs);
+    const pts=[...cuts].sort((a,b)=>a-b),el=h(tag,attrs);el._readerOffsets=clean.offsets;
     for(let i=0;i<pts.length-1;i++){
       const a=pts[i],b=pts[i+1];if(a===b)continue;
       let node=document.createTextNode(value.slice(a,b));
@@ -89,13 +121,13 @@ window.WSLibrary=(()=>{
     if(!data||!q)return {out,total};
     data.chapters.forEach((c,ci)=>c.pages.forEach((p,pi)=>p.blocks.forEach((b,bi)=>{
       if(typeof b.text!=='string')return;
-      const low=b.text.toLowerCase();let at=0,pos,k=0;
+      const visible=readerText(b.text).text,low=visible.toLowerCase();let at=0,pos,k=0;
       while((pos=low.indexOf(q,at))!==-1){
         total++;
         if(out.length<limit){
-          const start=Math.max(0,Math.max(b.text.lastIndexOf('. ',pos)+2,pos-90));
-          let end=b.text.indexOf('. ',pos+q.length);end=end<0?b.text.length:Math.min(end+1,pos+q.length+140);
-          out.push({ci,pi,bi,k,page:p.page,before:(start>0?'…':'')+b.text.slice(start,pos),match:b.text.slice(pos,pos+q.length),after:b.text.slice(pos+q.length,end)+(end<b.text.length?'…':'')});
+          const start=Math.max(0,Math.max(visible.lastIndexOf('. ',pos)+2,pos-90));
+          let end=visible.indexOf('. ',pos+q.length);end=end<0?visible.length:Math.min(end+1,pos+q.length+140);
+          out.push({ci,pi,bi,k,page:p.page,before:(start>0?'…':'')+visible.slice(start,pos),match:visible.slice(pos,pos+q.length),after:visible.slice(pos+q.length,end)+(end<visible.length?'…':'')});
         }
         k++;at=pos+q.length;
       }
@@ -113,7 +145,7 @@ window.WSLibrary=(()=>{
     return figs;
   }
   let r2Request=null;
-  function wipe(){privateData=null;privateEpoch++;readerPrefs=null;if(r2Request)r2Request.abort();r2Request=null;for(const close of readerCleanups){try{close();}catch(_){}}readerCleanups.clear();if(window.StomaDriveReader)StomaDriveReader.wipe();}
+  function wipe(){try{sessionStorage.removeItem(resumeSessionKey);}catch(_){}privateData=null;privateEpoch++;readerPrefs=null;if(r2Request)r2Request.abort();r2Request=null;for(const close of readerCleanups){try{close();}catch(_){}}readerCleanups.clear();if(window.StomaDriveReader)StomaDriveReader.wipe();}
   function r2Endpoint(){
     const raw=window.StomaR2Config&&window.StomaR2Config.endpoint;
     if(!raw)return null;
@@ -149,6 +181,7 @@ window.WSLibrary=(()=>{
       marks:Array.isArray(v.marks)?[...new Set(v.marks.filter(x=>ids.includes(x)))]:[],
       font:Number.isInteger(v.font)?Math.max(-3,Math.min(7,v.font)):0,
       theme:oneOf(v.theme,['light','sepia','dark'],'light'),
+      brightness:Number.isFinite(v.brightness)?Math.max(20,Math.min(100,Math.round(v.brightness))):100,
       spacing:oneOf(v.spacing,['normal','relaxed','loose'],'normal'),
       // Settings saved before Full width existed move once from the old Medium default to Full.
       width:v.wv===2?oneOf(v.width,['narrow','medium','wide','full'],'full'):(v.width==='medium'?'full':oneOf(v.width,['narrow','medium','wide','full'],'full')),wv:2,
@@ -164,6 +197,7 @@ window.WSLibrary=(()=>{
     if(readerPrefs&&readerPrefs.id===id)return readerPrefs.value;
     let value=normalizePrefs(null);
     try{const saved=JSON.parse(localStorage.getItem(readerKey(id))||'null');if(saved&&saved.remember===true)value=normalizePrefs(saved);}catch(_){}
+    const tab=tabResume(id);if(tab){const n=normalizePrefs({pos:tab.pos,brightness:tab.brightness});if(n.pos)value.pos=n.pos;value.brightness=n.brightness;}
     readerPrefs={id,value};return value;
   }
   function saveReaderPrefs(id,value){
@@ -284,6 +318,7 @@ window.WSLibrary=(()=>{
       if(closePrivate)closePrivate();
       const ownerId=String(ctx.user().id||'');
       const prefs=getReaderPrefs(ownerId);
+      let resumePending=resume===true;
       let selected=Math.max(0,privateChapters.findIndex(c=>c[0]===prefs.last)),fontOffset=prefs.font,busy=false,storedHandle=null;
       let closed=false;
       const epoch=privateEpoch,authorized=()=>!closed&&privateVisible()&&epoch===privateEpoch&&String(ctx.user().id||'')===ownerId;
@@ -308,6 +343,7 @@ window.WSLibrary=(()=>{
           if(!on&&document.fullscreenElement)document.exitFullscreen().catch(()=>{});
         }catch(_){}
         if(on){shell.scrollTop=0;shell.classList.remove('v2-k-hide');}
+        if(authorized())storeTabResume(ownerId,prefs,on);
         if(shell.isConnected&&!on)focus.focus({preventScroll:true});refreshReadingProgress();
       }
       // Leaving the browser's own full screen (back gesture, a stray key) keeps the reader in full screen; only ✕ (or Esc) closes it.
@@ -474,6 +510,7 @@ window.WSLibrary=(()=>{
         article.classList.remove('v2-t-light','v2-t-sepia','v2-t-dark');article.classList.add('v2-t-'+prefs.theme);
         article.dataset.spacing=prefs.spacing;article.dataset.width=prefs.width;
         shell.dataset.width=prefs.width;shell.dataset.theme=prefs.theme;shell.dataset.flow=prefs.flow;
+        shell.style.setProperty('--reader-dim',String((100-prefs.brightness)/100));
         if(typeof displayBox!=='undefined')displayBox.querySelectorAll('select').forEach(sel=>{const k={'Page colour':'theme','Text width':'width','Line spacing':'spacing'}[sel.getAttribute('aria-label')];if(k)sel.value=prefs[k];});
         if(typeof kSync==='function')kSync();
       }
@@ -527,7 +564,7 @@ window.WSLibrary=(()=>{
         if(!nat(pos.p)||!nat(pos.b)||!privateData.chapters[selected]?.pages[pos.p]?.blocks[pos.b])return;
         if(prefs.pos&&prefs.pos.ch===pos.ch&&prefs.pos.p===pos.p&&prefs.pos.b===pos.b)return;
         prefs.pos=pos;if(posKey(pos)>posKey(prefs.far))prefs.far=pos;
-        saveReaderPrefs(ownerId,prefs);syncResume();
+        saveReaderPrefs(ownerId,prefs);storeTabResume(ownerId,prefs,focusOn);syncResume();
       }
 
       /* ---- Highlights and the owner's notes ---- */
@@ -548,6 +585,8 @@ window.WSLibrary=(()=>{
         const text=startBlock.textContent;
         while(s<e&&/\s/.test(text[s]))s++;while(e>s&&/\s/.test(text[e-1]))e--;
         if(e<=s)return null;
+        const offsets=startBlock._readerOffsets;if(offsets){s=offsets[s];e=offsets[e];}
+        if(!nat(s)||!nat(e)||e<=s)return null;
         return {p:Number(startBlock.dataset.p),b:Number(startBlock.dataset.b),s,e,rect:r.getBoundingClientRect()};
       }
       function showHlBar(){
@@ -698,7 +737,9 @@ window.WSLibrary=(()=>{
           catch(_){copyNote.textContent='Could not remove the copy. Clear this site’s browser data.';}
         }
       });
-      const onExit=()=>{document.removeEventListener('click',onDocClick);document.removeEventListener('selectionchange',onSelection);document.removeEventListener('keydown',onKey);savePosition();hlBar.hidden=true;if(noteDialog.open)noteDialog.close();if(galleryDialog.open)galleryDialog.close();lastBlob=null;};
+      const onReaderPageHide=()=>{if(authorized()&&root.isConnected){savePosition();storeTabResume(ownerId,prefs,shell.classList.contains('v2-reader-focus'));}};
+      window.addEventListener('pagehide',onReaderPageHide);
+      const onExit=()=>{window.removeEventListener('pagehide',onReaderPageHide);document.removeEventListener('click',onDocClick);document.removeEventListener('selectionchange',onSelection);document.removeEventListener('keydown',onKey);savePosition();hlBar.hidden=true;if(noteDialog.open)noteDialog.close();if(galleryDialog.open)galleryDialog.close();lastBlob=null;};
       const oldCloseReader=closePrivate;readerCleanups.delete(oldCloseReader);
       closePrivate=()=>{onExit();oldCloseReader();};
       readerCleanups.add(closePrivate);
@@ -848,7 +889,7 @@ window.WSLibrary=(()=>{
           // Resume at the paragraph where reading stopped.
           const pos=prefs.pos,ci=pos?privateChapters.findIndex(c=>c[0]===pos.ch):-1;
           if(ci>=0&&d.chapters[ci].pages[pos.p]&&d.chapters[ci].pages[pos.p].blocks[pos.b]){selected=ci;pendingJump={p:pos.p,b:pos.b,align:'start',flash:false};status.textContent='Book ready · resumed where you stopped';}
-          renderHighlights();open(selected,false);jumpFromVision();return true;
+          renderHighlights();open(selected,false);jumpFromVision();if(resumePending&&authorized()&&root.isConnected)resumeReading();return true;
         }catch(e){if(authorized())status.textContent=e.message||'Could not open reading copy.';return false;}
         finally{busy=false;load.disabled=remember.disabled=reopen.disabled=false;file.value='';}
       }
@@ -968,7 +1009,11 @@ window.WSLibrary=(()=>{
       const kSeg=(opts,key,after)=>h('div',{class:'v2-k-seg'},...opts.map(([v,t])=>h('button',{type:'button',dataset:{k:key,v},onclick:()=>{if(!authorized())return;prefs[key]=v;saveReaderPrefs(ownerId,prefs);applyDisplay();refreshReadingProgress();if(after)after();}},t)));
       const kChapter=h('select',{class:'v2-native-picker','aria-label':'Go to chapter'});
       kChapter.addEventListener('change',()=>{const i=Number(kChapter.value);if(Number.isInteger(i)&&i>=0){open(i,false);shell.scrollTop=0;kPanel.hidden=true;}});
+      const brightnessValue=h('span',null,prefs.brightness+'%');
+      const brightnessInput=h('input',{type:'range',min:20,max:100,step:5,value:prefs.brightness,'aria-label':'Reading brightness'});
+      brightnessInput.addEventListener('input',()=>{if(!authorized())return;prefs.brightness=Number(brightnessInput.value);saveReaderPrefs(ownerId,prefs);storeTabResume(ownerId,prefs,shell.classList.contains('v2-reader-focus'));applyDisplay();});
       const kPanel=h('div',{class:'v2-k-panel',role:'dialog','aria-label':'Reading settings',hidden:true},
+        h('div',{class:'v2-k-row v2-k-stack'},h('div',{class:'v2-k-bright-label'},h('span',null,'Brightness'),brightnessValue),brightnessInput),
         h('div',{class:'v2-k-row'},h('span',null,'Page'),kSeg([['light','☀ Day'],['sepia','Sepia'],['dark','☾ Night']],'theme')),
         h('div',{class:'v2-k-row'},h('span',null,'Text size'),h('div',{class:'v2-k-seg'},h('button',{type:'button',onclick:()=>resize(-1)},'A−'),h('button',{type:'button',onclick:()=>resize(1)},'A+'))),
         h('div',{class:'v2-k-row'},h('span',null,'Spacing'),kSeg([['normal','Normal'],['relaxed','Relaxed'],['loose','Loose']],'spacing')),
@@ -979,6 +1024,7 @@ window.WSLibrary=(()=>{
       const kTheme=kIcon('Day or night','☾',()=>{if(!authorized())return;prefs.theme=prefs.theme==='dark'?'light':'dark';saveReaderPrefs(ownerId,prefs);applyDisplay();});
       const kTop=h('div',{class:'v2-k-top'},
         kIcon('Add a bookmark here','🔖',addPositionBookmark),kTheme,
+        kIcon('Reading brightness','☀',()=>{kPanel.hidden=false;brightnessInput.focus({preventScroll:true});}),
         kIcon('Reading settings','⚙',()=>{kPanel.hidden=!kPanel.hidden;if(!kPanel.hidden){renderKBookmarks();kChapter.replaceChildren(...privateChapters.map((c,i)=>h('option',{value:String(i)},c[1])));kChapter.value=String(selected);}}),
         kIcon('Exit full screen','✕',()=>setFocus(false)));
       const kFoot=h('div',{class:'v2-k-foot','aria-live':'off'});
@@ -992,11 +1038,12 @@ window.WSLibrary=(()=>{
       }
       function resumeReading(){
         if(!privateData||!authorized())return;
-        const x=savedReadingPosition();
+        const x=savedReadingPosition();resumePending=false;
         search.value='';topicPicker.value='';
-        if(x){pendingJump={p:x.p,b:x.b,align:'start',flash:true};open(x.ci,false);}
-        else open(selected,true);
-        kPanel.hidden=true;
+        if(!shell.classList.contains('v2-reader-focus'))setFocus(true);
+        if(x){pendingJump={p:x.p,b:x.b,align:'start',flash:false};open(x.ci,false);}
+        else {open(selected,false);shell.scrollTop=0;}
+        kPanel.hidden=true;storeTabResume(ownerId,prefs,true);
       }
       const resumeBtn=h('button',{type:'button',class:'ws-btn ws-btn-sm ws-btn-primary v2-resume-btn',onclick:resumeReading},'Continue reading');
       const kResume=h('button',{type:'button',class:'v2-k-resume',hidden:true,onclick:resumeReading},'Continue reading');
@@ -1008,6 +1055,7 @@ window.WSLibrary=(()=>{
       }
       function kSync(){
         kTheme.textContent=prefs.theme==='dark'?'☀':'☾';
+        brightnessInput.value=String(prefs.brightness);brightnessValue.textContent=prefs.brightness+'%';
         kPanel.querySelectorAll('[data-k]').forEach(b=>b.setAttribute('aria-pressed',String(prefs[b.dataset.k]===b.dataset.v)));
       }
       // Only a downward scroll by the reader (wheel, swipe up or scroll) may carry on into the next chapter,
@@ -1071,7 +1119,7 @@ window.WSLibrary=(()=>{
       root.replaceChildren(shell);
       status.textContent=privateData?'Book ready · private browser session':'Select the downloaded book to begin.';
       renderHighlights();open(selected,false);jumpFromVision();syncResume();
-      if(resume===true&&privateData&&!params?.atlas)requestAnimationFrame(()=>{if(authorized()&&root.isConnected)resumeReading();});
+      if(resumePending&&privateData&&!params?.atlas)requestAnimationFrame(()=>{if(authorized()&&root.isConnected)resumeReading();});
       (async()=>{
         let kept=null;
         try{if(window.indexedDB)kept=await copyStore('get',copyKey);}catch(_){}
@@ -1091,6 +1139,7 @@ window.WSLibrary=(()=>{
     }
     function showList(){
       if(closePrivate){closePrivate();closePrivate=null;}
+      if(privateVisible()){const id=String(ctx.user().id||'');storeTabResume(id,getReaderPrefs(id),false);}
       if(!list.length){
         const privateSection=privateShelf();
         if(privateSection){root.replaceChildren(privateSection);return;}
@@ -1176,7 +1225,7 @@ window.WSLibrary=(()=>{
       open(start,find||null);
     }
     const pre=params&&params.book?list.find(b=>b.id===params.book):null;
-    if(params?.atlas===true&&privateVisible())showPrivate();else if(pre)showBook(pre,params.ch);else showList();
+    if(params?.atlas===true&&privateVisible())showPrivate();else if(pre)showBook(pre,params.ch);else if(privateVisible()&&tabResume(String(ctx.user().id||''))?.full===true)showPrivate(true);else showList();
     return {el:root};
   }
 
