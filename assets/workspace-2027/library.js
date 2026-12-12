@@ -29,6 +29,9 @@ window.WSLibrary=(()=>{
   // Private book content is imported from a local file and held in memory only.
   let privateData=null,privateEpoch=0,readerPrefs=null;
   const readerCleanups=new Set();
+  // Bookmark colours (the dot is used where colour cannot be styled, e.g. in a drop-down list).
+  const BM_COLORS=[['yellow','Yellow'],['red','Red'],['green','Green'],['blue','Blue'],['purple','Purple']];
+  const BM_DOT={yellow:'🟨',red:'🟥',green:'🟩',blue:'🟦',purple:'🟪'};
   // Deliberately fixed destination; no user-controlled API URL.
   const VISION_ENDPOINT='https://stoma-vision-ai.jasonfenech118.workers.dev/analyse';
 
@@ -150,7 +153,9 @@ window.WSLibrary=(()=>{
       // Settings saved before Full width existed move once from the old Medium default to Full.
       width:v.wv===2?oneOf(v.width,['narrow','medium','wide','full'],'full'):(v.width==='medium'?'full':oneOf(v.width,['narrow','medium','wide','full'],'full')),wv:2,
       bm:(Array.isArray(v.bm)?v.bm:[]).filter(x=>x&&typeof x.id==='string'&&/^[a-z0-9]{4,24}$/.test(x.id)&&ids.includes(x.ch)&&nat(x.p)&&nat(x.b))
-        .slice(0,300).map(x=>({id:x.id,ch:x.ch,p:x.p,b:x.b,at:Number.isFinite(x.at)?Number(x.at):0})),
+        .slice(0,300).map(x=>({id:x.id,ch:x.ch,p:x.p,b:x.b,at:Number.isFinite(x.at)?Number(x.at):0,
+          color:oneOf(x.color,['yellow','red','green','blue','purple'],'yellow'),note:typeof x.note==='string'?x.note.slice(0,500):''})),
+      far:v.far&&ids.includes(v.far.ch)&&nat(v.far.p)&&nat(v.far.b)?{ch:v.far.ch,p:v.far.p,b:v.far.b}:null,
       // Full-screen page turning: 'pages' (swipe/tap, like an e-reader), 'chapter' (scroll one chapter) or 'book' (scroll on through the book).
       flow:['pages','chapter','book'].includes(v.flow)?v.flow:(v.cont===false?'chapter':'pages'),
       pos,hl};
@@ -305,7 +310,7 @@ window.WSLibrary=(()=>{
       // Leaving the browser's own full screen (back gesture, a stray key) keeps the reader in full screen; only ✕ (or Esc) closes it.
       const onFsChange=()=>{refreshReadingProgress();};
       document.addEventListener('fullscreenchange',onFsChange);
-      shell.addEventListener('keydown',e=>{if(e.key==='Escape'&&shell.classList.contains('v2-reader-focus')&&!imageDialog.open){e.preventDefault();setFocus(false);}});
+      shell.addEventListener('keydown',e=>{if(e.key==='Escape'&&shell.classList.contains('v2-reader-focus')&&!document.querySelector('dialog[open]')){e.preventDefault();setFocus(false);}});
       const imageDialog=h('dialog',{class:'v2-image-dialog','aria-label':'Enlarged source image'});
       const zoomImage=h('img',{alt:''});
       const zoomStage=h('div',{class:'v2-image-stage'},zoomImage);
@@ -352,7 +357,7 @@ window.WSLibrary=(()=>{
         const n=prefs.marks.length+prefs.bm.length;
         bookmarks.replaceChildren(h('option',{value:''},n?'Jump to bookmark ('+n+')':'No bookmarks yet'),
           ...privateChapters.filter(c=>prefs.marks.includes(c[0])).map(c=>h('option',{value:c[0]},c[1])),
-          ...(privateData?prefs.bm.map(x=>h('option',{value:'pos:'+x.id},'🔖 '+bmLabel(x))):[]));
+          ...(privateData?prefs.bm.map(x=>h('option',{value:'pos:'+x.id},(BM_DOT[x.color]||'🔖')+' '+(x.note?x.note+' — ':'')+bmLabel(x))):[]));
         bookmarks.disabled=!privateData||!n;
         bookmarks.value='';
       }
@@ -501,6 +506,8 @@ window.WSLibrary=(()=>{
 
       /* ---- Resume exactly where reading stopped ---- */
       let posTimer=0;
+      // Order of a position in the book, for the furthest page read (Resume reading).
+      function posKey(x){if(!x)return -1;const ci=privateChapters.findIndex(c=>c[0]===x.ch);return ci<0?-1:ci*1e8+x.p*1e4+x.b;}
       function savePosition(){
         if(!privateData||!authorized())return;
         clearTimeout(posTimer);
@@ -511,7 +518,7 @@ window.WSLibrary=(()=>{
           if(!el)return;
           const pos={ch:privateChapters[selected][0],p:Number(el.dataset.p),b:Number(el.dataset.b)};
           if(prefs.pos&&prefs.pos.ch===pos.ch&&prefs.pos.p===pos.p&&prefs.pos.b===pos.b)return;
-          prefs.pos=pos;saveReaderPrefs(ownerId,prefs);
+          prefs.pos=pos;if(posKey(pos)>posKey(prefs.far))prefs.far=pos;saveReaderPrefs(ownerId,prefs);
         },700);
       }
 
@@ -727,6 +734,7 @@ window.WSLibrary=(()=>{
         bookValue.textContent=p.book+'% · '+(100-p.book)+'% left';
         chapterValue.textContent=p.chapter+'% · '+(100-p.chapter)+'% left';
         bookBar.value=p.book;chapterBar.value=p.chapter;
+        syncResume();
         kFoot.textContent=privateChapters[selected][1]+' · '+p.book+'% of book · '+p.chapter+'% of chapter';
         // Continuous reading: at the end of a chapter the next one follows on.
         if(prefs.flow==='book'&&fraction>=1&&rect.bottom<=usable+2&&selected<privateChapters.length-1&&performance.now()-lastOpenAt>900&&performance.now()-lastTurnAt>800&&userScrolled){
@@ -803,7 +811,7 @@ window.WSLibrary=(()=>{
               }else nodes.push(drawText(b,pageIndex,blockIndex,q));
             }
           }
-          article.replaceChildren(...nodes);
+          article.replaceChildren(...nodes);paintBookmarks();
         }
         figuresButton.disabled=!privateData;
         if(privateData){const n=chapterFigures(privateData.chapters[selected]).length;figuresButton.textContent='Figures ('+n+')';}
@@ -881,28 +889,73 @@ window.WSLibrary=(()=>{
         const top=shell.classList.contains('v2-reader-focus')?8:Math.max(0,progress.getBoundingClientRect().bottom+8);
         return [...article.querySelectorAll('[data-p]')].find(x=>x.getBoundingClientRect().bottom>top+4)||null;
       };
+      // 🔖 opens a small form: pick a colour and (optionally) write a note such as "herniation".
+      const bmNote=h('input',{type:'text',maxlength:'500',placeholder:'Note, e.g. herniation',class:'v2-k-input','aria-label':'Bookmark note'});
+      const bmWhere=h('p',{class:'v2-k-hint'});
+      const bmTitle=h('h3',null,'Add bookmark');
+      let bmColor='yellow',bmEdit=null,bmDraft=null;
+      const bmSwatches=h('div',{class:'v2-k-swatches',role:'radiogroup','aria-label':'Bookmark colour'},...BM_COLORS.map(([v,t])=>h('button',{type:'button',class:'v2-k-swatch',role:'radio',dataset:{c:v},'aria-label':t,title:t,onclick:()=>{bmColor=v;syncSwatches();}},h('span',null,t))));
+      function syncSwatches(){bmSwatches.querySelectorAll('[data-c]').forEach(b=>b.setAttribute('aria-checked',String(b.dataset.c===bmColor)));}
+      const bmDelete=h('button',{type:'button',class:'ws-btn ws-btn-sm v2-k-danger',onclick:()=>{if(bmEdit){removeBookmark(bmEdit.id);}bmDialog.close();}},'Delete');
+      const bmDialog=h('dialog',{class:'v2-k-dialog','aria-label':'Bookmark'},
+        h('form',{method:'dialog',onsubmit:e=>{e.preventDefault();saveBookmarkForm();}},
+          bmTitle,bmWhere,h('div',{class:'v2-k-sub'},'Colour'),bmSwatches,h('div',{class:'v2-k-sub'},'Note'),bmNote,
+          h('div',{class:'v2-k-actions'},bmDelete,h('span',{style:'flex:1'}),h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:()=>bmDialog.close()},'Cancel'),h('button',{type:'submit',class:'ws-btn ws-btn-sm ws-btn-primary'},'Save'))));
+      function openBookmarkForm(existing,draft){
+        bmEdit=existing||null;bmDraft=draft||null;const x=existing||draft;
+        bmColor=existing?existing.color:(prefs.bm[0]&&prefs.bm[0].color)||'yellow';syncSwatches();
+        bmNote.value=existing?existing.note:'';bmTitle.textContent=existing?'Edit bookmark':'Add bookmark';
+        bmWhere.textContent=bmLabel(x);bmDelete.hidden=!existing;
+        if(!bmDialog.open)bmDialog.showModal();setTimeout(()=>bmNote.focus(),30);
+      }
+      function saveBookmarkForm(){
+        if(!authorized())return;
+        const note=bmNote.value.trim().slice(0,500);
+        if(bmEdit){const x=prefs.bm.find(y=>y.id===bmEdit.id);if(x){x.color=bmColor;x.note=note;}toast('Bookmark updated');}
+        else if(bmDraft){prefs.bm=[{...bmDraft,color:bmColor,note},...prefs.bm].slice(0,300);
+          const pg=privateData.chapters[privateChapters.findIndex(c=>c[0]===bmDraft.ch)].pages[bmDraft.p];toast('Bookmark added · page '+(pg?pg.page:bmDraft.p+1));}
+        saveReaderPrefs(ownerId,prefs);bmDialog.close();updateBookmarks();renderKBookmarks();paintBookmarks();
+      }
+      function removeBookmark(id){prefs.bm=prefs.bm.filter(y=>y.id!==id);saveReaderPrefs(ownerId,prefs);updateBookmarks();renderKBookmarks();paintBookmarks();}
       function addPositionBookmark(){
         if(!privateData||!authorized())return;
         const el=topBlock();if(!el)return;
         const bm={id:hlId(),ch:privateChapters[selected][0],p:Number(el.dataset.p),b:Number(el.dataset.b),at:Date.now()};
         const same=prefs.bm.find(x=>x.ch===bm.ch&&x.p===bm.p&&x.b===bm.b);
-        if(same){toast('Already bookmarked here');return;}
-        prefs.bm=[bm,...prefs.bm].slice(0,300);saveReaderPrefs(ownerId,prefs);updateBookmarks();renderKBookmarks();
-        const page=privateData.chapters[selected].pages[bm.p];
-        toast('Bookmark added · page '+(page?page.page:bm.p+1));
+        openBookmarkForm(same,same?null:bm);
       }
       const bmLabel=x=>{const ci=privateChapters.findIndex(c=>c[0]===x.ch);const pg=privateData&&privateData.chapters[ci]&&privateData.chapters[ci].pages[x.p];
         return (ci>=0?privateChapters[ci][1]:x.ch)+' · page '+(pg?pg.page:x.p+1);};
+      function paintBookmarks(){
+        article.querySelectorAll('[data-bmc]').forEach(el=>{delete el.dataset.bmc;el.removeAttribute('title');});
+        if(!privateData)return;const ch=privateChapters[selected][0];
+        prefs.bm.filter(x=>x.ch===ch).forEach(x=>{const el=article.querySelector('[data-p="'+x.p+'"][data-b="'+x.b+'"]');if(el){el.dataset.bmc=x.color;el.title='Bookmark'+(x.note?': '+x.note:'');}});
+      }
       function jumpToBookmark(id){
         const x=prefs.bm.find(y=>y.id===id);if(!x||!privateData)return;
         const ci=privateChapters.findIndex(c=>c[0]===x.ch);if(ci<0)return;
         pendingJump={p:x.p,b:x.b,align:'start',flash:true};open(ci,false);kPanel.hidden=true;
       }
       const kBookmarks=h('div',{class:'v2-k-bms'});
+      let bmFilter='all';
+      const bmSearch=h('input',{type:'search',class:'v2-k-input',placeholder:'Find a bookmark note','aria-label':'Find a bookmark note'});
+      bmSearch.addEventListener('input',()=>renderKBookmarks());
+      const bmFilters=h('div',{class:'v2-k-filters'});
       function renderKBookmarks(){
-        kBookmarks.replaceChildren(...(prefs.bm.length?prefs.bm.map(x=>h('div',{class:'v2-k-bm'},
-          h('button',{type:'button',class:'v2-lib-link',onclick:()=>jumpToBookmark(x.id)},bmLabel(x)),
-          h('button',{type:'button',class:'v2-k-del','aria-label':'Remove bookmark',onclick:()=>{prefs.bm=prefs.bm.filter(y=>y.id!==x.id);saveReaderPrefs(ownerId,prefs);updateBookmarks();renderKBookmarks();}},'✕'))):[h('p',{class:'ws-note'},'No bookmarks yet. Tap 🔖 to bookmark where you are.')]));
+        const counts={};prefs.bm.forEach(x=>{counts[x.color]=(counts[x.color]||0)+1;});
+        bmFilters.replaceChildren(h('button',{type:'button',class:'v2-k-chip','aria-pressed':String(bmFilter==='all'),onclick:()=>{bmFilter='all';renderKBookmarks();}},'All ('+prefs.bm.length+')'),
+          ...BM_COLORS.filter(([v])=>counts[v]).map(([v,t])=>h('button',{type:'button',class:'v2-k-chip',dataset:{c:v},'aria-pressed':String(bmFilter===v),'aria-label':t+' bookmarks',onclick:()=>{bmFilter=v;renderKBookmarks();}},h('i',{class:'v2-k-dot',dataset:{c:v}}),String(counts[v]))));
+        const q=bmSearch.value.trim().toLowerCase();
+        const order=new Map(privateChapters.map((c,i)=>[c[0],i]));
+        const items=prefs.bm.filter(x=>(bmFilter==='all'||x.color===bmFilter)&&(!q||(x.note+' '+bmLabel(x)).toLowerCase().includes(q)))
+          .sort((a,b)=>order.get(a.ch)-order.get(b.ch)||a.p-b.p||a.b-b.b);
+        kBookmarks.replaceChildren(...(items.length?items.map(x=>h('div',{class:'v2-k-bm'},
+          h('i',{class:'v2-k-dot',dataset:{c:x.color}}),
+          h('button',{type:'button',class:'v2-k-bm-go',onclick:()=>jumpToBookmark(x.id)},x.note?h('b',null,x.note):h('b',{class:'v2-k-nonote'},'No note'),h('small',null,bmLabel(x))),
+          h('button',{type:'button',class:'v2-k-del','aria-label':'Edit bookmark',title:'Colour or note',onclick:()=>openBookmarkForm(x)},'✎'),
+          h('button',{type:'button',class:'v2-k-del','aria-label':'Remove bookmark',onclick:()=>removeBookmark(x.id)},'✕'))):
+          [h('p',{class:'ws-note'},prefs.bm.length?'No bookmarks match.':'No bookmarks yet. Tap 🔖 to bookmark where you are, choose a colour and add a note.')]));
+        bmFilters.hidden=bmSearch.hidden=!prefs.bm.length;
       }
       const kSeg=(opts,key,after)=>h('div',{class:'v2-k-seg'},...opts.map(([v,t])=>h('button',{type:'button',dataset:{k:key,v},onclick:()=>{if(!authorized())return;prefs[key]=v;saveReaderPrefs(ownerId,prefs);applyDisplay();refreshReadingProgress();if(after)after();}},t)));
       const kChapter=h('select',{class:'v2-native-picker','aria-label':'Go to chapter'});
@@ -914,13 +967,31 @@ window.WSLibrary=(()=>{
         h('div',{class:'v2-k-row v2-k-stack'},h('span',null,'Page turning'),kSeg([['pages','Swipe pages'],['chapter','Scroll chapter'],['book','Scroll whole book']],'flow',()=>{shell.scrollTop=0;})),
         h('p',{class:'v2-k-hint'},'Swipe pages: swipe left or right, or tap the sides, one page at a time. Scroll chapter: scroll through the chapter, then swipe or tap for the next one. Scroll whole book: keep scrolling from chapter to chapter.'),
         h('div',{class:'v2-k-row'},h('span',null,'Chapter'),kChapter),
-        h('div',{class:'v2-k-sub'},'Bookmarks'),kBookmarks);
+        h('div',{class:'v2-k-sub'},'Bookmarks'),bmFilters,bmSearch,kBookmarks);
       const kTheme=kIcon('Day or night','☾',()=>{if(!authorized())return;prefs.theme=prefs.theme==='dark'?'light':'dark';saveReaderPrefs(ownerId,prefs);applyDisplay();});
       const kTop=h('div',{class:'v2-k-top'},
         kIcon('Add a bookmark here','🔖',addPositionBookmark),kTheme,
         kIcon('Reading settings','⚙',()=>{kPanel.hidden=!kPanel.hidden;if(!kPanel.hidden){renderKBookmarks();kChapter.replaceChildren(...privateChapters.map((c,i)=>h('option',{value:String(i)},c[1])));kChapter.value=String(selected);}}),
         kIcon('Exit full screen','✕',()=>setFocus(false)));
       const kFoot=h('div',{class:'v2-k-foot','aria-live':'off'});
+      // Resume reading: back to the furthest page read (e.g. page 15), wherever you are in the book.
+      function resumeReading(){
+        const x=prefs.far||prefs.pos;if(!x||!privateData||!authorized())return;
+        const ci=privateChapters.findIndex(c=>c[0]===x.ch);if(ci<0)return;
+        pendingJump={p:x.p,b:x.b,align:'start',flash:true};open(ci,false);kPanel.hidden=true;
+      }
+      const resumeBtn=h('button',{type:'button',class:'ws-btn ws-btn-sm v2-resume-btn',hidden:true,onclick:resumeReading},'▶ Resume reading');
+      const kResume=h('button',{type:'button',class:'v2-k-resume',hidden:true,onclick:resumeReading},'▶ Resume reading');
+      function syncResume(){
+        const x=prefs.far||prefs.pos;let show=false,txt='▶ Resume reading';
+        if(x&&privateData){
+          const ci=privateChapters.findIndex(c=>c[0]===x.ch),pg=ci>=0&&privateData.chapters[ci].pages[x.p];
+          if(pg){txt='▶ Resume reading · page '+pg.page;
+            const el=topBlock();const here=el?{ch:privateChapters[selected][0],p:Number(el.dataset.p),b:0}:null;
+            show=!here||posKey(here)<posKey({ch:x.ch,p:x.p,b:0})||ci!==selected;}
+        }
+        resumeBtn.textContent=kResume.textContent=txt;resumeBtn.hidden=kResume.hidden=!show;
+      }
       function kSync(){
         kTheme.textContent=prefs.theme==='dark'?'☀':'☾';
         kPanel.querySelectorAll('[data-k]').forEach(b=>b.setAttribute('aria-pressed',String(prefs[b.dataset.k]===b.dataset.v)));
@@ -955,12 +1026,12 @@ window.WSLibrary=(()=>{
       }
       let wheelAcc=0,wheelAt=0;
       shell.addEventListener('wheel',e=>{
-        if(!shell.classList.contains('v2-reader-focus')||prefs.flow!=='pages'||kPanel.contains(e.target))return;
+        if(!shell.classList.contains('v2-reader-focus')||prefs.flow!=='pages'||kPanel.contains(e.target)||bmDialog.contains(e.target))return;
         e.preventDefault();wheelAcc+=e.deltaY;
         if(Math.abs(wheelAcc)>=40&&performance.now()-wheelAt>350){turnPage(wheelAcc>0?1:-1);wheelAt=performance.now();wheelAcc=0;}
       },{passive:false});
       shell.addEventListener('click',e=>{
-        if(!shell.classList.contains('v2-reader-focus'))return;
+        if(!shell.classList.contains('v2-reader-focus')||bmDialog.contains(e.target))return;
         if(!kPanel.hidden){if(!kPanel.contains(e.target)&&!kTop.contains(e.target))kPanel.hidden=true;return;}
         if(kTop.contains(e.target)||kPanel.contains(e.target))return;
         if(e.target.closest&&e.target.closest('a,button,input,select,textarea,label,summary,details,dialog,.v2-hl,.v2-image-open,img'))return;
@@ -970,7 +1041,7 @@ window.WSLibrary=(()=>{
       });
       shell.append(
           h('div',{class:'v2-native-toolbar'},h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:showList},I('back'),'All books'),title,
-            h('div',{class:'v2-native-actions'},focus,bookmark,figuresButton,displayBox,smaller,larger)),
+            h('div',{class:'v2-native-actions'},resumeBtn,focus,bookmark,figuresButton,displayBox,smaller,larger)),
           r2Panel,troubleshooting,
           progress,
           h('div',{class:'v2-native-layout'},
@@ -982,7 +1053,7 @@ window.WSLibrary=(()=>{
             h('div',{class:'v2-native-content'},article,
               h('div',{class:'v2-lib-bar'},prev,label,next),
               h('footer',{class:'v2-native-footer'},'Historical reference · 2001 · verify current clinical guidance. ',h('a',{href:privateRef.url,target:'_blank',rel:'noopener noreferrer'},'Original PDF')))),
-          imageDialog,noteDialog,galleryDialog,hlBar,kTop,kPanel,kFoot,kToast);
+          imageDialog,noteDialog,galleryDialog,hlBar,kTop,kPanel,kFoot,kToast,kResume,bmDialog);
       root.replaceChildren(shell);
       status.textContent=privateData?'Book ready · private browser session':'Select the downloaded book to begin.';
       renderHighlights();open(selected,false);jumpFromVision();

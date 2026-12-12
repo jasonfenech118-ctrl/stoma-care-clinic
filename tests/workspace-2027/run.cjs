@@ -837,17 +837,35 @@ function startServer(){
     eq(await page.evaluate(()=>['.v2-native-side','.v2-native-toolbar','.v2-native-progress'].map(s=>getComputedStyle(document.querySelector(s)).display)),['none','none','none'],'side navigation and menus hidden');
     eq(await page.$$eval('.v2-k-top .v2-k-btn',b=>b.map(x=>x.getAttribute('aria-label'))),['Add a bookmark here','Day or night','Reading settings','Exit full screen'],'corner icons');
     assert(await page.evaluate(()=>document.querySelector('.v2-native-article').getBoundingClientRect().width>=innerWidth-80),'the text takes the whole screen width');
+    assert(await page.evaluate(()=>{const p=document.querySelector('.v2-native-article p[data-text]');return p.getBoundingClientRect().width>=document.querySelector('.v2-native-article').getBoundingClientRect().width-40;}),'paragraphs run the full width in full screen');
     assert(await page.evaluate(()=>{const r=document.querySelector('.v2-k-top').getBoundingClientRect();return r.right>innerWidth-30&&r.top<20;}),'icons sit in the top right corner');
+    // 🔖 asks for a colour and a note, e.g. "herniation".
     await page.click('.v2-k-btn[aria-label="Add a bookmark here"]');
+    await page.waitForSelector('.v2-k-dialog[open]');
+    assert(/Add bookmark/.test(await page.textContent('.v2-k-dialog')),'bookmark form opens');
+    await page.click('.v2-k-swatch[data-c="red"]');
+    await page.fill('.v2-k-dialog input[aria-label="Bookmark note"]','herniation');
+    await page.click('.v2-k-dialog button:has-text("Save")');
     await until(()=>page.textContent('.v2-k-toast').then(t=>/Bookmark added · page/.test(t)),3000,'bookmark toast');
-    assert(await page.$('.v2-bookmark-picker option[value^="pos:"]'),'bookmark listed in the side panel picker');
+    assert(await page.$('.v2-reader-focus'),'saving a bookmark stays in full screen');
+    assert(await page.$('.v2-native-article [data-bmc="red"]'),'a red ribbon marks the bookmarked paragraph');
+    assert(/🟥 herniation — /.test(await page.textContent('.v2-bookmark-picker')),'colour and note listed in the side panel picker');
     await page.click('.v2-k-btn[aria-label="Day or night"]');
     eq(await page.getAttribute('.v2-native-shell','data-theme'),'dark','night mode');
     eq(await page.evaluate(()=>getComputedStyle(document.querySelector('.v2-native-shell')).backgroundColor),'rgb(27, 30, 35)','dark page');
     await page.click('.v2-k-btn[aria-label="Reading settings"]');
     await page.waitForSelector('.v2-k-panel:not([hidden])');
     eq(await page.$$eval('.v2-k-seg button[data-k="flow"]',b=>b.map(x=>x.textContent+':'+x.getAttribute('aria-pressed'))),['Swipe pages:true','Scroll chapter:false','Scroll whole book:false'],'page turning choices, swipe pages by default');
-    assert(/ch3|3\. /.test(await page.textContent('.v2-k-bms')),'bookmark listed in settings');
+    assert(/herniation/.test(await page.textContent('.v2-k-bms'))&&/3\. /.test(await page.textContent('.v2-k-bms')),'bookmark note and place listed in settings');
+    assert(await page.$('.v2-k-chip[data-c="red"]'),'colour filter offered');
+    await page.fill('.v2-k-panel input[aria-label="Find a bookmark note"]','zzz');
+    assert(/No bookmarks match/.test(await page.textContent('.v2-k-bms')),'note search filters');
+    await page.fill('.v2-k-panel input[aria-label="Find a bookmark note"]','hern');
+    assert(/herniation/.test(await page.textContent('.v2-k-bms')),'note search finds it');
+    await page.click('.v2-k-bm button[aria-label="Edit bookmark"]');
+    await page.waitForSelector('.v2-k-dialog[open]');
+    await page.click('.v2-k-swatch[data-c="green"]');await page.click('.v2-k-dialog button:has-text("Save")');
+    assert(await page.$('.v2-native-article [data-bmc="green"]'),'colour can be changed');
     await page.click('.v2-k-seg button:has-text("Sepia")');
     eq(await page.getAttribute('.v2-native-shell','data-theme'),'sepia','page colour from settings');
     await page.click('.v2-native-article h1');
@@ -871,10 +889,10 @@ function startServer(){
     assert(await st()>300,'arrow key turns the page in full screen');
     assert(/^3\. /.test(await page.textContent('.v2-native-article h1')),'still the same chapter');
     await page.evaluate(()=>document.querySelector('.v2-native-shell').scrollTop=0);
-    await page.setViewportSize({width:1280,height:800});
     eq(await page.evaluate(()=>getComputedStyle(document.querySelector('.v2-native-shell')).overflowY),'hidden','swipe pages: no free scrolling');
-    await page.mouse.move(640,400);await page.mouse.wheel(0,300);await page.waitForTimeout(200);
+    await page.waitForTimeout(400);await page.mouse.move(195,400);await page.mouse.wheel(0,300);await page.waitForTimeout(200);
     assert(await st()>0&&/^3\. /.test(await page.textContent('.v2-native-article h1')),'mouse wheel turns a page in swipe-pages mode');
+    await page.setViewportSize({width:1280,height:800});
     // Scroll whole book: free scrolling that carries on into the next chapter.
     await page.mouse.click(640,400);await page.waitForSelector('.v2-reader-focus:not(.v2-k-hide)');
     await page.click('.v2-k-btn[aria-label="Reading settings"]');
@@ -890,6 +908,7 @@ function startServer(){
     await page.mouse.wheel(0,200);await page.waitForTimeout(300);
     assert(/% of book · \d+% of chapter/.test(await page.textContent('.v2-k-foot')),'reading percentage at the foot');
     assert(await page.isVisible('.v2-k-foot'),'footer visible');
+    await page.waitForTimeout(1000);
     await page.mouse.click(640,400);
     await page.waitForSelector('.v2-reader-focus:not(.v2-k-hide)');
     await page.click('.v2-k-btn[aria-label="Exit full screen"]');
@@ -897,6 +916,13 @@ function startServer(){
     assert(await page.isVisible('.v2-native-side'),'side panel back');
     await page.keyboard.press('ArrowLeft');
     await until(()=>page.textContent('.v2-native-article h1').then(t=>/^3\. /.test(t)),4000,'back to chapter 3');
+    // Resume reading returns to the furthest page read.
+    await page.waitForSelector('.v2-resume-btn:not([hidden])',{timeout:4000});
+    assert(/Resume reading · page \d+/.test(await page.textContent('.v2-resume-btn')),'resume button names the page');
+    await page.click('.v2-resume-btn');
+    await until(()=>page.textContent('.v2-native-article h1').then(t=>/^4\. /.test(t)),4000,'resume opens the furthest page read');
+    await page.keyboard.press('ArrowLeft');
+    await until(()=>page.textContent('.v2-native-article h1').then(t=>/^3\. /.test(t)),4000,'back to chapter 3 again');
     // Remember on this device, scroll down, keep a copy on the device.
     await page.check('.v2-reader-pref:has-text("Remember") input');
     await page.check('.v2-reader-pref:has-text("Keep the book") input');
