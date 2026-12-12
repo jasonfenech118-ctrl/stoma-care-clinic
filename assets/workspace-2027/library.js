@@ -972,83 +972,33 @@ window.WSLibrary=(()=>{
     const owner=()=>!!(window.RosterVersion&&ctx?.user&&window.RosterVersion.isOwner(ctx.user()));
     if(!owner())return {el:h('p',{class:'ws-alert',role:'alert'},'Stoma Vision is restricted to the owner account.')};
     const ownerId=String(ctx.user().id||''),epoch=privateEpoch;
+    // Use device characteristics, not viewport width.
+    const ua=navigator.userAgent||'',platform=navigator.platform||'';
+    const touch=Number(navigator.maxTouchPoints||0);
+    const tablet=/iPad/i.test(ua)||(/MacIntel/i.test(platform)&&touch>1);
+    const mobileDevice=tablet||/Android|iPhone|iPod|Mobile/i.test(ua)||(!/Windows|Macintosh|CrOS/i.test(ua)&&!/Win|Mac/i.test(platform)&&touch>0&&window.matchMedia('(pointer: coarse)').matches&&window.matchMedia('(hover: none)').matches);
+    const idleText=mobileDevice?'Take or upload a demonstration image.':'Upload a demonstration image.';
     let closed=false,atlasRequest=null;
     const authorized=()=>!closed&&owner()&&epoch===privateEpoch&&String(ctx.user().id||'')===ownerId;
       // Owner-only educational vision. Explicit permission before sending a demo image.
       const visionDialog=h('section',{class:'v2-card v2-vision-dialog v2-vision-workspace','aria-label':'Stoma Vision educational assessment'});
-      const visionStatus=h('p',{class:'ws-note',role:'status'},'Camera is off.');
+      const visionStatus=h('p',{class:'ws-note',role:'status'},idleText);
       const visionVideo=h('video',{autoplay:true,playsinline:true,muted:true,hidden:true,'aria-label':'Live camera preview'});
       visionVideo.muted=true;
       const visionCanvas=h('canvas',{hidden:true,'aria-label':'Temporary captured demonstration image'});
-      const visionQuery=h('input',{type:'search',class:'v2-lib-q',placeholder:'Search any condition or term in the book…',maxlength:'120','aria-label':'Search atlas terms'});
-      const visionChoices=h('div',{class:'v2-vision-choices'});
-      const visionSelected=h('div',{class:'v2-vision-selected','aria-live':'polite'});
-      const visionResults=h('section',{class:'v2-card v2-vision-results',hidden:true,'aria-label':'Selected findings and textbook references'});
-      const selectedFindings=new Map();
+      const visionResults=h('section',{class:'v2-card v2-vision-results',hidden:true,'aria-label':'Assessment and textbook references'});
       let sourceIndex=[],sourceTopics=[],indexedBook=null;
       function ensureVisionIndex(){
         if(!privateData)return false;
         if(indexedBook!==privateData){sourceIndex=referenceIndex(privateData);sourceTopics=referenceTopics(sourceIndex);indexedBook=privateData;}
         return true;
       }
-      function updateSelected(){
-        visionSelected.replaceChildren(h('strong',null,selectedFindings.size+' selected finding(s)'),
-          ...[...selectedFindings.values()].map(item=>h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:()=>{if(!authorized())return;selectedFindings.delete(foldReference(item.label));renderVisionChoices();}},item.label+' ×')));
-      }
-      function toggleFinding(item){
-        if(!authorized())return;
-        const key=foldReference(item.label);
-        if(selectedFindings.has(key))selectedFindings.delete(key);else selectedFindings.set(key,item);
-        renderVisionChoices();
-      }
-      function renderVisionChoices(){
-        updateSelected();
-        if(!ensureVisionIndex()){visionChoices.replaceChildren(h('p',{class:'ws-note'},'Load the private book before choosing findings.'));return;}
-        const q=foldReference(visionQuery.value);
-        const choices=sourceTopics.filter(item=>!q||foldReference(item.label+' '+item.terms.join(' ')).includes(q));
-        const expanded=new Set([...visionChoices.querySelectorAll('details[open]')].map(el=>el.dataset.referenceGroup));
-        const grouped=new Map();
-        for(const item of choices){if(!grouped.has(item.group))grouped.set(item.group,[]);grouped.get(item.group).push(item);}
-        visionChoices.replaceChildren(h('p',{class:'ws-note'},choices.length+' matching reference topics. Additional book terms can be searched directly.'));
-        if(q.length>=2&&!choices.some(item=>foldReference(item.label)===q)){
-          const hits=referenceHits(sourceIndex,[q]);
-          if(hits.length)visionChoices.append(h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:()=>toggleFinding({label:visionQuery.value.trim(),group:'Full-text search',terms:[q]})},'Add full-text term · '+hits.length+' matching page(s)'));
-          else visionChoices.append(h('p',{class:'ws-note'},'No literal text match. Try another spelling or related term.'));
-        }
-        for(const [group,items] of grouped){
-          visionChoices.append(h('details',{open:!!q||expanded.has(group),dataset:{referenceGroup:group}},h('summary',null,group+' ('+items.length+')'),
-            ...items.map(item=>h('label',{class:'v2-vision-choice'},h('input',{type:'checkbox',checked:selectedFindings.has(foldReference(item.label)),onchange:()=>toggleFinding(item)}),item.label))));
-        }
-      }
-      visionQuery.addEventListener('input',()=>{if(authorized())renderVisionChoices();});
-      function showVisionReferences(){
-        if(!authorized()||!ensureVisionIndex()||!selectedFindings.size){visionStatus.textContent=privateData?'Select one or more possible findings first.':'Load the private book first.';return;}
-        const findings=[...selectedFindings.values()];
-        visionResults.replaceChildren(h('h3',null,'Textbook references · '+findings.length+' selected finding(s)'),
-          h('p',{class:'ws-note'},'Manually selected topics, not AI diagnoses. Matches are literal text references, not proof of the condition. Verify historical guidance and clinical findings independently.'));
-        for(const item of findings){
-          const hits=referenceHits(sourceIndex,item.terms);
-          const card=h('section',{class:'v2-vision-reference'},h('strong',null,item.label),h('p',{class:'ws-note'},hits.length?hits.length+' matching reader page(s)':'No verified text match. Do not infer a diagnosis or citation.'));
-          if(hits.length){
-            const pages=h('details',{open:true},h('summary',null,'Source pages'));
-            for(const hit of hits){
-              pages.append(h('button',{type:'button',class:'v2-lib-link',onclick:()=>{
-                if(!authorized()||!privateData)return;
-                ctx.open('library',{atlas:true,chapter:hit.ci,page:hit.pi,term:hit.matched[0]||''});
-              }},privateChapters[hit.ci][1]+' · reader page '+hit.page));
-            }
-            card.append(pages);
-          }
-          visionResults.append(card);
-        }
-        visionResults.append(h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:()=>{visionResults.replaceChildren();visionResults.hidden=true;}},'Clear reference results'));
-        visionResults.hidden=false;clearVision();visionResults.scrollIntoView({block:'start'});
-      }
       let visionStream=null,visionGeneration=0,visionRequest=null,uploadBusy=false,pendingAuto=false;
       const educationalConsent=h('input',{type:'checkbox'});
-      const aiButton=h('button',{type:'button',class:'ws-btn v2-lib-read',disabled:true,onclick:analyseVision},'Analyse demonstration image');
       function updateAiButton(){
-        aiButton.disabled=!authorized()||!privateData||visionCanvas.hidden||!educationalConsent.checked||!!visionRequest||visionAttempts>=VISION_ATTEMPT_LIMIT;
+        const unavailable=!authorized()||!!visionRequest||uploadBusy||visionAttempts>=VISION_ATTEMPT_LIMIT;
+        uploadButton.disabled=unavailable;
+        resetButton.hidden=visionCanvas.hidden&&!visionStream&&!visionRequest&&!uploadBusy;
       }
       educationalConsent.addEventListener('change',()=>{updateAiButton();if(educationalConsent.checked&&!visionCanvas.hidden){pendingAuto=true;maybeAnalyse();}});
       function safeVisionText(value,max=800){return typeof value==='string'?value.trim().slice(0,max):'';}
@@ -1128,12 +1078,11 @@ window.WSLibrary=(()=>{
       }
       function clearVision(){
         pendingAuto=false;uploadBusy=false;uploadFile.value='';visionGeneration++;if(visionRequest){visionRequest.abort();visionRequest=null;}stopVisionStream();visionCanvas.width=0;visionCanvas.height=0;visionCanvas.hidden=true;educationalConsent.checked=false;updateAiButton();
-        selectedFindings.clear();visionQuery.value='';visionChoices.replaceChildren();visionSelected.replaceChildren();visionStatus.textContent='Camera is off.';startVision.disabled=false;
-        if(root.isConnected&&authorized())renderVisionChoices();
+        visionStatus.textContent=idleText;startVision.disabled=false;updateAiButton();
       }
       const startVision=h('button',{type:'button',class:'ws-btn v2-lib-read',onclick:async()=>{
-        if(!authorized()||!root.isConnected||visionRequest||uploadBusy)return;
-        if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){visionStatus.textContent='Camera not supported in this browser. You can still select a topic manually.';return;}
+        if(!mobileDevice||!authorized()||!root.isConnected||visionRequest||uploadBusy)return;
+        if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){visionStatus.textContent='Camera not supported in this browser. Upload an image instead.';return;}
         const generation=++visionGeneration;startVision.disabled=true;stopVisionStream();
         pendingAuto=false;visionCanvas.width=0;visionCanvas.height=0;visionCanvas.hidden=true;updateAiButton();
         visionStatus.textContent='Requesting camera permission…';
@@ -1143,11 +1092,11 @@ window.WSLibrary=(()=>{
           visionStream=stream;visionVideo.srcObject=stream;visionVideo.hidden=false;
           await visionVideo.play();
           if(generation!==visionGeneration||!authorized()||!root.isConnected)return;
-          snapVision.disabled=false;visionStatus.textContent='Frame the demonstration subject, then capture.';
+          snapVision.disabled=false;updateAiButton();visionStatus.textContent='Frame the demonstration subject, then capture.';
         }catch(_){if(generation===visionGeneration&&root.isConnected){stopVisionStream();visionStatus.textContent='Camera unavailable or permission denied.';startVision.disabled=false;}}
       }},'Start camera');
       const snapVision=h('button',{type:'button',class:'ws-btn ws-btn-sm',disabled:true,onclick:()=>{
-        if(!authorized()||!visionStream||!visionVideo.videoWidth||!visionVideo.videoHeight)return;
+        if(!mobileDevice||!authorized()||!visionStream||!visionVideo.videoWidth||!visionVideo.videoHeight)return;
         const ratio=Math.min(1,1600/Math.max(visionVideo.videoWidth,visionVideo.videoHeight));
         visionCanvas.width=Math.max(1,Math.round(visionVideo.videoWidth*ratio));
         visionCanvas.height=Math.max(1,Math.round(visionVideo.videoHeight*ratio));
@@ -1174,7 +1123,7 @@ window.WSLibrary=(()=>{
         if(!file||!authorized()||!root.isConnected||visionRequest||uploadBusy)return;
         if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>15000000){visionStatus.textContent='Choose a JPEG, PNG or WebP under 15 MB.';return;}
         const generation=++visionGeneration;pendingAuto=false;stopVisionStream();visionCanvas.width=0;visionCanvas.height=0;visionCanvas.hidden=true;updateAiButton();
-        uploadBusy=true;startVision.disabled=true;
+        uploadBusy=true;startVision.disabled=true;updateAiButton();
         const url=URL.createObjectURL(file);
         try{
           const img=new Image();img.src=url;await img.decode();
@@ -1188,19 +1137,18 @@ window.WSLibrary=(()=>{
         }catch(e){if(authorized()&&generation===visionGeneration)visionStatus.textContent='Could not open this image. Choose a smaller JPEG, PNG or WebP.';}
         finally{URL.revokeObjectURL(url);if(generation===visionGeneration){uploadBusy=false;if(!visionRequest)startVision.disabled=false;updateAiButton();}}
       });
-      const findVision=h('button',{type:'button',class:'ws-btn v2-lib-read',onclick:showVisionReferences},'Find references for selected findings');
-      visionDialog.append(h('h2',null,'Camera & image upload'),h('p',{class:'ws-note'},'Use simulated or non-patient demonstration images only. Analyse sends the image to Cloudflare Workers AI. The app does not intentionally save images or reports. Do not use for clinical decisions.'),
-        h('label',{class:'v2-reader-pref'},educationalConsent,' I confirm this is a non-patient demonstration image without personal information and agree to send it to Cloudflare Workers AI automatically after capture or selection.'),
-        h('div',{class:'v2-image-tools'},startVision,snapVision,uploadButton,h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:clearVision},'Reset camera')),
-        uploadFile,visionVideo,visionCanvas,visionStatus,aiButton,
-        h('p',{class:'ws-note'},'Maximum five AI attempts per loaded page; Cloudflare free-plan quota also applies. No automatic retries.'),
-        h('h3',null,'Multiple manual findings · entire book'),visionQuery,visionSelected,visionChoices,findVision);
+      const resetButton=h('button',{type:'button',class:'ws-btn ws-btn-sm',hidden:true,onclick:clearVision},'Clear image');
+      visionDialog.append(h('h2',null,mobileDevice?'Take or upload an image':'Upload an image'),h('p',{class:'ws-note'},'Educational use only. Use simulated or non-patient images without identifying information. Images are sent to Cloudflare Workers AI for analysis. Not for clinical decisions.'),
+        h('label',{class:'v2-reader-pref'},educationalConsent,' I confirm educational use and agree to automatic image analysis.'),
+        h('div',{class:'v2-image-tools'},...(mobileDevice?[startVision,snapVision]:[]),uploadButton,resetButton),
+        uploadFile,...(mobileDevice?[visionVideo]:[]),visionCanvas,visionStatus,
+        h('p',{class:'ws-note'},'Automatic assessment and textbook references. Up to five attempts per loaded page; free-plan quota applies.'));
 
     const atlasStatus=h('p',{class:'ws-note',role:'status'},'Preparing private atlas…');
     const retryAtlas=h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:loadAtlas},'Retry atlas');
     async function loadAtlas(){
       if(!authorized()||atlasRequest)return;
-      if(privateData){atlasStatus.textContent='Private atlas ready.';renderVisionChoices();updateAiButton();maybeAnalyse();return;}
+      if(privateData){atlasStatus.textContent='Private atlas ready.';ensureVisionIndex();updateAiButton();maybeAnalyse();return;}
       const endpoint=r2Endpoint();if(!endpoint){atlasStatus.textContent='Private atlas endpoint is not configured.';return;}
       const c=new AbortController();atlasRequest=c;retryAtlas.disabled=true;
       const timer=setTimeout(()=>c.abort(),120000);
@@ -1213,7 +1161,7 @@ window.WSLibrary=(()=>{
         const blob=await response.blob();if(blob.size>80000000)throw Error('Atlas too large.');
         const d=JSON.parse(await blob.text());if(!authorized()||c.signal.aborted||!root.isConnected)return;
         if(!validPrivate(d))throw Error('Invalid atlas reading copy.');
-        privateData=d;atlasStatus.textContent='Private atlas ready.';renderVisionChoices();updateAiButton();maybeAnalyse();
+        privateData=d;atlasStatus.textContent='Private atlas ready.';ensureVisionIndex();updateAiButton();maybeAnalyse();
       }catch(e){if(authorized())atlasStatus.textContent=c.signal.aborted?'Atlas loading timed out. Retry manually.':(e.message||'Atlas loading failed.');}
       finally{clearTimeout(timer);if(atlasRequest===c)atlasRequest=null;if(authorized())retryAtlas.disabled=false;}
     }
@@ -1225,7 +1173,7 @@ window.WSLibrary=(()=>{
     }
     root.append(h('section',{class:'v2-card v2-vision-atlas'},h('strong',null,'Clinical atlas'),atlasStatus,retryAtlas,h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:()=>{if(authorized())ctx.open('library',{atlas:true});}},'Open Stoma Library')),visionDialog,visionResults);
     readerCleanups.add(dispose);document.addEventListener('visibilitychange',onVisibility);window.addEventListener('pagehide',dispose);
-    renderVisionChoices();requestAnimationFrame(()=>{if(authorized()&&root.isConnected)loadAtlas();});
+    ensureVisionIndex();updateAiButton();requestAnimationFrame(()=>{if(authorized()&&root.isConnected)loadAtlas();});
     return {el:root,dispose};
   }
   return {view,visionView,allowed,books,readingProgress,wipe};
