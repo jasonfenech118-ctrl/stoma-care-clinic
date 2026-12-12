@@ -42,7 +42,7 @@ html.ws-embed{--navy:#14243D;--teal:#7864C5;}
 <script src="assets/account.js?v=2026.12.11-1008"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.11.21-834"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.12-1025"></script>
+<script src="assets/manual.js?v=2026.12.12-1026"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.10.10-504"/>
 <script src="assets/audit-restore.js?v=2026.10.10-504"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -3074,6 +3074,7 @@ tr.siting-dup-row td{background:#fffbeb;}
           <strong style="font-size:15px;">Daily Clinic - 11 Slots</strong>
           <span style="display:flex;align-items:center;gap:10px;">
             <button type="button" onclick="openClinicChanges()" title="List the appliance & accessory changes made today, set quantities, and print a pharmacy dispensary note" style="font:700 12px/1 Arial,sans-serif;padding:7px 12px;border:1px solid #0d7377;background:#0d7377;color:#fff;border-radius:7px;cursor:pointer;">📋 Changes</button>
+            <button type="button" onclick="printDailyClinic()" title="Print the day's clinic list: every slot, nurse and booked patient" style="font:700 12px/1 Arial,sans-serif;padding:7px 12px;border:1px solid #fff;background:#fff;color:#1a2e4a;border-radius:7px;cursor:pointer;">🖨 Print</button>
             <span id="appt-slot-summary" style="font-size:11px;opacity:.65;"></span>
           </span>
         </div>
@@ -4255,7 +4256,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.12-1025';
+const APP_BUILD='2026.12.12-1026';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -5853,6 +5854,48 @@ function cancelledSlotHistoryHTML(cancelledRows){
   </div>`;
 }
 
+// Print the Daily Clinic grid as shown: slots down the side, one column per nurse.
+function printDailyClinic(){
+  const d=window._dailyClinicPrint;
+  if(!d){alert('The clinic list is still loading — try again in a moment.');return;}
+  const tag={ot:'OT','core-ot':'Core OT',til:'TIL',common:'General',absent:'Not working','ot-booked':'Not working'};
+  const st={booked:'',attended:'Seen',did_not_attend:'DNTU'};
+  let rows='';
+  SLOTS.forEach(slot=>{
+    rows+='<tr><th class="t">'+htmlSafe(slot)+'</th>';
+    d.nurses.forEach(n=>{
+      if(d.sitingCover.has(String(n.id)+'|'+slot))return;
+      if(d.sitingHost[slot]===String(n.id)){
+        const ss=d.sitingByStart[slot];const nm=((ss.first_name||'')+' '+(ss.surname||'')).trim();
+        const state=ss.status==='did_not_attend'?'DNTU':ss.status==='seen'?'Seen':'';
+        rows+='<td rowspan="2"><div class="k">Siting · '+htmlSafe(sitingSlotLabel(ss.session_slot))+'</div><b>'+htmlSafe(nm||'—')+'</b><div>'+htmlSafe(ss.id_card||'')+'</div>'+(ss.consultant?'<div>'+htmlSafe(ss.consultant)+'</div>':'')+(state?'<div class="s">'+state+'</div>':'')+'</td>';
+        return;
+      }
+      const a=appointmentsForSlotAndColumn(d.appts,slot,n).find(x=>x.status!=='cancelled');
+      if(!a){rows+='<td class="free"></td>';return;}
+      const p=a.patients||{};const nm=((p.first_name||'')+' '+(p.surname||'')).trim();
+      rows+='<td><b>'+htmlSafe(nm||'—')+'</b><div>'+(p.id_card?'ID '+htmlSafe(p.id_card):'')+(p.phone_number?' · ☎ '+htmlSafe(p.phone_number):'')+'</div>'+(st[a.status]?'<div class="s">'+st[a.status]+'</div>':'')+'</td>';
+    });
+    rows+='</tr>';
+  });
+  const head='<tr><th class="t">Time</th>'+d.nurses.map(n=>'<th>'+htmlSafe(n.name)+(tag[n.type]?' <small>('+tag[n.type]+')</small>':'')+'</th>').join('')+'</tr>';
+  const title='Daily Clinic — '+fmtLabel(d.date);
+  const w=window.open('','_blank');if(!w){alert('Please allow pop-ups to print the clinic list.');return;}
+  w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>'+htmlSafe(title)+'</title>'
+    +'<style>@page{size:A4 landscape;margin:10mm}body{font-family:Arial,Helvetica,sans-serif;color:#000;margin:0;padding:12px}'
+    +'.bar{display:flex;gap:10px;align-items:center;margin-bottom:10px}.bar button{font:600 14px/1 Arial,sans-serif;padding:9px 16px;border:1px solid #0d7377;background:#0d7377;color:#fff;border-radius:8px;cursor:pointer}'
+    +'h1{font-size:15pt;margin:0 0 2px}.sub{font-size:9.5pt;margin:0 0 8px;color:#333}'
+    +'table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:9pt}th,td{border:0.75pt solid #555;padding:4px 5px;vertical-align:top;text-align:left;overflow-wrap:anywhere}'
+    +'thead th{background:#e8edf3;font-size:9.5pt}th.t{width:46px;background:#f3f5f8}td b{font-size:9.5pt}.k{font-size:8pt;font-weight:700}.s{font-size:8pt;font-weight:700;margin-top:2px}'
+    +'tr{page-break-inside:avoid}thead{display:table-header-group}'
+    +'@media print{.bar{display:none}body{padding:0}}</style></head><body>'
+    +'<div class="bar"><button onclick="window.print()">🖨 Print / Save as PDF</button></div>'
+    +'<h1>MDH Stoma Care Clinic — Daily Clinic</h1><p class="sub">'+htmlSafe(fmtLabel(d.date))+' · '+d.booked+' patient'+(d.booked!==1?'s':'')+' booked</p>'
+    +'<table><thead>'+head+'</thead><tbody>'+rows+'</tbody></table>'
+    +'<script>window.onload=function(){setTimeout(function(){window.print()},300)}<\/script></body></html>');
+  w.document.close();w.focus();
+}
+
 async function loadAppts(){
   const dateEl=document.getElementById('appt-date');
   let date=dateEl?.value;
@@ -5936,6 +5979,7 @@ async function loadAppts(){
     sitingHost[sl]=String(host.id); sitingCover.add(String(host.id)+'|'+h);
   });
 
+  window._dailyClinicPrint={date,nurses,appts,sitingHost,sitingCover,sitingByStart,booked};
   const con=document.getElementById('slots-container');
   if(!con)return;
 
