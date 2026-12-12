@@ -10,7 +10,7 @@
    │  change, and bump the "Updated" date in MANUAL_META. See CLAUDE.md.  │
    └─────────────────────────────────────────────────────────────────────┘
    =========================================================================== */
-const MANUAL_META={updated:'11 December 2026 — Handover always opens with its colour codes, and Handover, Postop Discharges, Surgical Rotation and Open complications are separate pages. Each side-menu area has its own colour.'};
+const MANUAL_META={updated:'12 December 2026 — On the daily attendance PDF, a full day of vacation leave now reads "Full day" in the VL column instead of an X.'};
 
 /* ---- small picture helpers (crisp, printable, in-HTML) ------------------- */
 const MAN_TABS=[
@@ -712,7 +712,7 @@ const MANUAL_SECTIONS=[
     </ul>
     ${manSteps([
       `Choose the date. Planned duty follows the current roster, including leave, overtime and duty changes. A person off or on leave needs no attendance mark; the summary counts sick leave under <b>Sick</b> and other time off under <b>Off / leave</b>.`,
-      `For someone on duty, choose <b>Present</b> or <b>Sick</b>; a blank selection means not recorded. <b>Sick</b> updates the core staff member’s monthly roster to Sick leave for the selected attendance date, keeps roster notes. If sick leave needs correcting, edit the monthly roster then refresh attendance. The sheet has no time-in, time-out or remarks columns; the Attendance choice is all that is recorded. A nurse taking some vacation hours can still be marked <b>Present</b> for the remaining duty; the leave hours and timing appear in Planned duty and the printed sheet’s <b>VL</b> column.`,
+      `For someone on duty, choose <b>Present</b> or <b>Sick</b>; a blank selection means not recorded. <b>Sick</b> updates the core staff member’s monthly roster to Sick leave for the selected attendance date, keeps roster notes. If sick leave needs correcting, edit the monthly roster then refresh attendance. The sheet has no time-in, time-out or remarks columns; the Attendance choice is all that is recorded. A nurse taking some vacation hours can still be marked <b>Present</b> for the remaining duty; the leave hours and timing appear in Planned duty and the printed sheet’s <b>VL</b> column. A full day of vacation leave prints as <b>Full day</b> in the VL column.`,
       `Older sheets retain a recorded <b>late</b>, <b>early departure</b> or <b>off / leave</b> selection. It appears only on that existing row. Late and early departure count as Present; recorded off / leave counts as Off / leave. You can correct the selection using the usual choices.`,
       `Roster refreshes update planned duty while retaining the attendance already recorded.`,
       `If a TIL In or overtime shift is <b>cancelled or deleted</b> after the person was marked Present, the sheet corrects itself next time it opens: a core nurse now off has the Present mark cleared, and bank / extra staff who were only listed for that shift are removed from the sheet and the saved record.`
