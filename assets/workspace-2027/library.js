@@ -259,6 +259,7 @@ window.WSLibrary=(()=>{
     const privateVisible=()=>!!(window.RosterVersion&&ctx&&typeof ctx.user==='function'&&window.RosterVersion.isOwner(ctx.user()));
     function privateShelf(){
       if(!privateVisible())return null;
+      const saved=getReaderPrefs(String(ctx.user().id||'')).pos;
       return h('section',{class:'v2-card v2-lib-private-shelf'},
         h('h2',null,'Private clinical references'),
         h('div',{class:'v2-lib-featured'},
@@ -273,10 +274,12 @@ window.WSLibrary=(()=>{
             h('p',{class:'v2-lib-meta'},'Martin Dunitz · 2001'),
             h('p',{class:'v2-lib-meta'},'228 pages'),
             h('span',{class:'v2-lib-private-tag'},'Private access'),
-            h('button',{type:'button',class:'ws-btn v2-lib-read',onclick:showPrivate},I('book'),'Read book'))));
+            h('button',{type:'button',class:'ws-btn v2-lib-read',onclick:()=>showPrivate(true)},I('book'),'Continue reading'),
+            h('p',{class:'ws-note'},saved?'Return to your last reading position.':'Start reading; your position will be tracked during this session.'),
+            h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:()=>showPrivate(false)},'Open book'))));
     }
     let closePrivate=null;
-    function showPrivate(){
+    function showPrivate(resume=false){
       if(!privateVisible()){showList();return;}
       if(closePrivate)closePrivate();
       const ownerId=String(ctx.user().id||'');
@@ -504,22 +507,27 @@ window.WSLibrary=(()=>{
         if(j.flash!==false)flash(target===el?el:target);
       }
 
-      /* ---- Resume exactly where reading stopped ---- */
-      let posTimer=0;
+      /* ---- Continue from the last visible reading block, not the furthest page ---- */
       // Order of a position in the book, for the furthest page read (Resume reading).
       function posKey(x){if(!x)return -1;const ci=privateChapters.findIndex(c=>c[0]===x.ch);return ci<0?-1:ci*1e8+x.p*1e4+x.b;}
       function savePosition(){
-        if(!privateData||!authorized())return;
-        clearTimeout(posTimer);
-        posTimer=setTimeout(()=>{
-          if(!privateData||!authorized())return;
-          const top=Math.max(0,progress.getBoundingClientRect().bottom+8);
-          const el=[...article.querySelectorAll('[data-p]')].find(x=>x.getBoundingClientRect().bottom>top+4);
-          if(!el)return;
-          const pos={ch:privateChapters[selected][0],p:Number(el.dataset.p),b:Number(el.dataset.b)};
-          if(prefs.pos&&prefs.pos.ch===pos.ch&&prefs.pos.p===pos.p&&prefs.pos.b===pos.b)return;
-          prefs.pos=pos;if(posKey(pos)>posKey(prefs.far))prefs.far=pos;saveReaderPrefs(ownerId,prefs);
-        },700);
+        if(!privateData||!authorized()||!root.isConnected)return;
+        const focusOn=shell.classList.contains('v2-reader-focus');
+        const top=focusOn?8:Math.max(0,progress.getBoundingClientRect().bottom+8);
+        const bottom=window.innerHeight-(focusOn?32:12);
+        const rect=article.getBoundingClientRect();
+        // Do not replace the saved position while the reader is above the text,
+        // in its menus, or after navigating to a different workspace.
+        if(top>=bottom||rect.top>top+12||rect.bottom<=top+4)return;
+        const el=[...article.querySelectorAll('[data-p][data-b]')].find(x=>{
+          const r=x.getBoundingClientRect();return r.bottom>top+4&&r.top<bottom;
+        });
+        if(!el)return;
+        const pos={ch:privateChapters[selected][0],p:Number(el.dataset.p),b:Number(el.dataset.b)};
+        if(!nat(pos.p)||!nat(pos.b)||!privateData.chapters[selected]?.pages[pos.p]?.blocks[pos.b])return;
+        if(prefs.pos&&prefs.pos.ch===pos.ch&&prefs.pos.p===pos.p&&prefs.pos.b===pos.b)return;
+        prefs.pos=pos;if(posKey(pos)>posKey(prefs.far))prefs.far=pos;
+        saveReaderPrefs(ownerId,prefs);syncResume();
       }
 
       /* ---- Highlights and the owner's notes ---- */
@@ -690,7 +698,7 @@ window.WSLibrary=(()=>{
           catch(_){copyNote.textContent='Could not remove the copy. Clear this site’s browser data.';}
         }
       });
-      const onExit=()=>{document.removeEventListener('click',onDocClick);document.removeEventListener('selectionchange',onSelection);document.removeEventListener('keydown',onKey);clearTimeout(posTimer);hlBar.hidden=true;if(noteDialog.open)noteDialog.close();if(galleryDialog.open)galleryDialog.close();lastBlob=null;};
+      const onExit=()=>{document.removeEventListener('click',onDocClick);document.removeEventListener('selectionchange',onSelection);document.removeEventListener('keydown',onKey);savePosition();hlBar.hidden=true;if(noteDialog.open)noteDialog.close();if(galleryDialog.open)galleryDialog.close();lastBlob=null;};
       const oldCloseReader=closePrivate;readerCleanups.delete(oldCloseReader);
       closePrivate=()=>{onExit();oldCloseReader();};
       readerCleanups.add(closePrivate);
@@ -974,23 +982,29 @@ window.WSLibrary=(()=>{
         kIcon('Reading settings','⚙',()=>{kPanel.hidden=!kPanel.hidden;if(!kPanel.hidden){renderKBookmarks();kChapter.replaceChildren(...privateChapters.map((c,i)=>h('option',{value:String(i)},c[1])));kChapter.value=String(selected);}}),
         kIcon('Exit full screen','✕',()=>setFocus(false)));
       const kFoot=h('div',{class:'v2-k-foot','aria-live':'off'});
-      // Resume reading: back to the furthest page read (e.g. page 15), wherever you are in the book.
-      function resumeReading(){
-        const x=prefs.far||prefs.pos;if(!x||!privateData||!authorized())return;
-        const ci=privateChapters.findIndex(c=>c[0]===x.ch);if(ci<0)return;
-        pendingJump={p:x.p,b:x.b,align:'start',flash:true};open(ci,false);kPanel.hidden=true;
+      // Continue reading: return to the last saved paragraph, including when reading backwards.
+      function savedReadingPosition(){
+        const x=prefs.pos;
+        if(!x||!privateData)return null;
+        const ci=privateChapters.findIndex(c=>c[0]===x.ch);
+        const pg=ci>=0?privateData.chapters[ci]?.pages[x.p]:null;
+        return pg?.blocks[x.b]?{...x,ci,page:pg.page}:null;
       }
-      const resumeBtn=h('button',{type:'button',class:'ws-btn ws-btn-sm v2-resume-btn',hidden:true,onclick:resumeReading},'▶ Resume reading');
-      const kResume=h('button',{type:'button',class:'v2-k-resume',hidden:true,onclick:resumeReading},'▶ Resume reading');
+      function resumeReading(){
+        if(!privateData||!authorized())return;
+        const x=savedReadingPosition();
+        search.value='';topicPicker.value='';
+        if(x){pendingJump={p:x.p,b:x.b,align:'start',flash:true};open(x.ci,false);}
+        else open(selected,true);
+        kPanel.hidden=true;
+      }
+      const resumeBtn=h('button',{type:'button',class:'ws-btn ws-btn-sm ws-btn-primary v2-resume-btn',onclick:resumeReading},'Continue reading');
+      const kResume=h('button',{type:'button',class:'v2-k-resume',hidden:true,onclick:resumeReading},'Continue reading');
       function syncResume(){
-        const x=prefs.far||prefs.pos;let show=false,txt='▶ Resume reading';
-        if(x&&privateData){
-          const ci=privateChapters.findIndex(c=>c[0]===x.ch),pg=ci>=0&&privateData.chapters[ci].pages[x.p];
-          if(pg){txt='▶ Resume reading · page '+pg.page;
-            const el=topBlock();const here=el?{ch:privateChapters[selected][0],p:Number(el.dataset.p),b:0}:null;
-            show=!here||posKey(here)<posKey({ch:x.ch,p:x.p,b:0})||ci!==selected;}
-        }
-        resumeBtn.textContent=kResume.textContent=txt;resumeBtn.hidden=kResume.hidden=!show;
+        const x=savedReadingPosition(),txt=x?'Continue reading · page '+x.page:'Continue reading';
+        resumeBtn.textContent=kResume.textContent=txt;
+        resumeBtn.hidden=false;resumeBtn.disabled=!privateData;
+        kResume.hidden=!x;
       }
       function kSync(){
         kTheme.textContent=prefs.theme==='dark'?'☀':'☾';
@@ -1056,7 +1070,8 @@ window.WSLibrary=(()=>{
           imageDialog,noteDialog,galleryDialog,hlBar,kTop,kPanel,kFoot,kToast,kResume,bmDialog);
       root.replaceChildren(shell);
       status.textContent=privateData?'Book ready · private browser session':'Select the downloaded book to begin.';
-      renderHighlights();open(selected,false);jumpFromVision();
+      renderHighlights();open(selected,false);jumpFromVision();syncResume();
+      if(resume===true&&privateData&&!params?.atlas)requestAnimationFrame(()=>{if(authorized()&&root.isConnected)resumeReading();});
       (async()=>{
         let kept=null;
         try{if(window.indexedDB)kept=await copyStore('get',copyKey);}catch(_){}
