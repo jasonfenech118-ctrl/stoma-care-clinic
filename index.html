@@ -45,7 +45,7 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <script src="assets/account.js?v=2026.12.11-1008"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.11.21-834"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.13-1048"></script>
+<script src="assets/manual.js?v=2026.12.13-1049"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.10.10-504"/>
 <script src="assets/audit-restore.js?v=2026.10.10-504"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -4269,7 +4269,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.13-1048';
+const APP_BUILD='2026.12.13-1049';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -5878,7 +5878,7 @@ function printDailyClinic(){
   // columns share the whole page width.
   const busy=new Set();
   SLOTS.forEach(slot=>d.nurses.forEach(n=>{
-    if(d.sitingHost[slot]===String(n.id)||appointmentsForSlotAndColumn(d.appts,slot,n).some(x=>x.status!=='cancelled'))busy.add(String(n.id));
+    if(d.sitingHost[String(n.id)+'|'+slot]||appointmentsForSlotAndColumn(d.appts,slot,n).some(x=>x.status!=='cancelled'))busy.add(String(n.id));
   }));
   let nurses=d.nurses.filter(n=>busy.has(String(n.id)));
   if(!nurses.length)nurses=d.nurses;   // nobody booked: show the day's columns
@@ -5888,8 +5888,8 @@ function printDailyClinic(){
     rows+='<tr><th class="t">'+htmlSafe(slot)+'</th>';
     nurses.forEach(n=>{
       if(d.sitingCover.has(String(n.id)+'|'+slot))return;
-      if(d.sitingHost[slot]===String(n.id)){
-        const ss=d.sitingByStart[slot];const nm=((ss.first_name||'')+' '+(ss.surname||'')).trim();
+      if(d.sitingHost[String(n.id)+'|'+slot]){
+        const ss=d.sitingHost[String(n.id)+'|'+slot];const nm=((ss.first_name||'')+' '+(ss.surname||'')).trim();
         const state=ss.status==='did_not_attend'?'DNTU':ss.status==='seen'?'Seen':'';
         rows+='<td rowspan="2"><div class="k">Siting · '+htmlSafe(sitingSlotLabel(ss.session_slot))+'</div><b>'+htmlSafe(nm||'—')+'</b><div>'+htmlSafe(ss.id_card||'')+'</div>'+(ss.consultant?'<div>'+htmlSafe(ss.consultant)+'</div>':'')+(state?'<div class="s">'+state+'</div>':'')+'</td>';
         return;
@@ -5971,8 +5971,9 @@ async function loadAppts(){
     const{data:sd}=await SB.from('siting_sessions').select('*').eq('session_date',date).neq('status','cancelled');
     sitingToday=applySitingPatches(sd||[]);
   }catch(e){}
+  // Sitings by start time; several can start together, one per nurse.
   const sitingByStart={};
-  sitingToday.forEach(ss=>{const k=String(ss.session_slot||'').slice(0,5);if(k)sitingByStart[k]=ss;});
+  sitingToday.forEach(ss=>{const k=String(ss.session_slot||'').slice(0,5);if(k)(sitingByStart[k]=sitingByStart[k]||[]).push(ss);});
 
   const nurses=[];
   const addNurse=(n)=>addCalendarNurse(nurses,n);
@@ -6014,14 +6015,18 @@ async function loadAppts(){
     .sort((a,b)=>(a.type==='common'?1:0)-(b.type==='common'?1:0));   // nurses first, Common last
   const nurseBusy={};
   hostCandidates.forEach(n=>{nurseBusy[n.id]=new Set(SLOTS.filter(sl=>busyAt(n,sl)));});
-  const sitingHost={}, sitingCover=new Set();   // sitingHost[startSlot]=nurseId ; cover has "nurseId|slot"
+  const sitingHost={}, sitingCover=new Set();   // sitingHost["nurseId|startSlot"]=siting ; cover has "nurseId|slot"
   SLOTS.forEach((sl,i)=>{
-    const ss=sitingByStart[sl]; if(!ss||!SLOTS[i+1])return;
+    if(!sitingByStart[sl]||!SLOTS[i+1])return;
     const h=SLOTS[i+1];
-    const host=hostCandidates.find(n=>!nurseBusy[n.id].has(sl)&&!nurseBusy[n.id].has(h));
-    if(!host)return;   // no free column this hour — the session still lives in the Siting tab
-    nurseBusy[host.id].add(sl); nurseBusy[host.id].add(h);
-    sitingHost[sl]=String(host.id); sitingCover.add(String(host.id)+'|'+h);
+    // Sitings booked with a nurse are placed first, so a booking without one
+    // never takes the column another siting was booked for.
+    sitingByStart[sl].slice().sort((a,b)=>(a.nurse_id?0:1)-(b.nurse_id?0:1)).forEach(ss=>{
+      const host=sitingHostColumn(ss,hostCandidates,n=>!nurseBusy[n.id].has(sl)&&!nurseBusy[n.id].has(h));
+      if(!host)return;   // no free column this hour — the session still lives in the Siting tab
+      nurseBusy[host.id].add(sl); nurseBusy[host.id].add(h);
+      sitingHost[String(host.id)+'|'+sl]=ss; sitingCover.add(String(host.id)+'|'+h);
+    });
   });
 
   window._dailyClinicPrint={date,nurses,appts,sitingHost,sitingCover,sitingByStart,booked};
@@ -6046,8 +6051,8 @@ async function loadAppts(){
     nurses.forEach(n=>{
       // The siting box lives in whichever nurse column is hosting it, spanning its hour.
       if(sitingCover.has(String(n.id)+'|'+slot))return;   // covered by the row above
-      if(sitingHost[slot]===String(n.id)){
-        const ss=sitingByStart[slot];
+      if(sitingHost[String(n.id)+'|'+slot]){
+        const ss=sitingHost[String(n.id)+'|'+slot];
         const nm=`${ss.first_name||''} ${ss.surname||''}`.trim();
         const dntu=ss.status==='did_not_attend';
         const seen=ss.status==='seen';
@@ -26820,6 +26825,13 @@ async function openPatientSitingSessions(patientId,idCard,name){
 }
 /* The booking modal: who it is for, the firm, and the day / hour. */
 let sitingChosenSlot='';
+let sitingChosenNurse='';   // the nurse column picked for the siting hour ('' = first free)
+// Which column a siting sits in: the nurse it was booked with when that nurse is
+// free for the whole hour, otherwise the first free one (older bookings have none).
+function sitingHostColumn(ss,candidates,freeFor){
+  const want=ss&&ss.nurse_id!=null&&ss.nurse_id!==''?String(ss.nurse_id):'';
+  return (want&&candidates.find(n=>String(n.id)===want&&freeFor(n)))||candidates.find(n=>freeFor(n))||null;
+}
 let sitingEditId=null;
 async function rebookCancelledSiting(id){
   const{data:ss,error}=await SB.from('siting_sessions').select('*').eq('id',id).eq('status','cancelled').maybeSingle();
@@ -26839,6 +26851,7 @@ function openSitingBookPage(){
 }
 function openSitingBooking(presetDate,presetSlot,edit,inlineEl){
   sitingChosenSlot=presetSlot||'';
+  sitingChosenNurse=edit&&edit.id&&edit.nurse_id!=null?String(edit.nurse_id):'';
   sitingInline=!!inlineEl;
   // Only one booking form may be in the page at a time (they share field ids):
   // opening the pop-up form empties the tab's copy.
@@ -26867,7 +26880,7 @@ function openSitingBooking(presetDate,presetSlot,edit,inlineEl){
         <div id="sit-for" class="sit-for-wrap">${sitedForBox}</div></div>
       <div class="fg" style="grid-column:1 / -1;"><label>Proposed operation</label><input type="text" id="sit-operation" placeholder="e.g. Abdominoperineal resection" value="${htmlSafe(e.proposed_operation||'')}"/></div>
       <div class="fg" style="grid-column:1 / -1;"><label>Siting date *</label><input type="date" id="sit-date" value="${htmlSafe(presetDate||TODAY)}" onchange="refreshSitingSlotAvail()"/></div>
-      <div class="fg" style="grid-column:1 / -1;"><label>Pick a free hour *</label><div id="sit-slot-avail"><div class="ap-hint">Choose a date to see the free hours.</div></div></div>
+      <div class="fg" style="grid-column:1 / -1;"><label>Pick a nurse and a free hour *</label><div id="sit-slot-avail"><div class="ap-hint">Choose a date to see the free hours.</div></div></div>
     </div>
     <div id="sit-msg"></div>
     <div class="mact">${sitingInline?'<button class="btn-cancel" onclick="document.getElementById(\'siting-book-done\').innerHTML=\'\';openSitingBookPage()">Clear</button>':'<button class="btn-cancel" onclick="closeModal()">Cancel</button>'}
@@ -27029,10 +27042,10 @@ async function refreshSitingSlotAvail(){
   // Existing sitings take the first nurse free for their whole hour.
   const busy={}; nurses.forEach(n=>{busy[n.id]=new Set();if(typeof LeaveHours!=='undefined')SLOTS.forEach(sl=>{if(LeaveHours.blocked(n,sl)){busy[n.id].add(sl);setCell(sl,n.id,'Vacation leave');}});});
   Object.keys(cell).forEach(sl=>Object.keys(cell[sl]).forEach(nid=>{if(busy[nid])busy[nid].add(sl);}));
-  sit.slice().sort((a,b)=>String(a.session_slot).localeCompare(String(b.session_slot))).forEach(x=>{
+  sit.slice().sort((a,b)=>String(a.session_slot).localeCompare(String(b.session_slot))||(a.nurse_id?0:1)-(b.nurse_id?0:1)).forEach(x=>{
     const st=String(x.session_slot||'').slice(0,5);const i=SLOTS.indexOf(st);if(i<0||!SLOTS[i+1])return;
     const h=SLOTS[i+1];
-    const hostN=nurses.find(n=>!busy[n.id].has(st)&&!busy[n.id].has(h));
+    const hostN=sitingHostColumn(x,nurses,n=>!busy[n.id].has(st)&&!busy[n.id].has(h));
     const lbl=bookingCellHTML(`${x.first_name||''} ${x.surname||''}`.trim(),x.id_card,true);
     if(hostN){busy[hostN.id].add(st);busy[hostN.id].add(h);setCell(st,hostN.id,lbl);setCell(h,hostN.id,lbl);}
   });
@@ -27043,33 +27056,40 @@ async function refreshSitingSlotAvail(){
   const hourFull=(sl,h)=>hourFreeCount(sl,h)<=0;
   const hourStarts=SLOTS.map((s,i)=>i).filter(i=>i%2===0&&SLOTS[i+1]);
   if(sitingChosenSlot){const i=SLOTS.indexOf(sitingChosenSlot);
-    if(i<0||i%2!==0||!SLOTS[i+1]||hourFull(sitingChosenSlot,SLOTS[i+1]))sitingChosenSlot='';}
+    if(i<0||i%2!==0||!SLOTS[i+1]||hourFull(sitingChosenSlot,SLOTS[i+1]))sitingChosenSlot='';
+    else{
+      // The chosen nurse must still be free for that hour; an hour picked without
+      // a nurse (an older booking) takes the first free one, which can be changed.
+      const h=SLOTS[i+1];
+      const ok=n=>!nurseHasHour(n,sitingChosenSlot,h);
+      if(!nurses.some(n=>String(n.id)===sitingChosenNurse&&ok(n)))sitingChosenNurse=String((nurses.find(ok)||{}).id||'');
+    }}
+  if(!sitingChosenSlot)sitingChosenNurse='';
   let anyFree=false;
   const head=`<tr>
     <th style="position:sticky;left:0;background:#0d1b2a;color:#fff;padding:6px 8px;font-size:10px;text-align:left;">Time</th>
-    ${nurses.map(n=>`<th style="background:#0d1b2a;color:#fff;padding:6px 8px;font-size:10px;white-space:nowrap;">${htmlSafe(firstNameOf(n.name))}${pickerNurseTag(n)}</th>`).join('')}
-    <th style="background:#0d1b2a;color:#fff;padding:6px 8px;font-size:10px;">Hour</th></tr>`;
+    ${nurses.map(n=>`<th style="background:#0d1b2a;color:#fff;padding:6px 8px;font-size:10px;white-space:nowrap;">${htmlSafe(firstNameOf(n.name))}${pickerNurseTag(n)}</th>`).join('')}</tr>`;
   const body=hourStarts.map(i=>{
     const sl=SLOTS[i], h=SLOTS[i+1];
     const isSel=sitingChosenSlot===sl, full=hourFull(sl,h);
     if(!full)anyFree=true;
+    // Each nurse free for the whole hour has her own Pick button, so the siting
+    // goes in the column of the nurse chosen.
     const cells=nurses.map(n=>{const c=(cell[sl]&&cell[sl][n.id])||(cell[h]&&cell[h][n.id]);const isSit=!!c&&String(c).indexOf('📍')>=0;
-      return `<td style="padding:4px 6px;border-top:1px solid var(--border);white-space:nowrap;text-align:left;color:${c?'#1a2e4a':'#b6c0cc'};background:${c?(isSit?'#f3effe':'#fff'):'#f7fbf7'};">${c||'<div style=\'text-align:center;color:#b6c0cc;\'>·</div>'}</td>`;}).join('');
-    const pick=full
-      ? '<span style="font-size:10px;font-weight:800;color:#b91c1c;">full</span>'
-      : `<button type="button" onclick="pickSitingSlot('${sl}')" style="padding:4px 8px;border-radius:6px;border:1.5px solid #0d7377;background:${isSel?'#0d7377':'#fff'};color:${isSel?'#fff':'#0d7377'};font-size:10px;font-weight:800;cursor:pointer;font-family:inherit;white-space:nowrap;">${isSel?'✓ '+htmlSafe(sitingSlotLabel(sl)):'Pick'}</button>`;
+      if(c)return `<td style="padding:4px 6px;border-top:1px solid var(--border);white-space:nowrap;text-align:left;color:#1a2e4a;background:${isSit?'#f3effe':'#fff'};">${c}</td>`;
+      const me=isSel&&sitingChosenNurse===String(n.id);
+      return `<td data-sit-nurse="${htmlSafe(String(n.id))}" style="padding:4px 6px;border-top:1px solid var(--border);text-align:center;background:${me?'#0d7377':'#f7fbf7'};"><button type="button" class="sit-pick" onclick="pickSitingSlot('${sl}','${jsSafe(String(n.id))}')" title="${htmlSafe(firstNameOf(n.name))} · ${htmlSafe(sitingSlotLabel(sl))}" style="padding:4px 8px;border-radius:6px;border:1.5px solid ${me?'#fff':'#0d7377'};background:${me?'#0d7377':'#fff'};color:${me?'#fff':'#0d7377'};font-size:10px;font-weight:800;cursor:pointer;font-family:inherit;white-space:nowrap;">${me?'✓ '+htmlSafe(firstNameOf(n.name)):'Pick'}</button></td>`;}).join('');
     return `<tr style="${isSel?'background:#e8f5f4;':''}">
       <td style="position:sticky;left:0;padding:5px 8px;border-top:1px solid var(--border);font-weight:800;color:#0d7377;font-size:11px;white-space:nowrap;background:${isSel?'#e8f5f4':'#fafafa'};">${htmlSafe(sitingSlotLabel(sl))}</td>
-      ${cells}
-      <td style="padding:5px 7px;border-top:1px solid var(--border);text-align:center;">${pick}</td></tr>`;
+      ${cells}</tr>`;
   }).join('');
-  host.innerHTML=`<div class="ap-hint" style="margin-bottom:6px;">The nurse allocation for the day is shown so you can see who is free. Pick the hour to place the one-hour siting.</div>
+  host.innerHTML=`<div class="ap-hint" style="margin-bottom:6px;">The nurse allocation for the day is shown so you can see who is free. Press <strong>Pick</strong> under the nurse who will do the siting, in the hour you want.</div>
     <div style="overflow-x:auto;border:1px solid var(--border);border-radius:10px;">
       <table style="border-collapse:collapse;width:100%;">${head}${body}</table></div>`
     +(anyFree?'':'<div class="ap-hint" style="margin-top:6px;color:#a3241a;">No free hour on this day — pick another date.</div>');
 }
 
-function pickSitingSlot(sl){sitingChosenSlot=sl;refreshSitingSlotAvail();}
+function pickSitingSlot(sl,nid){sitingChosenSlot=sl;sitingChosenNurse=nid==null?'':String(nid);refreshSitingSlotAvail();}
 let sitingSaveBusy=false;
 async function saveSitingSession(){
   // One save at a time: a double click used to book the same siting twice.
@@ -27085,16 +27105,16 @@ async function saveSitingSessionInner(){
   const idcard=normaliseIdCard(val('sit-idcard'));
   const first=val('sit-first'), surname=val('sit-surname');
   const consultant=val('sit-consultant');
-  const date=val('sit-date'), slot=sitingChosenSlot;
+  const date=val('sit-date'), slot=sitingChosenSlot, nurseId=sitingChosenNurse;
   const msg=document.getElementById('sit-msg');
   if(!idcard||!first||!surname){if(msg)msg.innerHTML='<div class="registry-lookup-note error" style="margin:6px 0;">Fill in ID card, first name and surname.</div>';return;}
   // Every stoma type ticked, in the order they are shown, joined with " & ".
   const sitedFor=[...document.querySelectorAll('.sit-for-ck:checked')].map(el=>el.value).join(' & ');
   if(!sitedFor){if(msg)msg.innerHTML='<div class="registry-lookup-note error" style="margin:6px 0;">Choose what the patient is being sited for.</div>';return;}
-  if(!slot){if(msg)msg.innerHTML='<div class="registry-lookup-note error" style="margin:6px 0;">Pick a free hour for the session.</div>';return;}
+  if(!slot){if(msg)msg.innerHTML='<div class="registry-lookup-note error" style="margin:6px 0;">Press Pick under a nurse in a free hour.</div>';return;}
   if(!date){if(msg)msg.innerHTML='<div class="registry-lookup-note error" style="margin:6px 0;">Pick a date.</div>';return;}
   await refreshSitingSlotAvail();
-  if(sitingChosenSlot!==slot){if(msg)msg.innerHTML='<div class="registry-lookup-note error">That hour is no longer available. Choose another time.</div>';return;}
+  if(sitingChosenSlot!==slot||sitingChosenNurse!==nurseId){if(msg)msg.innerHTML='<div class="registry-lookup-note error">That nurse is no longer free at that hour. Choose again.</div>';return;}
   // Registry duplicate guard: make sure the ID has been checked, refuse an ID
   // that already has two registry records, and ask before booking a new ID when
   // a near-identical one is already in the Registry.
@@ -27122,7 +27142,7 @@ async function saveSitingSessionInner(){
   const surgdate=val('sit-surgdate');
   const payload={id_card:idcard,first_name:first,surname:surname,
     consultant:(consultant&&consultant!=='__add__')?consultant:null,
-    session_date:date,session_slot:slot||null,surgery_date:surgdate||null,siting_for:sitedFor||null,
+    session_date:date,session_slot:slot||null,nurse_id:nurseId||null,surgery_date:surgdate||null,siting_for:sitedFor||null,
     proposed_operation:val('sit-operation')||null};
   // A new booking starts booked; an edit keeps whatever status it already has.
   if(!sitingEditId)payload.status='booked';
@@ -27147,6 +27167,7 @@ async function saveSitingSessionInner(){
     if(!bad||!(bad in body))break;
     delete body[bad];({error}=await run(body));
   }
+  const nurseNotSaved=!error&&payload.nurse_id&&!('nurse_id' in body);
   if(error){
     const missing=/siting_sessions|relation|does not exist|column/i.test(String(error.message||''));
     if(msg)msg.innerHTML=`<div class="registry-lookup-note error" style="margin:6px 0;">${missing?'Run sql/add-siting-sessions.sql once in Supabase first.':'Could not save: '+htmlSafe(error.message)}</div>`;
@@ -27159,6 +27180,7 @@ async function saveSitingSessionInner(){
     if(done)done.innerHTML=`<div class="hban" style="background:#ecfdf5;border-color:#6ee7b7;color:#065f46;">✅ Booked: <strong>${htmlSafe(((payload.first_name||'')+' '+(payload.surname||'')).trim())}</strong> on ${htmlSafe(fmtShortDate(payload.session_date))}, ${htmlSafe(sitingSlotLabel(payload.session_slot))}. It is listed under <strong>Siting Session</strong>.</div>`;
     openSitingBookPage();
   }else closeModal();
+  if(nurseNotSaved)alert('The siting is booked, but the chosen nurse could not be saved yet. Run sql/add-siting-nurse.sql once in Supabase; until then the siting goes in the first free nurse column.');
   if(document.getElementById('siting-body'))loadSitingSessions();
   if(document.getElementById('page-appointments')?.classList.contains('active'))loadAppts();
   refreshRecordSiting();

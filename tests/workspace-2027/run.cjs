@@ -1220,6 +1220,36 @@ function startServer(){
     await ctx.close();
   });
 
+  await test('siting booking: the nurse picked is saved and the Daily Clinic shows the siting in her column',async()=>{
+    const {page,ctx}=await newPage({user:OTHER});
+    page.on('dialog',d=>d.accept());
+    await page.goto(CURRENT+'?stay=1#tab=appointments');
+    await until(()=>page.evaluate(()=>!!window._dailyClinicPrint&&typeof openSitingBooking==='function'),15000,'app ready');
+    await page.evaluate(d=>{window.__DB.siting_sessions=window.__DB.siting_sessions||[];openSitingBooking(d);},TODAY);
+    await page.waitForSelector('#sit-slot-avail td[data-sit-nurse] button.sit-pick',{timeout:15000});
+    // Pick a free hour under the SECOND free nurse of that row (not the first, which auto-placement would take).
+    const pick=await page.evaluate(()=>{for(const tr of document.querySelectorAll('#sit-slot-avail tr')){const free=[...tr.querySelectorAll('td[data-sit-nurse]')];
+      if(free.length>=2)return{nurse:free[1].dataset.sitNurse,row:[...tr.parentNode.children].indexOf(tr)};}return null;});
+    assert(pick,'an hour with two free nurses');
+    await page.locator('#sit-slot-avail tr').nth(pick.row).locator('td[data-sit-nurse="'+pick.nurse+'"] button').click();
+    await until(()=>page.evaluate(n=>sitingChosenNurse===n&&!!document.querySelector('#sit-slot-avail td[data-sit-nurse="'+n+'"] button')?.textContent.includes('✓'),pick.nurse),5000,'nurse picked');
+    eq(await page.locator('#sit-slot-avail button.sit-pick:has-text("✓")').count(),1,'exactly one cell selected');
+    const slot=await page.evaluate(()=>sitingChosenSlot);
+    await page.fill('#sit-idcard','7000002M');await page.fill('#sit-first','Test');await page.fill('#sit-surname','Siter');
+    await page.locator('.sit-for-ck').first().check();
+    await page.evaluate(()=>saveSitingSession());
+    await until(()=>page.evaluate(()=>(window.__DB.siting_sessions||[]).some(r=>r.id_card==='7000002M')),8000,'siting saved');
+    const row=await page.evaluate(()=>window.__DB.siting_sessions.find(r=>r.id_card==='7000002M'));
+    eq([String(row.nurse_id),row.session_slot],[pick.nurse,slot],'nurse and hour saved');
+    await page.evaluate(()=>loadAppts());
+    await until(()=>page.evaluate(k=>!!(window._dailyClinicPrint&&window._dailyClinicPrint.sitingHost[k]),pick.nurse+'|'+slot),8000,'siting in the chosen nurse column: '+pick.nurse+'|'+slot);
+    // A second siting the same hour with another nurse shows too (one per nurse).
+    const other=await page.evaluate(([n,sl])=>{const d=window._dailyClinicPrint;return (d.nurses.find(x=>String(x.id)!==n&&!['absent','ot-booked'].includes(x.type))||{}).id;},[pick.nurse,slot]);
+    await page.evaluate(([o,sl,d])=>{window.__DB.siting_sessions.push({id:'sit2',id_card:'7000003M',first_name:'Second',surname:'Siting',session_date:d,session_slot:sl,status:'booked',nurse_id:String(o)});return loadAppts();},[other,slot,TODAY]);
+    await until(()=>page.evaluate(([a,b])=>{const h=window._dailyClinicPrint.sitingHost;return h[a]&&h[b]&&h[b].id==='sit2';},[pick.nurse+'|'+slot,String(other)+'|'+slot]),8000,'both sitings shown');
+    await ctx.close();
+  });
+
   await browser.close();server.kill();
   const failed=results.filter(r=>!r.ok);
   console.log('\n'+(results.length-failed.length)+' passed, '+failed.length+' failed, '+results.length+' total');

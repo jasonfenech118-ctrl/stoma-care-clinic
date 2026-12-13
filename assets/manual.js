@@ -10,7 +10,7 @@
    │  change, and bump the "Updated" date in MANUAL_META. See CLAUDE.md.  │
    └─────────────────────────────────────────────────────────────────────┘
    =========================================================================== */
-const MANUAL_META={updated:'13 December 2026 — Changes for the pharmacy finds the previous appliance however it was recorded. A stoma belt now defaults to 1 per 2 months.'};
+const MANUAL_META={updated:'13 December 2026 — When booking a siting you now pick the nurse as well as the hour. The Daily Clinic shows the siting in that nurse’s column.'};
 
 /* ---- small picture helpers (crisp, printable, in-HTML) ------------------- */
 const MAN_TABS=[
@@ -472,13 +472,14 @@ const MANUAL_SECTIONS=[
 ]},
 
 {id:'siting',title:'Stoma Siting',icon:'📍',color:'#0891b2',blurb:'Pre-operative siting for patients who do not have a stoma yet.',pages:[
-  {id:'book',title:'Book a siting session',keywords:'siting session pre operative mark site book new patient before surgery abdomen diagram black white grid print clear markers',html:`
+  {id:'book',title:'Book a siting session',keywords:'choose select pick nurse column hour siting session pre operative mark site book new patient before surgery abdomen diagram black white grid print clear markers',html:`
     ${manMap('siting')}
     ${manWhen('A patient (often not yet on the registry) needs their stoma site marked before surgery.')}
     ${manSteps([
       `Open ${manBtn('📍 Siting','#efe7fb','#5b3aa8')} → ${manBtn('📍 Siting Session','#efe7fb','#5b3aa8')} → ${manBtn('＋ Book siting session','#e7f7ef','#1c8f5f')}. In the 2027 view there are no buttons here: open the <b>Book Siting Session</b> tab under Siting, where the form is a page of its own; after <b>Book session</b> a green note confirms it and a fresh form is ready.`,
       `Enter the patient, the firm/consultant, what they are sited for and the planned surgery date.`,
       `Type the <b>ID card</b> first. If the patient is already in the Registry the box turns green and fills their name and firm from the record, so no duplicate patient is made (<b>Open profile</b> shows their details).`,
+      `Pick the <b>siting date</b>, then under <b>Pick a nurse and a free hour</b> press <b>Pick</b> in the column of the nurse who will do the siting, in the hour you want. The chosen cell turns teal with a ✓ and her name. The <b>Daily Clinic</b> then shows the siting in that nurse’s column, and two sitings can run in the same hour with different nurses. Needs <code>sql/add-siting-nurse.sql</code> run once in Supabase to store the nurse; until then the siting goes in the first free nurse’s column.`,
       `On the day, mark the site and complete the assessment (you can add a photograph).`
     ])}
     ${manNote('tip','📍','The assessment and printed form use a <b>black-and-white, unlabelled abdomen diagram</b> with the abdominal grid and the lower genital area cropped off. Tap the diagram to add sites, drag a marker to move it, or tap a marker to remove it. Older saved sites keep their original diagram so their positions remain accurate; <b>Clear all</b> removes those sites and starts a fresh map on the current diagram.')}
