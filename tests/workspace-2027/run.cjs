@@ -1174,7 +1174,7 @@ function startServer(){
     const {page,ctx}=await newPage({user:OTHER});
     await page.goto(CURRENT+'?stay=1#tab=appointments');
     await until(()=>page.evaluate(()=>window._dailyClinicPrint&&window._dailyClinicPrint.appts&&window._dailyClinicPrint.appts.some(a=>a.status!=='cancelled')),15000,'clinic list loaded');
-    const [pop]=await Promise.all([ctx.waitForEvent('page'),page.evaluate(()=>printDailyClinic())]);
+    const [pop]=await Promise.all([ctx.waitForEvent('page'),page.evaluate(()=>{window._dailyClinicPrint.appts.forEach((a,k)=>{if(a.patients)a.patients.phone_number='7900'+String(1000+k);});printDailyClinic();})]);
     await pop.waitForLoadState('load');await pop.waitForTimeout(400);
     const cells=await pop.$$eval('td.pt',tds=>tds.map(td=>({notes:td.querySelectorAll('.nt').length,space:td.querySelectorAll('.sp').length,text:td.textContent,
       lines:[...td.querySelectorAll('*')].filter(e=>parseFloat(getComputedStyle(e).borderBottomWidth)>0).length})));
@@ -1187,6 +1187,9 @@ function startServer(){
     assert(rowsOk,'every printed time row has a booking (or continues a siting)');
     assert(/\d{4}/.test(await pop.textContent('h1 .dt')),'the date is on the title line');
     eq(await pop.textContent('h1 span:first-child'),'Follow-up Clinic','title');
+    // The phone icon always sits on the same line as the number.
+    const phones=await pop.$$eval('.pp .ph',els=>els.map(e=>{const r=document.createRange();r.selectNodeContents(e);return r.getClientRects().length;}));
+    assert(phones.length>=1&&phones.every(n=>n===1),'☎ stays beside the number: '+JSON.stringify(phones));
     // Only nurses with a patient get a column, and the time never wraps.
     const colsOk=await pop.evaluate(()=>{const n=document.querySelectorAll('thead th').length-1;const used=new Set();
       document.querySelectorAll('tbody tr').forEach(tr=>{let c=0;[...tr.children].slice(1).forEach(td=>{if(td.querySelector('.pp,.k'))used.add(c);c+=td.colSpan||1;});});
