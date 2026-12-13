@@ -1183,6 +1183,10 @@ function startServer(){
       assert(/Notes/.test(c.text)&&!/Due month|Appliance changes|Seen|DNTU/.test(c.text),'Notes only');});
     eq(await pop.locator('.tk').count(),0,'no tick boxes');
     eq(await pop.locator('td.free .nt').count(),0,'empty slots have no Notes');
+    const rowsOk=await pop.evaluate(()=>[...document.querySelectorAll('tbody tr')].every(tr=>tr.querySelector('.pp,.k')||[...tr.children].length<document.querySelectorAll('thead th').length));
+    assert(rowsOk,'every printed time row has a booking (or continues a siting)');
+    assert(/\d{4}/.test(await pop.textContent('h1 .dt')),'the date is on the title line');
+    eq(await pop.textContent('h1 span:first-child'),'Follow-up Clinic','title');
     // Only nurses with a patient get a column, and the time never wraps.
     const colsOk=await pop.evaluate(()=>{const n=document.querySelectorAll('thead th').length-1;const used=new Set();
       document.querySelectorAll('tbody tr').forEach(tr=>{let c=0;[...tr.children].slice(1).forEach(td=>{if(td.querySelector('.pp,.k'))used.add(c);c+=td.colSpan||1;});});
@@ -1264,7 +1268,7 @@ function startServer(){
     await pop.waitForLoadState('load');
     await until(()=>pop.evaluate(()=>+document.body.getAttribute('data-pages')>0),5000,'paged');
     const info=await pop.evaluate(()=>{const ps=[...document.querySelectorAll('.s5-page')];return{n:ps.length,
-      heads:ps.map(p=>p.querySelectorAll('.s5-head img').length),titles:ps.map(p=>/Pharmacy dispensary .*\(13 Dec 2026\)/.test(p.querySelector('.s5-head').textContent)),foots:ps.map(p=>/Mater Dei Hospital/.test(p.querySelector('.s5-foot').textContent)),
+      heads:ps.map(p=>p.querySelectorAll('.s5-head img').length),logoOk:ps.map(p=>{const i=p.querySelector('.s5-head img');return i.complete&&i.naturalWidth>0&&/^data:image\/png/.test(i.src);}),titleSize:parseFloat(getComputedStyle(document.querySelector('.cc-title')).fontSize),titles:ps.map(p=>/Pharmacy Dispensary — Appliance & Accessory Changes.*13 December 2026/.test(p.querySelector('.s5-head').textContent)),foots:ps.map(p=>/Mater Dei Hospital/.test(p.querySelector('.s5-foot').textContent)),
       pg:ps.map(p=>p.querySelector('.s5-pg').textContent),pgSize:parseFloat(getComputedStyle(ps[0].querySelector('.s5-pg')).fontSize),logos:ps.map(p=>p.querySelector('.s5-head img').getBoundingClientRect().height),blocks:document.querySelectorAll('.cc-block').length,
       overflow:ps.some(p=>{const b=p.querySelector('.s5-body');return b.scrollHeight>b.clientHeight+1;}),
       first:document.querySelectorAll('.cc-block')[0].textContent,second:document.querySelectorAll('.cc-block')[1].textContent,
@@ -1272,6 +1276,8 @@ function startServer(){
     assert(info.n>=2,'more than one page: '+info.n);
     eq(info.heads,Array(info.n).fill(1),'logo header on every page');
     eq(info.titles,Array(info.n).fill(true),'title and date in the header of every page');
+    eq(info.logoOk,Array(info.n).fill(true),'the Mater Dei logo is embedded and shows on every page');
+    assert(info.titleSize>=20,'title in a big font: '+info.titleSize);
     eq(info.foots,Array(info.n).fill(true),'footer on every page');
     eq(info.pg,Array.from({length:info.n},(_,i)=>'Page '+(i+1)+' of '+info.n),'page numbers');
     assert(info.pgSize>=15,'page number in a larger font: '+info.pgSize);

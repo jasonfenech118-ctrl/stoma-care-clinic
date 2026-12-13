@@ -45,7 +45,7 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <script src="assets/account.js?v=2026.12.11-1008"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.11.21-834"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.13-1050"></script>
+<script src="assets/manual.js?v=2026.12.13-1051"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.10.10-504"/>
 <script src="assets/audit-restore.js?v=2026.10.10-504"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -4269,7 +4269,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.13-1050';
+const APP_BUILD='2026.12.13-1051';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -5882,9 +5882,15 @@ function printDailyClinic(){
   }));
   let nurses=d.nurses.filter(n=>busy.has(String(n.id)));
   if(!nurses.length)nurses=d.nurses;   // nobody booked: show the day's columns
-  const layout=(979-50)/Math.max(1,nurses.length)>=165?'wide':'narrow';
+  const layout=(1088-50)/Math.max(1,nurses.length)>=165?'wide':'narrow';
+  // Times with nobody booked in any printed column are left out, so the rows
+  // that matter get the whole page. A siting's second half-hour counts as booked.
+  const slotUsed=slot=>nurses.some(n=>{const k=String(n.id)+'|'+slot;
+    return d.sitingHost[k]||d.sitingCover.has(k)||appointmentsForSlotAndColumn(d.appts,slot,n).some(x=>x.status!=='cancelled');});
+  let printSlots=SLOTS.filter(slotUsed);
+  if(!printSlots.length)printSlots=SLOTS;   // nobody booked: show the empty day
   let rows='';
-  SLOTS.forEach(slot=>{
+  printSlots.forEach(slot=>{
     rows+='<tr><th class="t">'+htmlSafe(slot)+'</th>';
     nurses.forEach(n=>{
       if(d.sitingCover.has(String(n.id)+'|'+slot))return;
@@ -5911,15 +5917,15 @@ function printDailyClinic(){
   // The time column is sized in em, so "08:30" stays on one line at any size.
   const cols='<colgroup><col style="width:4.1em">'+nurses.map(()=>'<col>').join('')+'</colgroup>';
   const head='<tr><th class="t">Time</th>'+nurses.map(n=>'<th>'+htmlSafe(n.name)+(tag[n.type]?' <small>('+tag[n.type]+')</small>':'')+'</th>').join('')+'</tr>';
-  const title='Daily Clinic — '+fmtLabel(d.date);
+  const title='Follow-up Clinic — '+fmtLabel(d.date);
   const w=window.open('','_blank');if(!w){alert('Please allow pop-ups to print the clinic list.');return;}
   w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>'+htmlSafe(title)+'</title>'
-    +'<style>@page{size:A4 landscape;margin:10mm}body{font-family:Arial,Helvetica,sans-serif;color:#000;margin:0;padding:12px}'
+    +'<style>@page{size:A4 landscape;margin:4mm}body{font-family:Arial,Helvetica,sans-serif;color:#000;margin:0;padding:12px}'
     +'.bar{display:flex;gap:10px;align-items:center;margin-bottom:10px}.bar button{font:600 14px/1 Arial,sans-serif;padding:9px 16px;border:1px solid #0d7377;background:#0d7377;color:#fff;border-radius:8px;cursor:pointer}'
     // Every size is in em of one base size on #sheet, so the whole sheet grows or
     // shrinks together; fit() picks the largest base that fills one page.
-    +'#sheet{width:979px;font-size:12px}'
-    +'h1{font-size:1.67em;margin:0 0 .15em}.sub{font-size:1.05em;margin:0 0 .6em;color:#333}'
+    +'#sheet{width:1088px;font-size:12px}'
+    +'h1{font-size:1.67em;margin:0 0 .15em;display:flex;justify-content:space-between;align-items:baseline;gap:1em}h1 .dt{font-weight:800;white-space:nowrap}.sub{font-size:1.05em;margin:0 0 .6em;color:#333}'
     +'table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:1em}th,td{border:0.75pt solid #555;padding:.33em .42em;vertical-align:top;text-align:left;overflow-wrap:anywhere}'
     +'thead th{background:#e8edf3;font-size:1.05em}th.t{background:#f3f5f8;white-space:nowrap;overflow-wrap:normal}.pp+.pp{border-top:0.5pt dashed #888;margin-top:.3em;padding-top:.3em}td b{font-size:1.05em}.k{font-size:.89em;font-weight:700}.s{font-size:.89em;font-weight:700;margin-top:.15em}'
     +'tr{page-break-inside:avoid}thead{display:table-header-group}'
@@ -5927,12 +5933,12 @@ function printDailyClinic(){
     +'table.wide .sp{height:2.6em}'
     +'@media print{.bar{display:none}body{padding:0}}</style></head><body>'
     +'<div class="bar"><button onclick="window.print()">🖨 Print / Save as PDF</button></div>'
-    +'<div id="sheet"><h1>MDH Stoma Care Clinic — Daily Clinic</h1><p class="sub">'+htmlSafe(fmtLabel(d.date))+' · '+d.booked+' patient'+(d.booked!==1?'s':'')+' booked</p>'
+    +'<div id="sheet"><h1><span>Follow-up Clinic</span><span class="dt">'+htmlSafe(fmtLabel(d.date))+'</span></h1><p class="sub">'+d.booked+' patient'+(d.booked!==1?'s':'')+' booked</p>'
     +'<table class="'+layout+'">'+cols+'<thead>'+head+'</thead><tbody>'+rows+'</tbody></table></div>'
-    // One landscape page of A4 or Letter (the smaller of each side) is 979 x 718
-    // px; print lays text out a little taller than the screen, so aim for 650.
-    // Shrinks a busy clinic, enlarges a quiet one.
-    +'<script>function fit(){var s=document.getElementById("sheet"),max=650,lo=4,hi=17;'
+    // The sheet prints on A4 landscape (set by @page). With 4 mm margins that is
+    // 1092 x 763 px; print lays text out a little taller than the screen, so
+    // aim a little under the height. Shrinks a busy clinic, enlarges a quiet one.
+    +'<script>function fit(){var s=document.getElementById("sheet"),max=752,lo=4,hi=30;'
     +'for(var i=0;i<14;i++){var m=(lo+hi)/2;s.style.fontSize=m+"px";if(s.getBoundingClientRect().height<=max)lo=m;else hi=m;}'
     +'s.style.fontSize=(Math.floor(lo*10)/10)+"px";}'
     // Measured again just before printing, once fonts and layout have settled.
@@ -21756,13 +21762,24 @@ function clinicChangesBlockHTML(pt){
 // A4 pages built in the print window: every page has the logo header (with the
 // note's title and date) and the
 // hospital footer with "Page X of Y"; patients are never split across pages.
-function clinicChangesPrint(){
+// The Mater Dei logo as a data: URL, so a print window (which starts as
+// about:blank) always shows it without having to load a file.
+let materDeiLogoDataPromise=null;
+function materDeiLogoData(){
+  if(!materDeiLogoDataPromise)materDeiLogoDataPromise=fetch(new URL('assets/mater-dei-logo.png',location.href).href)
+    .then(r=>{if(!r.ok)throw new Error('logo');return r.blob();})
+    .then(b=>new Promise((ok,no)=>{const fr=new FileReader();fr.onload=()=>ok(fr.result);fr.onerror=no;fr.readAsDataURL(b);}))
+    .catch(()=>{materDeiLogoDataPromise=null;return '';});
+  return materDeiLogoDataPromise;
+}
+async function clinicChangesPrint(){
   const s=clinicChangesState;if(!s||!s.patients.length)return;
-  const logoSrc=new URL('assets/mater-dei-logo.png',location.href).href;
-  const title='<p class="cc-title"><strong>Pharmacy dispensary — appliance &amp; accessory changes</strong> &nbsp;('+htmlSafe(fmtShortDate(s.date))+')</p>';
+  // Open the window straight away (pop-up blockers), then fill it.
+  const w=window.open('','_blank');if(!w){alert('Please allow pop-ups to open the dispensary note.');return;}
+  const logoSrc=(await materDeiLogoData())||new URL('assets/mater-dei-logo.png',location.href).href;
+  const title='<p class="cc-title">Pharmacy Dispensary — Appliance &amp; Accessory Changes<span>'+htmlSafe(fmtLabel(s.date))+'</span></p>';
   const head='<div class="s5-head"><img width="205" height="86" style="display:block;width:205px;height:86px" src="'+logoSrc+'" alt="Sptar Mater Dei Hospital"><div class="s5-rule"></div>'+title+'</div>';
   const foot='<div class="s5-foot"><div><strong>Mater Dei Hospital</strong><br>Triq Id-Donaturi Tad-Demm, Msida. Malta MSD 2090<br>Tel: +356 25450000&nbsp;&nbsp;www.materdeihospital.org.mt</div><div class="s5-pg"></div></div>';
-  const w=window.open('','_blank');if(!w){alert('Please allow pop-ups to open the dispensary note.');return;}
   const layout=function(){
     var d=document,src=d.getElementById('cc-src'),blocks=[].slice.call(src.children),out=d.getElementById('cc-pages');
     var tpl=d.getElementById('cc-tpl').innerHTML,pages=[],body=null;
@@ -21784,7 +21801,7 @@ function clinicChangesPrint(){
     +'.s5-body{flex:1;min-height:0;overflow:hidden}'
     +'.s5-foot{display:flex;align-items:flex-end;gap:10px;font-family:\'Arial Narrow\',Arial,sans-serif;font-size:9.5pt;line-height:1.35;color:#222;border-top:1px solid #9aa3ad;padding-top:6px;margin-top:8pt}'
     +'.s5-foot>div:first-child{flex:1;text-align:center;padding-left:110px}.s5-pg{width:110px;text-align:right;white-space:nowrap;font-weight:700;font-size:12.5pt;color:#000}'
-    +'.cc-title{margin:0 0 10pt}'
+    +'.cc-title{margin:0 0 12pt;font-size:16pt;font-weight:700;line-height:1.25}.cc-title span{display:block;font-size:13pt;font-weight:700;margin-top:2pt}'
     +'.cc-block{break-inside:avoid;page-break-inside:avoid;padding:9pt 0;border-top:0.75pt solid #c9ced6}'
     +'.s5-body .cc-block:first-child,.cc-title+.cc-block{border-top:0;padding-top:0}'
     +'.cc-who{display:flex;flex-wrap:wrap;gap:4pt 14pt;margin:0 0 5pt}.cc-who strong{font-size:12.5pt}'
