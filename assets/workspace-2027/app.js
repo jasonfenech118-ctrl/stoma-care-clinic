@@ -44,9 +44,9 @@
   const AREAS=[
     ['today','Today','#6d28d9','overview', [['overview','Today','overview']]],
     ['calendar','Clinic Calendar','#db2777','roster',[
-      ['roster','Monthly Roster','roster'],['overtime','Overtime & Time in Lieu'],['daily-attendance','Daily Attendance'],['attendance-records','Attendance Records'],['cod','Change of Duty']]],
+      ['roster','Monthly Roster'],['overtime','Overtime & Time in Lieu'],['daily-attendance','Daily Attendance'],['attendance-records','Attendance Records'],['cod','Change of Duty']]],
     ['appointments','Appointments','#2563eb','appointments',[
-      ['appointments','Daily Clinic','appointments'],['staff-audit','Follow-up Planning'],['ot-followup','Overtime Follow-ups'],
+      ['appointments','Daily Clinic'],['staff-audit','Follow-up Planning'],['ot-followup','Overtime Follow-ups'],
       ['awaiting','Awaiting an appointment','appointments',{section:'awaiting'}],['cancelled','Cancelled appointments','appointments',{section:'cancelled'}]]],
     ['siting','Siting','#0891b2','care',[
       ['siting','Siting Session'],['siting-book','Book Siting Session'],['stomaperformed','Performed Stoma'],['nostoma','No Stomas Performed'],['siting-cancelled','Cancelled Stoma Appointments']]],
@@ -54,11 +54,11 @@
       ['handover','Handover'],['postop','Postop Discharges'],['snapshots','Archived Handover'],
       ['complications','Open complications','care',{tab:'complications'}]]],
     ['ordering','Orders','#ca8a04','inventory',[
-      ['ordering','Weekly MML','inventory'],['esrf','ESRF'],['printing-press','Printing Press']]],
+      ['ordering','Weekly MML'],['esrf','ESRF'],['printing-press','Printing Press']]],
     ['surgical-rotation','Surgical Rotation','#65a30d','care',[
       ['surgical-rotation','Surgical Rotation']]],
     ['patients','Registry','#16a34a','patients',[
-      ['patients','Patient Registry','patients'],['new-patients','New Patients'],['add-patient','Add Patient'],['update-register','Update Register'],
+      ['patients','Patient Registry'],['new-patients','New Patients'],['add-patient','Add Patient'],['update-register','Update Register'],
       ['duplicates','Needs Checking'],['fistulas','Fistulas & Bagging'],['operated-outside-mdh','Operated Outside MDH']]],
     ['audit','Audit & Reports','#dc2626','analytics',[
       ['data-analysis','Data Analysis'],['annual-report','Annual Report'],['registry-map','Map'],['dntu-policy','DNTU'],['audit-trail','Audit Trail'],
@@ -75,7 +75,11 @@
   AREAS.forEach(([aid,,,,pages])=>pages.forEach(([key,label,route])=>{if(!route){PAGE_LABEL[key]=label;PAGE_AREA[key]=aid;}}));
   // Quick actions that save open the editable page too.
   Object.assign(PAGE_LABEL,{appointments:'Daily Clinic',handover:'Handover',roster:'Monthly Roster',ordering:'Weekly MML'});
-  Object.assign(PAGE_AREA,{appointments:'appointments',handover:'handover',roster:'calendar',ordering:'ordering'});
+  Object.assign(PAGE_AREA,{appointments:'appointments',handover:'handover',roster:'calendar',ordering:'ordering',patients:'patients'});
+  Object.assign(PAGE_LABEL,{patients:'Patient Registry'});
+  // Daily Clinic, Monthly Roster, Weekly MML and Patient Registry open the original pages with all their
+  // features; the simpler 2027 summaries are kept only where a link asks for a specific date or section.
+  const ORIGINAL_PAGE={appointments:'appointments',roster:'roster',inventory:'ordering',patients:'patients'};
   // "tab" is a Classic page key, or "record:<patient id>" for a full patient record.
   const validTab=t=>/^[a-z0-9-]{1,40}$/.test(String(t||''))||/^record:[A-Za-z0-9-]{1,64}$/.test(String(t||''));
   // Pages that show one part of a current-version page (view=…).
@@ -253,8 +257,10 @@
     }
   };
   const keyOf=(id,params)=>id+'|'+JSON.stringify(params||{});
-  function open(id,params,fromPop){
+  function open(id,params,fromPop,summary){
     id=ALIAS[id]||id;
+    const otherDay=params&&params.date&&params.date!==new Date().toLocaleDateString('en-CA');
+    if(ORIGINAL_PAGE[id]&&!summary&&!(params&&(params.section||otherDay||params.q))){params={tab:ORIGINAL_PAGE[id]};id='page';}
     if(id==='care'&&(!params||!params.tab||params.tab==='handover')){id='page';params={tab:'handover'};}
     else if(id==='care'&&params.tab==='rotation'){id='page';params={tab:'surgical-rotation'};}
     if(!user||!routes[id]||(id==='vision'&&!visionAllowed()))return;
@@ -578,6 +584,6 @@
   }
 
   // Exposed for the automated browser tests only (no data, no access).
-  window.WS2027={_recheck:()=>recheck(true),_resolve:D.resolve,_recover:D.recover,_state:()=>({signedIn:!!user,current:current&&current.id,stack:stack.map(x=>x.id),locked:lockedFor})};
+  window.WS2027={_recheck:()=>recheck(true),_openSummary:(id,p)=>open(id,p||{},false,true),_resolve:D.resolve,_recover:D.recover,_state:()=>({signedIn:!!user,current:current&&current.id,stack:stack.map(x=>x.id),locked:lockedFor})};
   boot();
 })();

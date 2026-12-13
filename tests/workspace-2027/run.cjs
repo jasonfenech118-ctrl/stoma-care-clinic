@@ -64,7 +64,11 @@ async function openWs(page,url){
 }
 const mobileView=page=>page.evaluate(()=>matchMedia('(max-width:760px)').matches);
 const ROUTE_PAGES={patients:'patients',appointments:'appointments',care:'complications',roster:'roster',inventory:'ordering',analytics:'analytics',admin:'admin'};
+// Daily Clinic, Monthly Roster, Weekly MML and Patient Registry open the original pages from the menu;
+// the 2027 summary views behind them are still tested directly.
+const SUMMARY_ROUTES=['patients','appointments','roster','inventory'];
 async function go(page,id){
+  if(SUMMARY_ROUTES.includes(id)){await page.evaluate(r=>WS2027._openSummary(r),id);return;}
   const mobile=await mobileView(page),shortcut=page.locator('#v2-bottom [data-nav="'+id+'"]');
   // The Handover shortcut opens the Handover page; the care route is Open complications.
   if(mobile&&id!=='care'&&await shortcut.count())await shortcut.click();
@@ -214,9 +218,11 @@ function startServer(){
     eq(errors,[],'page errors');await ctx.close();
   });
   await test('direct links (V2 and old V1) open a workspace with the overview underneath',async()=>{
-    for(const [hash,want] of [['#patients','patients'],['#registry','patients'],['#holistic=p5','patient'],['#roster','roster']]){
+    // Registry and Monthly Roster links open the original pages inside 2027.
+    for(const [hash,want,tab] of [['#patients','page','patients'],['#registry','page','patients'],['#holistic=p5','patient'],['#roster','page','roster']]){
       const {page,ctx}=await newPage();await page.goto(PAGE+hash);
       await until(()=>page.evaluate(w=>WS2027._state().current===w,want),5000,hash);
+      if(tab)await page.waitForSelector('iframe.v2-embed-frame[src$="#tab='+tab+'"]',{timeout:5000});
       await page.goBack();await until(()=>page.evaluate(()=>WS2027._state().current==='overview'),3000,'Back reaches the overview from '+hash);await ctx.close();
     }
   });
@@ -365,7 +371,8 @@ function startServer(){
     await page.keyboard.press('Escape');await until(()=>page.isHidden('#v2-alerts-drawer'),2000,'Escape closes');
     eq(await page.evaluate(()=>document.activeElement.id),'v2-alerts','focus restored');
     await page.click('#v2-alerts');await page.click('.v2-alert-item:has-text("Possible double booking") >> text=Open →');
-    await until(()=>page.evaluate(()=>WS2027._state().current==='appointments'),3000,'alert opens the workspace');await ctx.close();
+    await until(()=>page.evaluate(()=>WS2027._state().current==='page'),3000,'alert opens the workspace');
+    await page.waitForSelector('iframe.v2-embed-frame[src$="#tab=appointments"]',{timeout:5000});await ctx.close();
   });
   await test('New: quick actions open the editable page inside 2027',async()=>{
     const {page,ctx}=await newPage();await openWs(page);
@@ -486,7 +493,7 @@ function startServer(){
       Object.fromEntries(xs.map(x=>[x.textContent.trim(),getComputedStyle(x).backgroundColor])));
     eq(Object.keys(classicFills).length,11,'all Classic legend fills sampled');
     await ctx.close();
-    ({page,ctx}=await newPage());await page.goto(PAGE+'#roster');await page.waitForSelector('.v2-roster tbody tr[data-staff]',{timeout:15000});
+    ({page,ctx}=await newPage());await openWs(page);await page.evaluate(()=>WS2027._openSummary('roster'));await page.waitForSelector('.v2-roster tbody tr[data-staff]',{timeout:15000});
     const v2=await page.evaluate(()=>{const out={};let sect='';document.querySelectorAll('.v2-roster tbody tr').forEach(tr=>{if(tr.classList.contains('v2-sect')){sect=tr.textContent.trim().toLowerCase();return;}
       out[sect+'|'+tr.dataset.staff]=[...tr.querySelectorAll('td .v2-code')].map(c=>c.dataset.code);});return out;});
     const keys=Object.keys(v2);assert(keys.length>=6,'rows: '+keys.length);
@@ -580,7 +587,9 @@ function startServer(){
     await page.keyboard.press('End');eq(await page.getAttribute('[role=tab][aria-selected=true]','data-cat'),'quality','End');
     await page.keyboard.press('Escape');await until(()=>page.evaluate(()=>WS2027._state().current==='overview'),3000,'Escape goes back');
     await page.focus('#v2-nav [data-area="patients"]');await page.keyboard.press('Enter');
-    await page.focus('#v2-nav [data-nav="patients"]');await page.keyboard.press('Enter');await page.waitForSelector('.ws-row');await page.focus('.ws-row');await page.keyboard.press('Enter');
+    await page.focus('#v2-nav [data-area-page="patients"]');await page.keyboard.press('Enter');
+    await page.waitForSelector('iframe.v2-embed-frame[src$="#tab=patients"]');
+    await page.evaluate(()=>WS2027._openSummary('patients'));await page.waitForSelector('.ws-row');await page.focus('.ws-row');await page.keyboard.press('Enter');
     await page.waitForSelector('text=Open the full record');await ctx.close();
   });
   await test('accessibility checks on every view (names, labels, headings, ids, landmarks, touch targets)',async()=>{
@@ -958,7 +967,9 @@ function startServer(){
     const open=async()=>{await page.goto('about:blank');await openWs(page,PAGE+'#vision');await page.waitForSelector('.v2-quota',{timeout:10000});};
     await open();
     const txt=await page.textContent('.v2-quota');
-    assert(/Free AI checks left today/.test(txt)&&/0 used/.test(txt)&&/Resets at \d\d:\d\d \(Malta time\)/.test(txt),'gauge shown before any check');
+    assert(/Free AI checks left today/.test(txt)&&/0 used today/.test(txt),'gauge shown before any check');
+    assert(!/Cloudflare does not report|checks used today on this device/.test(txt),'no explanation text under the gauge');
+    assert(/Resets at \d\d:\d\d \(Malta time\)/.test(await page.getAttribute('.v2-quota','title')),'reset time kept as a tooltip');
     const body=await page.textContent('body');
     assert(!/Cloudflare free-plan quota applies|Non-patient images only|Take or upload a demonstration image/.test(body),'old wording removed');
     eq(await page.$$eval('.v2-vision-atlas ~ * input[type=checkbox], dialog input[type=checkbox]',x=>x.length),0,'no confirmation tick box');

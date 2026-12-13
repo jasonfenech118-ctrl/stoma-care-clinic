@@ -1415,12 +1415,15 @@ window.WSLibrary=(()=>{
       const quotaMeter=h('meter',{min:'0',max:'1',value:'0',class:'v2-quota-meter','aria-label':'Free AI checks left today'});
       const quotaFigure=h('strong',{class:'v2-quota-figure'},'—');
       const quotaText=h('p',{class:'ws-note v2-quota-text'});
-      const quotaBox=h('div',{class:'v2-quota',role:'status','aria-live':'polite'},h('div',{class:'v2-quota-head'},h('span',null,'Free AI checks left today'),quotaFigure),quotaMeter,quotaText);
+      const quotaBox=h('div',{class:'v2-quota',role:'status','aria-live':'polite'},h('div',{class:'v2-quota-head'},h('span',null,'Free AI checks left today'),quotaFigure),quotaMeter);
       function resetLabel(){
         const next=new Date(Date.UTC(new Date().getUTCFullYear(),new Date().getUTCMonth(),new Date().getUTCDate()+1));
         try{return next.toLocaleTimeString('en-GB',{timeZone:'Europe/Malta',hour:'2-digit',minute:'2-digit'});}catch(_){return '00:00 UTC';}
       }
       function renderQuota(){
+        renderQuotaFigures();quotaBox.title=quotaText.textContent;
+      }
+      function renderQuotaFigures(){
         const q=readQuota(),reset=' Resets at '+resetLabel()+' (Malta time).';
         quotaBox.dataset.level='';
         if(q.out){quotaFigure.textContent='0 left';quotaMeter.max=1;quotaMeter.value=0;quotaBox.dataset.level='empty';
@@ -1430,7 +1433,7 @@ window.WSLibrary=(()=>{
         if(q.cap){const left=Math.max(0,q.cap-q.used);quotaFigure.textContent='about '+left+' of '+q.cap;quotaMeter.max=q.cap;quotaMeter.value=left;
           quotaBox.dataset.level=left/q.cap<=.2?'low':'';
           quotaText.textContent=q.used+' used today on this device. Estimate based on the last day the free allowance ran out; checks from other devices also count.'+reset;return;}
-        quotaFigure.textContent=q.used+' used';quotaMeter.max=1;quotaMeter.value=0;
+        quotaFigure.textContent=q.used+' used today';quotaMeter.max=1;quotaMeter.value=0;
         quotaText.textContent=q.used+' check'+(q.used===1?'':'s')+' used today on this device. The number left is not known yet: Cloudflare does not report it, so the gauge learns your daily allowance the first time it runs out.'+reset;
       }
       function noteQuota(response){
