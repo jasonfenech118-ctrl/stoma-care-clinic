@@ -1148,6 +1148,22 @@ function startServer(){
     await ctx.close();
   });
 
+  await test('annual report in 2027: opens from Audit & Reports in the 2027 frame, one Refresh data button, boxes in a grid',async()=>{
+    const {page,errors,ctx}=await newPage();
+    await page.goto(PAGE+'#page=annual-report');
+    await page.waitForSelector('iframe.v2-embed-frame[src$="#tab=annual-report"]',{timeout:8000});
+    const f=page.frameLocator('iframe.v2-embed-frame');
+    await f.locator('#annual-report-print').waitFor({timeout:15000});
+    eq(await f.locator('#annual-year').inputValue(),String(new Date().getFullYear()),'current year');
+    eq(await f.locator('.annual-refresh').isVisible(),false,'the frame Refresh data replaces the in-page Refresh');
+    assert(await f.locator('#annual-actions button:has-text("Print / PDF")').isVisible(),'Print / PDF kept');
+    assert(await page.locator('.v2-refresh').isVisible(),'Refresh data beside Back');
+    for(const sec of ['stomas','reviews','siting'])assert(await f.locator('[data-annual="'+sec+'"]').count()===1,sec+' table in 2027');
+    const cols=await f.locator('.annual-top').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length);
+    eq(cols,3,'six boxes as 3 x 2 on a computer');
+    eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'no page errors');await ctx.close();
+  });
+
   await browser.close();server.kill();
   const failed=results.filter(r=>!r.ok);
   console.log('\n'+(results.length-failed.length)+' passed, '+failed.length+' failed, '+results.length+' total');

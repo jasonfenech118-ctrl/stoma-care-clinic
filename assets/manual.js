@@ -727,7 +727,7 @@ const MANUAL_SECTIONS=[
   {id:'reports',title:'Annual Report & Data Analysis',keywords:'reports charts annual report year ileostomy colostomy urostomy outpatient reviews seen did not turn up cancelled by patient by clinic sitings planned done stoma formed not formed metrics numbers statistics compare formation reversals month closure dates report year cohort deaths gozo sitings admissions totals',html:`
     ${manMap('audit')}
     <ul class="man-ul">
-      <li>${manBtn('📄 Annual Report','#e2eefb','#155e9c')} — opens on the <b>current year</b>; the <b>Year</b> list goes back to the first year with any record. Three month-by-month tables, each with a <b>Year</b> total row:
+      <li>${manBtn('📄 Annual Report','#e2eefb','#155e9c')} — in 2027 it is under <b>Audit &amp; Reports › Annual Report</b> (use <b>Refresh data</b> beside Back to reload it). It opens on the <b>current year</b>; the <b>Year</b> list goes back to the first year with any record. Three month-by-month tables, each with a <b>Year</b> total row:
         <ul class="man-ul">
           <li><b>Stomas formed by type</b> — ileostomy, colostomy and urostomy, counted in the month formed. A refashioning is not a new stoma. A blank or unreadable type shows under <b>Other / not recorded</b> so the total is never short.</li>
           <li><b>Outpatient reviews</b> — seen, did not turn up, cancelled <b>by patient</b> and <b>by clinic</b> (and their total), and still booked. Telephone follow-ups are not counted. Older cancellations saved before the patient / clinic choice show as <b>Not recorded</b>.</li>
