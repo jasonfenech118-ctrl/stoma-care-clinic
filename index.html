@@ -45,7 +45,7 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <script src="assets/account.js?v=2026.12.11-1008"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.11.21-834"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.13-1042"></script>
+<script src="assets/manual.js?v=2026.12.13-1043"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.10.10-504"/>
 <script src="assets/audit-restore.js?v=2026.10.10-504"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -982,6 +982,7 @@ body.qli-standalone #ql-install-btn{display:none;}
 .annual-kpi .ak-label{font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);}
 .annual-kpi .ak-value{font-size:26px;font-weight:900;color:var(--navy);line-height:1.1;margin-top:3px;}
 .annual-kpi .ak-sub{font-size:10.5px;color:var(--muted);margin-top:2px;}
+.annual-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch;}
 .annual-h3{font-size:14px;color:var(--teal);font-weight:800;margin:20px 0 8px;}
 .annual-legend{margin:4px 0 2px;font-size:11px;color:var(--navy);}
 .annual-leg{margin-right:16px;white-space:nowrap;}
@@ -3357,18 +3358,10 @@ tr.siting-dup-row td{background:#fffbeb;}
     <!-- ANNUAL REPORT -->
     <div class="page" id="page-annual-report">
       <div class="phdr">
-        <div><h2><span class="page-heading-icon" aria-hidden="true">📄</span><span>Annual Report</span></h2><p>Printable full-year clinic activity and cancellation summary</p></div>
+        <div><h2><span class="page-heading-icon" aria-hidden="true">📄</span><span>Annual Report</span></h2><p>Stomas formed, outpatient reviews and stoma sitings, month by month</p></div>
         <div class="page-actions" id="annual-actions" style="display:none;gap:8px;align-items:center;">
           <label style="font-size:12px;font-weight:700;color:var(--navy);">Year:</label>
           <select id="annual-year" onchange="loadAnnualReport()" style="padding:7px 12px;border:1.5px solid var(--border);border-radius:8px;font-size:13px;font-weight:700;"></select>
-          <label style="font-size:12px;font-weight:700;color:var(--navy);">Period:</label>
-          <select id="annual-month" onchange="loadAnnualReport()" style="padding:7px 12px;border:1.5px solid var(--border);border-radius:8px;font-size:13px;font-weight:700;">
-            <option value="">Full Year</option>
-            <option value="01">January</option><option value="02">February</option><option value="03">March</option>
-            <option value="04">April</option><option value="05">May</option><option value="06">June</option>
-            <option value="07">July</option><option value="08">August</option><option value="09">September</option>
-            <option value="10">October</option><option value="11">November</option><option value="12">December</option>
-          </select>
           <button class="btn-add" onclick="loadAnnualReport()">Refresh</button>
           <button class="btn-add" onclick="printAnnualReport()" style="background:var(--navy);">🖨 Print / PDF</button>
         </div>
@@ -4270,7 +4263,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.13-1042';
+const APP_BUILD='2026.12.13-1043';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -14248,99 +14241,149 @@ async function renderMetricCompare(){
 const ANNUAL_OUTCOME_COLORS={booked:'#2a78d6',attended:'#1baf7a',did_not_attend:'#eda100',cancelled:'#d1442f'};
 let annualReportData=null;
 let annualReportRequest=0;
-function ensureAnnualYearOptions(){
+const ANNUAL_MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
+const ANNUAL_STOMA_TYPES=['Ileostomy','Colostomy','Urostomy'];
+/* The month (0–11) of a YYYY-MM-DD date in the given year, or -1 when the date
+   is blank, malformed or in another year. Dates are compared as text, so no
+   time zone can move a record into the next or previous month. */
+function annualMonthIndex(dateVal,year){
+  const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(dateVal||''));
+  if(!m||m[1]!==String(year))return -1;
+  const mi=Number(m[2])-1;
+  return mi>=0&&mi<12?mi:-1;
+}
+/* Every figure on the Annual Report, worked out from the raw rows with no
+   database access (so it can be checked against hand-counted test data).
+   Each section has twelve month rows and a year row that is the sum of them.
+   - Stomas formed: every stoma in the registry counted in the month it was
+     formed, by type. A refashioning remakes an existing stoma, so it is not a
+     new formation. A type the app cannot read goes under "Other / not recorded"
+     so the total is never short.
+   - Outpatient reviews: clinic appointments in the month (telephone follow-ups
+     are not outpatient reviews). Seen + did not turn up + cancelled + still
+     booked = all appointments. Cancelled = by patient + by clinic + not recorded.
+   - Sitings: siting appointments in the month, cancelled ones left out.
+     Planned = done + did not turn up + still booked.
+   - Siting outcomes: of the sitings done in the month, stoma formed + no stoma
+     formed + awaiting the operation = sitings done. */
+function computeAnnualReport(year,{appts=[],sitings=[],pats=[]}={}){
+  const Y=String(year);
+  const blankStoma=()=>({Ileostomy:0,Colostomy:0,Urostomy:0,Other:0,total:0});
+  const blankReview=()=>({total:0,seen:0,dntu:0,cancelled:0,cancelledPatient:0,cancelledClinic:0,cancelledUnrecorded:0,booked:0});
+  const blankSiting=()=>({planned:0,done:0,dntu:0,awaiting:0,cancelled:0,formed:0,notFormed:0,outcomePending:0});
+  const stomas=ANNUAL_MONTHS.map(blankStoma);
+  const reviews=ANNUAL_MONTHS.map(blankReview);
+  const siting=ANNUAL_MONTHS.map(blankSiting);
+  (pats||[]).forEach(p=>{
+    if(!p||p.archived===true||(typeof isFistulaPatient==='function'&&isFistulaPatient(p)))return;
+    let list=[];
+    try{list=patientStomaList(p);}catch(e){list=[];}
+    list.forEach(st=>{
+      if(st.kind==='refashion')return;
+      const mi=annualMonthIndex(st.formed_date,Y);
+      if(mi<0)return;
+      const g=daStomaGroup(st.type);
+      const key=ANNUAL_STOMA_TYPES.includes(g)?g:'Other';
+      stomas[mi][key]++;stomas[mi].total++;
+    });
+  });
+  (appts||[]).forEach(a=>{
+    if(!a||isTeleAppointment(a))return;
+    const mi=annualMonthIndex(a.appt_date,Y);
+    if(mi<0)return;
+    const r=reviews[mi];
+    const status=String(a.status||'').trim().toLowerCase();
+    if(status==='attended')r.seen++;
+    else if(status==='did_not_attend')r.dntu++;
+    else if(status==='cancelled'){
+      r.cancelled++;
+      const src=String(a.cancellation_source||'').trim().toLowerCase();
+      if(src==='patient')r.cancelledPatient++;
+      else if(src==='clinic')r.cancelledClinic++;
+      else r.cancelledUnrecorded++;
+    }
+    else if(status==='booked'||!status)r.booked++;
+    else return;   // an unknown status is not an outpatient review outcome
+    r.total++;
+  });
+  (sitings||[]).forEach(s=>{
+    if(!s)return;
+    const mi=annualMonthIndex(s.session_date,Y);
+    if(mi<0)return;
+    const r=siting[mi];
+    const status=String(s.status||'').trim().toLowerCase();
+    if(status==='cancelled'){r.cancelled++;return;}
+    r.planned++;
+    // An operation recorded against the siting means the patient was sited.
+    const operated=s.surgery_performed===true;
+    if(status==='seen'||status==='done'||operated){
+      r.done++;
+      if(s.stoma_formed===true)r.formed++;
+      else if(operated||s.surgery_performed===false)r.notFormed++;
+      else r.outcomePending++;
+    }
+    else if(status==='did_not_attend')r.dntu++;
+    else r.awaiting++;
+  });
+  const sum=rows=>rows.reduce((t,m)=>{Object.keys(m).forEach(k=>{t[k]=(t[k]||0)+m[k];});return t;},{});
+  return {year:Y,stomas,reviews,siting,
+    totals:{stomas:sum(stomas),reviews:sum(reviews),siting:sum(siting)}};
+}
+/* The years to offer: this year first, then every earlier year back to the
+   first year with any appointment, siting or stoma on record. */
+function annualYearList(currentYear,earliestDates){
+  const cur=Number(currentYear);
+  let first=cur;
+  (earliestDates||[]).forEach(d=>{const y=Number(String(d||'').slice(0,4));if(y>=1990&&y<first)first=y;});
+  const out=[];for(let y=cur;y>=first;y--)out.push(y);
+  return out;
+}
+let annualEarliestDates=null;
+async function annualEarliestRecordDates(pats){
+  const out=[];
+  const firstOf=async(table,col)=>{
+    try{const{data,error}=await SB.from(table).select(col).not(col,'is',null).order(col,{ascending:true}).limit(1);
+      if(!error&&data&&data[0])out.push(data[0][col]);}catch(e){}
+  };
+  await firstOf('appointments','appt_date');
+  await firstOf('siting_sessions','session_date');
+  (pats||[]).forEach(p=>{try{patientStomaList(p).forEach(st=>{if(st.formed_date)out.push(st.formed_date);});}catch(e){}});
+  return out;
+}
+function fillAnnualYearOptions(years,selected){
   const sel=document.getElementById('annual-year');
   if(!sel)return;
-  const now=new Date().getFullYear();
-  const cur=Number(sel.value)||now;
-  const years=[];for(let y=now+1;y>=now-4;y--)years.push(y);
-  sel.innerHTML=years.map(y=>`<option value="${y}" ${y===cur?'selected':''}>${y}</option>`).join('');
+  sel.innerHTML=years.map(y=>`<option value="${y}" ${String(y)===String(selected)?'selected':''}>${y}</option>`).join('');
 }
-// The Annual Report's sections and its Year / Period / Refresh / Print controls
-// are removed from the page for now (asked for on 30 Nov 2026; what is needed will
-// be decided later). Nothing is read from the database while it is off. The code
-// is kept — set this to true to bring the full report back.
-const ANNUAL_REPORT_ON=false;
 async function loadAnnualReport(){
-  if(!ANNUAL_REPORT_ON){
-    const body=document.getElementById('annual-body');
-    if(body)body.innerHTML='<div class="report-note">This page is being redesigned. Its sections will be added back as they are decided.</div>';
-    return;
-  }
-  {const acts=document.getElementById('annual-actions');if(acts)acts.style.display='flex';}
-  // Reloads overlap (year or period change, live refresh). Without this the
-  // slower read paints last and the report mixes two different years.
   const request=++annualReportRequest;
-  // The comparison modal caches its reads; clear them so a box opened after a
-  // refresh cannot show figures older than the box itself.
-  metricCompareState.data=null;
-  ensureAnnualYearOptions();
-  const year=document.getElementById('annual-year')?.value||String(new Date().getFullYear());
-  const month=document.getElementById('annual-month')?.value||'';
+  {const acts=document.getElementById('annual-actions');if(acts)acts.style.display='flex';}
   const body=document.getElementById('annual-body');
+  const sel=document.getElementById('annual-year');
+  const curYear=Number(String(TODAY).slice(0,4))||new Date().getFullYear();
+  const year=Number(sel&&sel.value)||curYear;
+  if(sel&&!sel.options.length)fillAnnualYearOptions([curYear],curYear);
   if(body)body.innerHTML='<div class="report-note">Loading annual report…</div>';
-  const{rows:raw,error}=await fetchAllRows(()=>SB.from('appointments')
-    .select('*').gte('appt_date',`${year}-01-01`).lte('appt_date',`${year}-12-31`)
-    .order('appt_date',{ascending:true}).order('appt_slot',{ascending:true}));
-  if(request!==annualReportRequest)return;
-  if(error){if(body)body.innerHTML='<div class="report-note" style="color:#b91c1c;">Could not load the annual report: '+htmlSafe(error.message)+'</div>';return;}
-  const appts=withoutTeleAppointments(await enrichAppointments(raw||[]));
-  if(request!==annualReportRequest)return;
-  let annualNewIds=null;
-  try{annualNewIds=await reportNewCaseIds(reportRequiredRows(await fetchAllStomaPatients(),'patients'));}catch(e){console.warn('New-case split failed',e);}
-  if(request!==annualReportRequest)return;
-
-  const statuses=['booked','attended','did_not_attend','cancelled'];
-  const monthNums=['01','02','03','04','05','06','07','08','09','10','11','12'];
-  const monthLabels=['January','February','March','April','May','June','July','August','September','October','November','December'];
-  const inMonth=(a,mi)=>String(a.appt_date).slice(5,7)===monthNums[mi];
-  const countBy=(list,fn)=>list.reduce((n,a)=>n+(fn(a)?1:0),0);
-
-  const active=appts.filter(a=>a.status!=='cancelled');
-  const totals={
-    total:appts.length,
-    attended:countBy(appts,a=>a.status==='attended'),
-    dna:countBy(appts,a=>a.status==='did_not_attend'),
-    cancelled:countBy(appts,a=>a.status==='cancelled'),
-    booked:countBy(appts,a=>a.status==='booked'),
-    active:active.length,
-    patients:new Set(appts.map(a=>a.patient_id).filter(Boolean)).size,
-    newCases:countBy(active,a=>annualNewIds?annualNewIds.has(String(a.id)):a.patients?.followup_type==='new_case'),
-    clinicDays:new Set(active.map(a=>a.appt_date)).size
-  };
-  totals.followups=Math.max(0,totals.active-totals.newCases);
-
-  const monthRows=monthLabels.map((label,mi)=>{
-    const mAppts=appts.filter(a=>inMonth(a,mi));
-    return {label,
-      total:mAppts.length,
-      booked:countBy(mAppts,a=>a.status==='booked'),
-      attended:countBy(mAppts,a=>a.status==='attended'),
-      dna:countBy(mAppts,a=>a.status==='did_not_attend'),
-      cancelled:countBy(mAppts,a=>a.status==='cancelled'),
-      patients:new Set(mAppts.map(a=>a.patient_id).filter(Boolean)).size};
-  });
-
-  let recallCount='—',registered='—';
-  try{const result=await getRecallWorklistRows();if(!result.error)recallCount=result.rows.length;}catch(e){}
-  try{const{count}=await stomaPatientCount();registered=count??'—';}catch(e){}
-
-  if(request!==annualReportRequest)return;
-  annualReportData={year,month,totals,monthRows,recallCount,registered,statuses,monthLabels};
-  renderAnnualReport();
-  // One registry read serves both the activity totals and the stoma-formation
-  // table, rather than each fetching the whole register for itself.
-  let patRows=null;
-  try{patRows=reportRequiredRows(await fetchAllStomaPatients(),'patients');}
-  catch(e){
+  const fail=msg=>{if(request===annualReportRequest&&body)body.innerHTML='<div class="report-note" style="color:#b91c1c;">Could not load the annual report: '+htmlSafe(msg)+' Refresh and try again.</div>';};
+  let appts,sitings,pats;
+  try{
+    // A missing read must stop the report: a partly loaded year would show
+    // numbers that look right but are short.
+    appts=reportRequiredRows(await fetchAllRows(()=>SB.from('appointments').select('*')
+      .gte('appt_date',`${year}-01-01`).lte('appt_date',`${year}-12-31`)),'appointments');
     if(request!==annualReportRequest)return;
-    const message='<div class="report-note" style="color:#b91c1c;">'+htmlSafe(e.message||'Could not read patient records.')+' Refresh and try again.</div>';
-    ['annual-period-totals','annual-stoma-months'].forEach(id=>{const el=document.getElementById(id);if(el)el.innerHTML=message;});
-    return;
-  }
+    sitings=reportRequiredRows(await fetchAllRows(()=>SB.from('siting_sessions')
+      .select('id,session_date,status,surgery_performed,stoma_formed')
+      .gte('session_date',`${year}-01-01`).lte('session_date',`${year}-12-31`)),'siting sessions');
+    if(request!==annualReportRequest)return;
+    pats=reportRequiredRows(await fetchAllStomaPatients(),'patients');
+    if(request!==annualReportRequest)return;
+  }catch(e){fail(e.message||'read failed.');return;}
+  if(!annualEarliestDates)annualEarliestDates=await annualEarliestRecordDates(pats);
   if(request!==annualReportRequest)return;
-  renderPeriodTotals('annual-period-totals',year,month,patRows,appts);
-  renderStomaFormationTable('annual-stoma-months',year,patRows);
+  fillAnnualYearOptions(annualYearList(curYear,annualEarliestDates.concat([`${year}-01-01`])),year);
+  annualReportData=computeAnnualReport(year,{appts,sitings,pats});
+  renderAnnualReport();
 }
 function annualKpi(label,value,sub,accent,metricKey){
   // When a metric key is passed the tile becomes clickable and opens the same
@@ -14352,58 +14395,56 @@ function annualKpi(label,value,sub,accent,metricKey){
     <div class="ak-label">${htmlSafe(label)}</div><div class="ak-value">${htmlSafe(String(value))}</div>
     <div class="ak-sub">${htmlSafe(sub||'')}</div></div>`;
 }
-function annualBar(row){
-  const parts=[['booked',row.booked],['attended',row.attended],['did_not_attend',row.dna],['cancelled',row.cancelled]];
-  const total=parts.reduce((n,[,v])=>n+v,0)||1;
-  const segs=parts.filter(([,v])=>v>0).map(([k,v])=>
-    `<span class="annual-seg" title="${htmlSafe(statusLabel(k))}: ${v}" style="width:${(v/total*100).toFixed(1)}%;background:${ANNUAL_OUTCOME_COLORS[k]};"></span>`).join('');
-  return `<span class="annual-barwrap">${segs||'<span class="annual-seg empty"></span>'}</span>`;
+/* One month-by-month table: cols is [[key,heading],…]; the Year row adds up the
+   months. data-annual / data-col / data-month let tests read any cell. */
+function annualTable(section,rows,total,cols,group){
+  const head=group?`<tr><th rowspan="2">Month</th>${group.map(([label,span])=>span>1?`<th colspan="${span}" style="text-align:center;">${htmlSafe(label)}</th>`:`<th rowspan="2">${htmlSafe(label)}</th>`).join('')}</tr>
+      <tr>${cols.filter(c=>c[2]).map(([,h])=>`<th>${htmlSafe(h)}</th>`).join('')}</tr>`
+    :`<tr><th>Month</th>${cols.map(([,h])=>`<th>${htmlSafe(h)}</th>`).join('')}</tr>`;
+  const cell=(m,k,mi)=>`<td data-col="${k}" data-month="${mi}">${m[k]||0}</td>`;
+  return `<div class="annual-scroll"><table class="dt annual-table" data-annual="${section}"><thead>${head}</thead><tbody>
+    ${rows.map((m,i)=>`<tr><td><strong>${ANNUAL_MONTHS[i]}</strong></td>${cols.map(([k])=>cell(m,k,String(i+1).padStart(2,'0'))).join('')}</tr>`).join('')}
+    <tr class="annual-total-row"><td><strong>Year</strong></td>${cols.map(([k])=>`<td data-col="${k}" data-month="year"><strong>${total[k]||0}</strong></td>`).join('')}</tr>
+  </tbody></table></div>`;
 }
 function renderAnnualReport(){
   const body=document.getElementById('annual-body');
   if(!body||!annualReportData)return;
-  const d=annualReportData,t=d.totals;
-  const totalsPeriodLabel=d.month?`${followupMonthName(d.month)} ${d.year}`:String(d.year);
-  const attRate=pct(t.attended,t.total),dnaRate=pct(t.dna,t.total),canRate=pct(t.cancelled,t.total);
-  const ratio=t.newCases?`1 : ${(t.followups/t.newCases).toFixed(1)}`:(t.followups?`0 : ${t.followups}`:'—');
-  const avgDay=t.clinicDays?(t.active/t.clinicDays).toFixed(1):'0';
-
-  const monthTable=`<table class="dt annual-table"><thead><tr>
-      <th>Month</th><th>Total</th><th>Patients</th><th>Booked</th><th>Attended</th><th>DNTU</th><th>Cancelled</th><th style="min-width:130px;">Outcome mix</th></tr></thead><tbody>
-      ${d.monthRows.map(m=>`<tr>
-        <td><strong>${htmlSafe(m.label)}</strong></td><td>${m.total}</td><td>${m.patients}</td>
-        <td>${m.booked}</td><td>${m.attended}</td><td>${m.dna}</td><td>${m.cancelled}</td>
-        <td>${annualBar(m)}</td></tr>`).join('')}
-      <tr class="annual-total-row"><td><strong>Year</strong></td><td><strong>${t.total}</strong></td><td><strong>${t.patients}</strong></td>
-        <td>${t.booked}</td><td>${t.attended}</td><td>${t.dna}</td><td>${t.cancelled}</td>
-        <td>${annualBar({booked:t.booked,attended:t.attended,dna:t.dna,cancelled:t.cancelled})}</td></tr>
-      </tbody></table>`;
-
-  const legend=`<div class="annual-legend">${Object.entries(ANNUAL_OUTCOME_COLORS)
-    .map(([k,c])=>`<span class="annual-leg"><span class="annual-dot" style="background:${c};"></span>${htmlSafe(statusLabel(k))}</span>`).join('')}</div>`;
-
+  const d=annualReportData,T=d.totals,st=T.stomas,rv=T.reviews,si=T.siting;
+  const showOther=st.Other>0, showUnrecorded=rv.cancelledUnrecorded>0;
+  const stomaCols=[['Ileostomy','Ileostomy'],['Colostomy','Colostomy'],['Urostomy','Urostomy']]
+    .concat(showOther?[['Other','Other / not recorded']]:[]).concat([['total','Total']]);
+  const reviewCols=[['seen','Seen',0],['dntu','Did not turn up',0],
+    ['cancelledPatient','By patient',1],['cancelledClinic','By clinic',1]]
+    .concat(showUnrecorded?[['cancelledUnrecorded','Not recorded',1]]:[])
+    .concat([['cancelled','Total',1],['booked','Still booked',0],['total','All reviews',0]]);
+  const reviewGroup=[['Seen',1],['Did not turn up',1],['Cancelled',showUnrecorded?4:3],['Still booked',1],['All reviews',1]];
+  const sitingCols=[['planned','Planned',0],['done','Done',0],['dntu','Did not turn up',0],['awaiting','Still booked',0],
+    ['formed','Stoma formed',1],['notFormed','No stoma formed',1],['outcomePending','Awaiting operation',1]];
+  const sitingGroup=[['Planned',1],['Done',1],['Did not turn up',1],['Still booked',1],['Of the sitings done',3]];
   body.innerHTML=`
     <div class="annual-report" id="annual-report-print">
       <div class="annual-head">
         <div><h1>MDH Stoma Care Clinic — Annual Report ${htmlSafe(d.year)}</h1>
-          <p>Generated ${htmlSafe(fmtLabel(TODAY))} · ${t.total} appointments across ${t.clinicDays} clinic day${t.clinicDays!==1?'s':''}</p></div>
+          <p>Generated ${htmlSafe(fmtLabel(TODAY))} · January to December ${htmlSafe(d.year)}</p></div>
       </div>
-      <h3 class="annual-h3" style="margin-top:0;">Clinic activity totals — ${htmlSafe(totalsPeriodLabel)}</h3>
-      <div class="report-note" style="margin:-2px 0 10px;">Totals for the selected period. Tap any box to compare it across years and months. Use the Period selector for a single month; the tables below always cover the full year.</div>
-      <div class="annual-totals" id="annual-period-totals"><div class="report-note">Loading totals…</div></div>
-      <h3 class="annual-h3">Rates &amp; workload — ${htmlSafe(d.year)}</h3>
-      <div class="annual-kpis annual-rate-kpis">
-        ${annualKpi('Attended',`${attRate}%`,`${t.attended} seen`,ANNUAL_OUTCOME_COLORS.attended,'attended')}
-        ${annualKpi('DNTU',`${dnaRate}%`,`${t.dna} did not turn up · target <15%`,ANNUAL_OUTCOME_COLORS.did_not_attend,'dntu')}
-        ${annualKpi('Cancelled',`${canRate}%`,`${t.cancelled} cancelled`,ANNUAL_OUTCOME_COLORS.cancelled,'cancellations')}
-        ${annualKpi('New : Follow-up',ratio,`${t.newCases} new case${t.newCases!==1?'s':''}`,null,'followups')}
-        ${annualKpi('Avg / Clinic Day',avgDay,`${t.active} active bookings`,null,'appointments')}
-        ${annualKpi('Awaiting Booking',d.recallCount,'due / overdue, no appointment')}
+      <div class="annual-kpis">
+        ${annualKpi('Stomas formed',st.total,`${st.Ileostomy} ileostomy · ${st.Colostomy} colostomy · ${st.Urostomy} urostomy`)}
+        ${annualKpi('Reviews seen',rv.seen,`of ${rv.total} outpatient review${rv.total!==1?'s':''}`,ANNUAL_OUTCOME_COLORS.attended)}
+        ${annualKpi('Did not turn up',rv.dntu,`${pct(rv.dntu,rv.total)}% of reviews`,ANNUAL_OUTCOME_COLORS.did_not_attend)}
+        ${annualKpi('Cancelled',rv.cancelled,`${rv.cancelledPatient} by patient · ${rv.cancelledClinic} by clinic${showUnrecorded?` · ${rv.cancelledUnrecorded} not recorded`:''}`,ANNUAL_OUTCOME_COLORS.cancelled)}
+        ${annualKpi('Sitings done',si.done,`of ${si.planned} planned`)}
+        ${annualKpi('Stoma formed after siting',si.formed,`${si.notFormed} no stoma formed${si.outcomePending?` · ${si.outcomePending} awaiting operation`:''}`)}
       </div>
-      ${legend}
-      <details class="annual-collapse"><summary>Month by month</summary><div class="annual-collapse-body">${monthTable}</div></details>
-      <details class="annual-collapse"><summary>Stoma formation and reversals by month</summary><div class="annual-collapse-body" id="annual-stoma-months"><div class="report-note">Loading stoma formations…</div></div></details>
-      <div class="annual-foot">DNTU = did not turn up. Attended rate is of all appointments that month, cancelled included.</div>
+      <h3 class="annual-h3">Stomas formed by type</h3>
+      ${annualTable('stomas',d.stomas,st,stomaCols)}
+      <div class="report-note">Each stoma is counted in the month it was formed. A refashioning is not a new stoma.${showOther?' "Other / not recorded" is a stoma whose type is blank or not one of the three — fix the type on the patient record.':''}</div>
+      <h3 class="annual-h3">Outpatient reviews</h3>
+      ${annualTable('reviews',d.reviews,rv,reviewCols,reviewGroup)}
+      <div class="report-note">Clinic appointments by the month they were booked for; telephone follow-ups are not included. Seen + did not turn up + cancelled + still booked = all reviews.${showUnrecorded?' "Not recorded" cancellations were saved before the patient / clinic choice existed.':''}</div>
+      <h3 class="annual-h3">Stoma sitings</h3>
+      ${annualTable('siting',d.siting,si,sitingCols,sitingGroup)}
+      <div class="report-note">Sitings by the month of the siting appointment; cancelled sitings are not counted as planned${si.cancelled?` (${si.cancelled} cancelled in ${htmlSafe(d.year)})`:''}. Planned = done + did not turn up + still booked. Of the sitings done: stoma formed + no stoma formed + awaiting operation = done.</div>
     </div>`;
 }
 /* Every stoma FORMED in the year, month by month and split by type. Each stoma

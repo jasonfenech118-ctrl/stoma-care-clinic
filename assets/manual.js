@@ -10,7 +10,7 @@
    │  change, and bump the "Updated" date in MANUAL_META. See CLAUDE.md.  │
    └─────────────────────────────────────────────────────────────────────┘
    =========================================================================== */
-const MANUAL_META={updated:'13 December 2026 — Daily Clinic, Monthly Roster, Weekly MML and Patient Registry keep all their original buttons in the new layout. Refresh data now sits next to Back at the top of each page.'};
+const MANUAL_META={updated:'13 December 2026 — The Annual Report is back: stomas formed by type, outpatient reviews (seen, did not turn up, cancelled by patient or clinic) and sitings with their outcomes, month by month. Pick any year from this year back to the first record.'};
 
 /* ---- small picture helpers (crisp, printable, in-HTML) ------------------- */
 const MAN_TABS=[
@@ -724,10 +724,16 @@ const MANUAL_SECTIONS=[
 ]},
 
 {id:'audit',title:'Audit & Reports',icon:'📊',color:'#dc2626',blurb:'The numbers: charts, annual report, map, audits, DNTU policy.',pages:[
-  {id:'reports',title:'Annual Report & Data Analysis',keywords:'reports charts annual report metrics numbers statistics compare formation reversals month closure dates report year cohort deaths gozo sitings admissions totals',html:`
+  {id:'reports',title:'Annual Report & Data Analysis',keywords:'reports charts annual report year ileostomy colostomy urostomy outpatient reviews seen did not turn up cancelled by patient by clinic sitings planned done stoma formed not formed metrics numbers statistics compare formation reversals month closure dates report year cohort deaths gozo sitings admissions totals',html:`
     ${manMap('audit')}
     <ul class="man-ul">
-      <li>${manBtn('📄 Annual Report','#e2eefb','#155e9c')} — <b>being redesigned</b>: its sections and controls have been removed for now and will be added back as they are decided.</li>
+      <li>${manBtn('📄 Annual Report','#e2eefb','#155e9c')} — opens on the <b>current year</b>; the <b>Year</b> list goes back to the first year with any record. Three month-by-month tables, each with a <b>Year</b> total row:
+        <ul class="man-ul">
+          <li><b>Stomas formed by type</b> — ileostomy, colostomy and urostomy, counted in the month formed. A refashioning is not a new stoma. A blank or unreadable type shows under <b>Other / not recorded</b> so the total is never short.</li>
+          <li><b>Outpatient reviews</b> — seen, did not turn up, cancelled <b>by patient</b> and <b>by clinic</b> (and their total), and still booked. Telephone follow-ups are not counted. Older cancellations saved before the patient / clinic choice show as <b>Not recorded</b>.</li>
+          <li><b>Stoma sitings</b> — planned, done, did not turn up and still booked (cancelled sitings are not planned). Of the sitings done: <b>stoma formed</b>, <b>no stoma formed</b> and <b>awaiting operation</b>.</li>
+        </ul>
+        Use <b>🖨 Print / PDF</b> for a printable copy.</li>
       <li>${manBtn('📈 Data Analysis','#efe7fb','#5b3aa8')} — the Registry view of the whole register.</li>
     </ul>
     ${manNote('tip','ℹ️','<b>Data Analysis</b> includes dated outcomes from all operation years. It counts every recorded reversal date across the patient’s stomas, once per patient per date, and counts deaths only when a death outcome is recorded. Refashioning itself is not a formation or reversal; a later recorded closure of that stoma is a reversal. Events without dates cannot be placed in a year. <b>New Cases</b> counts patients by their first stoma formation (any stoma on record); <b>Stomas Formed</b> counts individual new stomas, so these totals may differ.')}

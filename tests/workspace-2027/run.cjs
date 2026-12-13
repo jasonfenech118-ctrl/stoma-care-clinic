@@ -1062,6 +1062,92 @@ function startServer(){
     await until(()=>page.evaluate(()=>document.getElementById('page-ordering')&&document.getElementById('page-ordering').classList.contains('active')),15000,'Weekly MML opened by #tab=ordering');await ctx.close();
   });
 
+  await test('annual report: years from this year back to the first record; every cell matches hand-counted synthetic data',async()=>{
+    const {page,errors,ctx}=await newPage({user:OTHER});
+    // Synthetic records only. Every expected number below was counted by hand.
+    await ctx.addInitScript(()=>{
+      const P=(id,o)=>Object.assign({id,first_name:'Test',surname:'Annual'+id,id_card:'9'+id+'M',sex:'Male',date_of_birth:'1950-01-01',followup_status:'active'},o);
+      window.__DB.patients=[
+        P('ar1',{stoma_type:'Loop Ileostomy',surgery_date:'2025-03-10'}),
+        P('ar2',{stoma_type:'End colostomy',surgery_date:'2025-03-31'}),
+        P('ar3',{stoma_type:'Ileal conduit',surgery_date:'2025-07-01'}),
+        P('ar4',{stoma_type:'Colostomy',surgery_date:'2024-12-31'}),                          // previous year
+        P('ar5',{stoma_type:'Ileostomy',surgery_date:'2025-05-05',archived:true}),             // archived
+        P('ar6',{stoma_type:'Ileostomy',surgery_date:'2025-05-05',patient_kind:'fistula'}),    // fistula, not a stoma
+        P('ar7',{stoma_type:'Ileostomy',surgery_date:'2025-01-15',
+          extra_stomas:[{uid:'s2',type:'Colostomy',formed_date:'2025-11-20'}],
+          extra_refashionings:[{uid:'r1',type:'Ileostomy',formed_date:'2025-06-01'}]}),          // refashion not counted
+        P('ar8',{stoma_type:'',surgery_date:'2025-02-02'})                                      // type not recorded
+      ];
+      const A=(id,date,status,o)=>Object.assign({id,patient_id:'ar1',appt_date:date,appt_slot:'09:00',status},o);
+      window.__DB.appointments=[
+        A('x1','2025-01-07','attended'),A('x2','2025-01-21','attended'),A('x3','2025-01-28','did_not_attend'),
+        A('x4','2025-04-01','cancelled',{cancellation_source:'patient'}),A('x5','2025-04-08','cancelled',{cancellation_source:'patient'}),
+        A('x6','2025-04-15','cancelled',{cancellation_source:'clinic'}),A('x7','2025-04-22','cancelled'),
+        A('x8','2025-04-29','booked'),
+        A('x9','2025-04-10','attended',{community_followup:true}),                              // telephone, not outpatient
+        A('x10','2024-12-31','attended'),A('x11','2026-01-01','attended')                       // other years
+      ];
+      const S=(id,date,status,o)=>Object.assign({id,first_name:'Test',surname:'Siting'+id,id_card:'8'+id+'M',session_date:date,status},o);
+      window.__DB.siting_sessions=[
+        S('t1','2025-02-03','seen'),
+        S('t2','2025-02-10','done',{surgery_performed:true,stoma_formed:true}),
+        S('t3','2025-02-17','done',{surgery_performed:true,stoma_formed:false}),
+        S('t4','2025-03-03','did_not_attend'),S('t5','2025-03-10','booked'),S('t6','2025-03-17','cancelled'),
+        S('t7','2025-03-24','seen',{surgery_performed:false}),
+        S('t8','2024-12-20','seen')
+      ];
+    });
+    await page.goto(CURRENT+'?stay=1#tab=annual-report');
+    await page.waitForSelector('#annual-report-print',{timeout:15000});
+    const curYear=String(new Date().getFullYear());
+    const years=await page.$$eval('#annual-year option',o=>o.map(x=>x.value));
+    const want=[];for(let y=Number(curYear);y>=2024;y--)want.push(String(y));
+    eq(years,want,'this year first, back to the first record (2024)');
+    eq(await page.inputValue('#annual-year'),curYear,'opens on the current year');
+    eq(await page.isVisible('#annual-month'),false,'no period selector');
+    await page.selectOption('#annual-year','2025');
+    await until(()=>page.evaluate(()=>/Annual Report 2025/.test(document.querySelector('#annual-report-print h1')?.textContent||'')),8000,'2025 loaded');
+    const grid=await page.evaluate(()=>{const out={};document.querySelectorAll('[data-annual]').forEach(t=>{const s=out[t.dataset.annual]={};
+      t.querySelectorAll('td[data-col]').forEach(td=>{(s[td.dataset.month]=s[td.dataset.month]||{})[td.dataset.col]=Number(td.textContent);});});return out;});
+    const z=(keys,o)=>Object.fromEntries(keys.map(k=>[k,(o&&o[k])||0]));
+    const SK=['Ileostomy','Colostomy','Urostomy','Other','total'];
+    eq(z(SK,grid.stomas['01']),z(SK,{Ileostomy:1,total:1}),'January stomas');
+    eq(z(SK,grid.stomas['02']),z(SK,{Other:1,total:1}),'February stomas (type not recorded)');
+    eq(z(SK,grid.stomas['03']),z(SK,{Ileostomy:1,Colostomy:1,total:2}),'March stomas (31st counted)');
+    eq(z(SK,grid.stomas['05']),z(SK,{}),'May: archived and fistula left out');
+    eq(z(SK,grid.stomas['06']),z(SK,{}),'June: refashioning is not a new stoma');
+    eq(z(SK,grid.stomas['07']),z(SK,{Urostomy:1,total:1}),'July urostomy');
+    eq(z(SK,grid.stomas['11']),z(SK,{Colostomy:1,total:1}),'November later stoma');
+    eq(z(SK,grid.stomas.year),z(SK,{Ileostomy:2,Colostomy:2,Urostomy:1,Other:1,total:6}),'year stomas');
+    const RK=['seen','dntu','cancelledPatient','cancelledClinic','cancelledUnrecorded','cancelled','booked','total'];
+    eq(z(RK,grid.reviews['01']),z(RK,{seen:2,dntu:1,total:3}),'January reviews');
+    eq(z(RK,grid.reviews['04']),z(RK,{cancelledPatient:2,cancelledClinic:1,cancelledUnrecorded:1,cancelled:4,booked:1,total:5}),'April reviews (telephone left out)');
+    eq(z(RK,grid.reviews['12']),z(RK,{}),'December: other years left out');
+    eq(z(RK,grid.reviews.year),z(RK,{seen:2,dntu:1,cancelledPatient:2,cancelledClinic:1,cancelledUnrecorded:1,cancelled:4,booked:1,total:8}),'year reviews');
+    const TK=['planned','done','dntu','awaiting','formed','notFormed','outcomePending'];
+    eq(z(TK,grid.siting['02']),z(TK,{planned:3,done:3,formed:1,notFormed:1,outcomePending:1}),'February sitings');
+    eq(z(TK,grid.siting['03']),z(TK,{planned:3,done:1,dntu:1,awaiting:1,notFormed:1}),'March sitings (cancelled left out)');
+    eq(z(TK,grid.siting.year),z(TK,{planned:6,done:4,dntu:1,awaiting:1,formed:1,notFormed:2,outcomePending:1}),'year sitings');
+    // The year row is always the sum of its months, in every column.
+    for(const [sec,rows] of Object.entries(grid))for(const col of Object.keys(rows.year)){
+      let s=0;for(let m=1;m<=12;m++)s+=(rows[String(m).padStart(2,'0')]||{})[col]||0;
+      eq(s,rows.year[col],sec+' '+col+' year = sum of months');
+    }
+    const text=await page.textContent('#annual-report-print');
+    assert(/1 cancelled in 2025/.test(text),'cancelled sitings noted');
+    assert(/Ileostomy/.test(text)&&/Colostomy/.test(text)&&/Urostomy/.test(text),'stoma type headings');
+    // Switching back to a year with no data shows zeros, not the previous year.
+    await page.selectOption('#annual-year','2024');
+    await until(()=>page.evaluate(()=>/Annual Report 2024/.test(document.querySelector('#annual-report-print h1')?.textContent||'')),8000,'2024 loaded');
+    eq(await page.textContent('[data-annual="stomas"] td[data-month="year"][data-col="total"]'),'1','2024: one colostomy');
+    eq(await page.textContent('[data-annual="reviews"] td[data-month="year"][data-col="total"]'),'1','2024: one review');
+    eq(await page.textContent('[data-annual="siting"] td[data-month="year"][data-col="done"]'),'1','2024: one siting done');
+    eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'no page errors');
+    if(SHOTS){await page.selectOption('#annual-year','2025');await page.waitForTimeout(800);await page.screenshot({path:path.join(SHOTS,'annual-report.png'),fullPage:true});}
+    await ctx.close();
+  });
+
   await browser.close();server.kill();
   const failed=results.filter(r=>!r.ok);
   console.log('\n'+(results.length-failed.length)+' passed, '+failed.length+' failed, '+results.length+' total');
