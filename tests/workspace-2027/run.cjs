@@ -1069,12 +1069,12 @@ function startServer(){
       const P=(id,o)=>Object.assign({id,first_name:'Test',surname:'Annual'+id,id_card:'9'+id+'M',sex:'Male',date_of_birth:'1950-01-01',followup_status:'active'},o);
       window.__DB.patients=[
         P('ar1',{stoma_type:'Loop Ileostomy',surgery_date:'2025-03-10'}),
-        P('ar2',{stoma_type:'End colostomy',surgery_date:'2025-03-31'}),
-        P('ar3',{stoma_type:'Ileal conduit',surgery_date:'2025-07-01'}),
-        P('ar4',{stoma_type:'Colostomy',surgery_date:'2024-12-31'}),                          // previous year
-        P('ar5',{stoma_type:'Ileostomy',surgery_date:'2025-05-05',archived:true}),             // archived
+        P('ar2',{stoma_type:'End colostomy',surgery_date:'2025-03-31',reversal_date:'2025-09-15'}),
+        P('ar3',{stoma_type:'Ileal conduit',surgery_date:'2025-07-01',reversal_date:'2025-08-01'}),   // urostomy: never a reversal
+        P('ar4',{stoma_type:'Colostomy',surgery_date:'2024-12-31',reversal_date:'2025-03-05'}), // formed 2024, reversed 2025
+        P('ar5',{stoma_type:'Ileostomy',surgery_date:'2025-05-05',reversal_date:'2025-06-06',archived:true}),             // archived
         P('ar6',{stoma_type:'Ileostomy',surgery_date:'2025-05-05',patient_kind:'fistula'}),    // fistula, not a stoma
-        P('ar7',{stoma_type:'Ileostomy',surgery_date:'2025-01-15',
+        P('ar7',{stoma_type:'Ileostomy',surgery_date:'2025-01-15',reversal_date:'2025-12-01',
           extra_stomas:[{uid:'s2',type:'Colostomy',formed_date:'2025-11-20'}],
           extra_refashionings:[{uid:'r1',type:'Ileostomy',formed_date:'2025-06-01'}]}),          // refashion not counted
         P('ar8',{stoma_type:'',surgery_date:'2025-02-02'})                                      // type not recorded
@@ -1111,15 +1111,21 @@ function startServer(){
     const grid=await page.evaluate(()=>{const out={};document.querySelectorAll('[data-annual]').forEach(t=>{const s=out[t.dataset.annual]={};
       t.querySelectorAll('td[data-col]').forEach(td=>{(s[td.dataset.month]=s[td.dataset.month]||{})[td.dataset.col]=Number(td.textContent);});});return out;});
     const z=(keys,o)=>Object.fromEntries(keys.map(k=>[k,(o&&o[k])||0]));
-    const SK=['Ileostomy','Colostomy','Urostomy','Other','total'];
+    const SK=['Ileostomy','Colostomy','Urostomy','Other','total','revIleo','revColo','revTotal'];
     eq(z(SK,grid.stomas['01']),z(SK,{Ileostomy:1,total:1}),'January stomas');
     eq(z(SK,grid.stomas['02']),z(SK,{Other:1,total:1}),'February stomas (type not recorded)');
-    eq(z(SK,grid.stomas['03']),z(SK,{Ileostomy:1,Colostomy:1,total:2}),'March stomas (31st counted)');
+    eq(z(SK,grid.stomas['03']),z(SK,{Ileostomy:1,Colostomy:1,total:2,revColo:1,revTotal:1}),'March stomas (31st counted) + reversal of a 2024 colostomy');
     eq(z(SK,grid.stomas['05']),z(SK,{}),'May: archived and fistula left out');
-    eq(z(SK,grid.stomas['06']),z(SK,{}),'June: refashioning is not a new stoma');
+    eq(z(SK,grid.stomas['06']),z(SK,{}),'June: refashioning is not a new stoma; archived reversal left out');
+    eq(z(SK,grid.stomas['08']),z(SK,{}),'August: a urostomy is never a reversal');
+    eq(z(SK,grid.stomas['09']),z(SK,{revColo:1,revTotal:1}),'September colostomy reversal');
+    eq(z(SK,grid.stomas['12']),z(SK,{revIleo:1,revTotal:1}),'December ileostomy reversal');
     eq(z(SK,grid.stomas['07']),z(SK,{Urostomy:1,total:1}),'July urostomy');
     eq(z(SK,grid.stomas['11']),z(SK,{Colostomy:1,total:1}),'November later stoma');
-    eq(z(SK,grid.stomas.year),z(SK,{Ileostomy:2,Colostomy:2,Urostomy:1,Other:1,total:6}),'year stomas');
+    eq(z(SK,grid.stomas.year),z(SK,{Ileostomy:2,Colostomy:2,Urostomy:1,Other:1,total:6,revIleo:1,revColo:2,revTotal:3}),'year stomas and reversals');
+    const kpis=await page.$$eval('.annual-top .annual-kpi',k=>k.map(x=>x.getBoundingClientRect().top));
+    eq(kpis.length,7,'seven boxes including Reversals');assert(kpis.every(t=>Math.abs(t-kpis[0])<2),'all boxes on one line');
+    assert(/Reversals\s*3/.test(await page.textContent('.annual-top')),'Reversals box shows 3');
     const RK=['seen','dntu','cancelledPatient','cancelledClinic','cancelledUnrecorded','cancelled','booked','total'];
     eq(z(RK,grid.reviews['01']),z(RK,{seen:2,dntu:1,total:3}),'January reviews');
     eq(z(RK,grid.reviews['04']),z(RK,{cancelledPatient:2,cancelledClinic:1,cancelledUnrecorded:1,cancelled:4,booked:1,total:5}),'April reviews (telephone left out)');
@@ -1148,7 +1154,7 @@ function startServer(){
     await ctx.close();
   });
 
-  await test('annual report in 2027: opens from Audit & Reports in the 2027 frame, one Refresh data button, boxes in a grid',async()=>{
+  await test('annual report in 2027: opens from Audit & Reports in the 2027 frame, one Refresh data button, boxes on one line',async()=>{
     const {page,errors,ctx}=await newPage();
     await page.goto(PAGE+'#page=annual-report');
     await page.waitForSelector('iframe.v2-embed-frame[src$="#tab=annual-report"]',{timeout:8000});
@@ -1160,8 +1166,26 @@ function startServer(){
     assert(await page.locator('.v2-refresh').isVisible(),'Refresh data beside Back');
     for(const sec of ['stomas','reviews','siting'])assert(await f.locator('[data-annual="'+sec+'"]').count()===1,sec+' table in 2027');
     const cols=await f.locator('.annual-top').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length);
-    eq(cols,3,'six boxes as 3 x 2 on a computer');
+    eq(cols,7,'seven boxes on one line');
     eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'no page errors');await ctx.close();
+  });
+
+  await test('daily clinic print: each booked patient has a blank Notes space only, empty slots none, on one page',async()=>{
+    const {page,ctx}=await newPage({user:OTHER});
+    await page.goto(CURRENT+'?stay=1#tab=appointments');
+    await until(()=>page.evaluate(()=>window._dailyClinicPrint&&window._dailyClinicPrint.appts&&window._dailyClinicPrint.appts.some(a=>a.status!=='cancelled')),15000,'clinic list loaded');
+    const [pop]=await Promise.all([ctx.waitForEvent('page'),page.evaluate(()=>printDailyClinic())]);
+    await pop.waitForLoadState('load');await pop.waitForTimeout(400);
+    const cells=await pop.$$eval('td.pt',tds=>tds.map(td=>({notes:td.querySelectorAll('.nt').length,space:td.querySelectorAll('.sp').length,text:td.textContent,
+      lines:[...td.querySelectorAll('*')].filter(e=>parseFloat(getComputedStyle(e).borderBottomWidth)>0).length})));
+    assert(cells.length>=1,'booked patients printed');
+    cells.forEach(c=>{eq([c.notes,c.space,c.lines],[1,1,0],'one Notes label, a blank space, no writing lines');
+      assert(/Notes/.test(c.text)&&!/Due month|Appliance changes|Seen|DNTU/.test(c.text),'Notes only');});
+    eq(await pop.locator('.tk').count(),0,'no tick boxes');
+    eq(await pop.locator('td.free .nt').count(),0,'empty slots have no Notes');
+    const buf=await pop.pdf({format:'A4',landscape:true});
+    eq((buf.toString('latin1').match(/\/Type\s*\/Page[^s]/g)||[]).length,1,'one page');
+    await ctx.close();
   });
 
   await browser.close();server.kill();

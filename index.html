@@ -45,7 +45,7 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <script src="assets/account.js?v=2026.12.11-1008"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.11.21-834"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.13-1044"></script>
+<script src="assets/manual.js?v=2026.12.13-1045"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.10.10-504"/>
 <script src="assets/audit-restore.js?v=2026.10.10-504"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -983,8 +983,10 @@ body.qli-standalone #ql-install-btn{display:none;}
 .annual-kpi .ak-value{font-size:26px;font-weight:900;color:var(--navy);line-height:1.1;margin-top:3px;}
 .annual-kpi .ak-sub{font-size:10.5px;color:var(--muted);margin-top:2px;}
 .annual-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch;}
-.annual-kpis.annual-top{grid-template-columns:repeat(3,minmax(0,1fr));}
-@media (max-width:760px){.annual-kpis.annual-top{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}}
+.annual-kpis.annual-top{grid-template-columns:repeat(7,minmax(118px,1fr));gap:8px;overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:2px;}
+.annual-kpis.annual-top .annual-kpi{padding:9px 10px;min-width:0;border-top-width:4px!important;background:color-mix(in srgb,var(--acc,#64748b) 7%,#fff);}
+.annual-kpis.annual-top .ak-label{color:var(--acc,var(--muted));}
+.annual-kpis.annual-top .ak-value{font-size:22px;}
 /* In 2027 the frame's own Refresh data button reloads the report. */
 html.ws-embed #page-annual-report .annual-refresh{display:none!important;}
 .annual-h3{font-size:14px;color:var(--teal);font-weight:800;margin:20px 0 8px;}
@@ -4267,7 +4269,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.13-1044';
+const APP_BUILD='2026.12.13-1045';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -5872,7 +5874,16 @@ function printDailyClinic(){
   const d=window._dailyClinicPrint;
   if(!d){alert('The clinic list is still loading — try again in a moment.');return;}
   const tag={ot:'OT','core-ot':'Core OT',til:'TIL',common:'General',absent:'Not working','ot-booked':'Not working'};
-  const st={booked:'',attended:'Seen',did_not_attend:'DNTU'};
+  // Nurses with nobody booked get a narrow column; the space goes to the busy
+  // columns and their writing lines get a little more room.
+  const busy=new Set();
+  SLOTS.forEach(slot=>d.nurses.forEach(n=>{
+    if(d.sitingHost[slot]===String(n.id)||appointmentsForSlotAndColumn(d.appts,slot,n).some(x=>x.status!=='cancelled'))busy.add(String(n.id));
+  }));
+  const SHEET_W=979,TIME_W=42,IDLE_W=44;
+  const idle=d.nurses.length-busy.size;
+  const busyW=busy.size?(SHEET_W-TIME_W-idle*IDLE_W)/busy.size:0;
+  const layout=busyW>=165?'wide':'narrow';
   let rows='';
   SLOTS.forEach(slot=>{
     rows+='<tr><th class="t">'+htmlSafe(slot)+'</th>';
@@ -5887,25 +5898,43 @@ function printDailyClinic(){
       const a=appointmentsForSlotAndColumn(d.appts,slot,n).find(x=>x.status!=='cancelled');
       if(!a){rows+='<td class="free"></td>';return;}
       const p=a.patients||{};const nm=((p.first_name||'')+' '+(p.surname||'')).trim();
-      rows+='<td><b>'+htmlSafe(nm||'—')+'</b><div>'+(p.id_card?'ID '+htmlSafe(p.id_card):'')+(p.phone_number?' · ☎ '+htmlSafe(p.phone_number):'')+'</div>'+(st[a.status]?'<div class="s">'+st[a.status]+'</div>':'')+'</td>';
+      // A small blank space under "Notes" to write in by hand (no lines). Print
+      // sheet only — nothing written here is saved.
+      const who='<b>'+htmlSafe(nm||'—')+'</b><div>'+(p.id_card?'ID '+htmlSafe(p.id_card):'')+(p.phone_number?' · ☎ '+htmlSafe(p.phone_number):'')+'</div>';
+      const notes='<div class="nt">Notes</div><div class="sp"></div>';
+      rows+='<td class="pt">'+who+notes+'</td>';
     });
     rows+='</tr>';
   });
-  const head='<tr><th class="t">Time</th>'+d.nurses.map(n=>'<th>'+htmlSafe(n.name)+(tag[n.type]?' <small>('+tag[n.type]+')</small>':'')+'</th>').join('')+'</tr>';
+  const cols='<colgroup><col style="width:'+TIME_W+'px">'+d.nurses.map(n=>busy.has(String(n.id))?'<col>':'<col style="width:'+IDLE_W+'px">').join('')+'</colgroup>';
+  const head='<tr><th class="t">Time</th>'+d.nurses.map(n=>'<th'+(busy.has(String(n.id))?'':' class="idle"')+'>'+htmlSafe(n.name)+(tag[n.type]?' <small>('+tag[n.type]+')</small>':'')+'</th>').join('')+'</tr>';
   const title='Daily Clinic — '+fmtLabel(d.date);
   const w=window.open('','_blank');if(!w){alert('Please allow pop-ups to print the clinic list.');return;}
   w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>'+htmlSafe(title)+'</title>'
     +'<style>@page{size:A4 landscape;margin:10mm}body{font-family:Arial,Helvetica,sans-serif;color:#000;margin:0;padding:12px}'
     +'.bar{display:flex;gap:10px;align-items:center;margin-bottom:10px}.bar button{font:600 14px/1 Arial,sans-serif;padding:9px 16px;border:1px solid #0d7377;background:#0d7377;color:#fff;border-radius:8px;cursor:pointer}'
-    +'h1{font-size:15pt;margin:0 0 2px}.sub{font-size:9.5pt;margin:0 0 8px;color:#333}'
-    +'table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:9pt}th,td{border:0.75pt solid #555;padding:4px 5px;vertical-align:top;text-align:left;overflow-wrap:anywhere}'
-    +'thead th{background:#e8edf3;font-size:9.5pt}th.t{width:46px;background:#f3f5f8}td b{font-size:9.5pt}.k{font-size:8pt;font-weight:700}.s{font-size:8pt;font-weight:700;margin-top:2px}'
+    // Every size is in em of one base size on #sheet, so the whole sheet grows or
+    // shrinks together; fit() picks the largest base that fills one page.
+    +'#sheet{width:979px;font-size:12px}'
+    +'h1{font-size:1.67em;margin:0 0 .15em}.sub{font-size:1.05em;margin:0 0 .6em;color:#333}'
+    +'table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:1em}th,td{border:0.75pt solid #555;padding:.33em .42em;vertical-align:top;text-align:left;overflow-wrap:anywhere}'
+    +'thead th{background:#e8edf3;font-size:1.05em}th.t{background:#f3f5f8}th.idle{font-size:.75em;font-weight:600;padding:.3em .25em}td b{font-size:1.05em}.k{font-size:.89em;font-weight:700}.s{font-size:.89em;font-weight:700;margin-top:.15em}'
     +'tr{page-break-inside:avoid}thead{display:table-header-group}'
+    +'.nt{margin-top:.4em;font-size:.89em;color:#333}.sp{height:2.2em}'
+    +'table.wide .sp{height:2.6em}'
     +'@media print{.bar{display:none}body{padding:0}}</style></head><body>'
     +'<div class="bar"><button onclick="window.print()">🖨 Print / Save as PDF</button></div>'
-    +'<h1>MDH Stoma Care Clinic — Daily Clinic</h1><p class="sub">'+htmlSafe(fmtLabel(d.date))+' · '+d.booked+' patient'+(d.booked!==1?'s':'')+' booked</p>'
-    +'<table><thead>'+head+'</thead><tbody>'+rows+'</tbody></table>'
-    +'<script>window.onload=function(){setTimeout(function(){window.print()},300)}<\/script></body></html>');
+    +'<div id="sheet"><h1>MDH Stoma Care Clinic — Daily Clinic</h1><p class="sub">'+htmlSafe(fmtLabel(d.date))+' · '+d.booked+' patient'+(d.booked!==1?'s':'')+' booked</p>'
+    +'<table class="'+layout+'">'+cols+'<thead>'+head+'</thead><tbody>'+rows+'</tbody></table></div>'
+    // One landscape page of A4 or Letter (the smaller of each side) is 979 x 718
+    // px; print lays text out a little taller than the screen, so aim for 650.
+    // Shrinks a busy clinic, enlarges a quiet one.
+    +'<script>function fit(){var s=document.getElementById("sheet"),max=650,lo=4,hi=17;'
+    +'for(var i=0;i<14;i++){var m=(lo+hi)/2;s.style.fontSize=m+"px";if(s.getBoundingClientRect().height<=max)lo=m;else hi=m;}'
+    +'s.style.fontSize=(Math.floor(lo*10)/10)+"px";}'
+    // Measured again just before printing, once fonts and layout have settled.
+    +'window.addEventListener("beforeprint",fit);if(window.matchMedia)matchMedia("print").addListener(function(m){if(m.matches)fit();});'
+    +'window.onload=function(){fit();setTimeout(function(){fit();window.print()},300)}<\/script></body></html>');
   w.document.close();w.focus();
 }
 
@@ -14262,7 +14291,8 @@ function annualMonthIndex(dateVal,year){
    - Stomas formed: every stoma in the registry counted in the month it was
      formed, by type. A refashioning remakes an existing stoma, so it is not a
      new formation. A type the app cannot read goes under "Other / not recorded"
-     so the total is never short.
+     so the total is never short. Reversals are counted in the month the stoma
+     was closed (colostomy or ileostomy), whatever year it was formed.
    - Outpatient reviews: clinic appointments in the month (telephone follow-ups
      are not outpatient reviews). Seen + did not turn up + cancelled + still
      booked = all appointments. Cancelled = by patient + by clinic + not recorded.
@@ -14272,7 +14302,7 @@ function annualMonthIndex(dateVal,year){
      formed + awaiting the operation = sitings done. */
 function computeAnnualReport(year,{appts=[],sitings=[],pats=[]}={}){
   const Y=String(year);
-  const blankStoma=()=>({Ileostomy:0,Colostomy:0,Urostomy:0,Other:0,total:0});
+  const blankStoma=()=>({Ileostomy:0,Colostomy:0,Urostomy:0,Other:0,total:0,revIleo:0,revColo:0,revTotal:0});
   const blankReview=()=>({total:0,seen:0,dntu:0,cancelled:0,cancelledPatient:0,cancelledClinic:0,cancelledUnrecorded:0,booked:0});
   const blankSiting=()=>({planned:0,done:0,dntu:0,awaiting:0,cancelled:0,formed:0,notFormed:0,outcomePending:0});
   const stomas=ANNUAL_MONTHS.map(blankStoma);
@@ -14289,6 +14319,18 @@ function computeAnnualReport(year,{appts=[],sitings=[],pats=[]}={}){
       const g=daStomaGroup(st.type);
       const key=ANNUAL_STOMA_TYPES.includes(g)?g:'Other';
       stomas[mi][key]++;stomas[mi].total++;
+    });
+    // Reversals in the month the stoma was closed, whatever year it was formed.
+    // A urostomy is permanent, so only colostomies and ileostomies reverse.
+    let revs=[];
+    try{revs=stomaReversalEntries(p);}catch(e){revs=[];}
+    revs.forEach(r=>{
+      const mi=annualMonthIndex(r.date,Y);
+      if(mi<0)return;
+      if(r.group==='Colostomy')stomas[mi].revColo++;
+      else if(r.group==='Ileostomy')stomas[mi].revIleo++;
+      else return;
+      stomas[mi].revTotal++;
     });
   });
   (appts||[]).forEach(a=>{
@@ -14395,7 +14437,7 @@ function annualKpi(label,value,sub,accent,metricKey){
   const year=Number(annualReportData?.year)||new Date().getFullYear();
   const call=`openMetricCompare('${metricKey}',${year},'')`;
   const clk=metricKey?` annual-kpi-click" role="button" tabindex="0" title="Click to compare ${htmlSafe(label)} across years" onclick="${call}" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();${call};}`:'';
-  return `<div class="annual-kpi${clk}"${accent?` style="border-top:3px solid ${accent};"`:''}>
+  return `<div class="annual-kpi${clk}"${accent?` style="border-top:3px solid ${accent};--acc:${accent};"`:''}>
     <div class="ak-label">${htmlSafe(label)}</div><div class="ak-value">${htmlSafe(String(value))}</div>
     <div class="ak-sub">${htmlSafe(sub||'')}</div></div>`;
 }
@@ -14416,8 +14458,10 @@ function renderAnnualReport(){
   if(!body||!annualReportData)return;
   const d=annualReportData,T=d.totals,st=T.stomas,rv=T.reviews,si=T.siting;
   const showOther=st.Other>0, showUnrecorded=rv.cancelledUnrecorded>0;
-  const stomaCols=[['Ileostomy','Ileostomy'],['Colostomy','Colostomy'],['Urostomy','Urostomy']]
-    .concat(showOther?[['Other','Other / not recorded']]:[]).concat([['total','Total']]);
+  const stomaCols=[['Ileostomy','Ileostomy',1],['Colostomy','Colostomy',1],['Urostomy','Urostomy',1]]
+    .concat(showOther?[['Other','Other / not recorded',1]]:[]).concat([['total','Total',1],
+      ['revIleo','Ileostomy',1],['revColo','Colostomy',1],['revTotal','Total',1]]);
+  const stomaGroup=[['Stomas formed',showOther?5:4],['Reversals',3]];
   const reviewCols=[['seen','Seen',0],['dntu','Did not turn up',0],
     ['cancelledPatient','By patient',1],['cancelledClinic','By clinic',1]]
     .concat(showUnrecorded?[['cancelledUnrecorded','Not recorded',1]]:[])
@@ -14433,16 +14477,17 @@ function renderAnnualReport(){
           <p>Generated ${htmlSafe(fmtLabel(TODAY))} · January to December ${htmlSafe(d.year)}</p></div>
       </div>
       <div class="annual-kpis annual-top">
-        ${annualKpi('Stomas formed',st.total,`${st.Ileostomy} ileostomy · ${st.Colostomy} colostomy · ${st.Urostomy} urostomy`)}
+        ${annualKpi('Stomas formed',st.total,`${st.Ileostomy} ileostomy · ${st.Colostomy} colostomy · ${st.Urostomy} urostomy`,'#db2777')}
+        ${annualKpi('Reversals',st.revTotal,`${st.revIleo} ileostomy · ${st.revColo} colostomy`,'#7c3aed')}
         ${annualKpi('Reviews seen',rv.seen,`of ${rv.total} outpatient review${rv.total!==1?'s':''}`,ANNUAL_OUTCOME_COLORS.attended)}
         ${annualKpi('Did not turn up',rv.dntu,`${pct(rv.dntu,rv.total)}% of reviews`,ANNUAL_OUTCOME_COLORS.did_not_attend)}
         ${annualKpi('Cancelled',rv.cancelled,`${rv.cancelledPatient} by patient · ${rv.cancelledClinic} by clinic${showUnrecorded?` · ${rv.cancelledUnrecorded} not recorded`:''}`,ANNUAL_OUTCOME_COLORS.cancelled)}
-        ${annualKpi('Sitings done',si.done,`of ${si.planned} planned`)}
-        ${annualKpi('Stoma formed after siting',si.formed,`${si.notFormed} no stoma formed${si.outcomePending?` · ${si.outcomePending} awaiting operation`:''}`)}
+        ${annualKpi('Sitings done',si.done,`of ${si.planned} planned`,'#2a78d6')}
+        ${annualKpi('Stoma formed after siting',si.formed,`${si.notFormed} no stoma formed${si.outcomePending?` · ${si.outcomePending} awaiting operation`:''}`,'#475569')}
       </div>
-      <h3 class="annual-h3">Stomas formed by type</h3>
-      ${annualTable('stomas',d.stomas,st,stomaCols)}
-      <div class="report-note">Each stoma is counted in the month it was formed. A refashioning is not a new stoma.${showOther?' "Other / not recorded" is a stoma whose type is blank or not one of the three — fix the type on the patient record.':''}</div>
+      <h3 class="annual-h3">Stomas formed by type and reversals</h3>
+      ${annualTable('stomas',d.stomas,st,stomaCols,stomaGroup)}
+      <div class="report-note">Each stoma is counted in the month it was formed; a refashioning is not a new stoma. Reversals are counted in the month the stoma was closed, whatever year it was formed (a urostomy is never reversed).${showOther?' "Other / not recorded" is a stoma whose type is blank or not one of the three — fix the type on the patient record.':''}</div>
       <h3 class="annual-h3">Outpatient reviews</h3>
       ${annualTable('reviews',d.reviews,rv,reviewCols,reviewGroup)}
       <div class="report-note">Clinic appointments by the month they were booked for; telephone follow-ups are not included. Seen + did not turn up + cancelled + still booked = all reviews.${showUnrecorded?' "Not recorded" cancellations were saved before the patient / clinic choice existed.':''}</div>
@@ -14538,6 +14583,7 @@ function printAnnualReport(){
     h1{font-size:19px;color:#1a2e4a;margin:0 0 3px;} h3{font-size:13px;color:#0d7377;margin:16px 0 6px;}
     .annual-head p{color:#7a8fa6;font-size:11px;margin:0 0 10px;}
     .annual-kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-bottom:10px;}
+    .annual-kpis.annual-top{grid-template-columns:repeat(7,1fr);gap:4px;} .annual-top .annual-kpi{padding:5px 6px;} .annual-top .ak-value{font-size:15px;}
     .annual-kpi{border:1px solid #dde3ea;border-radius:7px;padding:7px 9px;}
     .ak-label{font-size:8px;text-transform:uppercase;letter-spacing:.5px;color:#7a8fa6;font-weight:bold;}
     .ak-value{font-size:19px;font-weight:900;color:#1a2e4a;line-height:1.1;} .ak-sub{font-size:8.5px;color:#7a8fa6;}
