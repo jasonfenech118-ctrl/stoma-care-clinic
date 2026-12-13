@@ -1200,6 +1200,25 @@ function startServer(){
     await ctx.close();
   });
 
+  await test('pharmacy Changes: a change from an appliance recorded outside an admission is listed (not taken as a first recording)',async()=>{
+    const {page,ctx}=await newPage({user:OTHER});
+    await ctx.addInitScript(today=>{
+      window.__DB.patients.push({id:'chg1',first_name:'Test',surname:'Changer',id_card:'7000001M',stoma_type:'End Ileostomy',surgery_date:'2025-09-18',followup_status:'active'});
+      // Earlier appliance saved on its own (kind "appliance"), with a belt.
+      window.__DB.clinical_records.push({id:'chgrec1',patient_id:'chg1',kind:'appliance',title:'Salts XND1352',detail:'Stoma Belt',record_date:'2025-12-28',created_at:'2025-12-28T10:00:00Z'});
+      // Today's attended visit switches the bag and drops the belt.
+      window.__DB.appointments.push({id:'chgappt',patient_id:'chg1',appt_date:today,appt_slot:'10:00',status:'attended',appliances:'Salts NAL1390',accessories:''});
+    },TODAY);
+    await page.goto(CURRENT+'?stay=1#tab=appointments');
+    await until(()=>page.evaluate(()=>typeof gatherClinicChanges==='function'&&!!window._dailyClinicPrint),15000,'app ready');
+    const rows=await page.evaluate(d=>gatherClinicChanges(d).then(r=>r.map(x=>({id:String(x.patient.id),changes:x.changes.map(c=>c.from.join('+')+' > '+c.to.join('+')),stopped:x.stopped}))),TODAY);
+    const me=rows.find(r=>r.id==='chg1');
+    assert(me,'patient is on the Changes list: '+JSON.stringify(rows));
+    eq(me.changes,['Salts XND1352 > Salts NAL1390'],'previous appliance > new appliance');
+    assert(me.stopped.some(x=>/stoma belt/i.test(x)),'belt no longer needed');
+    await ctx.close();
+  });
+
   await browser.close();server.kill();
   const failed=results.filter(r=>!r.ok);
   console.log('\n'+(results.length-failed.length)+' passed, '+failed.length+' failed, '+results.length+' total');
