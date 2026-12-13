@@ -398,6 +398,9 @@ function startServer(){
     await page.click('[data-area="handover"]');await page.click('[data-area-page="postop"]');
     await page.waitForSelector('iframe.v2-embed-frame');
     eq(await page.textContent('#v2-h1'),'Postop Discharges','title');
+    eq(await page.$$eval('.v2-page .ws-panel-nav > button',b=>b.map(x=>x.textContent.trim())),['Back','Refresh data'],'Refresh data sits beside Back');
+    assert(!await page.isVisible('.v2-area-location')||await page.$eval('.v2-area-location',e=>e.getBoundingClientRect().height<=1),'no visible Current tab line');
+    assert(!/Refresh data/.test(await page.textContent('#ws-data-note')),'no second Refresh button by the data time');
     eq(await page.getAttribute('[data-area-page="postop"]','aria-current'),'page','menu marks the page');
     const frame=page.frameLocator('iframe.v2-embed-frame');
     await frame.locator('#page-postop').waitFor({state:'attached',timeout:15000});

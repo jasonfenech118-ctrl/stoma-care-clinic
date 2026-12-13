@@ -302,7 +302,9 @@
     let view;
     try{view=routes[entry.id](Object.assign({},entry.params));}catch(e){view={el:h('p',{class:'ws-alert',role:'alert'},'This workspace could not be shown: '+e.message)};}
     const title=entry.id==='page'?pageLabel(entry.params.tab):TITLES[entry.id];
-    const head=h('div',{class:'ws-panel-nav'},h('button',{type:'button',class:'ws-btn ws-btn-sm v2-back',onclick:()=>history.back()},I('back'),'Back'));
+    // Refresh data sits beside Back on every page.
+    const head=h('div',{class:'ws-panel-nav'},h('button',{type:'button',class:'ws-btn ws-btn-sm v2-back',onclick:()=>history.back()},I('back'),'Back'),
+      h('button',{type:'button',class:'ws-btn ws-btn-sm v2-refresh',onclick:refreshData},I('refresh'),'Refresh data'));
     if(entry.id==='patient'&&entry.params.pid){
       const on=ctx.isFav(entry.params.pid);
       const fav=h('button',{type:'button',class:'ws-btn ws-btn-sm v2-fav','aria-pressed':String(on),onclick:()=>{const now=ctx.toggleFav(entry.params.pid);fav.setAttribute('aria-pressed',String(now));fav.lastChild.textContent=now?'Favourite':'Add to favourites';toast(now?'Added to favourites (this account).':'Removed from favourites.');}},I('star'),h('span',null,on?'Favourite':'Add to favourites'));
@@ -522,7 +524,7 @@
   /* ---------- data note / refresh ---------- */
   function dataNote(){
     const t=new Date().toLocaleTimeString('en-MT',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Malta'});
-    $('ws-data-note').replaceChildren(WSIcons.svg('stomaPouch','v2-clinic-mark'),(RV.launched()?'Data loaded ':'Preview · data loaded ')+t+' ',h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:refreshData},I('refresh'),'Refresh data'));
+    $('ws-data-note').replaceChildren(WSIcons.svg('stomaPouch','v2-clinic-mark'),(RV.launched()?'Data loaded ':'Preview · data loaded ')+t);
   }
   function refreshData(){
     if(!user)return;
