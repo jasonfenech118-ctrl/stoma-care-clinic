@@ -1250,6 +1250,43 @@ function startServer(){
     await ctx.close();
   });
 
+  await test('dispensary changes print: header and footer on every page, Page X of Y, From / Change to / Started labels',async()=>{
+    const {page,ctx}=await newPage({user:OTHER});
+    await page.goto(CURRENT+'?stay=1#tab=appointments');
+    await until(()=>page.evaluate(()=>typeof clinicChangesPrint==='function'&&!!window._dailyClinicPrint),15000,'app ready');
+    const [pop]=await Promise.all([ctx.waitForEvent('page'),page.evaluate(()=>{
+      const pts=[];
+      for(let i=0;i<14;i++)pts.push({patient:{id:'d'+i,first_name:'Test',surname:'Patient'+i,id_card:'70000'+(10+i)+'M',date_of_birth:'1950-01-0'+(1+i%9),phone_number:'79000000'},
+        changes:i%3===0?[{stomaType:'End _ Ileostomy',from:['Brand A 1'],to:['Brand B 2'],first:false,fromText:'Brand A 1',trial:i===3}]:i%3===1?[{stomaType:'End colostomy',from:[],to:['Brand C 3'],first:true,trial:false}]:[],
+        items:[{name:i%3===0?'Brand B 2':i%3===1?'Brand C 3':'Protective Wipes',qty:'60',unit:'per month',accessory:i%3===2},{name:'Stoma Belt',qty:'1',unit:'per 2 months',accessory:true}],
+        stopped:i%3===0?['Seal Ring']:[]});
+      clinicChangesState={date:'2026-12-13',patients:pts};clinicChangesPrint();})]);
+    await pop.waitForLoadState('load');
+    await until(()=>pop.evaluate(()=>+document.body.getAttribute('data-pages')>0),5000,'paged');
+    const info=await pop.evaluate(()=>{const ps=[...document.querySelectorAll('.s5-page')];return{n:ps.length,
+      heads:ps.map(p=>p.querySelectorAll('.s5-head img').length),titles:ps.map(p=>/Pharmacy dispensary .*\(13 Dec 2026\)/.test(p.querySelector('.s5-head').textContent)),foots:ps.map(p=>/Mater Dei Hospital/.test(p.querySelector('.s5-foot').textContent)),
+      pg:ps.map(p=>p.querySelector('.s5-pg').textContent),pgSize:parseFloat(getComputedStyle(ps[0].querySelector('.s5-pg')).fontSize),logos:ps.map(p=>p.querySelector('.s5-head img').getBoundingClientRect().height),blocks:document.querySelectorAll('.cc-block').length,
+      overflow:ps.some(p=>{const b=p.querySelector('.s5-body');return b.scrollHeight>b.clientHeight+1;}),
+      first:document.querySelectorAll('.cc-block')[0].textContent,second:document.querySelectorAll('.cc-block')[1].textContent,
+      third:document.querySelectorAll('.cc-block')[2].textContent,arrows:document.body.innerHTML.includes('→')||document.body.innerHTML.includes('&rarr;')};});
+    assert(info.n>=2,'more than one page: '+info.n);
+    eq(info.heads,Array(info.n).fill(1),'logo header on every page');
+    eq(info.titles,Array(info.n).fill(true),'title and date in the header of every page');
+    eq(info.foots,Array(info.n).fill(true),'footer on every page');
+    eq(info.pg,Array.from({length:info.n},(_,i)=>'Page '+(i+1)+' of '+info.n),'page numbers');
+    assert(info.pgSize>=15,'page number in a larger font: '+info.pgSize);
+    eq(info.blocks,14,'every patient printed once');
+    assert(info.logos.every(h=>h>80),'logo has its full height on every page: '+info.logos);
+    assert(!info.overflow,'no page body overflows');
+    assert(!info.arrows,'no arrows');
+    assert(/Stoma:End ileostomy/.test(info.first)&&/From:Brand A 1/.test(info.first)&&/Change to:Brand B 2 \(trial\)|Change to:Brand B 2/.test(info.first)&&/Started:Stoma Belt/.test(info.first)&&/Discontinued:Seal Ring/.test(info.first),'swap block: '+info.first);
+    assert(/Started:Brand C 3 \(End colostomy\), Stoma Belt/.test(info.second)&&!/From:/.test(info.second)&&(info.second.match(/Started:/g)||[]).length===1,'first appliance and new accessory on one Started line: '+info.second);
+    assert(/Started:Protective Wipes, Stoma Belt/.test(info.third),'accessories Started: '+info.third);
+    const buf=await pop.pdf({preferCSSPageSize:true});
+    eq((buf.toString('latin1').match(/\/Type\s*\/Page[^s]/g)||[]).length,info.n,'PDF pages match the laid-out pages');
+    await ctx.close();
+  });
+
   await browser.close();server.kill();
   const failed=results.filter(r=>!r.ok);
   console.log('\n'+(results.length-failed.length)+' passed, '+failed.length+' failed, '+results.length+' total');
