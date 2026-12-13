@@ -382,7 +382,10 @@ function startServer(){
     await ctx.close();
   });
   await test('"in Classic" pages run inside 2027 without the Classic bars',async()=>{
-    const {page,ctx}=await newPage();await openWs(page);
+    const {page,ctx}=await newPage();
+    // Watch every frame: the default roster must never be visible while a chosen page is opening.
+    await page.addInitScript(()=>{if(!/embed=1/.test(location.search))return;window.__rosterSeen=false;const tick=()=>{const r=document.querySelector('#page-roster.active');if(r&&getComputedStyle(r).visibility==='visible'&&r.getBoundingClientRect().height>0)window.__rosterSeen=true;if(!window.__stopWatch)requestAnimationFrame(tick);};requestAnimationFrame(tick);});
+    await openWs(page);
     eq(await page.locator('.v2-classic-tag').count(),0,'no page is marked "in Classic"');
     eq(await page.locator('#v2-nav a.v2-area-choice').count(),0,'no menu entry leaves 2027');
     await page.click('[data-area="handover"]');await page.click('[data-area-page="postop"]');
@@ -393,6 +396,8 @@ function startServer(){
     await frame.locator('#page-postop').waitFor({state:'attached',timeout:15000});
     const fr=page.frames().find(f=>/embed=1/.test(f.url()));
     await fr.waitForFunction(()=>document.querySelector('.page.active')?.id==='page-postop',null,{timeout:15000});
+    await fr.waitForFunction(()=>!document.documentElement.classList.contains('ws-deep-pending'),null,{timeout:15000});
+    eq(await fr.evaluate(()=>{window.__stopWatch=true;return window.__rosterSeen;}),false,'no flash of the roster while the page opens');
     const inside=await fr.evaluate(()=>({embed:document.documentElement.classList.contains('ws-embed'),bar:getComputedStyle(document.querySelector('.topbar')).display,tabs:getComputedStyle(document.getElementById('tabs-primary')).display,active:document.querySelector('.page.active')?.id}));
     eq(inside,{embed:true,bar:'none',tabs:'none',active:'page-postop'},'Classic page shown alone inside 2027');
     assert(/#page=postop$/.test(page.url()),'address remembers the page');
@@ -786,7 +791,7 @@ function startServer(){
     const file=path.join(require('os').tmpdir(),'synthetic-reader-'+process.pid+'.json');fs.writeFileSync(file,JSON.stringify(synth));
     const {page,ctx,errors}=await newPage({at:BEFORE_LAUNCH});
     page.on('dialog',d=>d.accept());
-    const openReader=async()=>{await openWs(page,PAGE+'#library');await page.click('.v2-lib-private-shelf .v2-lib-read');await page.waitForSelector('.v2-native-article');};
+    const openReader=async()=>{await openWs(page,PAGE+'#library');await page.click('.v2-lib-private-shelf button:has-text("Open book")');await page.waitForSelector('.v2-native-article');};
     const loadFile=async()=>{
       await page.evaluate(()=>{document.querySelectorAll('.v2-reader-troubleshoot,.v2-reader-troubleshoot details').forEach(d=>d.open=true);});
       await page.setInputFiles('.v2-native-shell input[type=file]',file);
@@ -835,7 +840,7 @@ function startServer(){
     await page.click('.v2-native-actions button:has-text("Full screen")');
     await page.waitForSelector('.v2-reader-focus .v2-k-top');
     eq(await page.evaluate(()=>['.v2-native-side','.v2-native-toolbar','.v2-native-progress'].map(s=>getComputedStyle(document.querySelector(s)).display)),['none','none','none'],'side navigation and menus hidden');
-    eq(await page.$$eval('.v2-k-top .v2-k-btn',b=>b.map(x=>x.getAttribute('aria-label'))),['Add a bookmark here','Day or night','Reading settings','Exit full screen'],'corner icons');
+    eq(await page.$$eval('.v2-k-top .v2-k-btn',b=>b.map(x=>x.getAttribute('aria-label'))),['Add a bookmark here','Day or night','Reading brightness','Reading settings','Exit full screen'],'corner icons');
     assert(await page.evaluate(()=>document.querySelector('.v2-native-article').getBoundingClientRect().width>=innerWidth-80),'the text takes the whole screen width');
     assert(await page.evaluate(()=>{const p=document.querySelector('.v2-native-article p[data-text]');return p.getBoundingClientRect().width>=document.querySelector('.v2-native-article').getBoundingClientRect().width-40;}),'paragraphs run the full width in full screen');
     assert(await page.evaluate(()=>{const r=document.querySelector('.v2-k-top').getBoundingClientRect();return r.right>innerWidth-30&&r.top<20;}),'icons sit in the top right corner');
@@ -916,13 +921,14 @@ function startServer(){
     assert(await page.isVisible('.v2-native-side'),'side panel back');
     await page.keyboard.press('ArrowLeft');
     await until(()=>page.textContent('.v2-native-article h1').then(t=>/^3\. /.test(t)),4000,'back to chapter 3');
-    // Resume reading returns to the furthest page read.
-    await page.waitForSelector('.v2-resume-btn:not([hidden])',{timeout:4000});
-    assert(/Resume reading · page \d+/.test(await page.textContent('.v2-resume-btn')),'resume button names the page');
+    // Continue reading returns to the last saved paragraph, in full screen.
+    await page.waitForTimeout(1000);
+    assert(/Continue reading/.test(await page.textContent('.v2-resume-btn')),'continue reading button');
     await page.click('.v2-resume-btn');
-    await until(()=>page.textContent('.v2-native-article h1').then(t=>/^4\. /.test(t)),4000,'resume opens the furthest page read');
-    await page.keyboard.press('ArrowLeft');
-    await until(()=>page.textContent('.v2-native-article h1').then(t=>/^3\. /.test(t)),4000,'back to chapter 3 again');
+    await page.waitForSelector('.v2-reader-focus');
+    assert(/^3\. /.test(await page.textContent('.v2-native-article h1')),'continues at the last saved paragraph');
+    await page.click('.v2-k-btn[aria-label="Exit full screen"]');
+    assert(!await page.$('.v2-reader-focus'),'back out of full screen');
     // Remember on this device, scroll down, keep a copy on the device.
     await page.check('.v2-reader-pref:has-text("Remember") input');
     await page.check('.v2-reader-pref:has-text("Keep the book") input');
@@ -946,6 +952,30 @@ function startServer(){
     await until(()=>page.textContent('.v2-native-side').then(t=>/copy was removed/.test(t)),4000,'device copy removed');
     eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'no page errors');
     await ctx.close();fs.unlinkSync(file);
+  });
+  await test('Stoma Vision: free AI checks gauge, no confirmation tick box or quota wording',async()=>{
+    const {page,ctx,errors}=await newPage({at:BEFORE_LAUNCH});
+    const open=async()=>{await page.goto('about:blank');await openWs(page,PAGE+'#vision');await page.waitForSelector('.v2-quota',{timeout:10000});};
+    await open();
+    const txt=await page.textContent('.v2-quota');
+    assert(/Free AI checks left today/.test(txt)&&/0 used/.test(txt)&&/Resets at \d\d:\d\d \(Malta time\)/.test(txt),'gauge shown before any check');
+    const body=await page.textContent('body');
+    assert(!/Cloudflare free-plan quota applies|Non-patient images only|Take or upload a demonstration image/.test(body),'old wording removed');
+    eq(await page.$$eval('.v2-vision-atlas ~ * input[type=checkbox], dialog input[type=checkbox]',x=>x.length),0,'no confirmation tick box');
+    const key='sr2027-vision-quota:'+JASON.id;
+    await page.evaluate(([k])=>localStorage.setItem(k,JSON.stringify({day:new Date().toISOString().slice(0,10),used:3,cap:10})),[key]);
+    await open();
+    assert(/about 7 of 10/.test(await page.textContent('.v2-quota-figure')),'estimate once the daily allowance is known');
+    eq(await page.$eval('.v2-quota-meter',m=>[m.value,m.max]),[7,10],'gauge level');
+    await page.evaluate(([k])=>localStorage.setItem(k,JSON.stringify({day:new Date().toISOString().slice(0,10),used:10,cap:10,out:true})),[key]);
+    await open();
+    eq(await page.textContent('.v2-quota-figure'),'0 left','run out');
+    eq(await page.getAttribute('.v2-quota','data-level'),'empty','shown in red');
+    await page.evaluate(([k])=>localStorage.setItem(k,JSON.stringify({day:'2000-01-01',used:10,cap:10,out:true})),[key]);
+    await open();
+    assert(/about 10 of 10/.test(await page.textContent('.v2-quota-figure')),'a new day starts full');
+    eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'no page errors');
+    await ctx.close();
   });
   /* ===== launch for every nurse: 1 January 2027 00:01 Malta ===== */
   const appShown=page=>page.waitForFunction(()=>document.getElementById('app')&&document.getElementById('app').style.display==='block',null,{timeout:15000});

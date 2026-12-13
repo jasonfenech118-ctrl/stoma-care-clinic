@@ -1300,7 +1300,7 @@ window.WSLibrary=(()=>{
     const touch=Number(navigator.maxTouchPoints||0);
     const tablet=/iPad/i.test(ua)||(/MacIntel/i.test(platform)&&touch>1);
     const mobileDevice=tablet||/Android|iPhone|iPod|Mobile/i.test(ua)||(!/Windows|Macintosh|CrOS/i.test(ua)&&!/Win|Mac/i.test(platform)&&touch>0&&window.matchMedia('(pointer: coarse)').matches&&window.matchMedia('(hover: none)').matches);
-    const idleText=mobileDevice?'Take or upload a demonstration image.':'Upload a demonstration image.';
+    const idleText='';
     let closed=false,atlasRequest=null;
     const authorized=()=>!closed&&owner()&&epoch===privateEpoch&&String(ctx.user().id||'')===ownerId;
       // Owner-only educational vision. Explicit permission before sending a demo image.
@@ -1317,7 +1317,8 @@ window.WSLibrary=(()=>{
         return true;
       }
       let visionStream=null,visionGeneration=0,visionRequest=null,uploadBusy=false,pendingAuto=false,comparisonTimer=null;
-      const educationalConsent=h('input',{type:'checkbox'});
+      // The confirmation tick box was removed at the owner's request; an image now goes straight to assessment.
+      const educationalConsent={checked:true,addEventListener(){}};
       function updateAiButton(){
         const unavailable=!authorized()||!!visionRequest||uploadBusy;
         uploadButton.disabled=unavailable;
@@ -1396,9 +1397,54 @@ window.WSLibrary=(()=>{
         visionResults.hidden=false;
         comparisonTimer=setTimeout(()=>{for(const img of visionResults.querySelectorAll('img[data-demo-image]')){img.removeAttribute('src');img.replaceWith(h('p',{class:'ws-note'},'Temporary image cleared.'));}comparisonTimer=null;},300000);
       }
+      /* ---- Free AI checks gauge ----
+         The Cloudflare free allowance resets daily at 00:00 UTC. The app never invents a limit:
+         exact figures are shown only if the Vision Worker reports them (X-Quota-Remaining / X-Quota-Limit);
+         otherwise the gauge counts checks made today on this device and learns the daily allowance
+         from the last day the free quota actually ran out (HTTP 429). */
+      const quotaKey='sr2027-vision-quota:'+ownerId;
+      const utcDay=()=>new Date().toISOString().slice(0,10);
+      function readQuota(){
+        let q={};try{q=JSON.parse(localStorage.getItem(quotaKey)||'{}')||{};}catch(_){}
+        const n=x=>Number.isInteger(x)&&x>=0&&x<100000?x:null;
+        q={day:typeof q.day==='string'?q.day:'',used:n(q.used)||0,out:q.out===true,cap:n(q.cap),left:n(q.left),limit:n(q.limit)};
+        if(q.day!==utcDay())q={day:utcDay(),used:0,out:false,cap:q.cap,left:null,limit:q.limit};
+        return q;
+      }
+      function writeQuota(q){try{localStorage.setItem(quotaKey,JSON.stringify(q));}catch(_){}}
+      const quotaMeter=h('meter',{min:'0',max:'1',value:'0',class:'v2-quota-meter','aria-label':'Free AI checks left today'});
+      const quotaFigure=h('strong',{class:'v2-quota-figure'},'—');
+      const quotaText=h('p',{class:'ws-note v2-quota-text'});
+      const quotaBox=h('div',{class:'v2-quota',role:'status','aria-live':'polite'},h('div',{class:'v2-quota-head'},h('span',null,'Free AI checks left today'),quotaFigure),quotaMeter,quotaText);
+      function resetLabel(){
+        const next=new Date(Date.UTC(new Date().getUTCFullYear(),new Date().getUTCMonth(),new Date().getUTCDate()+1));
+        try{return next.toLocaleTimeString('en-GB',{timeZone:'Europe/Malta',hour:'2-digit',minute:'2-digit'});}catch(_){return '00:00 UTC';}
+      }
+      function renderQuota(){
+        const q=readQuota(),reset=' Resets at '+resetLabel()+' (Malta time).';
+        quotaBox.dataset.level='';
+        if(q.out){quotaFigure.textContent='0 left';quotaMeter.max=1;quotaMeter.value=0;quotaBox.dataset.level='empty';
+          quotaText.textContent='Today’s free allowance has run out ('+q.used+' check'+(q.used===1?'':'s')+' used on this device).'+reset;return;}
+        if(q.left!=null&&q.limit){quotaFigure.textContent=q.left+' of '+q.limit;quotaMeter.max=q.limit;quotaMeter.value=q.left;
+          quotaBox.dataset.level=q.left/q.limit<=.2?'low':'';quotaText.textContent='Reported by the Vision service.'+reset;return;}
+        if(q.cap){const left=Math.max(0,q.cap-q.used);quotaFigure.textContent='about '+left+' of '+q.cap;quotaMeter.max=q.cap;quotaMeter.value=left;
+          quotaBox.dataset.level=left/q.cap<=.2?'low':'';
+          quotaText.textContent=q.used+' used today on this device. Estimate based on the last day the free allowance ran out; checks from other devices also count.'+reset;return;}
+        quotaFigure.textContent=q.used+' used';quotaMeter.max=1;quotaMeter.value=0;
+        quotaText.textContent=q.used+' check'+(q.used===1?'':'s')+' used today on this device. The number left is not known yet: Cloudflare does not report it, so the gauge learns your daily allowance the first time it runs out.'+reset;
+      }
+      function noteQuota(response){
+        const q=readQuota();
+        const left=Number(response.headers.get('X-Quota-Remaining')),limit=Number(response.headers.get('X-Quota-Limit'));
+        if(response.status===429){if(!q.out&&q.used>0)q.cap=q.used;q.out=true;q.left=0;}
+        else if(response.ok){q.used++;}
+        if(Number.isInteger(left)&&left>=0&&Number.isInteger(limit)&&limit>0&&response.headers.has('X-Quota-Remaining')){q.left=Math.min(left,limit);q.limit=limit;}
+        writeQuota(q);renderQuota();
+      }
       async function analyseVision(){
         if(!authorized()||!root.isConnected||!privateData||visionCanvas.hidden||!educationalConsent.checked||visionRequest)return;
         pendingAuto=false;
+        if(readQuota().out){visionStatus.textContent='Today’s free AI checks have run out. Try again after '+resetLabel()+' (Malta time); no request was sent.';renderQuota();return;}
         const generation=visionGeneration;
         const controller=new AbortController();visionRequest=controller;
         const timer=setTimeout(()=>controller.abort(),90000);
@@ -1413,6 +1459,7 @@ window.WSLibrary=(()=>{
           if(!token)throw Error('Sign in again before using AI.');
           visionStatus.textContent='Analysing image… One request only; no automatic retries.';
           const response=await fetch(VISION_ENDPOINT,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({image,educational_only:true}),cache:'no-store',credentials:'omit',redirect:'error',signal:controller.signal});
+          noteQuota(response);
           if(!active())return;
           let report=null;try{report=await response.json();}catch(_){}
           if(!active())return;
@@ -1433,7 +1480,7 @@ window.WSLibrary=(()=>{
         visionVideo.srcObject=null;visionVideo.hidden=true;snapVision.disabled=true;
       }
       function clearVision(){
-        pendingAuto=false;uploadBusy=false;uploadFile.value='';visionGeneration++;if(visionRequest){visionRequest.abort();visionRequest=null;}stopVisionStream();visionCanvas.width=0;visionCanvas.height=0;visionCanvas.hidden=true;educationalConsent.checked=false;updateAiButton();
+        pendingAuto=false;uploadBusy=false;uploadFile.value='';visionGeneration++;if(visionRequest){visionRequest.abort();visionRequest=null;}stopVisionStream();visionCanvas.width=0;visionCanvas.height=0;visionCanvas.hidden=true;updateAiButton();
         visionStatus.textContent=idleText;startVision.disabled=false;updateAiButton();
       }
       const startVision=h('button',{type:'button',class:'ws-btn v2-lib-read',onclick:async()=>{
@@ -1494,10 +1541,9 @@ window.WSLibrary=(()=>{
       });
       const resetButton=h('button',{type:'button',class:'ws-btn ws-btn-sm',hidden:true,onclick:()=>{clearReport();clearVision();}},'Clear image');
       visionDialog.append(h('h2',null,mobileDevice?'Take or upload an image':'Upload an image'),
-        h('label',{class:'v2-reader-pref'},educationalConsent,' Non-patient images only. I agree to Cloudflare AI analysis and temporary on-screen comparison for educational use, not clinical diagnosis.'),
         h('div',{class:'v2-image-tools'},...(mobileDevice?[startVision,snapVision]:[]),uploadButton,resetButton),
-        uploadFile,...(mobileDevice?[visionVideo]:[]),visionCanvas,visionStatus,
-        h('p',{class:'ws-note'},'Automatic assessment and textbook references. Cloudflare free-plan quota applies.'));
+        uploadFile,...(mobileDevice?[visionVideo]:[]),visionCanvas,visionStatus,quotaBox);
+      renderQuota();
 
     const atlasStatus=h('p',{class:'ws-note',role:'status'},'Preparing private atlas…');
     const retryAtlas=h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:loadAtlas},'Retry atlas');
