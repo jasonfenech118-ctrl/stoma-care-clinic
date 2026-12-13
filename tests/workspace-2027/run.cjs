@@ -1183,6 +1183,18 @@ function startServer(){
       assert(/Notes/.test(c.text)&&!/Due month|Appliance changes|Seen|DNTU/.test(c.text),'Notes only');});
     eq(await pop.locator('.tk').count(),0,'no tick boxes');
     eq(await pop.locator('td.free .nt').count(),0,'empty slots have no Notes');
+    // Only nurses with a patient get a column, and the time never wraps.
+    const colsOk=await pop.evaluate(()=>{const n=document.querySelectorAll('thead th').length-1;const used=new Set();
+      document.querySelectorAll('tbody tr').forEach(tr=>{let c=0;[...tr.children].slice(1).forEach(td=>{if(td.querySelector('.pp,.k'))used.add(c);c+=td.colSpan||1;});});
+      return [n,used.size];});
+    assert(colsOk[0]>=1&&colsOk[1]===colsOk[0],'every printed nurse column has a patient: '+JSON.stringify(colsOk));
+    const lh=await pop.evaluate(()=>[...document.querySelectorAll('tbody th.t')].every(th=>{const r=document.createRange();r.selectNodeContents(th);return r.getClientRects().length===1;}));
+    assert(lh,'each time stays on one line');
+    // Two patients in one slot both print.
+    const [pop2]=await Promise.all([ctx.waitForEvent('page'),page.evaluate(()=>{const d=window._dailyClinicPrint;const a=d.appts.find(x=>x.status!=='cancelled');
+      d.appts.push(Object.assign({},a,{id:'dup1',patients:Object.assign({},a.patients,{first_name:'Second',surname:'Booking'})}));printDailyClinic();})]);
+    await pop2.waitForLoadState('load');
+    assert(/Second Booking/.test(await pop2.textContent('table')),'a second patient in the same slot prints');
     const buf=await pop.pdf({format:'A4',landscape:true});
     eq((buf.toString('latin1').match(/\/Type\s*\/Page[^s]/g)||[]).length,1,'one page');
     await ctx.close();

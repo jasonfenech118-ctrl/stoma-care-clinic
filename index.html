@@ -45,7 +45,7 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <script src="assets/account.js?v=2026.12.11-1008"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.11.21-834"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.13-1045"></script>
+<script src="assets/manual.js?v=2026.12.13-1046"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.10.10-504"/>
 <script src="assets/audit-restore.js?v=2026.10.10-504"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -4269,7 +4269,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.13-1045';
+const APP_BUILD='2026.12.13-1046';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -5874,20 +5874,19 @@ function printDailyClinic(){
   const d=window._dailyClinicPrint;
   if(!d){alert('The clinic list is still loading — try again in a moment.');return;}
   const tag={ot:'OT','core-ot':'Core OT',til:'TIL',common:'General',absent:'Not working','ot-booked':'Not working'};
-  // Nurses with nobody booked get a narrow column; the space goes to the busy
-  // columns and their writing lines get a little more room.
+  // Only nurses with a patient (or a siting) that day are printed, so the
+  // columns share the whole page width.
   const busy=new Set();
   SLOTS.forEach(slot=>d.nurses.forEach(n=>{
     if(d.sitingHost[slot]===String(n.id)||appointmentsForSlotAndColumn(d.appts,slot,n).some(x=>x.status!=='cancelled'))busy.add(String(n.id));
   }));
-  const SHEET_W=979,TIME_W=42,IDLE_W=44;
-  const idle=d.nurses.length-busy.size;
-  const busyW=busy.size?(SHEET_W-TIME_W-idle*IDLE_W)/busy.size:0;
-  const layout=busyW>=165?'wide':'narrow';
+  let nurses=d.nurses.filter(n=>busy.has(String(n.id)));
+  if(!nurses.length)nurses=d.nurses;   // nobody booked: show the day's columns
+  const layout=(979-50)/Math.max(1,nurses.length)>=165?'wide':'narrow';
   let rows='';
   SLOTS.forEach(slot=>{
     rows+='<tr><th class="t">'+htmlSafe(slot)+'</th>';
-    d.nurses.forEach(n=>{
+    nurses.forEach(n=>{
       if(d.sitingCover.has(String(n.id)+'|'+slot))return;
       if(d.sitingHost[slot]===String(n.id)){
         const ss=d.sitingByStart[slot];const nm=((ss.first_name||'')+' '+(ss.surname||'')).trim();
@@ -5895,19 +5894,23 @@ function printDailyClinic(){
         rows+='<td rowspan="2"><div class="k">Siting · '+htmlSafe(sitingSlotLabel(ss.session_slot))+'</div><b>'+htmlSafe(nm||'—')+'</b><div>'+htmlSafe(ss.id_card||'')+'</div>'+(ss.consultant?'<div>'+htmlSafe(ss.consultant)+'</div>':'')+(state?'<div class="s">'+state+'</div>':'')+'</td>';
         return;
       }
-      const a=appointmentsForSlotAndColumn(d.appts,slot,n).find(x=>x.status!=='cancelled');
-      if(!a){rows+='<td class="free"></td>';return;}
-      const p=a.patients||{};const nm=((p.first_name||'')+' '+(p.surname||'')).trim();
+      // Every patient in the slot is printed — a shared slot (e.g. the Common
+      // list) can hold more than one booking.
+      const list=appointmentsForSlotAndColumn(d.appts,slot,n).filter(x=>x.status!=='cancelled');
+      if(!list.length){rows+='<td class="free"></td>';return;}
       // A small blank space under "Notes" to write in by hand (no lines). Print
       // sheet only — nothing written here is saved.
-      const who='<b>'+htmlSafe(nm||'—')+'</b><div>'+(p.id_card?'ID '+htmlSafe(p.id_card):'')+(p.phone_number?' · ☎ '+htmlSafe(p.phone_number):'')+'</div>';
-      const notes='<div class="nt">Notes</div><div class="sp"></div>';
-      rows+='<td class="pt">'+who+notes+'</td>';
+      rows+='<td class="pt">'+list.map(a=>{
+        const p=a.patients||{};const nm=((p.first_name||'')+' '+(p.surname||'')).trim();
+        return '<div class="pp"><b>'+htmlSafe(nm||'—')+'</b><div>'+(p.id_card?'ID '+htmlSafe(p.id_card):'')+(p.phone_number?' · ☎ '+htmlSafe(p.phone_number):'')+'</div>'
+          +'<div class="nt">Notes</div><div class="sp"></div></div>';
+      }).join('')+'</td>';
     });
     rows+='</tr>';
   });
-  const cols='<colgroup><col style="width:'+TIME_W+'px">'+d.nurses.map(n=>busy.has(String(n.id))?'<col>':'<col style="width:'+IDLE_W+'px">').join('')+'</colgroup>';
-  const head='<tr><th class="t">Time</th>'+d.nurses.map(n=>'<th'+(busy.has(String(n.id))?'':' class="idle"')+'>'+htmlSafe(n.name)+(tag[n.type]?' <small>('+tag[n.type]+')</small>':'')+'</th>').join('')+'</tr>';
+  // The time column is sized in em, so "08:30" stays on one line at any size.
+  const cols='<colgroup><col style="width:4.1em">'+nurses.map(()=>'<col>').join('')+'</colgroup>';
+  const head='<tr><th class="t">Time</th>'+nurses.map(n=>'<th>'+htmlSafe(n.name)+(tag[n.type]?' <small>('+tag[n.type]+')</small>':'')+'</th>').join('')+'</tr>';
   const title='Daily Clinic — '+fmtLabel(d.date);
   const w=window.open('','_blank');if(!w){alert('Please allow pop-ups to print the clinic list.');return;}
   w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>'+htmlSafe(title)+'</title>'
@@ -5918,7 +5921,7 @@ function printDailyClinic(){
     +'#sheet{width:979px;font-size:12px}'
     +'h1{font-size:1.67em;margin:0 0 .15em}.sub{font-size:1.05em;margin:0 0 .6em;color:#333}'
     +'table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:1em}th,td{border:0.75pt solid #555;padding:.33em .42em;vertical-align:top;text-align:left;overflow-wrap:anywhere}'
-    +'thead th{background:#e8edf3;font-size:1.05em}th.t{background:#f3f5f8}th.idle{font-size:.75em;font-weight:600;padding:.3em .25em}td b{font-size:1.05em}.k{font-size:.89em;font-weight:700}.s{font-size:.89em;font-weight:700;margin-top:.15em}'
+    +'thead th{background:#e8edf3;font-size:1.05em}th.t{background:#f3f5f8;white-space:nowrap;overflow-wrap:normal}.pp+.pp{border-top:0.5pt dashed #888;margin-top:.3em;padding-top:.3em}td b{font-size:1.05em}.k{font-size:.89em;font-weight:700}.s{font-size:.89em;font-weight:700;margin-top:.15em}'
     +'tr{page-break-inside:avoid}thead{display:table-header-group}'
     +'.nt{margin-top:.4em;font-size:.89em;color:#333}.sp{height:2.2em}'
     +'table.wide .sp{height:2.6em}'
