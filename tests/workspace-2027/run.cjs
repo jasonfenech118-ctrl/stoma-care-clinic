@@ -1216,6 +1216,7 @@ function startServer(){
     assert(me,'patient is on the Changes list: '+JSON.stringify(rows));
     eq(me.changes,['Salts XND1352 > Salts NAL1390'],'previous appliance > new appliance');
     assert(me.stopped.some(x=>/stoma belt/i.test(x)),'belt no longer needed');
+    eq(await page.evaluate(()=>{const d=changesDefaultQty({name:'Stoma Belt',accessory:true});return d.qty+' '+d.unit;}),'1 per 2 months','stoma belt default');
     await ctx.close();
   });
 

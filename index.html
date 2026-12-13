@@ -45,7 +45,7 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <script src="assets/account.js?v=2026.12.11-1008"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.11.21-834"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.13-1047"></script>
+<script src="assets/manual.js?v=2026.12.13-1048"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.10.10-504"/>
 <script src="assets/audit-restore.js?v=2026.10.10-504"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -4269,7 +4269,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.13-1047';
+const APP_BUILD='2026.12.13-1048';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -21465,7 +21465,7 @@ function s5AutoItems(stomaType,appliances,accessories){
   (accessories||[]).forEach(a=>{
     const an=String(a).toLowerCase();
     if(/powder/.test(an))return;
-    if(/stoma belt/.test(an)){rows.push(['Stoma belt','1 per 2 months']);return;}
+    if(/stoma belt/.test(an)){rows.push(['Stoma belt',STOMA_BELT_SUPPLY.qty+' '+STOMA_BELT_SUPPLY.unit]);return;}
     if(/hydrocolloid\s*5\s*x\s*20/.test(an)){rows.push(['Hydrocolloid 5x20','15 per month']);return;}
     // Protective wipes: one-piece (daily change) one a day; two-piece 15 a month.
     if(/protective wipe/.test(an)){rows.push(['Protective wipes',two?'15 per month':'30 per month']);return;}
@@ -21592,6 +21592,9 @@ function s5Print(){
  * save as PDF; the nurse sends it on themselves.
  * ------------------------------------------------------------------------- */
 let clinicChangesState=null;
+// General rule: a stoma belt is supplied 1 per 2 months — used by Schedule V, the
+// POYC 16 form (which takes its lines from Schedule V) and pharmacy Changes.
+const STOMA_BELT_SUPPLY={qty:'1',unit:'per 2 months'};
 // Default quantity + unit for a changed item, from the Schedule V rules.
 function changesDefaultQty(it){
   const cat=(typeof APPLIANCE_CATALOGUE!=='undefined')?APPLIANCE_CATALOGUE.find(a=>a.name===it.name):null;
@@ -21605,7 +21608,7 @@ function changesDefaultQty(it){
   const n=String(it.name).toLowerCase();
   if(/adhesive remover/.test(n))return{qty:'2',unit:'per month'};
   if(/hydrocolloid\s*5\s*x\s*20/.test(n))return{qty:'15',unit:'per month'};
-  if(/stoma belt/.test(n))return{qty:'1',unit:'per month'};
+  if(/stoma belt/.test(n))return{...STOMA_BELT_SUPPLY};
   if(/powder/.test(n))return{qty:'1',unit:'per month'};
   return{qty:'',unit:'per month'};
 }
@@ -21691,7 +21694,7 @@ function renderClinicChanges(){
           +'<td style="padding:3px 6px 3px 0;width:52%;"><input value="'+htmlSafe(it.name)+'" oninput="clinicChangesSet('+pi+','+ii+',\'name\',this.value)" style="width:100%;'+inp+'"></td>'
           +'<td style="padding:3px 6px;width:70px;"><input value="'+htmlSafe(it.qty)+'" placeholder="qty" oninput="clinicChangesSet('+pi+','+ii+',\'qty\',this.value)" style="width:100%;'+inp+'"></td>'
           +'<td style="padding:3px 6px;"><select onchange="clinicChangesSet('+pi+','+ii+',\'unit\',this.value)" style="'+inp+'">'
-            +['per day','per month'].map(u=>'<option'+(it.unit===u?' selected':'')+'>'+u+'</option>').join('')+'</select></td>'
+            +['per day','per month','per 2 months'].map(u=>'<option'+(it.unit===u?' selected':'')+'>'+u+'</option>').join('')+'</select></td>'
           +'<td style="padding:3px 0 3px 6px;width:30px;"><button onclick="clinicChangesRemove('+pi+','+ii+')" title="Remove" style="border:1px solid var(--border);background:#fff;border-radius:7px;width:28px;height:30px;cursor:pointer;color:#b91c1c;font-weight:800;">✕</button></td>'
           +'</tr>';
       });
