@@ -14394,8 +14394,9 @@ function computeAnnualReport(year,{appts=[],sitings=[],pats=[]}={}){
     const status=String(s.status||'').trim().toLowerCase();
     if(status==='cancelled'){r.cancelled++;return;}
     r.planned++;
-    // An operation recorded against the siting means the patient was sited.
-    const operated=s.surgery_performed===true;
+    // An operation (or a stoma) recorded against the siting means the patient
+    // was sited, even if the session itself was never marked seen.
+    const operated=s.surgery_performed===true||s.stoma_formed===true;
     if(status==='seen'||status==='done'||operated){
       r.done++;
       if(s.stoma_formed===true)r.formed++;

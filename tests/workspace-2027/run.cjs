@@ -1135,6 +1135,9 @@ function startServer(){
     eq(z(TK,grid.siting['02']),z(TK,{planned:3,done:3,formed:1,notFormed:1,outcomePending:1}),'February sitings');
     eq(z(TK,grid.siting['03']),z(TK,{planned:3,done:1,dntu:1,awaiting:1,notFormed:1}),'March sitings (cancelled left out)');
     eq(z(TK,grid.siting.year),z(TK,{planned:6,done:4,dntu:1,awaiting:1,formed:1,notFormed:2,outcomePending:1}),'year sitings');
+    // A stoma recorded against a siting never marked seen still counts as done + formed.
+    const edge=await page.evaluate(()=>{const r=computeAnnualReport(2025,{sitings:[{session_date:'2025-05-02',status:'booked',stoma_formed:true},{session_date:'2025-05-09',status:'booked'}]}).siting[4];return [r.planned,r.done,r.formed,r.awaiting];});
+    eq(edge,[2,1,1,1],'a booked siting with a stoma formed counts as done and formed');
     // The year row is always the sum of its months, in every column.
     for(const [sec,rows] of Object.entries(grid))for(const col of Object.keys(rows.year)){
       let s=0;for(let m=1;m<=12;m++)s+=(rows[String(m).padStart(2,'0')]||{})[col]||0;
