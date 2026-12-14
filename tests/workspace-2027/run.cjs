@@ -1210,6 +1210,25 @@ function startServer(){
     await ctx.close();
   });
 
+  await test('pharmacy Changes follows the day picked on the Daily Clinic, not only today',async()=>{
+    const {page,ctx}=await newPage({user:OTHER});
+    const d=new Date(TODAY+'T12:00:00Z');d.setUTCDate(d.getUTCDate()-1);const DAY=d.toISOString().slice(0,10);
+    await ctx.addInitScript(day=>{
+      window.__DB.patients.push({id:'chg2',first_name:'Test',surname:'Earlier',id_card:'7000002M',stoma_type:'End Ileostomy',surgery_date:'2025-09-18',followup_status:'active'});
+      window.__DB.clinical_records.push({id:'chgrec2',patient_id:'chg2',kind:'appliance',title:'Salts XND1352',detail:'',record_date:'2025-12-28',created_at:'2025-12-28T10:00:00Z'});
+      window.__DB.appointments.push({id:'chgappt2',patient_id:'chg2',appt_date:day,appt_slot:'10:00',status:'attended',appliances:'Salts NAL1390',accessories:''});
+    },DAY);
+    await page.goto(CURRENT+'?stay=1#tab=appointments');
+    await until(()=>page.evaluate(()=>typeof openClinicChanges==='function'&&!!window._dailyClinicPrint),15000,'app ready');
+    await page.evaluate(day=>{const i=document.getElementById('appt-date');i.value=day;i.dispatchEvent(new Event('change'));},DAY);
+    await page.evaluate(()=>openClinicChanges());
+    await until(()=>page.evaluate(()=>!!(window.clinicChangesState||(typeof clinicChangesState!=='undefined'&&clinicChangesState))),10000,'changes read');
+    eq(await page.evaluate(()=>clinicChangesState.date),DAY,'Changes date');
+    const txt=await page.evaluate(()=>document.getElementById('mb').innerText);
+    assert(/Earlier/.test(txt),'the earlier day’s change is listed: '+txt.slice(0,300));
+    await ctx.close();
+  });
+
   await test('pharmacy Changes: a change from an appliance recorded outside an admission is listed (not taken as a first recording)',async()=>{
     const {page,ctx}=await newPage({user:OTHER});
     await ctx.addInitScript(today=>{
