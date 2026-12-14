@@ -45,7 +45,7 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <script src="assets/account.js?v=2026.12.14-1054"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.11.21-834"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.14-1057"></script>
+<script src="assets/manual.js?v=2026.12.14-1058"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.10.10-504"/>
 <script src="assets/audit-restore.js?v=2026.10.10-504"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -4273,7 +4273,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.14-1057';
+const APP_BUILD='2026.12.14-1058';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -26627,18 +26627,33 @@ async function reconcileSitedInpatients(){
     const{rows:sess}=await fetchAllRows(()=>SB.from('siting_sessions').select('id,id_card,surgery_date,session_date,stoma_formed,surgery_performed,status'));
     // Never touch a session whose surgery outcome is already decided — a
     // cancelled, done, or operated session (stoma or no stoma) stays as recorded.
+    // Only when the siting has already happened AND the recorded surgery day has
+    // come: a patient on the ward before a siting (or with no surgery date yet)
+    // may simply be admitted pre-op, so that session stays on the list.
     const pending=(sess||[]).filter(r=>r&&r.stoma_formed!==true&&r.surgery_performed!==true
       &&r.status!=='cancelled'&&r.status!=='done'
-      &&(!r.surgery_date||String(r.surgery_date)<=TODAY));
-    if(!pending.length)return false;
+      &&r.session_date&&String(r.session_date)<=TODAY
+      &&r.surgery_date&&String(r.surgery_date)<=TODAY);
+    // Repair: an earlier version also matched sessions with no surgery date and
+    // filled the siting date in as the surgery date. A siting still in the future
+    // cannot have been followed by its operation, so such a row is put back to
+    // booked. (A real operation recorded before the siting carries its own date.)
+    const wrong=(sess||[]).filter(r=>r&&r.status==='done'&&r.stoma_formed===true&&r.surgery_performed===true
+      &&r.session_date&&String(r.session_date)>TODAY&&String(r.surgery_date||'')===String(r.session_date));
+    let changed=false;
+    for(const r of wrong){
+      const{error}=await SB.from('siting_sessions').update({status:'booked',stoma_formed:null,surgery_performed:null,surgery_date:null,
+        updated_at:new Date().toISOString()}).eq('id',r.id);
+      if(!error)changed=true;
+    }
+    if(!pending.length)return changed;
     const{data:inp}=await SB.from('patients').select('id,id_card').eq('is_inpatient',true);
     const byId={};(inp||[]).forEach(p=>{const k=normaliseIdCard(p.id_card||'');if(k)byId[k]=p.id;});
-    let changed=false;
     for(const r of pending){
       const pid=byId[normaliseIdCard(r.id_card||'')];
       if(!pid)continue;
       const{error}=await SB.from('siting_sessions').update({surgery_performed:true,stoma_formed:true,status:'done',
-        patient_id:pid,surgery_date:r.surgery_date||r.session_date||TODAY,updated_at:new Date().toISOString()}).eq('id',r.id);
+        patient_id:pid,surgery_date:r.surgery_date,updated_at:new Date().toISOString()}).eq('id',r.id);
       if(!error)changed=true;
     }
     return changed;

@@ -1210,6 +1210,27 @@ function startServer(){
     await ctx.close();
   });
 
+  await test('Siting list keeps a future siting of a patient already on the ward, and restores one wrongly marked done',async()=>{
+    const {page,ctx}=await newPage({user:OTHER});
+    const plus=n=>{const d=new Date(TODAY+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10);};
+    await ctx.addInitScript(([a,b,c,past])=>{
+      // Patient p1 is an inpatient in the fixtures (ID 9000001T).
+      window.__DB.siting_sessions.push(
+        {id:'sw1',first_name:'Test',surname:'OnWardFuture',id_card:'9000001T',session_date:a,session_slot:'08:30',status:'booked'},
+        {id:'sw2',first_name:'Test',surname:'WronglyDone',id_card:'9000002T',session_date:b,session_slot:'09:30',status:'done',stoma_formed:true,surgery_performed:true,surgery_date:b,patient_id:'p2'},
+        {id:'sw3',first_name:'Test',surname:'Operated',id_card:'9000003T',session_date:past,session_slot:'10:30',status:'booked',surgery_date:past});
+    },[plus(1),plus(2),plus(3),plus(-2)]);
+    await page.goto(CURRENT+'?stay=1#tab=siting');
+    await until(()=>page.evaluate(()=>/OnWardFuture/.test((document.getElementById('siting-body')||{}).innerText||'')),15000,'siting list');
+    const txt=await page.evaluate(()=>document.getElementById('siting-body').innerText);
+    assert(/OnWardFuture/.test(txt),'future siting of an inpatient is listed');
+    assert(/WronglyDone/.test(txt),'wrongly completed future siting is back on the list');
+    assert(!/Operated/.test(txt),'a past siting whose surgery day has passed, patient on the ward, is still completed');
+    const db=await page.evaluate(()=>window.__DB.siting_sessions.filter(r=>/^sw/.test(r.id)).map(r=>r.id+':'+r.status+':'+(r.surgery_date||'-')));
+    eq(db,['sw1:booked:-','sw2:booked:-','sw3:done:'+plus(-2)],'stored rows');
+    await ctx.close();
+  });
+
   await test('pharmacy Changes follows the day picked on the Daily Clinic, not only today',async()=>{
     const {page,ctx}=await newPage({user:OTHER});
     const d=new Date(TODAY+'T12:00:00Z');d.setUTCDate(d.getUTCDate()-1);const DAY=d.toISOString().slice(0,10);
