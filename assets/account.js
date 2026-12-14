@@ -95,9 +95,11 @@ window.ClinicAccount=(()=>{
   }
   async function sync(){
     clear();
-    const {data,error}=await SB.auth.getUser();
-    if(error||!data?.user)return;
-    user=data.user;
+    // Time-limited (falls back to the saved session), so a hung request to the
+    // sign-in service cannot stop the app from opening.
+    const u=window.authUserQuick?await window.authUserQuick():await SB.auth.getUser().then(r=>r.data?.user||null).catch(()=>null);
+    if(!u)return;
+    user=u;
     window.ClinicAccess?.start(SB,user.id);
     installPreview();
     maybeOpen2027();

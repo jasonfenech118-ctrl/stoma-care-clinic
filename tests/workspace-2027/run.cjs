@@ -1296,6 +1296,19 @@ function startServer(){
     await ctx.close();
   });
 
+  await test('startup: the app still opens when the sign-in check never answers and the Help stylesheet fails',async()=>{
+    const {page,ctx}=await newPage({user:OTHER});
+    await ctx.addInitScript(()=>{window.__AUTH.hang=true;});
+    await page.route(/assets\/manual\.css/,r=>r.abort());
+    await page.goto(CURRENT+'?stay=1');
+    await until(()=>page.evaluate(()=>(document.getElementById('mlbl')||{}).textContent.trim().length>0),15000,'roster month shown');
+    assert(await page.locator('#roster-table td, #page-roster td').count()>50,'roster grid drawn');
+    assert(await page.evaluate(()=>document.getElementById('jump-date').value===TODAY),'date boxes filled with today');
+    assert(await page.evaluate(()=>!!document.querySelector('#tabs-primary .tab')),'section tabs drawn');
+    eq(await page.evaluate(()=>getComputedStyle(document.getElementById('manual-dock')).display),'none','Help panel hidden');
+    await ctx.close();
+  });
+
   await browser.close();server.kill();
   const failed=results.filter(r=>!r.ok);
   console.log('\n'+(results.length-failed.length)+' passed, '+failed.length+' failed, '+results.length+' total');

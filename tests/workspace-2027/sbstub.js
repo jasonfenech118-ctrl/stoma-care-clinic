@@ -65,7 +65,8 @@
     from:builder,rpc:async(name,args)=>(window.__RPC&&window.__RPC[name])?window.__RPC[name](args,{tbl,newId}):({data:null,error:null}),channel,removeChannel(){},removeAllChannels(){},
     auth:{
       getSession:async()=>({data:{session:session()},error:null}),
-      getUser:async()=>{if(AUTH.offline)return {data:{user:null},error:{name:'AuthRetryableFetchError',message:'Failed to fetch',status:0}};
+      getUser:async()=>{if(AUTH.hang)return new Promise(()=>{});   // a request that never answers
+        if(AUTH.offline)return {data:{user:null},error:{name:'AuthRetryableFetchError',message:'Failed to fetch',status:0}};
         if(!AUTH.user||AUTH.expired)return {data:{user:null},error:{name:'AuthApiError',message:'JWT expired',status:401}};return {data:{user:AUTH.user},error:null};},
       updateUser:async(ch)=>{if(!AUTH.user)return {data:{user:null},error:{message:'not signed in',status:401}};
         if(window.__FAILMETA>0){window.__FAILMETA--;return {data:{user:null},error:{message:'Simulated network failure',status:503}};}

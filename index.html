@@ -42,10 +42,10 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <script src="assets/app-access.js?v=2026.10.18-579"></script>
 <script src="assets/update-register.js?v=2026.11.28-934"></script>
 <script src="assets/roster-version.js?v=2026.12.11-1009"></script>
-<script src="assets/account.js?v=2026.12.11-1008"></script>
+<script src="assets/account.js?v=2026.12.14-1054"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.11.21-834"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.13-1053"></script>
+<script src="assets/manual.js?v=2026.12.14-1054"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.10.10-504"/>
 <script src="assets/audit-restore.js?v=2026.10.10-504"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -71,6 +71,8 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <script defer src="assets/proofread.js?v=2026.12.02-966"></script>
 <script defer src="assets/visit-stoma-review.js?v=2026.12.11-1016"></script>
 <style>
+/* The Help panel stays hidden even if assets/manual.css fails to load. */
+.manual-dock{display:none}body.manual-docked .manual-dock{display:flex}
 #page-patient-record #pd-history .psm-card:has(.psm-next){display:none!important}
 
 #page-patient-record .pd-page{max-width:none;width:100%;box-sizing:border-box;margin:0 auto;padding:20px clamp(12px,3vw,36px);background:#fff;border-radius:0;min-height:calc(100dvh - 130px)}
@@ -4269,7 +4271,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.13-1053';
+const APP_BUILD='2026.12.14-1054';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -4311,6 +4313,23 @@ async function doLogin(){
 }
 document.getElementById('li-pass').addEventListener('keydown',e=>{if(e.key==='Enter')doLogin();});
 async function doLogout(){ClinicAccount.clear();stopClinicRealtime();await SB.auth.signOut();IS_ADMIN=false;ENCOUNTER_USER=false;document.getElementById('app').style.display='none';document.getElementById('login-screen').style.display='flex';}
+// Who is signed in, asked of the server — but never waiting forever: a phone
+// whose request to the sign-in service hangs (a stuck sign-in lock between
+// tabs, a poor connection) falls back to the session already saved on the
+// device after a few seconds, so the app still opens.
+let authSlowAt=0;   // when the sign-in service last failed to answer in time
+function authUserQuick(ms){
+  // Once it has been slow, later checks in the next minute wait only briefly.
+  const wait=ms||(Date.now()-authSlowAt<60000?1500:5000);
+  let answered=false;
+  const late=new Promise(r=>setTimeout(()=>{if(!answered)authSlowAt=Date.now();r(undefined);},wait));
+  const ask=Promise.resolve().then(()=>SB.auth.getUser()).then(r=>(r&&r.data&&r.data.user)||null).catch(()=>null).then(u=>{answered=true;return u;});
+  return Promise.race([ask,late]).then(u=>{
+    if(u!==undefined)return u;
+    return Promise.race([Promise.resolve().then(()=>SB.auth.getSession()).then(r=>(r&&r.data&&r.data.session&&r.data.session.user)||null).catch(()=>null),
+      new Promise(r=>setTimeout(()=>r(null),2000))]);
+  });
+}
 async function checkSession(){const{data}=await SB.auth.getSession();if(data.session)startApp();}
 
 async function startApp(){
@@ -4324,16 +4343,17 @@ async function startApp(){
   document.getElementById('app').style.display='block';
   // Who is signed in — decides whether the administrator-only tools appear.
   try{const _who=await getCurrentUserForAudit();IS_ADMIN=attIsJason(_who,'');ENCOUNTER_USER=!!String(_who.email||'').trim();}catch(e){IS_ADMIN=false;ENCOUNTER_USER=false;}
-  await ClinicAccount.sync();
+  // Nothing in the account set-up may stop the app from opening.
+  try{await ClinicAccount.sync();}catch(e){console.error('Account set-up failed',e);}
   // Features still being tested appear only in testing mode (Jason, after
   // pressing Switch to Stoma Roster 2027); everyone else keeps the current ones.
   const TESTING=!!(window.ClinicAccount&&ClinicAccount.testing&&ClinicAccount.testing());
   const tb=document.getElementById('sr-testing-banner');if(tb)tb.hidden=!TESTING;
   const useNext=()=>{if(TESTING&&window.HolisticSummaryNext)window.HolisticSummary=window.HolisticSummaryNext;};
   useNext();if(TESTING&&!window.HolisticSummaryNext)window.addEventListener('DOMContentLoaded',useNext,{once:true});
-  if(window.ClinicOrdering)ClinicOrdering.init({db:SB,ensureXLSX,getUser:getCurrentUserForAudit});
-  if(window.ClinicESRF)ClinicESRF.init({getSigner:patientSignatureName});
-  if(window.ClinicPrintingPress)ClinicPrintingPress.init({getSigner:patientSignatureName});
+  try{if(window.ClinicOrdering)ClinicOrdering.init({db:SB,ensureXLSX,getUser:getCurrentUserForAudit});}catch(e){console.error(e);}
+  try{if(window.ClinicESRF)ClinicESRF.init({getSigner:patientSignatureName});}catch(e){console.error(e);}
+  try{if(window.ClinicPrintingPress)ClinicPrintingPress.init({getSigner:patientSignatureName});}catch(e){console.error(e);}
   // Research workspace (testing mode only for now): the 🔬 button appears only for members of a research study.
   const rwInit=()=>TESTING&&window.ResearchWorkspace&&ResearchWorkspace.init({db:SB,getPatient:()=>clrState&&clrState.patient,openPatient:id=>openPatientRecord(id)});
   if(window.ResearchWorkspace)rwInit();else window.addEventListener('DOMContentLoaded',rwInit,{once:true});
@@ -13492,8 +13512,8 @@ async function getDischargeSigner(){
 }
 async function getCurrentUserForAudit(){
   try{
-    const{data}=await SB.auth.getUser();
-    const email=data?.user?.email||'';
+    const user=await authUserQuick();
+    const email=user?.email||'';
     return {email,name:email||'Logged-in user'};
   }catch(e){return {email:'',name:'Logged-in user'};}
 }
