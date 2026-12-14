@@ -10,7 +10,7 @@
    │  change, and bump the "Updated" date in MANUAL_META. See CLAUDE.md.  │
    └─────────────────────────────────────────────────────────────────────┘
    =========================================================================== */
-const MANUAL_META={updated:'14 December 2026 — The app now always opens, even when the sign-in check or the Help file is slow to load on a phone. Earlier: Follow-up Clinic phone numbers print on their own line with the ☎.'};
+const MANUAL_META={updated:'14 December 2026 — On a phone the siting hour table now scrolls in its own box instead of widening the page. The Annual Report counts a siting whose stoma was formed as done even if it was never marked seen.'};
 
 /* ---- small picture helpers (crisp, printable, in-HTML) ------------------- */
 const MAN_TABS=[
@@ -479,7 +479,7 @@ const MANUAL_SECTIONS=[
       `Open ${manBtn('📍 Siting','#efe7fb','#5b3aa8')} → ${manBtn('📍 Siting Session','#efe7fb','#5b3aa8')} → ${manBtn('＋ Book siting session','#e7f7ef','#1c8f5f')}. In the 2027 view there are no buttons here: open the <b>Book Siting Session</b> tab under Siting, where the form is a page of its own; after <b>Book session</b> a green note confirms it and a fresh form is ready.`,
       `Enter the patient, the firm/consultant, what they are sited for and the planned surgery date.`,
       `Type the <b>ID card</b> first. If the patient is already in the Registry the box turns green and fills their name and firm from the record, so no duplicate patient is made (<b>Open profile</b> shows their details).`,
-      `Pick the <b>siting date</b>, then under <b>Pick a nurse and a free hour</b> press <b>Pick</b> in the column of the nurse who will do the siting, in the hour you want. The chosen cell turns teal with a ✓ and her name. The <b>Daily Clinic</b> then shows the siting in that nurse’s column, and two sitings can run in the same hour with different nurses. Needs <code>sql/add-siting-nurse.sql</code> run once in Supabase to store the nurse; until then the siting goes in the first free nurse’s column.`,
+      `Pick the <b>siting date</b>, then under <b>Pick a nurse and a free hour</b> press <b>Pick</b> in the column of the nurse who will do the siting, in the hour you want. The chosen cell turns teal with a ✓ and the nurse’s name. On a phone the hour table scrolls sideways inside its own box, so the rest of the form stays on screen. The <b>Daily Clinic</b> then shows the siting in that nurse’s column, and two sitings can run in the same hour with different nurses. Needs <code>sql/add-siting-nurse.sql</code> run once in Supabase to store the nurse; until then the siting goes in the first free nurse’s column.`,
       `On the day, mark the site and complete the assessment (you can add a photograph).`
     ])}
     ${manNote('tip','📍','The assessment and printed form use a <b>black-and-white, unlabelled abdomen diagram</b> with the abdominal grid and the lower genital area cropped off. Tap the diagram to add sites, drag a marker to move it, or tap a marker to remove it. Older saved sites keep their original diagram so their positions remain accurate; <b>Clear all</b> removes those sites and starts a fresh map on the current diagram.')}

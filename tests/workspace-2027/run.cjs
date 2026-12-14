@@ -1312,6 +1312,38 @@ function startServer(){
     await ctx.close();
   });
 
+  await test('2027 phone: every embedded Classic page opens without script errors or sideways scrolling',async()=>{
+    const source=fs.readFileSync(path.join(ROOT,'index.html'),'utf8');
+    const spec=source.slice(source.indexOf('const TAB_GROUPS=['),source.indexOf('const TAB_LABELS='));
+    const tabs=[...new Set(vm.runInNewContext(spec+'; TAB_GROUPS').flatMap(g=>g.pages.map(p=>p.tab)))];
+    // A fixed 390 px window (as inside the 2027 frame); phone emulation would zoom out and hide overflow.
+    const {page,ctx,errors}=await newPage({viewport:{width:390,height:844}});
+    const bad=[];
+    for(const tab of tabs){
+      const before=errors.length;
+      await page.goto(BASE+'/index.html?stay=1&embed=1#tab='+tab);
+      // Measured twice: parts of a page (e.g. the siting hour picker) fill in after it opens.
+      const measure=()=>page.evaluate(()=>({ovf:document.documentElement.scrollWidth-document.documentElement.clientWidth,active:(document.querySelector('.page.active')||{}).id||''}));
+      await page.waitForTimeout(900);const r1=await measure();
+      await page.waitForTimeout(1600);const r=await measure();r.ovf=Math.max(r.ovf,r1.ovf);
+      if(r.ovf>2||!r.active||errors.length>before)bad.push(tab+': '+JSON.stringify({...r,errors:errors.slice(before)}));
+    }
+    eq(bad,[],'pages with problems');
+    await ctx.close();
+  });
+
+  await test('Book Siting Session fits a 390 px phone screen with the nurse picker shown',async()=>{
+    // Early morning, so the day still has free hours and the picker has buttons.
+    const {page,ctx,errors}=await newPage({viewport:{width:390,height:844},at:TODAY+'T05:30:00Z'});
+    await page.goto(BASE+'/index.html?stay=1&embed=1#tab=siting-book');
+    await page.waitForSelector('#sit-slot-avail button',{timeout:15000});
+    const r=await page.evaluate(()=>({ovf:document.documentElement.scrollWidth-document.documentElement.clientWidth,picks:document.querySelectorAll('#sit-slot-avail button').length}));
+    eq(r.picks>0,true,'nurse picker has buttons');
+    eq(Math.max(0,r.ovf-2),0,'sideways scroll in px');
+    eq(errors,[],'script errors');
+    await ctx.close();
+  });
+
   await browser.close();server.kill();
   const failed=results.filter(r=>!r.ok);
   console.log('\n'+(results.length-failed.length)+' passed, '+failed.length+' failed, '+results.length+' total');
