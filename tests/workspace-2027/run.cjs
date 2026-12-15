@@ -1210,6 +1210,28 @@ function startServer(){
     await ctx.close();
   });
 
+  await test('An inpatient booked for siting is flagged on the Handover and in the bell (two-session siting)',async()=>{
+    const {page,ctx}=await newPage({user:OTHER});
+    const plus=n=>{const d=new Date(TODAY+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10);};
+    await ctx.addInitScript(([today,earlier,later])=>{
+      // p1 and p3 are inpatients in the fixtures. p1: first session seen earlier,
+      // second session today. p3: a siting later this week.
+      window.__DB.siting_sessions.push(
+        {id:'hs1',first_name:'Test',surname:'Person01',id_card:'9000001T',session_date:earlier,session_slot:'09:30',status:'seen'},
+        {id:'hs2',first_name:'Test',surname:'Person01',id_card:'9000001T',session_date:today,session_slot:'08:30',status:'booked'},
+        {id:'hs3',first_name:'Test',surname:'Person03',id_card:'9000003T',session_date:later,session_slot:'10:30',status:'booked'});
+    },[TODAY,plus(-7),plus(2)]);
+    await page.goto(CURRENT+'?stay=1#tab=handover');
+    await until(()=>page.evaluate(()=>document.querySelectorAll('#hv-table .hv-siting-badge').length>=2),15000,'siting badges');
+    const b=await page.evaluate(()=>[...document.querySelectorAll('#hv-table tr[data-pid]')].map(tr=>{const x=tr.querySelector('.hv-siting-badge');return x?tr.dataset.pid+':'+x.classList.contains('is-due')+':'+x.textContent.trim():null;}).filter(Boolean).sort());
+    eq(b.length,2,'two inpatients flagged: '+JSON.stringify(b));
+    assert(/^p1:true:📍 For siting today · 08:30/.test(b[0]),'today, due: '+b[0]);
+    assert(/^p3:false:📍 For siting /.test(b[1])&&!/today/.test(b[1]),'later, not due: '+b[1]);
+    const rem=await page.evaluate(()=>getSitingReminders().then(r=>r.items.filter(i=>i.kind==='siting').map(i=>i.id)));
+    eq(rem,['hs2'],'bell reminds about today’s siting even though the patient is on the ward');
+    await ctx.close();
+  });
+
   await test('Siting list keeps a future siting of a patient already on the ward, and restores one wrongly marked done',async()=>{
     const {page,ctx}=await newPage({user:OTHER});
     const plus=n=>{const d=new Date(TODAY+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10);};

@@ -45,7 +45,7 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <script src="assets/account.js?v=2026.12.14-1054"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.11.21-834"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.14-1058"></script>
+<script src="assets/manual.js?v=2026.12.15-1059"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.10.10-504"/>
 <script src="assets/audit-restore.js?v=2026.10.10-504"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -2332,6 +2332,8 @@ details.annual-collapse>summary:hover{background:#f5f8fa;}
 .edit-seen-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px;}
 /* Items may shrink, so a wide table (e.g. the siting hour picker) scrolls in its own box instead of widening the form. */
 .edit-seen-grid>*{min-width:0;}
+.hv-siting-badge{display:block;width:100%;text-align:left;margin:0 0 4px;padding:5px 8px;border-radius:7px;border:1px solid #c4b5fd;background:#f3effe;color:#5b21b6;font-family:inherit;font-size:12px;font-weight:800;line-height:1.3;cursor:pointer;}
+.hv-siting-badge.is-due{background:#7c3aed;border-color:#6d28d9;color:#fff;}
 /* A label that wraps onto a second line used to push its own field down, so the
    two controls on a row sat at different heights. Sitting each cell on the
    bottom of its row lines the fields up whatever the labels do, and leaves what
@@ -4273,7 +4275,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.14-1058';
+const APP_BUILD='2026.12.15-1059';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -11295,10 +11297,12 @@ async function getSitingReminders(){
       onWard=new Set((inp||[]).map(p=>normaliseIdCard(p.id_card||'')).filter(Boolean));}catch(e){}
     const items=[...mmlItems];
     (data||[]).forEach(r=>{
-      if(onWard.has(normaliseIdCard(r.id_card||'')))return;   // already admitted → done
       const sd=String(r.session_date||''), surg=String(r.surgery_date||'');
-      // The siting appointment day — until the patient has been seen.
-      if(r.status==='booked'&&sd&&sd<=TODAY)items.push({...r,kind:'siting',eff:sd});
+      // The siting appointment day — until the patient has been seen. This one
+      // shows even for a patient already on the ward: an inpatient can still be
+      // sited before surgery (sometimes over more than one session).
+      if(r.status==='booked'&&sd&&sd<=TODAY&&r.surgery_performed!==true&&r.stoma_formed!==true)items.push({...r,kind:'siting',eff:sd});
+      if(onWard.has(normaliseIdCard(r.id_card||'')))return;   // already admitted → no post-op chase
       // The surgery day — until the outcome is recorded. A no-show still counts:
       // the operation can go ahead even when the siting appointment was missed.
       if(surg&&surg<=TODAY&&r.surgery_performed!==true)items.push({...r,kind:'postop',eff:surg});
@@ -24814,6 +24818,21 @@ async function loadHandover(){
     }catch(e){}
     if(version!==handoverLoadVersion)return;
   }
+  // Inpatients with a siting session still to do (today or later) or seen and
+  // awaiting surgery — shown as a 📍 badge on their row. Degrades quietly.
+  hvSitingByCard={};
+  if(rows.length){
+    try{
+      const{data:ss}=await SB.from('siting_sessions').select('*').in('status',['booked','seen']);
+      const cards=new Set(rows.map(p=>normaliseIdCard(p.id_card||'')).filter(Boolean));
+      (ss||[]).forEach(r=>{
+        if(!r||r.surgery_performed===true||r.stoma_formed===true)return;
+        const k=normaliseIdCard(r.id_card||'');if(!k||!cards.has(k))return;
+        (hvSitingByCard[k]=hvSitingByCard[k]||[]).push(r);
+      });
+    }catch(e){}
+    if(version!==handoverLoadVersion)return;
+  }
   // One shade per ward, flipping at each new ward — the same blocks the print uses.
   let pw=null,wg=0;
   const trs=rows.map(p=>{
@@ -25252,6 +25271,21 @@ function handoverComplicationLine(p){
 async function openEncounter(patientId,recordId){
   if(isEncounterUser()&&window.JasonEncounters)return window.JasonEncounters.open(patientId,recordId||null);
 }
+let hvSitingByCard={};
+/* 📍 Siting badge for an inpatient with a siting session: today's session first
+   (until marked seen), then the next booked one; a patient sited over several
+   sessions shows the session still to come. */
+function handoverSitingBadgeHTML(p){
+  const list=(hvSitingByCard[normaliseIdCard(p.id_card||'')]||[]).filter(r=>r.status==='booked'&&r.session_date);
+  if(!list.length)return '';
+  const due=list.filter(r=>String(r.session_date)<=TODAY).sort((a,b)=>String(b.session_date).localeCompare(String(a.session_date)));
+  const next=list.filter(r=>String(r.session_date)>TODAY).sort((a,b)=>String(a.session_date).localeCompare(String(b.session_date)));
+  const r=due[0]||next[0];
+  const when=String(r.session_date)===TODAY?'today':String(r.session_date)<TODAY?fmtShortDate(r.session_date)+' — not marked seen':fmtShortDate(r.session_date);
+  const urgent=String(r.session_date)<=TODAY;
+  const nm=[p.first_name,p.surname].filter(Boolean).join(' ');
+  return `<button type="button" class="hv-siting-badge${urgent?' is-due':''}" onclick="openPatientSitingSessions('${p.id}','${jsSafe(p.id_card||'')}','${jsSafe(nm)}')" title="This patient has a siting session booked — tap to see their siting sessions">📍 For siting ${htmlSafe(when)}${r.session_slot?' · '+htmlSafe(sitingSlotLabel(r.session_slot)):''}</button>`;
+}
 function handoverRowHTML(p,cls){
   // The appliance line and the "flange due" chip are shown side by side, so the
   // date is stripped from the appliance text (rawAppl) and left to the chip
@@ -25291,7 +25325,7 @@ function handoverRowHTML(p,cls){
     <td data-label="First name">${htmlSafe(p.first_name||'')}</td>
     <td data-label="Appliance + notes" class="hv-appl-cell${infAlert?' hv-inf':''}${encDone?' hv-encountered':''}">
       <div class="hv-applwrap">
-        ${`
+        ${handoverSitingBadgeHTML(p)}${`
         <button type="button" class="hv-appl${applLine?'':' hv-appl-await'}" data-appliance="${htmlSafe(applLine)}"
           title="${applLine?'Set appliance':'Awaiting first review — tap to set the appliance once the patient is seen'}" onclick="openHandoverAppliance('${p.id}')">${applLine
             ?htmlSafe(applLine)
@@ -28902,7 +28936,10 @@ function handoverSheetDocHTML(opts){
       // prints faint on a mono laser — and a plain "Complication:" label stands in.
       const cmpEl=c.querySelector('.hv-cmp-line');
       const cv=cmpEl?String(cmpEl.textContent||'').replace(/⚠️|⚠|️/g,'').trim():'';
-      return [tr.querySelector('.hv-operation-note')?.textContent?.trim(),av,nv,fv,rv,cv?('Complication: '+cv):''].filter(Boolean).join(' · ');
+      // A siting session still to come prints too (without the pin emoji).
+      const sitEl=c.querySelector('.hv-siting-badge');
+      const sv=sitEl?String(sitEl.textContent||'').replace(/📍/g,'').trim():'';
+      return [tr.querySelector('.hv-operation-note')?.textContent?.trim(),sv,av,nv,fv,rv,cv?('Complication: '+cv):''].filter(Boolean).join(' · ');
     };
     const val=i=>cell(i)?.querySelector('.hs-btn')?.dataset.value||'';
     // The dated line under each document button prints beneath its mark.
