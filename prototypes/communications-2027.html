@@ -1,0 +1,1138 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width, initial-scale=1"
+  /><meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'none'; script-src 'unsafe-inline';style-src 'unsafe-inline';img-src blob: data:;form-action 'none'"
+  />
+  <title>Communications • Stoma Roster 2027</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      color: #242342;
+      background: #f4f5fb;
+      font:
+        14px/1.5 system-ui,
+        sans-serif;
+      --purple: #6640c8;
+      --line: #e4e4ef;
+    }
+    header,
+    section,
+    aside,
+    dialog {
+      background: white;
+    }
+    header,
+    .row,
+    .between,
+    .actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    header,
+    .between {
+      justify-content: space-between;
+    }
+    header {
+      padding: 15px 3%;
+      border-bottom: 1px solid var(--line);
+    }
+    .mark,
+    .avatar {
+      display: grid;
+      place-items: center;
+      border-radius: 12px;
+      width: 40px;
+      height: 40px;
+      background: linear-gradient(130deg, #5938b8, #ba57b8);
+      color: white;
+      font-weight: 800;
+      font-size: 19px;
+    }
+    small,
+    .quiet,
+    time {
+      color: #696e88;
+      font-size: 12px;
+    }
+    h1,
+    h2,
+    h3,
+    p {
+      margin: 0;
+    }
+    h1 {
+      font-size: 21px;
+      letter-spacing: -0.7px;
+    }
+    h2 {
+      font-size: 20px;
+      letter-spacing: -0.5px;
+    }
+    h3 {
+      font-size: 15px;
+    }
+    button,
+    input,
+    textarea,
+    select {
+      font: inherit;
+      color: inherit;
+      padding: 9px 12px;
+      border: 1px solid #dcdcea;
+      border-radius: 9px;
+      background: white;
+      max-width: 100%;
+      min-width: 0;
+    }
+    button,
+    select {
+      cursor: pointer;
+    }
+    button {
+      font-weight: 600;
+      transition: 0.18s;
+    }
+    button:hover {
+      background: #f0ecff;
+      border-color: #886ad4;
+    }
+    .primary {
+      background: var(--purple);
+      color: white;
+      border-color: transparent;
+    }
+    .primary:hover {
+      background: #5230b4;
+    }
+    input,
+    textarea {
+      width: 100%;
+    }
+    textarea {
+      resize: vertical;
+      display: block;
+    }
+    label {
+      display: grid;
+      gap: 4px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    label > * {
+      font-weight: 400;
+    }
+    main {
+      width: 95%;
+      max-width: 1490px;
+      margin: 14px auto;
+    }
+    .notice {
+      color: #595679;
+      margin-bottom: 12px;
+      font-size: 13px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: clamp(290px, 28%, 380px) minmax(0, 1fr);
+      gap: 16px;
+      align-items: start;
+    }
+    section,
+    aside,
+    dialog {
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 3px 12px #24234205;
+    }
+    .filters,
+    .heading,
+    form,
+    .pad {
+      padding: 17px;
+      display: grid;
+      gap: 12px;
+    }
+    .filters select {
+      flex: 1;
+    }
+    .filters .row {
+      gap: 5px;
+    }
+    .list {
+      overflow: auto;
+      max-height: 62vh;
+    }
+    .ticket {
+      border: 0;
+      border-top: 1px solid var(--line);
+      width: 100%;
+      text-align: left;
+      padding: 15px;
+      border-radius: 0;
+      display: grid;
+      gap: 6px;
+      overflow-wrap: anywhere;
+    }
+    .selected {
+      background: #f2efff;
+      box-shadow: inset 4px 0 var(--purple);
+    }
+    .pill {
+      display: inline-block;
+      font-size: 12px;
+      font-weight: 650;
+      background: #e8efff;
+      color: #2856a4;
+      padding: 4px 9px;
+      border-radius: 7px;
+    }
+    .amber {
+      background: #fff1d2;
+      color: #854c00;
+    }
+    .green {
+      background: #ddf6f0;
+      color: #07695d;
+    }
+    .red {
+      color: #aa2442;
+      background: #ffeaef;
+    }
+    .purple {
+      background: #efe8ff;
+      color: #6036a8;
+    }
+    .heading {
+      padding: 20px 22px 12px;
+      overflow-wrap: anywhere;
+    }
+    .meta {
+      background: #f8f8fc;
+      padding: 10px;
+      border-radius: 10px;
+    }
+    .meta button {
+      font-size: 12px;
+      padding: 6px 10px;
+    }
+    nav {
+      display: flex;
+      padding: 0 16px;
+      gap: 6px;
+      border-bottom: 1px solid var(--line);
+    }
+    nav button {
+      background: none;
+      border: 0;
+      border-radius: 0;
+      color: #666984;
+      font-size: 13px;
+      padding: 11px 6px;
+    }
+    .active {
+      color: var(--purple);
+      box-shadow: inset 0 -3px var(--purple);
+    }
+    #stream {
+      max-height: 43vh;
+      overflow: auto;
+      padding: 6px 22px;
+    }
+    article {
+      display: flex;
+      gap: 12px;
+      padding: 15px 0;
+      border-bottom: 1px solid var(--line);
+      overflow-wrap: anywhere;
+    }
+    article:last-child {
+      border: 0;
+    }
+    .avatar {
+      flex: none;
+      width: 34px;
+      height: 34px;
+      font-size: 13px;
+      border-radius: 50%;
+      background: #dfefef;
+      color: #116869;
+    }
+    .own .avatar {
+      background: #eee7ff;
+      color: #6536b0;
+    }
+    .message {
+      flex: 1;
+      min-width: 0;
+    }
+    .message p {
+      white-space: pre-wrap;
+      margin-top: 5px;
+      color: #444660;
+    }
+    .internal {
+      background: #fff7e2;
+      padding: 12px;
+    }
+    .actions {
+      gap: 6px;
+    }
+    .actions button {
+      font-size: 12px;
+      padding: 7px 10px;
+    }
+    form {
+      border-top: 1px solid var(--line);
+      padding: 16px 21px;
+    }
+    dialog {
+      padding: 0;
+      width: min(540px, 95vw);
+      max-height: 91dvh;
+      overflow: auto;
+      color: inherit;
+    }
+    dialog::backdrop {
+      background: #201c4266;
+    }
+    img {
+      max-width: 100%;
+      max-height: 55vh;
+    }
+    .thumb {
+      width: 65px;
+      height: 50px;
+      object-fit: cover;
+    }
+    .file {
+      margin: 5px;
+      overflow-wrap: anywhere;
+      font-size: 12px;
+    }
+    #compose.private {
+      background: #fffaea;
+    }
+    #compose select {
+      font-weight: 600;
+      border: 0;
+      color: var(--purple);
+      padding: 4px;
+    }
+    .attach {
+      cursor: pointer;
+      color: var(--purple);
+      position: relative;
+      overflow: hidden;
+    }
+    .attach input {
+      position: absolute;
+      opacity: 0;
+      width: 1px;
+    }
+    .attach:focus-within {
+      outline: 2px solid;
+    }
+    .empty {
+      padding: 25px;
+      color: #626282;
+    }
+    #compact {
+      display: none;
+    }
+    @media (max-width: 800px) {
+      .grid {
+        grid-template-columns: 100%;
+      }
+      header {
+        padding: 12px;
+      }
+      .heading,
+      form,
+      .filters {
+        padding: 12px;
+      }
+      #stream {
+        padding: 0 12px;
+        max-height: none;
+      }
+      #compact {
+        display: block;
+      }
+      .grid.detail aside,
+      .grid:not(.detail) section {
+        display: none;
+      }
+      .list {
+        max-height: none;
+      }
+      main {
+        width: 96%;
+      }
+      nav {
+        gap: 3px;
+        padding: 0 6px;
+      }
+      nav button {
+        font-size: 12px;
+      }
+      input,
+      select,
+      textarea {
+        font-size: 16px;
+      }
+    }
+    @media (min-width: 801px) {
+      .heading {
+        gap: 7px;
+        padding: 14px 18px 8px;
+      }
+      article {
+        padding: 10px 0;
+      }
+      #stream {
+        max-height: max(170px, calc(100dvh - 596px));
+      }
+      .meta {
+        padding: 6px 10px;
+      }
+      #compose {
+        gap: 7px;
+        padding: 12px 18px;
+      }
+      #attached:empty,
+      #warning:empty {
+        display: none;
+      }
+    }
+    @media (max-width: 800px) {
+      header {
+        gap: 6px;
+      }
+      header label {
+        font-size: 11px;
+      }
+      header select {
+        padding: 6px;
+      }
+      main:has(.detail) .notice {
+        font-size: 11px;
+        gap: 3px;
+      }
+      .heading {
+        gap: 6px;
+      }
+    }
+  </style>
+  <header>
+    <div class="row">
+      <div class="mark">✚</div>
+      <div>
+        <small>STOMA ROSTER　/　2027</small>
+        <h1>Communications</h1>
+      </div>
+    </div>
+    <div class="row">
+      <label>Preview as<select id="role"></select></label
+      ><label id="actorLabel">Demo user<select id="actor"></select></label
+      ><button class="primary" id="new">＋ New episode</button>
+    </div>
+  </header>
+  <main>
+    <div class="between notice">
+      <span
+        >Fictional data only · Reload clears this demo. No alerts are
+        sent.</span
+      ><span id="urgent"
+        >Urgent concern? Use the agreed urgent contact route.</span
+      >
+    </div>
+    <div class="grid" id="grid">
+      <aside>
+        <div class="filters">
+          <div class="between">
+            <h3>Episodes</h3>
+            <span id="count" class="pill purple"></span>
+          </div>
+          <input
+            type="search"
+            id="query"
+            placeholder="Patient, ID, subject or episode"
+            aria-label="Search"
+          />
+          <div class="row">
+            <select id="channel" aria-label="Channel"></select
+            ><select id="filter" aria-label="Status"></select>
+          </div>
+        </div>
+        <div class="list" id="list"></div>
+      </aside>
+      <section id="detail"></section>
+    </div>
+  </main>
+  <dialog id="modal"></dialog>
+  <script>
+    const patients = {
+      TEST01: "Maria Test",
+      TEST02: "Daniel Example",
+      TEST03: "Anna Sample",
+    };
+    const team = "Stoma Care";
+    const channels = ["CommCare", "Patient", "Doctor"];
+    const people = {
+      "Stoma Care": ["Jason", "Clinic nurse"],
+      CommCare: ["Jo Borg", "Sam Gale"],
+      Doctor: ["Dr Green"],
+      Patient: ["Patient"],
+    };
+    const transitions = {
+      Draft: ["Submitted"],
+      Submitted: ["Under review"],
+      "Under review": [
+        "Awaiting information",
+        "Advice issued",
+        "Monitoring",
+        "Resolved",
+      ],
+      "Awaiting information": ["Under review", "Advice issued"],
+      "Advice issued": ["Acknowledged", "Under review"],
+      Acknowledged: ["Monitoring", "Under review"],
+      Monitoring: ["Under review", "Resolved"],
+      Resolved: ["Reopened"],
+      Reopened: ["Under review"],
+      Escalated: ["Under review", "Monitoring", "Resolved"],
+    };
+    const episodes = [];
+    let serial = 100;
+    function create(patient, channel, subject) {
+      const item = {
+        id: "COM-27-" + ++serial,
+        patient,
+        channel,
+        subject,
+        status: "Draft",
+        owner: "Unassigned",
+        due: "",
+        events: [],
+      };
+      episodes.unshift(item);
+      return item;
+    }
+    function record(item, author, body, options = {}) {
+      const {
+        status,
+        internal = false,
+        files = [],
+        time = Date.now(),
+      } = options;
+      if (status) {
+        if (
+          !transitions[item.status].includes(status) &&
+          !(
+            status === "Escalated" &&
+            !["Resolved", "Draft", "Escalated"].includes(item.status)
+          )
+        )
+          throw Error("Invalid transition");
+        item.status = status;
+        if (status === "Resolved") item.due = "";
+      }
+      item.events.push({ author, body, status, internal, files, time });
+    }
+    function matching(patient, channel, subject, visible) {
+      const normal = (value) => value.trim().toLowerCase().replace(/\s+/g, " ");
+      return episodes.find(
+        (item) =>
+          visible(item) &&
+          item.patient === patient &&
+          item.channel === channel &&
+          item.status !== "Resolved" &&
+          normal(item.subject) === normal(subject),
+      );
+    }
+    const localDate = (t) =>
+      new Date(t - new Date(t).getTimezoneOffset() * 60000)
+        .toISOString()
+        .slice(0, 16);
+    const minutes = (n) => Date.now() + n * 60000;
+    function seed(patient, channel, title, entries, due) {
+      const item = create(patient, channel, title);
+      entries.forEach(([author, body, status], i) =>
+        record(item, author, body, {
+          status,
+          time: minutes(-35 * (entries.length - i)),
+        }),
+      );
+      if (entries.length > 1) item.owner = "Jason";
+      if (due) item.due = localDate(minutes(due));
+      return item;
+    }
+    seed("TEST03", "Patient", "Delivery of supplies", [
+      ["Anna Sample", "Could you check my delivery date?", "Submitted"],
+      ["Jason", "Checked with stores.", "Under review"],
+      ["Jason", "Anna confirmed delivery.", "Resolved"],
+    ]);
+    seed(
+      "TEST02",
+      "CommCare",
+      "Home visit follow-up",
+      [
+        ["Sam Gale", "Please confirm the review date.", "Submitted"],
+        ["Jason", "Checking the diary.", "Under review"],
+        [
+          "Jason",
+          "Please confirm the patient can attend on Friday.",
+          "Advice issued",
+        ],
+        ["Jo Borg", "Received. I will visit this afternoon.", "Acknowledged"],
+        ["Jason", "Awaiting feedback after the visit.", "Monitoring"],
+      ],
+      210,
+    );
+    seed("TEST01", "Doctor", "Outpatient correspondence", [
+      [
+        "Dr Green",
+        "Could you confirm receipt of the referral letter?",
+        "Submitted",
+      ],
+    ]);
+    seed(
+      "TEST02",
+      "Patient",
+      "Bag change at home",
+      [
+        [
+          "Daniel Example",
+          "Can I arrange a teaching session with my daughter?",
+          "Submitted",
+        ],
+        ["Jason", "Checking availability.", "Under review"],
+      ],
+      -40,
+    );
+    seed(
+      "TEST01",
+      "CommCare",
+      "Leakage around flange",
+      [
+        [
+          "Jo Borg · CommCare",
+          "Leakage reported after the morning change. I reviewed the discharge plan with the visiting nurse.",
+          "Submitted",
+        ],
+        [
+          "Jason · Stoma Care",
+          "I’m reviewing the appliance details.",
+          "Under review",
+        ],
+        [
+          "Jason · Stoma Care",
+          "Please confirm the current stoma measurement and the cut aperture. Add a photograph of the flange if available.",
+          "Awaiting information",
+        ],
+      ],
+      95,
+    );
+
+    const $ = (id) => document.getElementById(id);
+    const esc = (value) =>
+      String(value)
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;");
+    const options = (values, current) =>
+      values
+        .map(
+          (v) =>
+            `<option ${v === current ? "selected" : ""}>${esc(v)}</option>`,
+        )
+        .join("");
+    const date = (t) =>
+      new Date(t).toLocaleString("en-GB", {
+        day: "numeric",
+        month: "short",
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+    const role = () => $("role").value;
+    const clinic = () => role() === team;
+    const author = () => $("actor").value + " · " + role();
+    const overdue = (item) => item.due && new Date(item.due) < new Date();
+    function badge(s) {
+      const colour =
+        {
+          "Awaiting information": "amber",
+          Resolved: "green",
+          Monitoring: "green",
+          Escalated: "red",
+          "Under review": "purple",
+          Reopened: "amber",
+        }[s] || "";
+      return `<span class="pill ${colour}">${s}</span>`;
+    }
+    let current = episodes[0],
+      tab = "Conversation";
+    const drafts = new Map();
+    const key = () => current.id + author();
+    const allowed = (item) =>
+      (clinic() ||
+        (item.channel === role() &&
+          (role() !== "Patient" ||
+            patients[item.patient] === $("actor").value))) &&
+      (item.status !== "Draft" || item.creator === author());
+    function select(item) {
+      current = item;
+      tab = "Conversation";
+      $("grid").classList.add("detail");
+      render();
+      window.scrollTo(0, 0);
+    }
+    function reset() {
+      $("query").value = "";
+      $("channel").value = "All channels";
+      $("filter").value = "All stages";
+      $("grid").classList.remove("detail");
+      render();
+    }
+    function render() {
+      const search = $("query").value.trim().toLowerCase();
+      const stage = $("filter").value;
+      const rows = episodes
+        .filter(allowed)
+        .filter(
+          (i) =>
+            [i.id, i.patient, patients[i.patient], i.subject]
+              .join(" ")
+              .toLowerCase()
+              .includes(search) &&
+            ($("channel").selectedIndex === 0 ||
+              i.channel === $("channel").value) &&
+            (stage === "All stages" ||
+              stage === i.status ||
+              (stage === "Overdue" && clinic() && overdue(i)) ||
+              (stage === "Active" &&
+                !["Resolved", "Draft"].includes(i.status))),
+        );
+      if (!rows.includes(current)) {
+        current = rows[0];
+        tab = "Conversation";
+      }
+      $("count").textContent = rows.length;
+      $("list").innerHTML =
+        rows
+          .map(
+            (i) =>
+              `<button class="ticket ${i === current ? "selected" : ""}"><div class="between"><strong>${patients[i.patient]}</strong><small>${i.channel}</small></div><div>${esc(i.subject)}</div><div class="between">${badge(i.status)}<small>${clinic() && overdue(i) ? '<span class="pill red">Overdue</span>' : i.id}</small></div></button>`,
+          )
+          .join("") || '<p class="empty">No matching episodes</p>';
+      Array.from($("list").children).forEach(
+        (el, n) => (el.onclick = () => rows[n] && select(rows[n])),
+      );
+      if (!current) {
+        $("detail").innerHTML = '<p class="empty">No matching episodes</p>';
+        return;
+      }
+      const i = current;
+      const events = i.events.filter((e) => clinic() || !e.internal);
+      const closed = i.status === "Resolved",
+        draft = i.status === "Draft";
+      const actions = clinic()
+        ? transitions[i.status].filter((s) => s !== "Acknowledged")
+        : closed
+          ? ["Reopened"]
+          : draft
+            ? ["Submitted"]
+            : i.status === "Advice issued"
+              ? ["Acknowledged"]
+              : [];
+      if (clinic() && !closed && !draft && i.status !== "Escalated")
+        actions.push("Escalated");
+      const files = events.flatMap((e) => e.files);
+      const tabs = ["Conversation", "Files (" + files.length + ")", "History"];
+      $("detail").innerHTML = `<div class="heading">
+ <button id="compact">← All episodes</button>
+ <div class="between"><small>${i.id}　 /　 ${i.channel}</small>${badge(i.status)}</div>
+ <h2>${esc(i.subject)}</h2><div class="row"><strong>${patients[i.patient]}</strong><small>${i.patient}</small></div>
+ ${clinic() ? '<div class="between meta"><span>Owner · <b>' + i.owner + '</b></span><span class="' + (overdue(i) ? "pill red" : "") + '">' + (i.due ? "Follow-up · " + date(i.due) : closed ? "Closed" : "No follow-up set") + "</span>" + (!closed ? '<button id="assign">Assign / schedule</button>' : "") + "</div>" : ""}
+ <div class="actions">${actions.map((s) => '<button class="' + (s === "Escalated" ? "red" : "") + '">' + s + "</button>").join("")}</div></div>
+ <nav>${tabs.map((t) => '<button class="' + (tab === t ? "active" : "") + '">' + t + "</button>").join("")}</nav>
+ <div id="stream"></div>`;
+      $("compact").onclick = () => $("grid").classList.remove("detail");
+      if ($("assign")) $("assign").onclick = assign;
+      document
+        .querySelectorAll(".actions button")
+        .forEach((b, n) => (b.onclick = () => change(actions[n])));
+      document.querySelectorAll("nav button").forEach(
+        (b) =>
+          (b.onclick = () => {
+            tab = b.textContent;
+            render();
+          }),
+      );
+      const stream = $("stream");
+      for (const e of events) {
+        if (
+          (tab === tabs[1] && !e.files.length) ||
+          (tab === "History" && !e.status && !e.assignment)
+        )
+          continue;
+        const row = document.createElement("article");
+        row.className = e.internal
+          ? "internal"
+          : e.author.includes(team)
+            ? "own"
+            : "";
+        row.innerHTML = `<div class="avatar">${esc(
+          e.author
+            .split(" · ")[0]
+            .split(" ")
+            .map((w) => w[0])
+            .join(""),
+        )}</div><div class="message"><div class="between"><b>${esc(e.author)}</b><time>${date(e.time)}</time></div>${e.internal ? '<span class="pill amber">Internal only</span> ' : ""}${e.status ? badge(e.status) : ""}<p>${esc(e.body)}</p></div>`;
+        for (const file of e.files) {
+          const button = document.createElement("button");
+          button.className = "file";
+          if (file.type.startsWith("image/"))
+            button.innerHTML =
+              '<img class="thumb" alt="" src="' + file.url + '"><br>';
+          button.append(file.name);
+          button.onclick = () => preview(file);
+          row.lastChild.append(button);
+        }
+        stream.append(row);
+      }
+      if (!stream.children.length)
+        stream.innerHTML = '<p class="empty">No entries yet</p>';
+      if (tab === "Conversation" && events.length > 3)
+        stream.scrollTop = stream.scrollHeight;
+      if (!closed && tab === "Conversation") compose();
+    }
+    function popup(title, body, save, submit = "Save") {
+      const modal = $("modal");
+      modal.innerHTML =
+        '<form id="edit"><div class="between"><h2>' +
+        title +
+        '</h2><button type="button" id="cancel" aria-label="Close">✕</button></div>' +
+        body +
+        '<p role="alert" id="error"></p>' +
+        (save ? '<button class="primary">' + submit + "</button>" : "") +
+        "</form>";
+      $("cancel").onclick = () => modal.close();
+      $("edit").onsubmit = (e) => {
+        e.preventDefault();
+        if (save && save(new FormData(e.target)) !== false) {
+          modal.close();
+          render();
+        }
+      };
+      modal.showModal();
+    }
+    function note(label) {
+      return (
+        "<label>" +
+        label +
+        '<textarea name="note" rows="3" required maxlength="4000"></textarea></label>'
+      );
+    }
+    function assign() {
+      popup(
+        "Plan follow-up",
+        '<label>Owner<select name="owner">' +
+          options(people[team], current.owner) +
+          '</select></label><label>Review by<input name="due" type="datetime-local" value="' +
+          current.due +
+          '"></label>',
+        (data) => {
+          if ($("filter").value === "Overdue") $("filter").selectedIndex = 0;
+          current.owner = data.get("owner");
+          current.due = data.get("due");
+          record(
+            current,
+            author(),
+            "Assigned to " +
+              current.owner +
+              (current.due
+                ? " · Review by " + date(current.due)
+                : " · No follow-up set"),
+            { internal: true },
+          );
+          current.events.at(-1).assignment = true;
+        },
+      );
+    }
+    function change(status) {
+      const label =
+        {
+          Resolved: "Confirmed outcome",
+          Escalated: "Who was contacted and what action was taken?",
+          Reopened: "Reason for reopening",
+          "Awaiting information": "Information required",
+          "Advice issued": "Advice and next steps",
+          Monitoring: "What will be reassessed?",
+          Acknowledged: "Confirm receipt and planned action",
+        }[status] || "Update";
+      popup(
+        status,
+        "<p>Shared with " +
+          (clinic() ? current.channel : team) +
+          "</p>" +
+          (status === "Escalated"
+            ? '<b class="red">This records an escalation. Contact the urgent service separately.</b>'
+            : "") +
+          note(label),
+        (data) => {
+          if (!data.get("note").trim()) {
+            $("error").textContent = "Enter an update.";
+            return false;
+          }
+          record(current, author(), data.get("note"), { status });
+          tab = "Conversation";
+          $("filter").selectedIndex = 0;
+        },
+        "Record update",
+      );
+    }
+    $("role").innerHTML = options([team, ...channels]);
+    $("channel").innerHTML = options(["All channels", ...channels]);
+    $("filter").innerHTML = options([
+      "All stages",
+      "Active",
+      "Overdue",
+      ...Object.keys(transitions),
+    ]);
+    $("role").onchange = () => {
+      $("actor").innerHTML = options(
+        role() === "Patient" ? Object.values(patients) : people[role()],
+      );
+      $("channel").hidden = !clinic();
+      $("filter").options[2].hidden = !clinic();
+      tab = "Conversation";
+      reset();
+    };
+    $("actor").onchange = reset;
+    for (const name of ["query", "channel", "filter"]) $(name).oninput = render;
+
+    function preview(file) {
+      if (file.type.startsWith("image/"))
+        popup(
+          "Image",
+          '<img alt="Attachment" src="' +
+            file.url +
+            '"><p>' +
+            esc(file.name) +
+            "</p>",
+        );
+      else if (file.type === "text/plain")
+        file.text().then((text) => {
+          if (
+            !$("modal").open &&
+            current?.events.some(
+              (e) => e.files.includes(file) && (!e.internal || clinic()),
+            )
+          )
+            popup(
+              "Document",
+              '<p style="white-space:pre-wrap;overflow-wrap:anywhere">' +
+                esc(text) +
+                "</p>",
+            );
+        });
+      else
+        popup(
+          "PDF attachment",
+          "<p>" +
+            esc(file.name) +
+            " · " +
+            Math.ceil(file.size / 1024) +
+            " KB</p><p>PDF contents are unavailable in this sandbox.</p>",
+        );
+    }
+    function compose() {
+      const draftKey = key();
+      const d = drafts.get(draftKey) || { body: "", files: [], private: false };
+      const form = document.createElement("form");
+      form.id = "compose";
+      form.innerHTML = `<div class="between"><select aria-label="Visibility" id="visibility"><option>Reply to ${clinic() ? current.channel : team}</option>${clinic() ? "<option>Internal note · Stoma Care only</option>" : ""}</select><small>${esc(author())}</small></div>
+ <textarea id="body" aria-label="Message" placeholder="Write an update…" rows="2"></textarea>
+ <div id="attached" class="row"></div><small role="alert" id="warning"></small>
+ <div class="between"><label class="attach">＋ Attach images or documents<input type="file" id="upload" multiple accept="image/jpeg,image/png,image/webp,application/pdf,text/plain"></label><button class="primary" id="post"></button></div>`;
+      $("detail").append(form);
+      $("body").value = d.body;
+      $("body").oninput = () => {
+        d.body = $("body").value;
+        drafts.set(draftKey, d);
+      };
+      $("visibility").selectedIndex = d.private ? 1 : 0;
+      function update() {
+        drafts.set(draftKey, d);
+        form.classList.toggle("private", d.private);
+        $("post").textContent = d.private
+          ? "Save internal note"
+          : "Add message";
+        $("attached").replaceChildren();
+        for (const file of d.files) {
+          const chip = document.createElement("button");
+          chip.type = "button";
+          chip.className = "file";
+          chip.textContent = file.name + " ×";
+          chip.onclick = () => {
+            URL.revokeObjectURL(file.url);
+            d.files = d.files.filter((f) => f !== file);
+            update();
+          };
+          $("attached").append(chip);
+        }
+      }
+      $("visibility").onchange = () => {
+        if (d.private && (d.body || d.files.length)) {
+          $("visibility").selectedIndex = 1;
+          $("warning").textContent =
+            "Save or clear the private draft before switching to a shared reply.";
+          return;
+        }
+        d.private = $("visibility").selectedIndex === 1;
+        update();
+      };
+      $("upload").onchange = (e) => {
+        $("warning").textContent = "";
+        for (const file of e.target.files) {
+          if (
+            ![
+              "image/jpeg",
+              "image/png",
+              "image/webp",
+              "application/pdf",
+              "text/plain",
+            ].includes(file.type) ||
+            file.size > 10485760 ||
+            d.files.length >= 6
+          ) {
+            $("warning").textContent =
+              "Choose up to six JPG, PNG, WebP, PDF or TXT files, each up to 10 MB.";
+            continue;
+          }
+          file.url = URL.createObjectURL(file);
+          d.files.push(file);
+        }
+        e.target.value = "";
+        update();
+      };
+      update();
+      form.onsubmit = (e) => {
+        e.preventDefault();
+        if (!d.body.trim() && !d.files.length) {
+          $("warning").textContent = "Enter a message or attach a file.";
+          return;
+        }
+        const status =
+          !clinic() && current.status === "Awaiting information"
+            ? "Under review"
+            : undefined;
+        record(current, author(), d.body.trim(), {
+          internal: d.private,
+          files: d.files,
+          status,
+        });
+        drafts.delete(draftKey);
+        if (status) $("filter").selectedIndex = 0;
+        render();
+      };
+    }
+    $("new").onclick = () => {
+      const ids = Object.keys(patients).filter(
+        (id) => role() !== "Patient" || patients[id] === $("actor").value,
+      );
+      popup(
+        "New episode",
+        `<label>Patient<select id="patient" name="patient">${ids.map((id) => '<option value="' + id + '">' + id + " · " + patients[id] + "</option>").join("")}</select></label>
+ <label>Correspondence<select id="source" name="source">${options(clinic() ? channels : [role()], current?.channel)}</select></label>
+ <div id="similar"></div><label>Issue<input required name="subject" maxlength="100"></label>
+ <div id="assessment"></div>${note("Message or request")}<label>Stage<select name="state">${options(["Draft", "Submitted"], "Submitted")}</select></label>
+ <small>Attach images or documents in the episode. For urgent matters use the agreed urgent contact route.</small>`,
+        (data) => {
+          const { patient, source, subject, note, state } =
+            Object.fromEntries(data);
+          if (!subject.trim() || !note.trim()) {
+            $("error").textContent = "Enter the issue and message.";
+            return false;
+          }
+          if (matching(patient, source, subject, allowed)) {
+            $("error").textContent =
+              "Continue the existing episode above for this issue.";
+            return false;
+          }
+          const item = create(patient, source, subject.trim());
+          item.creator = author();
+          const details = Array.from(data)
+            .filter(([k, v]) => k.startsWith("Visit") && v.trim())
+            .map(([k, v]) => k.slice(7) + ": " + v);
+          record(item, author(), [note, ...details].join("\n"), {
+            status: state === "Submitted" ? state : undefined,
+          });
+          reset();
+          select(item);
+        },
+        "Create episode",
+      );
+      if (current) $("patient").value = current.patient;
+      function related() {
+        const panel = $("similar");
+        panel.replaceChildren();
+        for (const i of episodes
+          .filter(allowed)
+          .filter(
+            (i) =>
+              i.patient === $("patient").value &&
+              i.channel === $("source").value &&
+              i.status !== "Resolved",
+          )) {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.textContent = "Continue " + i.id + " · " + i.subject;
+          b.onclick = () => {
+            $("modal").close();
+            reset();
+            select(i);
+          };
+          panel.append(b);
+        }
+      }
+      $("source").onchange = () => {
+        related();
+        $("assessment").innerHTML =
+          $("source").value === "CommCare"
+            ? "<details open><summary>Community assessment</summary>" +
+              [
+                "Time assessed",
+                "Care plan reviewed and action taken",
+                "Stoma and flange measurements",
+                "Current findings and response",
+              ]
+                .map(
+                  (field) =>
+                    "<label>" +
+                    field +
+                    '<input name="Visit: ' +
+                    field +
+                    '"></label>',
+                )
+                .join("") +
+              "</details>"
+            : "";
+      };
+      $("patient").onchange = related;
+      $("source").onchange();
+    };
+    $("role").onchange();
+  </script>
+</html>

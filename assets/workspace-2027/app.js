@@ -120,6 +120,7 @@
   const signInLink=()=>h('a',{class:'ws-btn ws-btn-primary',href:'../index.html?stay=1'},'Go to the Stoma Roster sign-in');
   function lock(reason){
     if(lockedFor===reason)return;
+    $('communications-preview')?.remove();
     lockedFor=reason;
     try{WSData.wipe();}catch(e){}
     try{window.WSLibrary&&WSLibrary.wipe();}catch(e){}
@@ -448,11 +449,33 @@
   }
   function restoreFocus(){if(lastFocus&&document.body.contains(lastFocus))try{lastFocus.focus();}catch(e){}lastFocus=null;}
   const QUICK=[['Add a patient','add-patient'],['Book an appointment','appointments'],['Siting session','siting'],['Handover review','handover'],['Overtime or TIL entry','roster'],['Weekly order','ordering']];
+  function previewCommunications(){
+    closeOverlays();
+    if(!user || !RV.isOwner(user))return;
+    let dialog=$('communications-preview');
+    if(!dialog){
+      dialog=document.createElement('dialog');
+      dialog.id='communications-preview';
+      dialog.setAttribute('aria-label','Communication episodes preview');
+      dialog.style.cssText='width:96vw;height:94dvh;max-width:1550px;max-height:96dvh;padding:0;border:0;border-radius:16px;background:#f6f6fc';
+      const frame=document.createElement('iframe');
+      frame.title='Communication episodes';
+      frame.setAttribute('sandbox','allow-scripts allow-forms');
+      frame.src='communications-2027.html';
+      frame.style.cssText='display:block;width:100%;height:calc(100% - 44px);border:0';
+      dialog.append(h('button',{type:'button',class:'ws-btn',onclick:()=>dialog.close()},'← Back to workspace'),frame);
+      document.body.append(dialog);
+    }
+    dialog.showModal();
+  }
   function toggleNew(){
     const m=$('v2-new-menu'),opening=m.hidden;closeOverlays(opening?'new':null);
     if(!opening){restoreFocus();return;}
     lastFocus=$('v2-new');m.hidden=false;$('v2-new').setAttribute('aria-expanded','true');
     m.replaceChildren(...QUICK.map(([l,tab])=>h('button',{type:'button',role:'menuitem',onclick:()=>{closeOverlays();open('page',{tab});}},I('plus'),l)));
+    if(user && RV.isOwner(user)){
+      m.prepend(h('button',{type:'button',role:'menuitem',onclick:previewCommunications},I('plus'),'Communications · Preview'));
+    }
     m.querySelector('button').focus();
   }
   function toggleAlerts(){
