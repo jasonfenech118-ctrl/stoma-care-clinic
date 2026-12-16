@@ -432,6 +432,42 @@
         gap: 6px;
       }
     }
+    .grey {
+      background: #eeeef2;
+      color: #555969;
+    }
+    .orange {
+      background: #ffeadb;
+      color: #ae4700;
+    }
+    .amber {
+      background: #fff4bb;
+      color: #876400;
+    }
+    #plan {
+      font-size: 13px;
+      padding: 5px 9px;
+    }
+    #stream {
+      max-height: 37vh;
+    }
+    nav {
+      overflow: auto;
+    }
+    nav button {
+      white-space: nowrap;
+    }
+    dialog form {
+      max-width: 100%;
+    }
+    dialog .meta {
+      min-width: 0;
+    }
+    @media (max-width: 800px) {
+      #stream {
+        max-height: none;
+      }
+    }
   </style>
   <header>
     <div class="row">
@@ -503,9 +539,8 @@
         "Monitoring",
         "Resolved",
       ],
-      "Awaiting information": ["Under review", "Advice issued"],
-      "Advice issued": ["Acknowledged", "Under review"],
-      Acknowledged: ["Monitoring", "Under review"],
+      "Awaiting information": ["Submitted", "Under review", "Advice issued"],
+      "Advice issued": ["Monitoring", "Under review"],
       Monitoring: ["Under review", "Resolved"],
       Resolved: ["Reopened"],
       Reopened: ["Under review"],
@@ -527,6 +562,29 @@
       episodes.unshift(item);
       return item;
     }
+    function taskFor(item) {
+      if (item.status === "Resolved") return "";
+      const next =
+        item.assignee ||
+        (["Advice issued", "Awaiting information"].includes(item.status)
+          ? item.channel
+          : item.status === "Draft"
+            ? item.creator || item.channel
+            : item.owner === "Unassigned"
+              ? team
+              : item.owner);
+      return (
+        next + " · " + (item.due ? dateLabel(item.due) : "Time to be agreed")
+      );
+    }
+    function dateLabel(t) {
+      return new Date(t).toLocaleString("en-GB", {
+        day: "numeric",
+        month: "short",
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+    }
     function record(item, author, body, options = {}) {
       const {
         status,
@@ -544,9 +602,20 @@
         )
           throw Error("Invalid transition");
         item.status = status;
+        item.ack = null;
+        item.assignee = options.assignee || "";
+        item.due = options.due || "";
         if (status === "Resolved") item.due = "";
       }
-      item.events.push({ author, body, status, internal, files, time });
+      item.events.push({
+        author,
+        body,
+        status,
+        internal,
+        files,
+        time,
+        task: status ? taskFor(item) : "",
+      });
     }
     function matching(patient, channel, subject, visible) {
       const normal = (value) => value.trim().toLowerCase().replace(/\s+/g, " ");
@@ -573,7 +642,10 @@
         }),
       );
       if (entries.length > 1) item.owner = "Jason";
-      if (due) item.due = localDate(minutes(due));
+      if (due) {
+        item.due = localDate(minutes(due));
+        item.events.at(-1).task = taskFor(item);
+      }
       return item;
     }
     seed("TEST03", "Patient", "Delivery of supplies", [
@@ -593,7 +665,7 @@
           "Please confirm the patient can attend on Friday.",
           "Advice issued",
         ],
-        ["Jo Borg", "Received. I will visit this afternoon.", "Acknowledged"],
+        ["Jo Borg", "Advice acknowledged. I will visit this afternoon."],
         ["Jason", "Awaiting feedback after the visit.", "Monitoring"],
       ],
       210,
@@ -643,6 +715,27 @@
       95,
     );
 
+    const meanings = {
+      Draft: "Referral being prepared",
+      Submitted: "Awaiting review",
+      "Under review": "Specialist reviewing the issue",
+      "Awaiting information": "Additional information requested",
+      "Advice issued": "Awaiting implementation",
+      Monitoring: "Intervention undertaken · reassess the patient",
+      Resolved: "Clinical outcome confirmed",
+      Escalated: "Further clinical intervention required",
+      Reopened: "Issue has returned",
+    };
+    const plans = new Map();
+    plans.set("TEST01", [
+      {
+        body: "Record any leakage at each visit and document which steps the patient can manage independently.",
+        author: "Jason · Stoma Care",
+        time: minutes(-180),
+        acks: [],
+      },
+    ]);
+
     const $ = (id) => document.getElementById(id);
     const esc = (value) =>
       String(value)
@@ -671,14 +764,16 @@
     function badge(s) {
       const colour =
         {
-          "Awaiting information": "amber",
+          Draft: "grey",
+          "Advice issued": "amber",
+          "Awaiting information": "orange",
           Resolved: "green",
           Monitoring: "green",
           Escalated: "red",
           "Under review": "purple",
-          Reopened: "amber",
+          Reopened: "grey",
         }[s] || "";
-      return `<span class="pill ${colour}">${s}</span>`;
+      return `<span class="pill ${colour}">${s === "Resolved" ? "✓" : s === "Reopened" ? "↻" : "●"} ${s}</span>`;
     }
     let current = episodes[0],
       tab = "Conversation";
@@ -747,13 +842,16 @@
       const closed = i.status === "Resolved",
         draft = i.status === "Draft";
       const actions = clinic()
-        ? transitions[i.status].filter((s) => s !== "Acknowledged")
+        ? transitions[i.status].filter((s) => s !== "Submitted" || draft)
         : closed
           ? ["Reopened"]
           : draft
             ? ["Submitted"]
             : i.status === "Advice issued"
-              ? ["Acknowledged"]
+              ? [
+                  ...(i.ack ? [] : ["Acknowledge advice"]),
+                  "Confirm intervention",
+                ]
               : [];
       if (clinic() && !closed && !draft && i.status !== "Escalated")
         actions.push("Escalated");
@@ -763,11 +861,15 @@
  <button id="compact">← All episodes</button>
  <div class="between"><small>${i.id}　 /　 ${i.channel}</small>${badge(i.status)}</div>
  <h2>${esc(i.subject)}</h2><div class="row"><strong>${patients[i.patient]}</strong><small>${i.patient}</small></div>
- ${clinic() ? '<div class="between meta"><span>Owner · <b>' + i.owner + '</b></span><span class="' + (overdue(i) ? "pill red" : "") + '">' + (i.due ? "Follow-up · " + date(i.due) : closed ? "Closed" : "No follow-up set") + "</span>" + (!closed ? '<button id="assign">Assign / schedule</button>' : "") + "</div>" : ""}
+ <div class="meta"><div class="between"><b>${meanings[i.status]}</b>${clinic() && !closed ? '<button id="assign">Assign / schedule</button>' : ""}</div>
+ ${!closed ? '<div class="between"><span>Next · <strong>' + esc(taskFor(i)) + "</strong></span>" + (clinic() ? "<small>Clinic owner · " + i.owner + "</small>" : "") + "</div>" : ""}
+ ${i.ack ? "<small>Acknowledged by " + esc(i.ack.author) + " · " + date(i.ack.time) + "</small>" : ""}</div>
+ ${i.channel === "CommCare" ? '<div class="between"><button id="plan">Community care plan' + (plans.has(i.patient) ? " · V" + plans.get(i.patient).length : "") + "</button><small>" + (plans.has(i.patient) ? (plans.get(i.patient).at(-1).acks.length ? "Acknowledged" : "Awaiting acknowledgement") : "No plan issued") + "</small></div>" : ""}
  <div class="actions">${actions.map((s) => '<button class="' + (s === "Escalated" ? "red" : "") + '">' + s + "</button>").join("")}</div></div>
  <nav>${tabs.map((t) => '<button class="' + (tab === t ? "active" : "") + '">' + t + "</button>").join("")}</nav>
  <div id="stream"></div>`;
       $("compact").onclick = () => $("grid").classList.remove("detail");
+      if ($("plan")) $("plan").onclick = showPlans;
       if ($("assign")) $("assign").onclick = assign;
       document
         .querySelectorAll(".actions button")
@@ -783,7 +885,11 @@
       for (const e of events) {
         if (
           (tab === tabs[1] && !e.files.length) ||
-          (tab === "History" && !e.status && !e.assignment)
+          (tab === "History" &&
+            !e.status &&
+            !e.assignment &&
+            !e.receipt &&
+            !e.plan)
         )
           continue;
         const row = document.createElement("article");
@@ -798,7 +904,7 @@
             .split(" ")
             .map((w) => w[0])
             .join(""),
-        )}</div><div class="message"><div class="between"><b>${esc(e.author)}</b><time>${date(e.time)}</time></div>${e.internal ? '<span class="pill amber">Internal only</span> ' : ""}${e.status ? badge(e.status) : ""}<p>${esc(e.body)}</p></div>`;
+        )}</div><div class="message"><div class="between"><b>${esc(e.author)}</b><time>${date(e.time)}</time></div>${e.internal ? '<span class="pill amber">Internal only</span> ' : ""}${e.status ? badge(e.status) : ""}<p>${esc(e.body)}</p>${e.task ? "<small>Next · " + esc(e.task) + "</small>" : ""}</div>`;
         for (const file of e.files) {
           const button = document.createElement("button");
           button.className = "file";
@@ -844,58 +950,152 @@
         '<textarea name="note" rows="3" required maxlength="4000"></textarea></label>'
       );
     }
+    function showPlans() {
+      const versions = plans.get(current.patient) || [];
+      const latest = versions.at(-1);
+      const canEdit =
+        clinic() && current.status !== "Resolved" && current.status !== "Draft";
+      const canAck =
+        !clinic() && latest && !latest.acks.some((a) => a.author === author());
+      const history = versions
+        .map(
+          (v, index) =>
+            `<div class="pad meta"><div class="between"><strong>V${index + 1} · ${v === latest ? "Current" : "Superseded"}</strong><time>${date(v.time)}</time></div><b>${esc(v.author)}</b><p style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(v.body)}</p><small>${v.acks.map((a) => "Acknowledged by " + esc(a.author) + " · " + date(a.time)).join("<br>") || "Awaiting acknowledgement"}</small></div>`,
+        )
+        .reverse()
+        .join("");
+      popup(
+        "Community care plan",
+        "<b>" +
+          patients[current.patient] +
+          " · " +
+          current.patient +
+          "</b><small>Shared across this patient’s CommCare episodes</small>" +
+          (canEdit
+            ? note("Issue V" + (versions.length + 1) + " to CommCare")
+            : "") +
+          history,
+        canEdit || canAck
+          ? (data) => {
+              if (canEdit) {
+                const body = data.get("note").trim();
+                if (!body) return false;
+                versions.push({
+                  body,
+                  author: author(),
+                  time: Date.now(),
+                  acks: [],
+                });
+                plans.set(current.patient, versions);
+              } else latest.acks.push({ author: author(), time: Date.now() });
+              record(
+                current,
+                author(),
+                "Community care plan V" +
+                  versions.length +
+                  (canEdit ? " issued" : " acknowledged"),
+              );
+              current.events.at(-1).plan = true;
+              tab = "Conversation";
+            }
+          : null,
+        canEdit ? "Issue new version" : "Acknowledge V" + versions.length,
+      );
+      if (canEdit && latest) $("edit").elements.note.value = latest.body;
+    }
+    function taskFields(status) {
+      const next = ["Awaiting information", "Advice issued"].includes(status)
+        ? current.channel
+        : current.owner === "Unassigned"
+          ? team
+          : current.owner;
+      const names = !clinic()
+        ? [team, current.channel]
+        : [
+            team,
+            ...people[team],
+            current.channel,
+            ...(current.channel === "Patient"
+              ? [patients[current.patient]]
+              : people[current.channel]),
+          ];
+      return (
+        '<label>Next action by<select name="assignee">' +
+        options(
+          [...new Set(names)],
+          current.status === status ? current.assignee || next : next,
+        ) +
+        '</select></label><label>Review by<input type="datetime-local" required name="due" value="' +
+        (current.due && !overdue(current) ? current.due : "") +
+        '"></label>'
+      );
+    }
     function assign() {
       popup(
         "Plan follow-up",
-        '<label>Owner<select name="owner">' +
+        '<label>Clinic owner<select name="owner">' +
           options(people[team], current.owner) +
-          '</select></label><label>Review by<input name="due" type="datetime-local" value="' +
-          current.due +
-          '"></label>',
+          "</select></label>" +
+          taskFields(current.status),
         (data) => {
           if ($("filter").value === "Overdue") $("filter").selectedIndex = 0;
           current.owner = data.get("owner");
           current.due = data.get("due");
+          current.assignee = data.get("assignee");
           record(
             current,
             author(),
-            "Assigned to " +
+            "Clinic owner · " +
               current.owner +
-              (current.due
-                ? " · Review by " + date(current.due)
-                : " · No follow-up set"),
-            { internal: true },
+              " · Next action by " +
+              taskFor(current),
           );
           current.events.at(-1).assignment = true;
         },
       );
     }
-    function change(status) {
+    function change(action) {
+      const ack = action === "Acknowledge advice";
+      const status = action === "Confirm intervention" ? "Monitoring" : action;
       const label =
         {
-          Resolved: "Confirmed outcome",
+          Resolved: "Confirmed clinical outcome",
           Escalated: "Who was contacted and what action was taken?",
           Reopened: "Reason for reopening",
           "Awaiting information": "Information required",
           "Advice issued": "Advice and next steps",
-          Monitoring: "What will be reassessed?",
-          Acknowledged: "Confirm receipt and planned action",
+          Monitoring: "Intervention completed and reassessment needed",
+          "Acknowledge advice": "Confirm receipt and planned action",
         }[status] || "Update";
+      const schedule =
+        (clinic() || status === "Monitoring") && !ack && status !== "Resolved";
       popup(
-        status,
+        action,
         "<p>Shared with " +
           (clinic() ? current.channel : team) +
           "</p>" +
           (status === "Escalated"
             ? '<b class="red">This records an escalation. Contact the urgent service separately.</b>'
             : "") +
-          note(label),
+          note(label) +
+          (schedule ? taskFields(status) : ""),
         (data) => {
-          if (!data.get("note").trim()) {
+          const body = data.get("note").trim();
+          if (!body) {
             $("error").textContent = "Enter an update.";
             return false;
           }
-          record(current, author(), data.get("note"), { status });
+          if (ack) {
+            record(current, author(), "Advice acknowledged · " + body);
+            current.ack = current.events.at(-1);
+            current.ack.receipt = true;
+          } else {
+            record(current, author(), body, {
+              status,
+              assignee: data.get("assignee"),
+              due: data.get("due") || (!clinic() ? current.due : ""),
+            });
+          }
           tab = "Conversation";
           $("filter").selectedIndex = 0;
         },
@@ -1036,12 +1236,13 @@
         }
         const status =
           !clinic() && current.status === "Awaiting information"
-            ? "Under review"
+            ? "Submitted"
             : undefined;
         record(current, author(), d.body.trim(), {
           internal: d.private,
           files: d.files,
           status,
+          due: current.due,
         });
         drafts.delete(draftKey);
         if (status) $("filter").selectedIndex = 0;
