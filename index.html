@@ -45,7 +45,7 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <script src="assets/account.js?v=2026.12.14-1054"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.11.21-834"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.17-1062"></script>
+<script src="assets/manual.js?v=2026.12.17-1063"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.10.10-504"/>
 <script src="assets/audit-restore.js?v=2026.10.10-504"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -2332,6 +2332,8 @@ details.annual-collapse>summary:hover{background:#f5f8fa;}
 .edit-seen-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px;}
 /* Items may shrink, so a wide table (e.g. the siting hour picker) scrolls in its own box instead of widening the form. */
 .edit-seen-grid>*{min-width:0;}
+.dob-error{margin-top:4px;color:#b91c1c;font-size:12px;font-weight:700;}
+input.dob-bad{border-color:#dc2626!important;background:#fef2f2!important;}
 .hv-siting-badge{display:block;width:100%;text-align:left;margin:0 0 4px;padding:5px 8px;border-radius:7px;border:1px solid #c4b5fd;background:#f3effe;color:#5b21b6;font-family:inherit;font-size:12px;font-weight:800;line-height:1.3;cursor:pointer;}
 .hv-siting-badge.is-due{background:#7c3aed;border-color:#6d28d9;color:#fff;}
 /* A label that wraps onto a second line used to push its own field down, so the
@@ -4275,7 +4277,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.17-1062';
+const APP_BUILD='2026.12.17-1063';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -16942,7 +16944,7 @@ function patientFormHTML(p,prefix){
     <div class="fg" style="grid-column:1 / -1;"><label>Full address <span style="font-weight:400;color:var(--muted);">(as the register book writes it)</span></label>
       ${patientIsDeceased(p)?'<div class="ap-hint">Optional for deceased patients. Locality and sex are still required.</div>':''}
       <input type="text" id="${prefix}-address" value="${v('address')}" placeholder="e.g. 62, St. Anthony Flt No.1, Triq Giacint Tua, Gżira GŻR 06"${lk('address')}/></div>
-    <div class="fg"><label>Date of birth *</label><input type="date" id="${prefix}-dob" value="${v('date_of_birth')}"${lk('dob')}/></div>
+    <div class="fg"><label>Date of birth *</label><input type="date" id="${prefix}-dob" value="${v('date_of_birth')}" min="1900-01-01" max="${TODAY}" onblur="checkDobField(this)" onchange="checkDobField(this)"${lk('dob')}/><div class="dob-error" id="${prefix}-dob-error" hidden></div></div>
     <div class="fg"><label>Firm * <span style="font-weight:400;color:var(--muted);">(consultant / team)</span></label><select id="${prefix}-consultant" onchange="firmAdd(this)"${lksel('consultant')}>${firmOptions(p?.consultant)}</select></div>
     ${(prefix==='ap'||prefix==='pcd')?`<div class="fg" style="grid-column:1 / -1;">
       <label class="pf-where-opt pf-where-abroad"><input type="checkbox" id="${prefix}-abroad"${p?.operated_abroad?' checked':''} onchange="toggleOutsideExtra('${prefix}')"/> <span>🌍 Operated Outside MDH — stoma formed at another hospital, not Mater Dei (abroad or elsewhere). Leave it unticked for an operation done at Mater Dei (MDH). Ticking it moves the patient to the “Operated Outside MDH” list (and off the MDH register).</span></label>
@@ -17472,6 +17474,31 @@ function onPatientFormOutcome(prefix){
   pfRefreshStatusButtons(prefix);
 }
 // Read the form into a row ready for the database.
+/* Date of birth must be a real date: day 1–31 that exists in that month, month
+   1–12, a 4-digit year from 1900, and not in the future. The browser's date box
+   silently empties an impossible date (e.g. 31/02), so it is caught here. */
+function dobProblem(el){
+  if(!el)return '';
+  if(el.validity&&el.validity.badInput)return 'That date of birth is not a real date — the day must be 1–31 and exist in that month, and the month 1–12.';
+  const v=String(el.value||'');
+  if(!v)return '';
+  const m=v.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if(!m)return 'That date of birth is not a real date.';
+  const y=+m[1],mo=+m[2],d=+m[3],dt=new Date(Date.UTC(y,mo-1,d));
+  if(mo<1||mo>12||d<1||d>31||dt.getUTCMonth()!==mo-1||dt.getUTCDate()!==d)return 'That date of birth is not a real date — the day must be 1–31 and exist in that month, and the month 1–12.';
+  if(y<1900)return 'The year of birth must be 1900 or later.';
+  if(v>TODAY)return 'The date of birth cannot be in the future.';
+  return '';
+}
+function checkDobField(el){
+  const msg=dobProblem(el);
+  try{el.setCustomValidity(msg);}catch(e){}
+  el.classList.toggle('dob-bad',!!msg);
+  const box=document.getElementById(el.id+'-error');
+  if(box){box.textContent=msg;box.hidden=!msg;}
+  return msg;
+}
+function dobFormProblem(prefix){const el=document.getElementById(prefix+'-dob');return el&&!el.hasAttribute('data-locked')?checkDobField(el):'';}
 function readPatientForm(prefix){
   const val=k=>String(document.getElementById(`${prefix}-${k}`)?.value||'').trim();
   const loc=v=>{v=(v||'').trim();return v&&v!=='__add__'?v:null;};   // ignore the "Add location…" sentinel
@@ -17844,6 +17871,8 @@ async function persistPatientDetailsForm(patientId,requireComplete){
   const val=k=>String(document.getElementById('pcd-'+k)?.value||'').trim();
   const err=document.getElementById('pcd-error');
   const fail=t=>{if(err)err.innerHTML=`<div class="registry-lookup-note error">${t}</div>`;else alert(String(t).replace(/<[^>]+>/g,''));return{ok:false};};
+  const dobBad=typeof dobFormProblem==='function'?dobFormProblem('pcd'):'';
+  if(dobBad)return fail(htmlSafe(dobBad));
   const old=await fetchPatientById(patientId);
   if(old.error||!old.data)return fail('Could not refresh this patient. Try again.');
   const loc=v=>v&&v!=='__add__'?v:null;
@@ -24214,6 +24243,8 @@ async function checkNewPatientIdDuplicate(){
 async function saveNewPatient(){
   const err=document.getElementById('ap-error');
   const say=html=>{if(err)err.innerHTML=html;};
+  const dobBad=typeof dobFormProblem==='function'?dobFormProblem('ap'):'';
+  if(dobBad){say('<div class="registry-lookup-note error">'+htmlSafe(dobBad)+'</div>');return;}
   const payload=readPatientForm('ap');
   payload.followup_owner='Common';
   payload.followup_type=normaliseFollowupType('new_case');
@@ -28008,6 +28039,8 @@ async function saveSitingStomaPatient(){
   const err=document.getElementById('sop-error');
   const say=html=>{if(err)err.innerHTML=html;};
   const ctx=sitingStomaCtx; if(!ctx)return;
+  const dobBad=typeof dobFormProblem==='function'?dobFormProblem('sop'):'';
+  if(dobBad){say('<div class="registry-lookup-note error">'+htmlSafe(dobBad)+'</div>');return;}
   const payload=readPatientForm('sop');
   payload.followup_owner='Common';
   payload.followup_type=normaliseFollowupType('new_case');

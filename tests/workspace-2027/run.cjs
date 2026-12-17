@@ -1210,6 +1210,24 @@ function startServer(){
     await ctx.close();
   });
 
+  await test('Date of birth: an impossible or future date is flagged and blocks saving',async()=>{
+    const {page,ctx}=await newPage({user:OTHER});
+    await page.goto(CURRENT+'?stay=1#tab=registry');
+    await until(()=>page.evaluate(()=>typeof dobProblem==='function'),15000,'app ready');
+    const r=await page.evaluate(t=>{
+      const P=(value,badInput)=>dobProblem({value,validity:{badInput:!!badInput}});
+      document.body.insertAdjacentHTML('beforeend','<input type="date" id="zz-dob" min="1900-01-01" max="'+t+'"><div id="zz-dob-error" hidden></div>');
+      const el=document.getElementById('zz-dob');el.value='2099-01-01';
+      const fut=dobFormProblem('zz'),shown=!document.getElementById('zz-dob-error').hidden;
+      el.value='1946-12-30';const good=dobFormProblem('zz'),hidden=document.getElementById('zz-dob-error').hidden;
+      return {typedBad:/not a real date/.test(P('',true)),feb31:/not a real date/.test(P('2000-02-31')),month13:/not a real date/.test(P('2000-13-01')),
+        day32:/not a real date/.test(P('2000-01-32')),old:/1900/.test(P('1899-05-05')),bigYear:/not a real date/.test(P('21946-03-01')),
+        fut:/future/.test(fut),shown,good,hidden,leap:P('2000-02-29'),empty:P('')};
+    },TODAY);
+    eq(r,{typedBad:true,feb31:true,month13:true,day32:true,old:true,bigYear:true,fut:true,shown:true,good:'',hidden:true,leap:'',empty:''},'date of birth checks');
+    await ctx.close();
+  });
+
   await test('Locality: a saved spelling variant picks the proper town, with no stray entry',async()=>{
     const {page,ctx}=await newPage({user:OTHER});
     await page.goto(CURRENT+'?stay=1#tab=registry');
