@@ -1210,6 +1210,15 @@ function startServer(){
     await ctx.close();
   });
 
+  await test('Locality: a saved spelling variant picks the proper town, with no stray entry',async()=>{
+    const {page,ctx}=await newPage({user:OTHER});
+    await page.goto(CURRENT+'?stay=1#tab=registry');
+    await until(()=>page.evaluate(()=>typeof localityOptions==='function'),15000,'app ready');
+    const r=await page.evaluate(()=>{const o=localityOptions('Ghajnsielem.');return {sel:(o.match(/<option selected>([^<]*)/)||[])[1],stray:/Ghajnsielem\./.test(o),z:normaliseLocality('zabbar'),keep:normaliseLocality('Some Street 12')};});
+    eq(r,{sel:'Għajnsielem',stray:false,z:'Żabbar',keep:'Some Street 12'},'locality matching');
+    await ctx.close();
+  });
+
   await test('ROD: after the old rod is removed, a new rod can be recorded for a newer loop stoma',async()=>{
     const {page,ctx}=await newPage({user:OTHER});
     const plus=n=>{const d=new Date(TODAY+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10);};

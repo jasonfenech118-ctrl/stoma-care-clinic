@@ -10,7 +10,7 @@
    │  change, and bump the "Updated" date in MANUAL_META. See CLAUDE.md.  │
    └─────────────────────────────────────────────────────────────────────┘
    =========================================================================== */
-const MANUAL_META={updated:'17 December 2026 — A loop stoma with no rod recorded shows a 🔩 Rod? chip on the Handover, and a new loop stoma no longer inherits an old removed rod. A new rod is tied to its stoma’s STO- code.'};
+const MANUAL_META={updated:'17 December 2026 — A locality saved with another spelling (e.g. Ghajnsielem.) now picks the proper town in the list. A loop stoma with no rod recorded shows a 🔩 Rod? chip on the Handover.'};
 
 /* ---- small picture helpers (crisp, printable, in-HTML) ------------------- */
 const MAN_TABS=[
@@ -175,7 +175,7 @@ const MANUAL_SECTIONS=[
     ${manWhen('A patient is new to the stoma service and is not yet on the system.')}
     ${manSteps([
       `Open ${manBtn('👥 Registry','#e0f2f5','#0b6b7a')} → ${manBtn('➕ Add Patient','#e7f7ef','#1c8f5f')}.`,
-      `Complete the <b>Patient</b> page — name, ID card, sex, date of birth, locality, phone and consultant/firm. As you type the <b>ID card</b>, a patient already on the registry is flagged straight away (the field turns amber with <b>“Already in the registry as …”</b> and an <b>Open that patient</b> button) so nobody is entered twice.`,
+      `Complete the <b>Patient</b> page — name, ID card, sex, date of birth, locality, phone and consultant/firm. A locality saved with a different spelling (e.g. <i>Ghajnsielem.</i>) picks the proper town in the list (<b>Għajnsielem</b>) and is saved that way next time. As you type the <b>ID card</b>, a patient already on the registry is flagged straight away (the field turns amber with <b>“Already in the registry as …”</b> and an <b>Open that patient</b> button) so nobody is entered twice.`,
       `Press <b>Next</b> for the first stoma’s page. Enter its type, location, surgery date, date of discharge, and operation and findings.`,
       `Press <b>Save</b>. The patient now appears in the Registry and a stoma code (<span class="man-kbd">STO-…</span>) is created for them automatically.`
     ])}
