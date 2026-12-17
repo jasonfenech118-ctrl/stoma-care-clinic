@@ -45,7 +45,7 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <script src="assets/account.js?v=2026.12.14-1054"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.11.21-834"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.15-1059"></script>
+<script src="assets/manual.js?v=2026.12.17-1060"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.10.10-504"/>
 <script src="assets/audit-restore.js?v=2026.10.10-504"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -4275,7 +4275,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.15-1059';
+const APP_BUILD='2026.12.17-1060';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -19673,7 +19673,7 @@ function cmpStomaOptions(pat,selected){
   const list=(typeof patientStomaList==='function')?patientStomaList(pat):[];
   const opts=['<option value="">— not tied to a stoma —</option>'];
   list.forEach(s=>{
-    const lbl='Stoma '+s.number+(s.type?' · '+prettyStomaType(s.type):'')+(s.present?'':' (reversed)');
+    const lbl=rodStomaText(s)+(s.present?'':' (reversed)');
     opts.push(`<option value="${htmlSafe(String(s.number))}" ${String(selected)===String(s.number)?'selected':''}>${htmlSafe(lbl)}</option>`);
   });
   return opts.join('');
@@ -19685,13 +19685,13 @@ function complicationStomaControlHTML(pat,id,onchangeJs){
   const list=(typeof patientStomaList==='function')?patientStomaList(pat):[];
   if(list.length===1){
     const s=list[0];
-    const lbl='Stoma '+s.number+(s.type?' · '+prettyStomaType(s.type):'')+(s.present?'':' (reversed)');
+    const lbl=rodStomaText(s)+(s.present?'':' (reversed)');
     return `<input type="hidden" id="${htmlSafe(id)}" value="${htmlSafe(String(s.number))}" data-stoma-type="${htmlSafe(String(s.type||''))}" data-requires-choice="0"/>
       <div class="cmp-auto-stoma">${htmlSafe(lbl)} selected automatically</div>`;
   }
   if(list.length>1){
     const options=['<option value="">— choose a stoma —</option>'].concat(list.map(s=>{
-      const lbl='Stoma '+s.number+(s.type?' · '+prettyStomaType(s.type):'')+(s.present?'':' (reversed)');
+      const lbl=rodStomaText(s)+(s.present?'':' (reversed)');
       return `<option value="${htmlSafe(String(s.number))}" data-stoma-type="${htmlSafe(String(s.type||''))}">${htmlSafe(lbl)}</option>`;
     })).join('');
     return `<div class="cmp-stoma-control"><div class="cmp-choice-help" style="margin-bottom:4px;">Which stoma are these complications on? *</div>
@@ -19722,11 +19722,16 @@ function renderComplicationChoices(hostId,inputClass,stomaControlId,checkedName)
 }
 /* The stoma a rod belongs to. Keyed by the stoma's own uid (stable across
    re-ordering), unlike the complication picker which uses the visible number. */
+// A stoma as the rod names it: number, type and its Stoma ID code (STO-…), so the
+// rod is tied to one identifiable stoma.
+function rodStomaText(s){
+  return 'Stoma '+s.number+(s.type?' · '+prettyStomaType(s.type):'')+(s.code?' · '+s.code:'');
+}
 function rodStomaOptions(pat,selectedUid){
   const list=(typeof patientStomaList==='function')?patientStomaList(pat):[];
   const opts=['<option value="">— not tied to a stoma —</option>'];
   list.forEach(s=>{
-    const lbl='Stoma '+s.number+(s.type?' · '+prettyStomaType(s.type):'')+(s.present?'':' (reversed)');
+    const lbl=rodStomaText(s)+(s.present?'':' (reversed)');
     opts.push(`<option value="${htmlSafe(String(s.uid||''))}" ${String(selectedUid||'')===String(s.uid||'')?'selected':''}>${htmlSafe(lbl)}</option>`);
   });
   return opts.join('');
@@ -19735,12 +19740,12 @@ function rodStomaControlHTML(pat,selectedUid){
   const list=(typeof patientStomaList==='function')?patientStomaList(pat):[];
   if(list.length===1){
     const s=list[0];
-    const lbl='Stoma '+s.number+(s.type?' · '+prettyStomaType(s.type):'')+(s.present?'':' (reversed)');
+    const lbl=rodStomaText(s)+(s.present?'':' (reversed)');
     return `<input type="hidden" id="rod-stoma" value="${htmlSafe(String(s.uid||''))}" data-requires-choice="0"/><span class="cmp-auto-stoma">${htmlSafe(lbl)} selected automatically</span>`;
   }
   if(list.length>1){
     const options=['<option value="">— choose a stoma —</option>'].concat(list.map(s=>{
-      const lbl='Stoma '+s.number+(s.type?' · '+prettyStomaType(s.type):'')+(s.present?'':' (reversed)');
+      const lbl=rodStomaText(s)+(s.present?'':' (reversed)');
       return `<option value="${htmlSafe(String(s.uid||''))}" ${String(selectedUid||'')===String(s.uid||'')?'selected':''}>${htmlSafe(lbl)}</option>`;
     })).join('');
     return `<select id="rod-stoma" data-requires-choice="1" title="Which stoma is this rod on?">${options}</select>`;
@@ -19751,7 +19756,7 @@ function rodStomaLabel(pat,uid){
   if(!uid)return '';
   const list=(typeof patientStomaList==='function')?patientStomaList(pat):[];
   const s=list.find(x=>String(x.uid||'')===String(uid));
-  return s?('Stoma '+s.number+(s.type?' · '+prettyStomaType(s.type):'')):'';
+  return s?rodStomaText(s):'';
 }
 // The Overview card summary: open complications first, each with its latest
 // movement, then a muted count of resolved ones.
@@ -19972,7 +19977,7 @@ function rodSectionInnerHTML(pat,rod,rodRemoved,rodStoma){
   return rodRemoved
     ? `<div class="cmp-rod-row"><span style="color:#0a5e33;font-weight:800;">✓ Rod removed on ${htmlSafe(fmtShortDate(rodRemoved))}${tied?' · '+htmlSafe(tied):''}</span>
         <button type="button" class="ncb-btn" style="background:#f1f5f9;color:#334155;" onclick="undoRodRemoved('${patientId}')">Undo</button></div>
-       <div class="cmp-rod-hint">Recorded as removed, so it no longer appears in the reminders.</div>`
+       <div class="cmp-rod-hint">Recorded as removed, so it no longer appears in the reminders.</div>${rodNewRodFormHTML(pat,rodRemoved,rodStoma)}`
     : `<div class="cmp-rod-hint"><strong>Rod present: ${rod?'Yes':'No'}</strong>. Set its planned removal date to record a rod; clear the date to record no rod.</div>
       <div class="cmp-rod-row" style="flex-wrap:wrap;gap:6px;">
         <input type="date" id="rod-date" value="${htmlSafe(rod)}"/>
@@ -19982,6 +19987,19 @@ function rodSectionInnerHTML(pat,rod,rodRemoved,rodStoma){
         ${rod?`<button type="button" class="ncb-btn" style="background:#fdecea;color:#c0392b;" onclick="clearRodRemovalDate('${patientId}')">No rod</button>`:''}
       </div>
       <div class="cmp-rod-hint">Set the planned date and the stoma its rod belongs to. When the rod is out, press <strong>✓ Rod removed</strong> — it records the removal and stops the reminder.</div>`;
+}
+/* After a rod is out, a newer stoma (e.g. a new loop ileostomy) can have a rod of
+   its own: record it here. Saving starts the new rod and its reminder. */
+function rodNewRodFormHTML(pat,rodRemoved,rodStoma){
+  const cand=rodNewStomaCandidates(pat,rodRemoved,rodStoma);
+  if(!cand.length)return '';
+  return `<div class="cmp-rod-new" style="margin-top:10px;padding:10px;border:1px dashed #94a3b8;border-radius:8px;">
+      <div class="cmp-rod-hint"><strong>＋ New rod</strong> — for a newer stoma (${htmlSafe(rodStomaText(cand[0]))}). Set its planned removal date.</div>
+      <div class="cmp-rod-row" style="flex-wrap:wrap;gap:6px;">
+        <input type="date" id="rod-date" value=""/>
+        ${rodStomaControlHTML(pat,cand[0].uid)}
+        <button type="button" class="pf-add-btn" onclick="saveRodRemovalDate('${pat.id}',{newRod:true})">Save new rod &amp; removal date</button>
+      </div></div>`;
 }
 function rodSectionHTML(pat,rod,rodRemoved,rodStoma){
   return `<div class="cmp-rod"><div class="cmp-rod-head">🩹 ROD removal</div>
@@ -20023,12 +20041,17 @@ async function onPickAddComplication(patientId,source){
 /* The planned ROD (stoma rod / bridge) removal date lives on the patient.
    Setting it records presence and raises a reminder; marking it removed keeps
    the actual removal date for the discharge letter and stops the reminder. */
-async function saveRodRemovalDate(patientId){
+async function saveRodRemovalDate(patientId,opts){
+  const newRod=!!(opts&&opts.newRod);
   const v=document.getElementById('rod-date')?.value||'';
+  if(newRod&&!v){alert('Set the planned removal date of the new rod.');return;}
   const stomaEl=document.getElementById('rod-stoma');
   const stoma=stomaEl?.value||'';
   if(v&&stomaEl?.dataset?.requiresChoice==='1'&&!stoma){alert('Choose which stoma the rod belongs to.');return;}
-  const{error,dropped}=await updatePatientTolerant(patientId,{rod_removal_date:v||null,rod_stoma_uid:stoma||null});
+  // A new rod replaces the removed one on the record (the earlier removal stays in the audit trail).
+  const payload={rod_removal_date:v||null,rod_stoma_uid:stoma||null};
+  if(newRod)payload.rod_removed_date=null;
+  const{error,dropped}=await updatePatientTolerant(patientId,payload);
   if(error){alert('Could not save the ROD removal date: '+(error.message||error));return;}
   if(dropped&&dropped.includes('rod_removal_date')){
     alert('The ROD removal date column is not in the database yet.\n\nRun sql/add-rod-removal-date.sql once in Supabase, then set it again.');return;}
@@ -25228,6 +25251,17 @@ function patientHasRodCapableStoma(p){
   let list=[];try{list=(typeof patientStomaList==='function')?patientStomaList(p)||[]:[];}catch(e){list=[];}
   return list.filter(s=>s.present!==false).some(s=>stomaTypeCanHaveRod(s.type));
 }
+/* Present rod-capable stomas that a NEW rod could belong to, once the recorded rod
+   has been removed: any such stoma other than the rod's own one, or — for an older
+   rod saved without its stoma — one formed after that rod came out. Newest first. */
+function rodNewStomaCandidates(p,removed,rodUid){
+  if(!removed)return [];
+  let list=[];try{list=(typeof patientStomaList==='function')?patientStomaList(p)||[]:[];}catch(e){list=[];}
+  return list.filter(s=>s.present!==false&&stomaTypeCanHaveRod(s.type)&&(rodUid
+      ? String(s.uid||'')!==String(rodUid)
+      : String(s.formed_date||'').slice(0,10)>String(removed).slice(0,10)))
+    .sort((a,b)=>String(b.formed_date||'').localeCompare(String(a.formed_date||'')));
+}
 /* Should the Handover still OFFER a rod for this patient? Only while a rod-capable
    stoma is present AND its rod has not been recorded yet. Once a rod is selected
    (a removal date set) or removed, it is no longer offered — including when a later
@@ -25237,7 +25271,9 @@ function patientRodApplies(p){
   if(!patientHasRodCapableStoma(p))return false;
   if(!(p.rod_removal_date||p.rod_removed_date))return true;      // capable, none recorded yet
   const rodUid=String(p.rod_stoma_uid||'');
-  if(!rodUid)return false;                                        // legacy single rod — treat as done
+  // A legacy rod (no stoma saved) is done, unless it was removed before a newer
+  // rod-capable stoma was formed — that new stoma can have its own rod.
+  if(!rodUid)return rodNewStomaCandidates(p,p.rod_removed_date,'').length>0;
   let list=[];try{list=(typeof patientStomaList==='function')?patientStomaList(p)||[]:[];}catch(e){list=[];}
   return list.filter(s=>s.present!==false)
              .some(s=>stomaTypeCanHaveRod(s.type)&&String(s.uid||'')!==rodUid);
@@ -25255,7 +25291,7 @@ function handoverRodPrintCarrier(p){
   return `<div class="hv-flangebox hv-flange-${m.cls} hv-rod-print hv-rodchip" data-rodprint="rod due ${htmlSafe(fmtShortDate(due))}"
     onclick="openComplicationPicker('${p.id}','Handover')" title="Rod present — planned removal ${htmlSafe(fmtShortDate(due))}. Tap to edit or record removal.">
     <span class="hv-flange-cap">🔩 Rod due</span>
-    <span class="hv-flange-note">${htmlSafe(fmtShortDate(due))} · ${htmlSafe(m.note)}</span>
+    <span class="hv-flange-note">${htmlSafe(fmtShortDate(due))} · ${htmlSafe(m.note)}</span>${(()=>{let c='';try{const st=(patientStomaList(p)||[]).find(x=>String(x.uid||'')===String(p.rod_stoma_uid||''));c=st&&st.code||'';}catch(e){}return c?`<span class="hv-flange-note" style="opacity:.8;">${htmlSafe(c)}</span>`:'';})()}
   </div>`;
 }
 function handoverComplicationLine(p){

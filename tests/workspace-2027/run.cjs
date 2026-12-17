@@ -1210,6 +1210,32 @@ function startServer(){
     await ctx.close();
   });
 
+  await test('ROD: after the old rod is removed, a new rod can be recorded for a newer loop stoma',async()=>{
+    const {page,ctx}=await newPage({user:OTHER});
+    const plus=n=>{const d=new Date(TODAY+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10);};
+    await ctx.addInitScript(([formed,removed])=>{
+      window.__DB.patients.push({id:'rod1',first_name:'Test',surname:'Rodder',id_card:'7000003M',stoma_type:'End Colostomy',surgery_date:'2026-06-01',followup_status:'active',
+        rod_removal_date:'2026-09-20',rod_removed_date:removed,
+        extra_stomas:JSON.stringify([{uid:'n1',type:'Loop Ileostomy',location:'LIF',formed_date:formed}])});
+    },[plus(-2),'2026-09-24']);
+    page.on('dialog',d=>d.accept());
+    await page.goto(CURRENT+'?stay=1#tab=handover');
+    await until(()=>page.evaluate(()=>typeof openComplicationPicker==='function'&&typeof fetchPatientById==='function'),15000,'app ready');
+    eq(await page.evaluate(()=>fetchPatientById('rod1').then(r=>patientRodApplies(r.data))),true,'a rod is offered again for the new loop ileostomy');
+    await page.evaluate(()=>openComplicationPicker('rod1','test'));
+    await page.waitForSelector('.cmp-rod-new #rod-date',{timeout:10000});
+    assert(/Rod removed on/.test(await page.evaluate(()=>document.getElementById('cmp-rod-body').innerText)),'old removal still shown');
+    await page.fill('.cmp-rod-new #rod-date',plus(5));
+    await page.click('.cmp-rod-new .pf-add-btn');
+    await until(()=>page.evaluate(()=>{const p=window.__DB.patients.find(x=>x.id==='rod1');return !p.rod_removed_date&&!!p.rod_removal_date;}),10000,'new rod saved');
+    const p=await page.evaluate(()=>{const p=window.__DB.patients.find(x=>x.id==='rod1');return [p.rod_removal_date,p.rod_removed_date||null,p.rod_stoma_uid];});
+    eq(p,[plus(5),null,'n1'],'new rod: due date, not removed, tied to the new stoma');
+    await until(()=>page.evaluate(()=>!document.querySelector('.cmp-rod-new')),10000,'ROD box repainted');
+    eq(await page.evaluate(()=>/Rod present: Yes/.test(document.getElementById('cmp-rod-body').innerText)),true,'ROD box now shows the new rod');
+    assert(/STO-7000003M-\d{8}-I/.test(await page.evaluate(()=>document.getElementById('cmp-rod-body').innerText)),'rod named by its stoma code');
+    await ctx.close();
+  });
+
   await test('An inpatient booked for siting is flagged on the Handover and in the bell (two-session siting)',async()=>{
     const {page,ctx}=await newPage({user:OTHER});
     const plus=n=>{const d=new Date(TODAY+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10);};
