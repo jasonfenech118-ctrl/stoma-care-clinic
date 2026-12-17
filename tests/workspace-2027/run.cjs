@@ -1215,6 +1215,7 @@ function startServer(){
     const plus=n=>{const d=new Date(TODAY+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10);};
     await ctx.addInitScript(([formed,removed])=>{
       window.__DB.patients.push({id:'rod1',first_name:'Test',surname:'Rodder',id_card:'7000003M',stoma_type:'End Colostomy',surgery_date:'2026-06-01',followup_status:'active',
+        is_inpatient:true,inpatient_ward:'SW4',inpatient_bed:'10',inpatient_since:formed,
         rod_removal_date:'2026-09-20',rod_removed_date:removed,
         extra_stomas:JSON.stringify([{uid:'n1',type:'Loop Ileostomy',location:'LIF',formed_date:formed}])});
     },[plus(-2),'2026-09-24']);
@@ -1222,6 +1223,8 @@ function startServer(){
     await page.goto(CURRENT+'?stay=1#tab=handover');
     await until(()=>page.evaluate(()=>typeof openComplicationPicker==='function'&&typeof fetchPatientById==='function'),15000,'app ready');
     eq(await page.evaluate(()=>fetchPatientById('rod1').then(r=>patientRodApplies(r.data))),true,'a rod is offered again for the new loop ileostomy');
+    await until(()=>page.evaluate(()=>!!document.querySelector('#hv-table tr[data-pid="rod1"]')),15000,'handover row');
+    eq(await page.evaluate(()=>!!document.querySelector('#hv-table tr[data-pid="rod1"] .hv-rod-ask')),true,'Handover prompts for the new rod');
     await page.evaluate(()=>openComplicationPicker('rod1','test'));
     await page.waitForSelector('.cmp-rod-new #rod-date',{timeout:10000});
     assert(/Rod removed on/.test(await page.evaluate(()=>document.getElementById('cmp-rod-body').innerText)),'old removal still shown');
@@ -1233,6 +1236,9 @@ function startServer(){
     await until(()=>page.evaluate(()=>!document.querySelector('.cmp-rod-new')),10000,'ROD box repainted');
     eq(await page.evaluate(()=>/Rod present: Yes/.test(document.getElementById('cmp-rod-body').innerText)),true,'ROD box now shows the new rod');
     assert(/STO-7000003M-\d{8}-I/.test(await page.evaluate(()=>document.getElementById('cmp-rod-body').innerText)),'rod named by its stoma code');
+    await until(()=>page.evaluate(()=>!!document.querySelector('#hv-table tr[data-pid="rod1"] .hv-rod-print')),10000,'Rod due chip on the Handover');
+    eq(await page.evaluate(()=>!!document.querySelector('#hv-table tr[data-pid="rod1"] .hv-rod-ask')),false,'prompt gone once the rod is recorded');
+    assert(/STO-7000003M/.test(await page.evaluate(()=>document.querySelector('#hv-table tr[data-pid="rod1"] .hv-rod-print').innerText)),'chip shows the stoma code');
     await ctx.close();
   });
 

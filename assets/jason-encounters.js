@@ -219,7 +219,10 @@
       const ap=row?.appliances||[],ac=row?.accessories||[],{system,baseplate:flange,pouch}=setupFields(ap);
       const own=comps.filter(c=>c.stoma_uid===s.uid||c.stoma===legacy?.slot||c.stoma===String(legacy?.number)||(!c.stoma&&all.length===1));
       const loops=all.filter(x=>rodCapable(x.typeLabel||x.type));
-      const rodOwn=rodCapable(s.typeLabel||s.type)&&(p.rod_stoma_uid===s.uid||(!p.rod_stoma_uid&&(all.length===1||(loops.length===1&&loops[0].uid===s.uid))));
+      // An older rod saved without its stoma, removed before this stoma was formed,
+      // belonged to an earlier stoma — this (newer) stoma starts with no rod.
+      const oldRod=!p.rod_stoma_uid&&p.rod_removed_date&&s.formed&&String(p.rod_removed_date).slice(0,10)<String(s.formed).slice(0,10);
+      const rodOwn=rodCapable(s.typeLabel||s.type)&&!oldRod&&(p.rod_stoma_uid===s.uid||(!p.rod_stoma_uid&&(all.length===1||(loops.length===1&&loops[0].uid===s.uid))));
       return {uid:s.uid,number,type:s.typeLabel||s.type||'Stoma',short:s.shortLabel||s.short||'',legacy_ref:legacy?.slot||String(legacy?.number||''),
         colour:'',output:[],notes:'',system,baseplate:flange,pouch,appliances:copy(ap),accessories:copy(ac),flange_due:row?.flange_due||'',
         complications:own.map(c=>({id:c.id,text:c.text,status:c.status})),

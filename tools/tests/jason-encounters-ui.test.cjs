@@ -415,3 +415,20 @@ test('teaching and discharge have separate pages, preserve unsaved inputs on ret
  click(w,'add-teaching');assert.equal(w.document.querySelector('[data-kind="teach"][data-field="note"]').value,'Teaching with family');assert.equal(w.document.querySelector('[data-kind="teach-item"]').checked,true);await w.JasonEncounters.save();
  assert.equal(w.fixture.calls[0].args.p_snapshot.discharge_plan.comments,'Supply ready');assert.equal(w.fixture.calls[0].args.p_snapshot.teaching_plan.note,'Teaching with family');click(w,'add-discharge');assert.equal(w.document.querySelector('[data-kind="discharge"][data-field="home_supply"]').value,'Yes');assert.equal(w.document.querySelector('[data-kind="discharge"][data-field="home_supply"]').disabled,true);click(w,'plan-back');assert.equal(w.JasonEncounters.state.mode,'form');
 });
+
+test('an older rod (no stoma saved) removed before a new loop stoma was formed is not that stoma’s rod',async t=>{
+  for(const [formed,expectRemoved] of [['2026-12-15',false],['2026-06-01',true]]){
+    const w=setup(t);const q=x=>w.document.querySelector(x);
+    Object.assign(w.fixture.patient,{rod_stoma_uid:null,rod_removal_date:'2026-09-20',rod_removed_date:'2026-09-24'});
+    const one=[{uid:'stoma-one',code:'S1',type:'Loop ileostomy',typeLabel:'Loop ileostomy',shortLabel:'Ileo',origin:'new',formed}];
+    w.stomaTimeline=()=>JSON.parse(JSON.stringify(one));w.stomasPresentOn=()=>JSON.parse(JSON.stringify(one));
+    await w.JasonEncounters.open(w.fixture.patient.id);
+    const s=w.JasonEncounters.state.draft.stomas.find(x=>x.uid==='stoma-one');
+    assert.equal(s.rod.status,expectRemoved?'Removed':'Not recorded',formed);
+    assert.equal(q('[data-kind="rod"][data-field="present"][data-uid="stoma-one"]').checked,false);
+    if(!expectRemoved){
+      change(w,'[data-kind="rod"][data-field="present"][data-uid="stoma-one"]',true);
+      assert.ok(q('[data-kind="rod"][data-field="due"][data-uid="stoma-one"]'),'planned removal date offered for the new rod');
+    }
+  }
+});
