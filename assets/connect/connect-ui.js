@@ -1,0 +1,444 @@
+/* Stoma Care Connect — prototype interface (Phase 1).
+   Opens only for Jason's verified account (server-checked user id, never the
+   displayed name). Runs on fictional records held in this browser; it never
+   reads or writes the Stoma Roster tables. */
+(()=>{
+  'use strict';
+  const C=window.ConnectCore,D=window.ConnectData,RV=window.RosterVersion;
+  const CONFIG={url:'https://gkixdimdmechujeqzfkl.supabase.co',key:'sb_publishable_o3y-iFcJ80dKRfrHA3mHuw_XI2qqjvS'};
+  const $=id=>document.getElementById(id);
+  const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const now=()=>Date.now();
+  const fmt=ms=>ms?new Date(ms).toLocaleString('en-GB',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}):'—';
+  const fmtDay=d=>d?new Date(d).toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'}):'—';
+  const localInput=ms=>{const d=new Date(ms-new Date(ms).getTimezoneOffset()*60000);return d.toISOString().slice(0,16);};
+  const fromInput=v=>v?new Date(v).getTime():null;
+  let SB=null,account=null,KEY='',S=null,USERS=[],me=null,view={name:'dash'},filters={},compareSel=[];
+
+  /* ── access ─────────────────────────────────────────────────────────── */
+  function gate(title,text,link){
+    $('cx-app').hidden=true;const g=$('cx-gate');g.hidden=false;
+    g.innerHTML='<h1 tabindex="-1">'+esc(title)+'</h1><p>'+esc(text)+'</p>'+(link?'<p><a class="cx-btn cx-btn-primary" href="../index.html?stay=1">'+esc(link)+'</a></p>':'');
+  }
+  function lock(reason){
+    S=null;account=null;$('cx-main').innerHTML='';$('cx-nav').innerHTML='';document.title='Stoma Roster';
+    try{$('cx-dialog').open&&$('cx-dialog').close();}catch(e){}
+    if(reason==='not-authorised'){gate('Stoma Roster','Returning to Stoma Roster…','Continue');setTimeout(()=>location.replace('../index.html?stay=1'),1500);}
+    else if(reason==='unavailable')gate('Cannot load','The page could not load what it needs. Check the connection and reload.');
+    else gate('You are signed out','Sign in to the Stoma Care Clinic to continue.','Go to the Stoma Roster sign-in');
+  }
+  async function boot(){
+    if(!window.supabase||!C||!D||!RV)return lock('unavailable');
+    SB=supabase.createClient(CONFIG.url,CONFIG.key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});
+    let u;
+    try{
+      const {data}=await SB.auth.getSession();if(!data||!data.session)return lock('signed-out');
+      const r=await SB.auth.getUser();if(r.error||!r.data||!r.data.user)return lock('signed-out');
+      u=r.data.user;
+    }catch(e){return lock('unavailable');}
+    if(!RV.isOwner(u))return lock('not-authorised');
+    start(u);
+    SB.auth.onAuthStateChange((ev,s)=>{
+      if(ev==='INITIAL_SESSION')return;
+      if(ev==='SIGNED_OUT'||!s||!s.user)return lock('signed-out');
+      if(!RV.isOwner(s.user))return lock('not-authorised');
+    });
+  }
+
+  /* ── demo state (fictional, this browser only) ──────────────────────── */
+  function load(){
+    try{const raw=localStorage.getItem(KEY);if(raw){const v=JSON.parse(raw);if(v&&v.state&&v.users)return v;}}catch(e){}
+    return D.build(now());
+  }
+  function save(){
+    const data={users:USERS,services:D.SERVICES,state:S,me:me&&me.id};
+    try{localStorage.setItem(KEY,JSON.stringify(data));return;}catch(e){}
+    // Browser storage full: keep the records, drop uploaded pictures (demo images stay).
+    try{
+      const lite=JSON.parse(JSON.stringify(data));
+      lite.state.episodes.forEach(ep=>ep.photos.forEach(p=>{if(!/^data:image\/svg/.test(p.src))p.src='';}));
+      localStorage.setItem(KEY,JSON.stringify(lite));say('Saved — uploaded pictures are kept for this visit only (browser storage is full).');
+    }catch(e){say('Could not save the demo data in this browser.');}
+  }
+  function start(u){
+    account=u;KEY='scc-proto-v1:'+u.id;
+    const d=load();S=d.state;USERS=d.users;me=USERS.find(x=>x.id===d.me)||USERS[1];
+    document.title='Stoma Care Connect · prototype';
+    $('cx-gate').hidden=true;$('cx-app').hidden=false;
+    $('cx-user').innerHTML=USERS.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.name)+' — '+esc(C.ROLES[x.role].label)+'</option>').join('');
+    $('cx-user').value=me.id;
+    $('cx-user').onchange=()=>{me=USERS.find(x=>x.id===$('cx-user').value);save();go('dash');say('Now viewing as '+me.name+'.');};
+    $('cx-reset').onclick=()=>{if(!confirm('Reset all demo records to the starting set?'))return;try{localStorage.removeItem(KEY);}catch(e){}const d=D.build(now());S=d.state;USERS=d.users;save();go('dash');say('Demo data reset.');};
+    $('cx-bell').onclick=showNotifications;
+    $('cx-main').addEventListener('click',onClick);
+    $('cx-main').addEventListener('submit',onSubmit);
+    $('cx-main').addEventListener('change',onChange);
+    go('dash');
+  }
+  const say=t=>{$('cx-status').textContent=t;const n=$('cx-toast')||document.body.appendChild(Object.assign(document.createElement('div'),{id:'cx-toast',className:'cx-toast'}));n.textContent=t;n.classList.add('on');clearTimeout(say.t);say.t=setTimeout(()=>n.classList.remove('on'),3500);};
+
+  /* ── small pieces ───────────────────────────────────────────────────── */
+  const canAct=()=>!!C.ROLES[me.role].canAct;
+  const patient=id=>S.patients.find(p=>p.id===id);
+  const pname=p=>p?esc(p.firstName+' '+p.surname)+' <span class="cx-id">'+esc(p.idCard)+'</span>':'';
+  const chip=s=>{const x=C.STATUSES[s];return '<span class="cx-st cx-st-'+x.tone+'" title="'+esc(x.meaning)+'"><span aria-hidden="true">'+x.icon+'</span> '+esc(x.label)+'</span>';};
+  const lvl=l=>'<span class="cx-lv cx-lv-'+l+'">'+esc(l.toUpperCase())+'</span>';
+  const opt=(obj,sel,blank)=>(blank!=null?'<option value="">'+esc(blank)+'</option>':'')+Object.entries(obj).map(([k,v])=>'<option value="'+esc(k)+'"'+(k===sel?' selected':'')+'>'+esc(typeof v==='string'?v:v.label)+'</option>').join('');
+  const visibleEps=f=>C.filterEpisodes(S,me,f||{});
+
+  function go(name,arg){view={name,arg};compareSel=[];render();try{$('cx-main').focus({preventScroll:true});window.scrollTo(0,0);}catch(e){}}
+  function nav(){
+    const items=[['dash','Dashboard'],['eps','Episodes'],['pts','Patients']];
+    if(canAct())items.push(['refer','＋ New referral']);
+    if(C.isStoma(me)||C.isAuditor(me))items.push(['audit','Audit']);
+    $('cx-nav').innerHTML=items.map(([k,l])=>'<button type="button" data-go="'+k+'"'+(view.name===k||(view.name==='ep'&&k==='eps')||(view.name==='pt'&&k==='pts')?' aria-current="page"':'')+'>'+esc(l)+'</button>').join('');
+    $('cx-nav').onclick=e=>{const b=e.target.closest('[data-go]');if(b)go(b.dataset.go);};
+    const n=C.notifications(S,me,now()).length;$('cx-bell-n').hidden=!n;$('cx-bell-n').textContent=n;
+  }
+  function render(){
+    if(!S)return;nav();
+    const v=view.name,m=$('cx-main');
+    m.innerHTML=v==='eps'?episodesView():v==='ep'?episodeView(view.arg):v==='pts'?patientsView():v==='pt'?patientView(view.arg):
+      v==='refer'?referView(view.arg):v==='audit'?auditView():dashView();
+  }
+
+  /* ── dashboard ──────────────────────────────────────────────────────── */
+  function dashView(){
+    const d=C.dashboard(S,me,now()),n=C.notifications(S,me,now());
+    const tiles=[['newReferrals','New referrals',{status:'submitted'}],['active','Active episodes',{}],['awaitingSpecialist','Awaiting specialist review',{}],
+      ['awaitingCommCare','Awaiting CommCare information',{status:'awaiting_info'}],['adviceAwaiting','Advice awaiting implementation',{status:'advice_issued'}],
+      ['monitoring','Monitoring',{status:'monitoring'}],['overdue','Overdue',{}],['escalated','Escalated',{status:'escalated'}],['reopened','Reopened',{status:'reopened'}],
+      ['resolved','Resolved',{status:'resolved'}],['carePlanAcks','Care plans not acknowledged',null],['drafts','Drafts',{status:'draft'}]];
+    return '<h1>Dashboard <small>'+esc(C.ROLES[me.role].label)+(me.service?' · '+esc(me.service):'')+'</small></h1>'+
+      '<div class="cx-tiles">'+tiles.map(([k,l,f])=>'<button type="button" class="cx-tile'+(d[k]&&/overdue|escalated/.test(k)?' is-alert':'')+'" data-tile="'+k+'"'+(f?' data-filter=\''+esc(JSON.stringify(f))+'\'':'')+'><strong>'+d[k]+'</strong><span>'+esc(l)+'</span></button>').join('')+'</div>'+
+      '<h2>Needs attention</h2>'+(n.length?'<ul class="cx-notes">'+n.map(noteHTML).join('')+'</ul>':'<p class="cx-muted">Nothing waiting.</p>');
+  }
+  const noteHTML=x=>'<li class="cx-note cx-tone-'+x.tone+'"><button type="button" '+(x.episodeId?'data-ep="'+esc(x.episodeId)+'"':'data-pt="'+esc(x.patientId)+'"')+'>'+
+    (x.ref?'<b>'+esc(x.ref)+'</b> · ':'')+esc(x.text)+'</button></li>';
+  function showNotifications(){
+    const n=C.notifications(S,me,now());
+    dialog('Notifications',n.length?'<ul class="cx-notes">'+n.map(noteHTML).join('')+'</ul>':'<p class="cx-muted">Nothing waiting.</p>',null);
+    $('cx-dialog').onclick=e=>{const b=e.target.closest('[data-ep],[data-pt]');if(!b)return;$('cx-dialog').close();b.dataset.ep?go('ep',b.dataset.ep):go('pt',b.dataset.pt);};
+  }
+
+  /* ── episodes ───────────────────────────────────────────────────────── */
+  function epCard(e){
+    const p=patient(e.patientId);
+    return '<li><button type="button" class="cx-ep" data-ep="'+esc(e.id)+'"><span class="cx-ep-top">'+chip(e.status)+lvl(e.level)+'<b>'+esc(e.ref)+'</b></span>'+
+      '<span class="cx-ep-mid">'+pname(p)+' · '+esc(C.CATEGORIES[e.category].label)+'</span>'+
+      '<span class="cx-ep-low">'+(e.nextAction?'Next: '+esc(e.nextAction)+' — '+esc(e.nextOwner):'Opened '+fmt(e.openedAt))+(e.reassessAt?' · Reassess '+fmt(e.reassessAt):'')+'</span></button></li>';
+  }
+  function episodesView(){
+    const f=filters,list=visibleEps(f);
+    return '<h1>Communication episodes</h1><form class="cx-filters" data-form="filters">'+
+      '<label>Status<select name="status">'+opt(C.STATUSES,f.status,'Any')+'</select></label>'+
+      '<label>Issue<select name="category">'+opt(C.CATEGORIES,f.category,'Any')+'</select></label>'+
+      '<label>Priority<select name="priority">'+opt({urgent:'Urgent',soon:'Soon',routine:'Routine'},f.priority,'Any')+'</select></label>'+
+      '<label>Nurse<input name="nurse" value="'+esc(f.nurse||'')+'"></label>'+
+      '<label>ID card / ref<input name="text" value="'+esc(f.text||'')+'"></label>'+
+      '<button class="cx-btn">Filter</button> <button type="button" class="cx-link" data-act="clear-filters">Clear</button></form>'+
+      '<p class="cx-muted">'+list.length+' episode'+(list.length===1?'':'s')+'</p><ul class="cx-eps">'+list.map(epCard).join('')+'</ul>';
+  }
+  function episodeView(id){
+    const raw=S.episodes.find(e=>e.id===id),ep=raw&&C.episodeView(me,raw,S);
+    if(!ep)return '<p>This episode is not available to you.</p><button class="cx-btn" data-go2="eps">Back</button>';
+    const p=patient(ep.patientId),cat=C.CATEGORIES[ep.category],t=C.allowedTransitions(me,raw),nowMs=now();
+    const ins=ep.events.map((e,i)=>[e,i]).filter(([e])=>e.type==='instruction').pop();
+    const ackDone=ins&&ep.events.some((e,k)=>k>ins[1]&&e.type==='acknowledged');
+    let h='<p><button type="button" class="cx-link" data-go2="eps">← Episodes</button></p>'+
+      '<h1>'+esc(ep.ref)+' '+chip(ep.status)+' '+lvl(ep.level)+'</h1>'+
+      '<p class="cx-sub"><button type="button" class="cx-link" data-pt="'+esc(p.id)+'">'+pname(p)+'</button> · '+esc(cat.label)+'</p>';
+    if(ep.level==='red')h+='<div class="cx-alert cx-alert-red" role="alert"><strong>RED — urgent pathway.</strong> Follow the local urgent medical escalation now; do not wait for this platform, photographs or a reply. <em>Decision support proposed for governance approval.</em></div>';
+    if(C.photosOutdated(ep,nowMs))h+='<div class="cx-alert">Photographs are older than '+C.PHOTO_STALE_HOURS+' h — upload an updated assessment.</div>';
+    h+='<dl class="cx-facts">'+
+      fact('Opened',fmt(ep.openedAt)+' by '+esc(ep.openedByName))+fact('CommCare nurse',esc(ep.commcareOwner||'—'))+fact('Stoma Care nurse',esc(ep.stomaOwner||'Not allocated'))+
+      fact('Priority',esc(ep.priority))+fact('Response due',fmt(ep.dueBy))+fact('Next action',esc(ep.nextAction||'—')+(ep.nextOwner?' — '+esc(ep.nextOwner):''))+
+      fact('Reassess by',fmt(ep.reassessAt))+(ep.outcome?fact('Outcome',esc(ep.outcome)):'')+'</dl>';
+    if(t.length)h+='<section class="cx-card"><h2>Change status</h2><div class="cx-row">'+t.map(s=>'<button type="button" class="cx-btn" data-status="'+s+'">'+chip(s)+'</button>').join('')+'</div></section>';
+    if(raw.status==='draft'&&canAct())h+='<section class="cx-card"><h2>Draft</h2><p>Complete the referral, add the photographs, then the charge nurse submits it.</p><button type="button" class="cx-btn" data-go2="refer" data-arg="'+esc(ep.id)+'">Edit the referral</button></section>';
+    if(canAct()&&C.canSeePatient(me,p)){
+      const types=[['message','Message']];
+      if(C.isStoma(me))types.push(['instruction','Specialist instructions']);
+      if(C.isCommCare(me)){if(ins&&ackDone)types.push(['implemented','Intervention implemented']);if(raw.status==='awaiting_info')types.push(['info','Information requested']);}
+      if(ep.events.some(e=>e.type==='implemented'))types.push(['outcome','Clinical outcome']);
+      h+='<section class="cx-card"><h2>Add to the episode</h2>'+
+        (C.isCommCare(me)&&ins&&!ackDone?'<div class="cx-alert cx-alert-yellow">New specialist instructions are waiting. <button type="button" class="cx-btn cx-btn-primary" data-act="ack">Acknowledge receipt</button></div>':'')+
+        '<form data-form="entry" class="cx-form"><label>Entry<select name="type">'+types.map(([k,l])=>'<option value="'+k+'">'+l+'</option>').join('')+'</select></label>'+
+        (C.isStoma(me)?'<label>Who can see it<select name="channel"><option value="shared">Shared with CommCare</option><option value="internal">Internal — Stoma Care Team only</option></select></label>':'')+
+        '<label class="cx-wide">Text<textarea name="text" rows="3"></textarea></label>'+
+        (C.isStoma(me)?'<label class="cx-check cx-wide"><input type="checkbox" name="confirmShare"> I confirm this may be shared with CommCare (needed for instructions)</label>':'')+
+        '<p class="cx-err" hidden></p><button class="cx-btn cx-btn-primary">Add</button></form></section>';
+    }
+    // photographs
+    const byCat={};ep.photos.forEach(ph=>(byCat[ph.category]=byCat[ph.category]||[]).push(ph));
+    h+='<section class="cx-card"><h2>Photographs</h2>'+
+      (cat.photos.length?'<p class="cx-muted">Asked for: '+cat.photos.map(k=>esc(C.PHOTO_TYPES[k])).join(', ')+'.</p>':'')+
+      (Object.keys(byCat).length?Object.entries(byCat).map(([k,list])=>'<h3>'+esc(C.PHOTO_TYPES[k])+'</h3><div class="cx-photos">'+list.sort((a,b)=>a.takenAt-b.takenAt).map(ph=>
+        '<figure class="cx-photo'+(nowMs-ph.takenAt>C.PHOTO_STALE_HOURS*3600000&&ep.status!=='resolved'?' is-old':'')+'">'+(ph.src?'<img src="'+esc(ph.src)+'" alt="'+esc(C.PHOTO_TYPES[k])+'">':'<div class="cx-nopic">Picture not kept</div>')+
+        '<figcaption>'+fmt(ph.takenAt)+' · '+esc(ph.byName)+(ph.channel==='internal'?' · <b>internal</b>':'')+(ph.description?'<br>'+esc(ph.description):'')+
+        '<label class="cx-check"><input type="checkbox" data-compare="'+esc(ph.id)+'"> Compare</label></figcaption></figure>').join('')+'</div>').join('')+
+        '<button type="button" class="cx-btn" data-act="compare">Compare the two ticked</button>':'<p class="cx-muted">No photographs yet.</p>')+
+      (canAct()?'<form data-form="photo" class="cx-form"><p class="cx-warn cx-wide">Prototype: use test images only — never a real patient photograph.</p>'+
+        '<label>Picture<input type="file" name="file" accept="image/*"></label><label>Shows<select name="category">'+opt(C.PHOTO_TYPES,cat.photos[0]||'nobag')+'</select></label>'+
+        '<label>Taken<input type="datetime-local" name="takenAt" value="'+localInput(nowMs)+'" max="'+localInput(nowMs)+'"></label><label>Description<input name="description"></label>'+
+        (C.isStoma(me)?'<label>Who can see it<select name="channel"><option value="shared">Shared with CommCare</option><option value="internal">Internal</option></select></label><label class="cx-check"><input type="checkbox" name="confirmShare"> I confirm a shared picture may go to CommCare</label>':'')+
+        '<p class="cx-err" hidden></p><button class="cx-btn">Upload</button></form>':'')+'</section>';
+    // referral content
+    const ans=Object.entries(ep.answers||{}).filter(([,v])=>String(v).trim());
+    const flags=Object.keys(ep.flags||{}).filter(k=>ep.flags[k]).map(k=>C.RED_FLAGS[k]||C.AMBER_FLAGS[k]).filter(Boolean);
+    const exc=Object.entries(ep.checklist||{}).filter(([,v])=>v&&typeof v==='object');
+    h+='<section class="cx-card"><h2>Referral</h2>'+(flags.length?'<p><b>Flags:</b> '+flags.map(esc).join('; ')+'</p>':'')+
+      (ans.length?'<dl class="cx-facts">'+ans.map(([k,v])=>fact(C.FIELDS[k]||k,esc(v))).join('')+'</dl>':'<p class="cx-muted">No details recorded.</p>')+
+      (exc.length?'<p><b>Checklist exceptions:</b></p><ul>'+exc.map(([k,v])=>'<li>'+esc(C.CHECKLIST[k])+' — '+esc(v.exception)+'</li>').join('')+'</ul>':'')+'</section>';
+    // timeline
+    h+='<section class="cx-card"><h2>Timeline</h2><ol class="cx-timeline">'+ep.events.slice().sort((a,b)=>a.at-b.at).map(eventHTML).join('')+'</ol></section>';
+    return h;
+  }
+  const fact=(k,v)=>'<div><dt>'+esc(k)+'</dt><dd>'+v+'</dd></div>';
+  const EV_LABEL={opened:'Episode opened',urgent:'Urgent pathway',status:'Status changed',message:'Message',instruction:'Specialist instructions',
+    acknowledged:'Acknowledged',implemented:'Intervention implemented',outcome:'Clinical outcome',info:'Information provided',photo:'Photograph'};
+  function eventHTML(e){
+    return '<li class="cx-ev cx-ev-'+e.type+(e.channel==='internal'?' is-internal':'')+'"><div class="cx-ev-h"><b>'+esc(EV_LABEL[e.type]||e.type)+'</b>'+
+      (e.channel==='internal'?' <span class="cx-int">Internal</span>':'')+'<span>'+fmt(e.at)+' · '+esc(e.byName)+'</span></div>'+
+      (e.type==='status'?'<p>'+chip(e.from)+' → '+chip(e.to)+'</p><p><b>Reason:</b> '+esc(e.reason)+(e.nextAction?'<br><b>Next:</b> '+esc(e.nextAction)+' — '+esc(e.nextOwner):'')+(e.reassessAt?'<br><b>Reassess by:</b> '+fmt(e.reassessAt):'')+'</p>':
+        (e.text?'<p>'+esc(e.text)+'</p>':''))+'</li>';
+  }
+
+  /* ── patients ───────────────────────────────────────────────────────── */
+  function patientsView(){
+    const q=filters.idq||'';
+    const res=q?C.searchById(me,S,q):S.patients.map(p=>C.patientView(me,p)).filter(Boolean);
+    return '<h1>Patients</h1><form data-form="idsearch" class="cx-filters"><label>ID card number<input name="idq" value="'+esc(q)+'" autocomplete="off" inputmode="text"></label><button class="cx-btn">Search</button>'+
+      (q?' <button type="button" class="cx-link" data-act="clear-id">Show all</button>':'')+'</form>'+
+      (C.isCommCare(me)?'<p class="cx-muted">You see only patients referred to CommCare '+esc(me.service)+'.</p>':'')+
+      (res.length?'<ul class="cx-eps">'+res.map(p=>'<li><button type="button" class="cx-ep" data-pt="'+esc(p.id)+'"><span class="cx-ep-mid">'+pname(p)+'</span><span class="cx-ep-low">'+
+        (p.referral?'Referred to CommCare '+esc(p.service)+(p.referral.ackAt?' · acknowledged':' · <b>not yet acknowledged</b>'):'Not referred to CommCare')+'</span></button></li>').join('')+'</ul>':'<p class="cx-muted">No patient found.</p>');
+  }
+  function patientView(id){
+    const raw=patient(id),p=C.patientView(me,raw);
+    if(!p)return '<p>This patient is not available to you.</p><button class="cx-btn" data-go2="pts">Back</button>';
+    const cp=C.currentPlan(p),ind=(p.independence||[]).slice(-1)[0];
+    let h='<p><button type="button" class="cx-link" data-go2="pts">← Patients</button></p><h1>'+pname(p)+'</h1>'+
+      '<dl class="cx-facts">'+fact('Date of birth',fmtDay(p.dob))+fact('CommCare service',esc(p.service||'—'))+
+      fact('Stoma',(p.stomas||[]).map(s=>esc(s.type)+' <span class="cx-id">'+esc(s.code)+'</span>').join('<br>'))+
+      fact('Appliances',(p.appliances||[]).map(a=>esc(a.name)+' <span class="cx-id">'+esc(a.code)+'</span>').join('<br>')||'—')+
+      fact('Precautions',esc(p.precautions||(p.referral&&p.referral.precautions)||'—'))+'</dl>';
+    if(C.isStoma(me)||C.isAuditor(me))h+='<section class="cx-card cx-internal"><h2>Internal — Stoma Care Team only</h2><p>'+esc(raw.internalNotes||'—')+'</p></section>';
+    // referral
+    h+='<section class="cx-card"><h2>CommCare referral</h2>';
+    if(p.referral){
+      h+='<p>Referred by '+esc(p.referral.issuedByName)+' on '+fmt(p.referral.issuedAt)+' to <b>CommCare '+esc(p.service)+'</b>.<br>Independence: '+esc(p.referral.independenceSummary)+'</p>'+
+        (p.referral.ackAt?'<p class="cx-ok">✓ Acknowledged by '+esc(p.referral.ackByName)+' on '+fmt(p.referral.ackAt)+'</p>':
+          '<p class="cx-warn">Not yet acknowledged by CommCare.</p>'+(C.isCommCare(me)?'<button type="button" class="cx-btn cx-btn-primary" data-act="ack-ref" data-id="'+esc(p.id)+'">Acknowledge receipt</button>':''));
+    }else if(C.isStoma(me)){
+      h+='<form data-form="refer-cc" class="cx-form" data-id="'+esc(p.id)+'"><label>CommCare service<select name="service">'+D.SERVICES.map(s=>'<option>'+esc(s)+'</option>').join('')+'</select></label>'+
+        '<label class="cx-wide">Level of independence<input name="independence"></label><label class="cx-wide">Precautions<input name="precautions"></label>'+
+        '<p class="cx-muted cx-wide">Shares the community profile, the approved discharge letter, the current care plan and the appliances with their codes.</p>'+
+        '<p class="cx-err" hidden></p><button class="cx-btn cx-btn-primary">Refer to CommCare</button></form>';
+    }else h+='<p class="cx-muted">Not referred.</p>';
+    h+='</section>';
+    if(p.dischargeLetter)h+='<section class="cx-card"><h2>Discharge letter</h2><p>'+esc(p.dischargeLetter.text||'')+'</p></section>';
+    // care plans
+    h+='<section class="cx-card"><h2>Care plan</h2>';
+    if(cp){
+      h+='<p><b>V'+cp.version+'</b> — '+esc(cp.summary)+' · '+fmt(cp.at)+' · '+esc(cp.byName)+'</p>'+planHTML(cp)+
+        '<p>'+(cp.acks.length?'Acknowledged by '+cp.acks.map(a=>esc(a.byName)+' ('+fmt(a.at)+')').join(', '):'<span class="cx-warn">Not yet acknowledged by CommCare.</span>')+'</p>'+
+        (C.isCommCare(me)&&!cp.acks.some(a=>a.by===me.id)?'<button type="button" class="cx-btn cx-btn-primary" data-act="ack-plan" data-id="'+esc(p.id)+'" data-v="'+cp.version+'">Acknowledge V'+cp.version+'</button> ':'')+
+        (p.carePlans.length>1?'<button type="button" class="cx-btn" data-act="plan-diff" data-id="'+esc(p.id)+'">Compare with V'+(cp.version-1)+'</button> ':'')+
+        '<details><summary>All versions ('+p.carePlans.length+')</summary><ul>'+p.carePlans.slice().reverse().map(v=>'<li>V'+v.version+' — '+esc(v.summary)+' · '+fmt(v.at)+' · '+esc(v.byName)+'</li>').join('')+'</ul></details>';
+    }else h+='<p class="cx-muted">No care plan yet.</p>';
+    if(C.isStoma(me)){
+      const sec=cp?cp.sections:{appliance:'',skin:'',changes:'',accessories:'',review:''};
+      h+='<details class="cx-issue"><summary>Issue a new version</summary><form data-form="plan" class="cx-form" data-id="'+esc(p.id)+'">'+
+        Object.keys(sec).map(k=>'<label class="cx-wide">'+esc(k[0].toUpperCase()+k.slice(1))+'<textarea name="sec-'+esc(k)+'" rows="2">'+esc(sec[k])+'</textarea></label>').join('')+
+        '<label class="cx-wide">What changed (shown to CommCare)<input name="summary"></label><p class="cx-err" hidden></p><button class="cx-btn cx-btn-primary">Issue V'+((p.carePlans||[]).length+1)+'</button></form></details>';
+    }
+    h+='</section>';
+    // independence
+    h+='<section class="cx-card"><h2>Independence</h2>'+(ind?'<p>'+fmt(ind.at)+' · '+esc(ind.byName)+' · score '+C.independenceScore(ind)+'%</p><table class="cx-table"><tbody>'+
+      Object.entries(C.IND_TASKS).map(([k,l])=>'<tr><th>'+esc(l)+'</th><td>'+esc(C.IND_LEVELS[ind.scores[k]])+'</td></tr>').join('')+'</tbody></table>'+(ind.barriers?'<p>Barriers: '+esc(ind.barriers)+'</p>':''):'<p class="cx-muted">Not assessed.</p>')+
+      '<p class="cx-muted">The score is the share of assessed tasks done independently (3) / with supervision (2) / with assistance (1); it is descriptive, not a validated scale.</p>'+
+      (canAct()?'<details><summary>Record an assessment</summary><form data-form="ind" class="cx-form" data-id="'+esc(p.id)+'">'+
+        Object.entries(C.IND_TASKS).map(([k,l])=>'<label>'+esc(l)+'<select name="'+k+'">'+opt(C.IND_LEVELS,ind&&ind.scores[k],'Choose…')+'</select></label>').join('')+
+        '<label class="cx-wide">Barriers (dexterity, vision, cognition, carer…)<input name="barriers"></label><p class="cx-err" hidden></p><button class="cx-btn">Save assessment</button></form></details>':'')+'</section>';
+    // episodes
+    const eps=visibleEps({}).filter(e=>e.patientId===p.id);
+    h+='<section class="cx-card"><h2>Episodes</h2>'+(eps.length?'<ul class="cx-eps">'+eps.map(epCard).join('')+'</ul>':'<p class="cx-muted">None.</p>')+
+      (canAct()&&p.referral?'<button type="button" class="cx-btn" data-go2="refer" data-pid="'+esc(p.id)+'">＋ New referral for this patient</button>':'')+'</section>';
+    return h;
+  }
+  const planHTML=cp=>'<dl class="cx-facts">'+Object.entries(cp.sections).map(([k,v])=>fact(k[0].toUpperCase()+k.slice(1),esc(v).replace(/\n/g,'<br>'))).join('')+'</dl>';
+
+  /* ── referral form ──────────────────────────────────────────────────── */
+  let draft=null;
+  function referView(arg){
+    const editing=arg&&S.episodes.find(e=>e.id===arg&&e.status==='draft');
+    if(!draft||draft.for!==(arg||'new'))draft=editing?{for:arg,patientId:editing.patientId,category:editing.category,answers:{...editing.answers},flags:{...editing.flags},checklist:JSON.parse(JSON.stringify(editing.checklist||{}))}:
+      {for:'new',patientId:view.pid||'',category:'',answers:{},flags:{},checklist:{}};
+    const pts=S.patients.filter(p=>p.referral&&C.canSeePatient(me,p));
+    const cat=C.CATEGORIES[draft.category],level=C.escalationLevel(draft.flags);
+    const missing=draft.category?C.missingFields(draft.category,draft.answers,level):[];
+    let h='<h1>'+(editing?'Edit referral '+esc(editing.ref):'New referral')+'</h1><form data-form="refer" class="cx-form cx-refer">'+
+      '<label>Patient<select name="patientId"'+(editing?' disabled':'')+'><option value="">Choose…</option>'+pts.map(p=>'<option value="'+esc(p.id)+'"'+(p.id===draft.patientId?' selected':'')+'>'+esc(p.firstName+' '+p.surname+' · '+p.idCard)+'</option>').join('')+'</select></label>'+
+      '<label>Clinical issue<select name="category">'+opt(C.CATEGORIES,draft.category,'Choose…')+'</select></label>'+
+      '<fieldset class="cx-wide cx-flags"><legend>Red flags — urgent</legend>'+Object.entries(C.RED_FLAGS).map(([k,l])=>'<label class="cx-check"><input type="checkbox" name="flag-'+k+'"'+(draft.flags[k]?' checked':'')+'> '+esc(l)+'</label>').join('')+'</fieldset>'+
+      '<fieldset class="cx-wide cx-flags"><legend>Amber</legend>'+Object.entries(C.AMBER_FLAGS).map(([k,l])=>'<label class="cx-check"><input type="checkbox" name="flag-'+k+'"'+(draft.flags[k]?' checked':'')+'> '+esc(l)+'</label>').join('')+'</fieldset>'+
+      '<p class="cx-wide">Proposed level: '+lvl(level)+' '+esc(C.LEVELS[level].label)+' <span class="cx-muted">(decision support — subject to governance approval)</span></p>'+
+      (level==='red'?'<div class="cx-alert cx-alert-red cx-wide" role="alert"><strong>Urgent:</strong> start the local urgent medical escalation now. Saving raises the episode as Escalated straight away — no other field is required.</div>':'');
+    if(cat){
+      h+='<fieldset class="cx-wide"><legend>'+esc(cat.label)+' — details</legend><div class="cx-grid">'+cat.fields.map(k=>
+        '<label>'+esc(C.FIELDS[k])+(/ask|tried|triedOutcome|observations|symptoms|skin|appearance/.test(k)?'<textarea name="ans-'+k+'" rows="2">'+esc(draft.answers[k]||'')+'</textarea>':'<input name="ans-'+k+'" value="'+esc(draft.answers[k]||'')+'">')+'</label>').join('')+'</div>'+
+        (cat.photos.length?'<p class="cx-muted">Photographs needed before submitting: '+cat.photos.map(k=>esc(C.PHOTO_TYPES[k])).join(', ')+'. Add them on the episode page after saving.</p>':'')+'</fieldset>'+
+        '<fieldset class="cx-wide"><legend>Pre-referral checklist</legend>'+Object.entries(C.CHECKLIST).map(([k,l])=>{const v=draft.checklist[k];
+          return '<div class="cx-checkrow"><label class="cx-check"><input type="checkbox" name="chk-'+k+'"'+(v===true?' checked':'')+'> '+esc(l)+'</label><input name="exc-'+k+'" placeholder="If not done: the clinical reason" value="'+esc(v&&v.exception||'')+'" aria-label="Reason if not done: '+esc(l)+'"></div>';}).join('')+'</fieldset>';
+      if(missing.length&&level!=='red')h+='<p class="cx-muted cx-wide">Still missing ('+missing.length+'): '+missing.map(esc).join('; ')+'. You can save a draft and finish it later.</p>';
+    }
+    h+='<p class="cx-err cx-wide" hidden></p><div class="cx-row cx-wide"><button class="cx-btn cx-btn-primary" name="go" value="save">'+(editing?'Update draft':'Save draft')+'</button>'+
+      (me.role==='cc_charge'?'<button class="cx-btn" name="go" value="submit">Save and submit to the Stoma Care Team</button>':'')+'</div></form>';
+    return h;
+  }
+  function readDraft(form){
+    const fd=new FormData(form);
+    if(!form.querySelector('[name=patientId]').disabled)draft.patientId=fd.get('patientId')||'';
+    draft.category=fd.get('category')||'';
+    draft.flags={};Object.keys({...C.RED_FLAGS,...C.AMBER_FLAGS}).forEach(k=>{if(fd.get('flag-'+k))draft.flags[k]=true;});
+    const cat=C.CATEGORIES[draft.category];
+    if(cat){
+      cat.fields.forEach(k=>{const v=fd.get('ans-'+k);if(v!=null)draft.answers[k]=String(v);});
+      draft.checklist={};Object.keys(C.CHECKLIST).forEach(k=>{
+        if(fd.get('chk-'+k))draft.checklist[k]=true;else{const e=String(fd.get('exc-'+k)||'').trim();if(e)draft.checklist[k]={exception:e};}
+      });
+    }
+  }
+
+  /* ── audit ──────────────────────────────────────────────────────────── */
+  function auditView(){
+    const m=C.measures(S),mins=v=>v==null?'—':v<120?v+' min':(v/60).toFixed(1)+' h';
+    return '<h1>Audit</h1><p class="cx-warn">Calculated from the fictional demo records — these are not clinical statistics. Definitions: time from submission to the first specialist instruction; from that instruction to the recorded intervention; from submission to resolution; from the first photograph to submission.</p>'+
+      '<div class="cx-tiles">'+[['Episodes (excl. drafts)',m.episodes],['Median referral → advice',mins(m.medianReferralToAdviceMin)],['Median advice → implementation',mins(m.medianAdviceToImplementationMin)],
+        ['Median to resolution',mins(m.medianToResolutionMin)],['Median photo → referral',mins(m.medianPhotoToReferralMin)],['Reopened',m.reopened],['Complete referrals',m.completeReferrals]].map(([l,v])=>'<div class="cx-tile"><strong>'+esc(v)+'</strong><span>'+esc(l)+'</span></div>').join('')+'</div>'+
+      '<h2>Audit trail</h2><div class="cx-scroll"><table class="cx-table"><thead><tr><th>When</th><th>Who</th><th>Role</th><th>Action</th><th>Record</th><th>Detail</th></tr></thead><tbody>'+
+      S.audit.slice().reverse().slice(0,300).map(a=>'<tr><td>'+fmt(a.at)+'</td><td>'+esc(a.byName)+'</td><td>'+esc((C.ROLES[a.role]||{}).label||a.role)+'</td><td>'+esc(a.action)+'</td><td>'+esc(a.target)+'</td><td>'+esc(a.detail)+'</td></tr>').join('')+'</tbody></table></div>';
+  }
+
+  /* ── dialogs ────────────────────────────────────────────────────────── */
+  function dialog(title,body,onOk,okLabel){
+    const d=$('cx-dialog');
+    d.innerHTML='<form method="dialog" class="cx-dlg"><h2 id="cx-dialog-h">'+esc(title)+'</h2><div class="cx-dlg-body">'+body+'</div><p class="cx-err" hidden></p><div class="cx-row">'+
+      (onOk?'<button type="submit" value="ok" class="cx-btn cx-btn-primary">'+esc(okLabel||'Save')+'</button>':'')+'<button type="button" class="cx-btn" data-close>'+(onOk?'Cancel':'Close')+'</button></div></form>';
+    d.onclick=null;
+    d.querySelector('[data-close]').onclick=()=>d.close();
+    d.querySelector('form').onsubmit=e=>{
+      if(!onOk)return;e.preventDefault();
+      try{onOk(new FormData(e.target));d.close();save();render();}catch(x){showErr(d,x);}
+    };
+    d.showModal();
+  }
+  function showErr(scope,x){const p=scope.querySelector('.cx-err');if(p){p.hidden=false;p.textContent=x&&x.message||String(x);}if(!x||!x.clinical)console.warn(x);}
+  function statusDialog(to){
+    const ep=S.episodes.find(e=>e.id===view.arg);
+    const needReassess=to==='advice_issued'||to==='monitoring',resolved=to==='resolved';
+    dialog('Move '+ep.ref+' to '+C.STATUSES[to].label,
+      '<p>'+chip(ep.status)+' → '+chip(to)+'</p><p class="cx-muted">'+esc(C.STATUSES[to].meaning)+'</p>'+
+      '<label>Reason<textarea name="reason" rows="2" required></textarea></label>'+
+      (resolved?'':'<label>Next required action<input name="nextAction" required></label><label>Who is responsible<input name="nextOwner" required value="'+esc(C.isStoma(me)?(to==='awaiting_info'||to==='advice_issued'?'CommCare '+(patient(ep.patientId).service||''):'Stoma Care Team'):'Stoma Care Team')+'"></label>')+
+      (needReassess?'<label>Reassess by<input type="datetime-local" name="reassessAt" required min="'+localInput(now())+'"></label>':''),
+      fd=>{C.setStatus(S,me,ep,to,{reason:fd.get('reason'),nextAction:fd.get('nextAction'),nextOwner:fd.get('nextOwner'),reassessAt:fromInput(fd.get('reassessAt'))},now());say(ep.ref+' is now '+C.STATUSES[to].label+'.');},'Change status');
+  }
+
+  /* ── events ─────────────────────────────────────────────────────────── */
+  function onClick(e){
+    const b=e.target.closest('button,[data-compare]');if(!b)return;
+    if(b.dataset.compare)return;
+    if(b.dataset.ep)return go('ep',b.dataset.ep);
+    if(b.dataset.pt)return go('pt',b.dataset.pt);
+    if(b.dataset.go2){if(b.dataset.pid)view.pid=b.dataset.pid;draft=null;const pid=b.dataset.pid;view={name:b.dataset.go2,arg:b.dataset.arg,pid};render();return;}
+    if(b.dataset.tile){
+      if(b.dataset.tile==='carePlanAcks'){filters.idq='';return go('pts');}
+      filters=b.dataset.filter?JSON.parse(b.dataset.filter):{};return go('eps');
+    }
+    if(b.dataset.status)return statusDialog(b.dataset.status);
+    const act=b.dataset.act;
+    try{
+      if(act==='clear-filters'){filters={};return render();}
+      if(act==='clear-id'){filters.idq='';return render();}
+      if(act==='ack'){const ep=S.episodes.find(x=>x.id===view.arg);C.addEvent(S,me,ep,'acknowledged',{},now());save();render();return say('Instructions acknowledged.');}
+      if(act==='ack-ref'){C.acknowledgeReferral(S,me,b.dataset.id,now());save();render();return say('Referral acknowledged.');}
+      if(act==='ack-plan'){C.acknowledgeCarePlan(S,me,b.dataset.id,+b.dataset.v,now());save();render();return say('Care plan acknowledged.');}
+      if(act==='plan-diff'){
+        const p=patient(b.dataset.id),n=p.carePlans.length,diff=C.compareCarePlans(p.carePlans[n-2],p.carePlans[n-1]);
+        return dialog('Care plan V'+(n-1)+' → V'+n,diff.map(d=>'<h3>'+esc(d.section)+'</h3>'+(!d.added.length&&!d.removed.length?'<p class="cx-muted">No change.</p>':'')+
+          d.removed.map(x=>'<p class="cx-del">− '+esc(x)+'</p>').join('')+d.added.map(x=>'<p class="cx-add">＋ '+esc(x)+'</p>').join('')).join(''),null);
+      }
+      if(act==='compare'){
+        const ids=[...document.querySelectorAll('[data-compare]:checked')].map(i=>i.dataset.compare);
+        const ep=C.episodeView(me,S.episodes.find(x=>x.id===view.arg),S);
+        const ph=ids.map(id=>ep.photos.find(p=>p.id===id)).filter(Boolean).sort((a,b)=>a.takenAt-b.takenAt);
+        if(ph.length!==2)return say('Tick exactly two photographs to compare.');
+        return dialog('Compare photographs','<div class="cx-compare">'+ph.map(p=>'<figure>'+(p.src?'<img src="'+esc(p.src)+'" alt="">':'<div class="cx-nopic">Picture not kept</div>')+'<figcaption>'+esc(C.PHOTO_TYPES[p.category])+'<br>'+fmt(p.takenAt)+' · '+esc(p.byName)+'</figcaption></figure>').join('')+'</div>',null);
+      }
+    }catch(x){say(x.message);}
+  }
+  function onChange(e){
+    const f=e.target.form;
+    if(f&&f.dataset.form==='refer'&&/^(category|patientId|flag-)/.test(e.target.name)){readDraft(f);render();}
+  }
+  async function onSubmit(e){
+    const f=e.target;if(!f.dataset||!f.dataset.form)return;e.preventDefault();
+    const fd=new FormData(f),kind=f.dataset.form;
+    try{
+      if(kind==='filters'){filters={};for(const [k,v] of fd)if(String(v).trim())filters[k]=String(v).trim();return render();}
+      if(kind==='idsearch'){filters.idq=String(fd.get('idq')||'').trim();return render();}
+      if(kind==='entry'){
+        const ep=S.episodes.find(x=>x.id===view.arg);
+        C.addEvent(S,me,ep,fd.get('type'),{text:fd.get('text'),channel:fd.get('channel')||'shared',confirmShare:!!fd.get('confirmShare')},now());
+        save();render();return say('Added to '+ep.ref+'.');
+      }
+      if(kind==='photo'){
+        const ep=S.episodes.find(x=>x.id===view.arg),file=f.querySelector('[name=file]').files[0];
+        if(!file)throw Object.assign(new Error('Choose a picture.'),{clinical:true});
+        const src=await shrink(file);
+        C.addPhoto(S,me,ep,{category:fd.get('category'),takenAt:fromInput(fd.get('takenAt')),description:fd.get('description'),src,channel:fd.get('channel')||'shared',confirmShare:!!fd.get('confirmShare')},now());
+        save();render();return say('Photograph added.');
+      }
+      if(kind==='refer'){
+        readDraft(f);
+        const goSubmit=e.submitter&&e.submitter.value==='submit';
+        if(!draft.patientId)throw Object.assign(new Error('Choose the patient.'),{clinical:true});
+        let ep;
+        if(draft.for!=='new'){ep=S.episodes.find(x=>x.id===draft.for);C.updateDraft(S,me,ep,draft,now());}
+        else ep=C.createEpisode(S,me,draft,now());
+        draft=null;save();
+        if(goSubmit&&ep.status==='draft'){
+          try{C.setStatus(S,me,ep,'submitted',{reason:'Submitted by the charge nurse',nextAction:'Specialist review',nextOwner:'Stoma Care Team'},now());save();say(ep.ref+' submitted.');}
+          catch(x){save();go('ep',ep.id);return say('Saved as a draft — '+x.message.split('\n')[0]+' See the list on the referral.');}
+        }else say(ep.ref+(ep.status==='escalated'?' raised as RED — escalated.':' saved.'));
+        return go('ep',ep.id);
+      }
+      if(kind==='refer-cc'){C.referToCommCare(S,me,f.dataset.id,{service:fd.get('service'),independence:fd.get('independence'),precautions:fd.get('precautions')},now());save();render();return say('Referred to CommCare.');}
+      if(kind==='plan'){
+        const sections={};for(const [k,v] of fd)if(k.startsWith('sec-'))sections[k.slice(4)]=String(v);
+        const v=C.issueCarePlan(S,me,f.dataset.id,{summary:fd.get('summary'),sections},now());save();render();return say('Care plan V'+v.version+' issued — CommCare is notified to acknowledge it.');
+      }
+      if(kind==='ind'){
+        const scores={};Object.keys(C.IND_TASKS).forEach(k=>scores[k]=fd.get(k));
+        C.recordIndependence(S,me,f.dataset.id,scores,fd.get('barriers'),now());save();render();return say('Independence assessment saved.');
+      }
+    }catch(x){
+      showErr(f,x);
+      if(x&&x.duplicate){const ex=S.episodes.find(y=>y.ref===x.duplicate);if(ex){const p=f.querySelector('.cx-err');p.innerHTML=esc(x.message)+' <button type="button" class="cx-link" data-ep="'+esc(ex.id)+'">Open '+esc(ex.ref)+'</button>';}}
+    }
+  }
+  /* Uploaded pictures are reduced to 640 px and kept only in this browser. */
+  function shrink(file){
+    return new Promise((res,rej)=>{
+      const img=new Image(),url=URL.createObjectURL(file);
+      img.onload=()=>{const k=Math.min(1,640/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);
+        c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(url);res(c.toDataURL('image/jpeg',0.8));};
+      img.onerror=()=>{URL.revokeObjectURL(url);rej(Object.assign(new Error('That file is not a picture.'),{clinical:true}));};
+      img.src=url;
+    });
+  }
+  window.ConnectUI={_state:()=>({S,me,view}),_reset:()=>{try{localStorage.removeItem(KEY);}catch(e){}}};
+  boot();
+})();

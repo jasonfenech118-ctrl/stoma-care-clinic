@@ -1464,6 +1464,99 @@ function startServer(){
     await ctx.close();
   });
 
+  /* ===== Stoma Care Connect prototype (fictional records only) ===== */
+  const CONNECT=BASE+'/prototypes/stoma-care-connect.html';
+  await test('Connect: another nurse is refused before anything loads; signed-out sees the sign-in link',async()=>{
+    let {page,ctx}=await newPage({user:OTHER,at:AFTER_LAUNCH});
+    await page.route(/index\.html/,r=>r.fulfill({body:'<!doctype html><title>current</title><p>current version</p>',contentType:'text/html'}));
+    await page.goto(CONNECT);
+    await until(()=>page.textContent('#cx-gate').then(t=>/Returning to Stoma Roster/.test(t)),4000,'refusal shown');
+    assert(await page.locator('#cx-app').isHidden(),'app hidden');
+    assert(!/Connect|COM-|Demo/i.test((await page.title())+' '+await bodyText(page)),'nothing of the prototype shown');
+    await until(()=>/index\.html/.test(page.url()),4000,'sent back to the current version');
+    await ctx.close();
+    ({page,ctx}=await newPage({user:null}));
+    await page.goto(CONNECT);
+    await until(()=>page.textContent('#cx-gate').then(t=>/signed out/i.test(t)),4000,'signed-out gate');
+    assert(await page.locator('#cx-app').isHidden(),'app hidden when signed out');
+    await ctx.close();
+  });
+  await test('Connect: Jason runs a full closed loop across simulated roles; CommCare never sees internal notes',async()=>{
+    const {page,ctx,errors}=await newPage();
+    await page.goto(CONNECT);await page.waitForSelector('#cx-app:not([hidden]) .cx-tiles');
+    const as=async id=>{await page.selectOption('#cx-user',id);await page.waitForSelector('.cx-tiles');};
+    // CommCare charge nurse (North): the RED pathway is never blocked by an empty form.
+    await as('demo-chn');
+    await page.click('#cx-nav [data-go="refer"]');
+    await page.selectOption('[name=patientId]','dp1');
+    await page.selectOption('[name=category]','bleeding');
+    await page.check('[name=flag-bleeding]');
+    await page.waitForSelector('.cx-alert-red');
+    await page.click('button[value=save]');
+    await page.waitForSelector('h1 .cx-st-red');
+    assert(/RED — urgent pathway/.test(await page.textContent('#cx-main')),'urgent banner on the episode');
+    // Duplicate prevention: a second open leakage episode for Joseph Sample is refused.
+    await page.click('#cx-nav [data-go="refer"]');
+    await page.selectOption('[name=patientId]','dp2');await page.selectOption('[name=category]','leakage');
+    await page.click('button[value=save]');
+    await until(()=>page.textContent('.cx-refer .cx-err').then(t=>/already exists.*COM-/.test(t)),3000,'duplicate refused');
+    // Acknowledge the waiting instructions on the leakage episode, then record the intervention.
+    const leak=await page.evaluate(()=>ConnectUI._state().S.episodes.find(e=>e.category==='leakage'&&e.patientId==='dp2').id);
+    await page.click('.cx-refer .cx-err [data-ep]');
+    await page.waitForSelector('[data-act=ack]');
+    assert(!/Internal: likely needs convexity/.test(await page.textContent('#cx-main')),'internal note hidden from CommCare');
+    await page.click('[data-act=ack]');
+    await page.waitForSelector('[data-act=ack]',{state:'detached'});
+    await page.selectOption('[data-form=entry] [name=type]','implemented');
+    await page.fill('[data-form=entry] [name=text]','Convex applied at visit');
+    await page.click('[data-form=entry] button');
+    await until(()=>page.textContent('.cx-timeline').then(t=>/Convex applied at visit/.test(t)),3000,'intervention on the timeline');
+    // Move to monitoring: reason, next action, owner and reassessment are required.
+    await page.click('[data-status=monitoring]');
+    await page.fill('#cx-dialog [name=reason]','Applied');await page.fill('#cx-dialog [name=nextAction]','Check seal');
+    const later=await page.evaluate(()=>{const d=new Date(Date.now()+86400000);return new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,16);});
+    await page.fill('#cx-dialog [name=reassessAt]',later);
+    await page.click('#cx-dialog button[value=ok]');
+    await page.waitForSelector('h1 .cx-st-green');
+    // Stoma nurse sees the internal note, and cannot resolve before an outcome.
+    await as('demo-sn1');
+    await page.click('#cx-nav [data-go="eps"]');await page.click('[data-ep="'+leak+'"]');
+    assert(/Internal: likely needs convexity/.test(await page.textContent('#cx-main')),'internal note visible to the Stoma Care Team');
+    await page.click('[data-status=resolved]');await page.fill('#cx-dialog [name=reason]','Done');await page.click('#cx-dialog button[value=ok]');
+    await until(()=>page.textContent('#cx-dialog .cx-err').then(t=>/Confirm the clinical outcome/.test(t)),3000,'resolve blocked without outcome');
+    await page.click('#cx-dialog [data-close]');
+    await page.selectOption('[data-form=entry] [name=type]','outcome');
+    await page.fill('[data-form=entry] [name=text]','No leaks for 72 h');await page.click('[data-form=entry] button');
+    await page.waitForSelector('text=No leaks for 72 h');
+    await page.click('[data-status=resolved]');await page.fill('#cx-dialog [name=reason]','Outcome confirmed');await page.click('#cx-dialog button[value=ok]');
+    await page.waitForSelector('h1 .cx-st-done');
+    // Auditor: read-only, no actions.
+    await as('demo-aud');
+    await page.click('#cx-nav [data-go="eps"]');await page.click('[data-ep="'+leak+'"]');
+    eq(await page.locator('[data-status],[data-form=entry],[data-form=photo]').count(),0,'auditor has no actions');
+    // Care plan comparison for the patient.
+    await page.click('.cx-sub [data-pt]');await page.click('[data-act=plan-diff]');
+    assert(/Cut to 32 mm|32 mm/.test(await page.textContent('#cx-dialog')),'care plan diff shows the change');
+    await page.click('#cx-dialog [data-close]');
+    // The saved demo state survives a reload and lives under Jason's id only.
+    await page.reload();await page.waitForSelector('#cx-app:not([hidden])');
+    eq(await page.evaluate(id=>ConnectUI._state().S.episodes.find(e=>e.id===id).status,leak),'resolved','state kept after reload');
+    eq(await page.evaluate(()=>Object.keys(localStorage).filter(k=>k.startsWith('scc-proto')).length),1,'one demo store');
+    eq(errors,[],'page errors');await ctx.close();
+  });
+  await test('Connect: fits a 390 px phone screen',async()=>{
+    const {page,ctx,errors}=await newPage({viewport:{width:390,height:844},mobile:true,touch:true});
+    await page.goto(CONNECT);await page.waitForSelector('#cx-app:not([hidden]) .cx-tiles');
+    const bad=[];
+    for(const v of ['dash','eps','pts','refer','audit']){
+      await page.click('#cx-nav [data-go="'+v+'"]');await page.waitForTimeout(150);
+      if(!await noHScroll(page))bad.push(v);
+    }
+    await page.click('#cx-nav [data-go="eps"]');await page.click('.cx-ep >> nth=0');await page.waitForTimeout(150);
+    if(!await noHScroll(page))bad.push('episode');
+    eq(bad,[],'views with sideways scroll');eq(errors,[],'page errors');await ctx.close();
+  });
+
   await browser.close();server.kill();
   const failed=results.filter(r=>!r.ok);
   console.log('\n'+(results.length-failed.length)+' passed, '+failed.length+' failed, '+results.length+' total');

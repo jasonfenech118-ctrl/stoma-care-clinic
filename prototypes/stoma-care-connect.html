@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en-MT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Stoma Roster</title>
+<link rel="stylesheet" href="../assets/connect/connect.css?v=1">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.3"></script>
+<script src="../assets/roster-version.js?v=2027.4.1"></script>
+<script src="../assets/connect/connect-core.js?v=1"></script>
+<script src="../assets/connect/connect-data.js?v=1"></script>
+<script src="../assets/connect/connect-ui.js?v=1" defer></script>
+</head>
+<body>
+<section id="cx-gate" class="cx-gate" role="status" aria-live="polite"><p>Checking your sign-in…</p></section>
+<div id="cx-app" hidden>
+  <header class="cx-top">
+    <div class="cx-brand"><strong>Stoma Care Connect</strong><small>Community referral platform · prototype</small></div>
+    <label class="cx-role">Viewing as
+      <select id="cx-user" aria-label="Simulated user"></select>
+    </label>
+    <button type="button" id="cx-bell" class="cx-btn" aria-label="Notifications">🔔 <span id="cx-bell-n" class="cx-badge" hidden></span></button>
+    <a class="cx-btn" href="../index.html?stay=1">← Stoma Roster</a>
+  </header>
+  <p class="cx-demo" role="note"><strong>Prototype · fictional records only.</strong> Nothing here reads or changes the Stoma Roster. Do not enter or upload real patient information.
+    <button type="button" id="cx-reset" class="cx-link">Reset demo data</button></p>
+  <nav id="cx-nav" class="cx-nav" aria-label="Stoma Care Connect"></nav>
+  <main id="cx-main" tabindex="-1"></main>
+  <p id="cx-status" class="cx-sr" role="status" aria-live="polite"></p>
+</div>
+<dialog id="cx-dialog" class="cx-dialog" aria-labelledby="cx-dialog-h"></dialog>
+</body>
+</html>

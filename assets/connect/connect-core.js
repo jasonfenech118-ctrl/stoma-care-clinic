@@ -1,0 +1,560 @@
+/* ─────────────────────────────────────────────────────────────────────────
+   Stoma Care Connect — workflow engine (Phase 1 prototype).
+   Pure logic, no page or network access, so it runs in the browser and under
+   node for the unit tests. FICTIONAL DATA ONLY: nothing here reads or writes the
+   live Stoma Roster database.
+
+   What it owns:
+   - who may see what (role + patient-level filtering; internal content is
+     removed before a CommCare view is built, not merely hidden);
+   - the nine episode statuses and which transitions each role may make, with
+     the fields every status change must carry;
+   - duplicate prevention (one open episode per patient per clinical problem);
+   - the closed loop: advice issued ≠ acknowledged ≠ implemented ≠ outcome
+     confirmed, and only a confirmed outcome can resolve an episode;
+   - the proposed GREEN / AMBER / RED decision support (subject to governance);
+   - care-plan versions with comparison and acknowledgement;
+   - an append-only audit trail of every action.
+   ───────────────────────────────────────────────────────────────────────── */
+(function(root,factory){
+  const api=factory();
+  if(typeof module==='object'&&module.exports)module.exports=api;
+  else root.ConnectCore=api;
+})(typeof self!=='undefined'?self:this,function(){
+  'use strict';
+
+  /* ── Roles ─────────────────────────────────────────────────────────── */
+  const ROLES={
+    stoma_admin:{label:'Stoma Care Administrator',side:'stoma',canAct:true},
+    stoma_nurse:{label:'Stoma Care Specialist Nurse',side:'stoma',canAct:true},
+    cc_charge:{label:'CommCare Charge Nurse',side:'commcare',canAct:true,charge:true},
+    cc_nurse:{label:'Authorised CommCare Nurse',side:'commcare',canAct:true},
+    auditor:{label:'Read-only auditor',side:'audit',canAct:false}
+  };
+  const side=u=>(ROLES[u&&u.role]||{}).side||'';
+  const isStoma=u=>side(u)==='stoma';
+  const isCommCare=u=>side(u)==='commcare';
+  const isAuditor=u=>side(u)==='audit';
+
+  /* ── Statuses ──────────────────────────────────────────────────────── */
+  const STATUSES={
+    draft:{label:'Draft',icon:'⚪',tone:'grey',meaning:'Referral being prepared.'},
+    submitted:{label:'Submitted',icon:'🔵',tone:'blue',meaning:'Referral submitted and awaiting specialist review.'},
+    under_review:{label:'Under review',icon:'🟣',tone:'purple',meaning:'Stoma Care Team assessing the clinical issue.'},
+    awaiting_info:{label:'Awaiting information',icon:'🟠',tone:'orange',meaning:'Additional clinical information or photographs requested.'},
+    advice_issued:{label:'Advice issued',icon:'🟡',tone:'yellow',meaning:'Specialist instructions provided and awaiting implementation.'},
+    monitoring:{label:'Monitoring',icon:'🟢',tone:'green',meaning:'Intervention undertaken and clinical outcome being monitored.'},
+    resolved:{label:'Resolved',icon:'✅',tone:'done',meaning:'Clinical outcome confirmed and episode closed.'},
+    escalated:{label:'Escalated',icon:'🔴',tone:'red',meaning:'Further specialist or medical intervention required.'},
+    reopened:{label:'Reopened',icon:'🔄',tone:'pink',meaning:'A previously resolved clinical issue has returned.'}
+  };
+  const OPEN=s=>s!=='resolved';
+  /* Who may move an episode from one status to the next. 'stoma' / 'commcare' /
+     'charge' (CommCare charge nurse only). */
+  const TRANSITIONS={
+    draft:{submitted:['charge'],escalated:['commcare','stoma']},
+    submitted:{under_review:['stoma'],awaiting_info:['stoma'],escalated:['stoma','commcare']},
+    under_review:{awaiting_info:['stoma'],advice_issued:['stoma'],escalated:['stoma','commcare']},
+    awaiting_info:{submitted:['commcare'],under_review:['stoma'],escalated:['stoma','commcare']},
+    advice_issued:{monitoring:['commcare','stoma'],awaiting_info:['stoma'],escalated:['stoma','commcare']},
+    monitoring:{resolved:['stoma'],advice_issued:['stoma'],escalated:['stoma','commcare']},
+    escalated:{under_review:['stoma'],advice_issued:['stoma'],monitoring:['stoma']},
+    resolved:{reopened:['stoma','commcare']},
+    reopened:{under_review:['stoma'],advice_issued:['stoma'],escalated:['stoma','commcare']}
+  };
+  function mayTransition(user,from,to){
+    if(!user||!(ROLES[user.role]||{}).canAct)return false;
+    const who=(TRANSITIONS[from]||{})[to];if(!who)return false;
+    return who.some(w=>w==='stoma'?isStoma(user):w==='commcare'?isCommCare(user):w==='charge'?user.role==='cc_charge':false);
+  }
+  function allowedTransitions(user,ep){
+    if(!ep)return [];
+    return Object.keys(TRANSITIONS[ep.status]||{}).filter(to=>mayTransition(user,ep.status,to));
+  }
+
+  /* ── Clinical categories and the information each asks for ─────────── */
+  const F={
+    identified:'Date and time the problem was identified',latest:'Date and time of the latest assessment',
+    duration:'Duration of the problem',trend:'Improving, stable or deteriorating',appearance:'Stoma appearance',
+    colour:'Stoma colour',measure:'Stoma measurements (mm)',skin:'Peristomal skin condition',output:'Stoma output and consistency',
+    pain:'Pain or discomfort',symptoms:'Associated symptoms',observations:'Relevant clinical observations',
+    appliance:'Current appliance',code:'Appliance product code',system:'One-piece or two-piece system',flange:'Flat or convex flange',
+    aperture:'Current flange aperture (mm)',changes:'Frequency of appliance changes',leaks:'Frequency of leakage',
+    accessories:'Accessories currently used',tried:'Interventions already attempted',triedOutcome:'Outcome of previous interventions',
+    ask:'Specific specialist assistance requested'
+  };
+  const P={nobag:'Stoma without the appliance',skin:'Surrounding peristomal skin',aperture:'Cut flange aperture',
+    underside:'Underside of the removed flange',insitu:'Appliance in situ',abdomen:'Abdominal contours'};
+  const BASE=['identified','latest','trend','tried','triedOutcome','ask'];
+  const APPL=['appliance','code','system','flange','aperture','changes','accessories'];
+  const CATEGORIES={
+    leakage:{label:'Appliance leakage',fields:BASE.concat(APPL,['leaks','skin','output','measure']),photos:['nobag','skin','aperture','underside','insitu']},
+    skin:{label:'Peristomal skin deterioration',fields:BASE.concat(['duration','skin','pain','appliance','code','aperture','accessories']),photos:['nobag','skin','underside']},
+    colour:{label:'Stoma colour changes',fields:BASE.concat(['colour','appearance','pain','symptoms','observations']),photos:['nobag']},
+    bleeding:{label:'Stoma bleeding',fields:BASE.concat(['duration','appearance','observations','symptoms']),photos:['nobag']},
+    output:{label:'Stoma output concerns',fields:BASE.concat(['output','duration','symptoms','observations']),photos:[]},
+    retraction:{label:'Retraction',fields:BASE.concat(['appearance','measure','appliance','flange','aperture','leaks']),photos:['nobag','abdomen']},
+    prolapse:{label:'Prolapse',fields:BASE.concat(['appearance','colour','measure','pain','symptoms']),photos:['nobag','abdomen']},
+    hernia:{label:'Parastomal hernia',fields:BASE.concat(['appearance','pain','symptoms','appliance','flange']),photos:['abdomen','insitu']},
+    mcs:{label:'Mucocutaneous separation',fields:BASE.concat(['appearance','skin','measure','pain']),photos:['nobag','skin']},
+    application:{label:'Appliance application difficulties',fields:BASE.concat(APPL),photos:['aperture','insitu']},
+    education:{label:'Patient education',fields:['latest','ask'],photos:[]},
+    independence:{label:'Patient independence',fields:['latest','ask'],photos:[]},
+    careplan:{label:'Care plan clarification',fields:['ask'],photos:[]},
+    review:{label:'Appliance review',fields:BASE.concat(APPL),photos:['insitu']},
+    other:{label:'Other clinical concerns',fields:BASE.concat(['observations']),photos:[]}
+  };
+
+  /* ── Proposed decision support (subject to clinical governance) ─────── */
+  const RED_FLAGS={
+    ischaemia:'Suspected ischaemia or necrosis (dusky, purple or black stoma)',
+    bleeding:'Significant bleeding',
+    obstruction:'Suspected obstruction (no output with pain, distension or vomiting)',
+    dehydration:'Severe dehydration (high output with dizziness, low urine output)',
+    prolapse:'Acute concerning prolapse (swollen, dusky or not reducing)',
+    deterioration:'Significant clinical deterioration'
+  };
+  const AMBER_FLAGS={
+    repeatLeak:'Repeated leakage',earlySkin:'Early peristomal skin deterioration',seal:'Difficulty maintaining an adequate seal',
+    unclear:'Uncertainty regarding care instructions',inconsistent:'Inconsistent nursing interventions',supervision:'Needs additional clinical supervision'
+  };
+  function escalationLevel(flags){
+    const f=flags||{};
+    if(Object.keys(RED_FLAGS).some(k=>f[k]))return 'red';
+    if(Object.keys(AMBER_FLAGS).some(k=>f[k]))return 'amber';
+    return 'green';
+  }
+  const LEVELS={
+    green:{label:'GREEN — community nursing management',priority:'routine'},
+    amber:{label:'AMBER — CommCare clinical review',priority:'soon'},
+    red:{label:'RED — specialist or urgent medical escalation',priority:'urgent'}
+  };
+
+  /* ── Pre-referral checklist ────────────────────────────────────────── */
+  const CHECKLIST={
+    assessed:'The patient has been assessed',careplan:'The current care plan has been reviewed',
+    appliance:'The prescribed appliance has been verified',measured:'Relevant stoma measurements have been taken',
+    aperture:'The flange aperture has been assessed',skin:'The peristomal skin has been assessed',
+    tried:'Appropriate nursing interventions have been attempted',documented:'The outcome has been documented',
+    reason:'The reason for specialist referral has been established'
+  };
+  /* Each unticked item needs a documented clinical reason. A RED episode is never
+     held back by the checklist, the form or missing photographs. */
+  function checklistProblems(check,level){
+    if(level==='red')return [];
+    const c=check||{};
+    return Object.keys(CHECKLIST).filter(k=>!(c[k]===true||(c[k]&&typeof c[k]==='object'&&String(c[k].exception||'').trim().length>=5)))
+      .map(k=>CHECKLIST[k]);
+  }
+  function missingFields(category,answers,level){
+    if(level==='red')return [];
+    const cat=CATEGORIES[category];if(!cat)return ['Clinical issue category'];
+    const a=answers||{};
+    return cat.fields.filter(k=>!String(a[k]==null?'':a[k]).trim()).map(k=>F[k]);
+  }
+  function missingPhotos(category,photos,level){
+    if(level==='red')return [];
+    const cat=CATEGORIES[category];if(!cat)return [];
+    const have=new Set((photos||[]).map(p=>p.category));
+    return cat.photos.filter(k=>!have.has(k)).map(k=>P[k]);
+  }
+
+  /* ── Response deadlines (PROPOSED — to be agreed with the service) ──── */
+  const SERVICE_HOURS={days:[1,2,3,4,5,6],start:'07:30',end:'15:30'};   // Mon–Sat
+  const RESPONSE_MINUTES={urgent:60,soon:240,routine:480};             // working minutes
+  const hm=s=>{const [h,m]=String(s).split(':').map(Number);return h*60+m;};
+  function addWorkingMinutes(fromMs,minutes,hours){
+    const H=hours||SERVICE_HOURS;let left=minutes,t=new Date(fromMs);
+    for(let guard=0;guard<60&&left>0;guard++){
+      const day=t.getDay(),mins=t.getHours()*60+t.getMinutes();
+      const open=H.days.includes(day);
+      if(!open||mins>=hm(H.end)){t=new Date(t.getFullYear(),t.getMonth(),t.getDate()+1,0,0);t.setMinutes(hm(H.start));continue;}
+      if(mins<hm(H.start)){t.setHours(0,hm(H.start),0,0);continue;}
+      const room=hm(H.end)-mins,use=Math.min(room,left);
+      t=new Date(t.getTime()+use*60000);left-=use;
+    }
+    return t.getTime();
+  }
+
+  /* ── Ids ───────────────────────────────────────────────────────────── */
+  function nextEpisodeRef(state,nowMs){
+    const y=new Date(nowMs).getFullYear();
+    const n=(state.episodes||[]).filter(e=>String(e.ref).startsWith('COM-'+y+'-')).length+1;
+    return 'COM-'+y+'-'+String(n).padStart(6,'0');
+  }
+  let seq=0;
+  const uid=p=>(p||'x')+'-'+Date.now().toString(36)+'-'+(++seq).toString(36)+Math.random().toString(36).slice(2,6);
+
+  /* ── Audit ─────────────────────────────────────────────────────────── */
+  function audit(state,user,action,target,detail,nowMs){
+    state.audit=state.audit||[];
+    state.audit.push({at:nowMs,by:user&&user.id,byName:user&&user.name,role:user&&user.role,action,target,detail:detail||''});
+  }
+  const err=m=>{const e=new Error(m);e.clinical=true;return e;};
+  const need=(v,m)=>{if(!String(v==null?'':v).trim())throw err(m);};
+
+  /* ── Visibility ────────────────────────────────────────────────────── */
+  function canSeePatient(user,p){
+    if(!user||!p)return false;
+    if(isStoma(user)||isAuditor(user))return true;
+    if(isCommCare(user))return !!p.referral&&p.referral.status==='published'&&p.service===user.service;
+    return false;
+  }
+  /* The community-facing copy of a patient: only what CommCare may see. Built as
+     a new object so internal fields never travel to the CommCare view. */
+  const SHARED_PATIENT=['id','idCard','firstName','surname','dob','service','stomas','dischargeLetter','carePlans','appliances','precautions','independence','referral'];
+  function patientView(user,p){
+    if(!canSeePatient(user,p))return null;
+    if(!isCommCare(user))return p;
+    const out={};SHARED_PATIENT.forEach(k=>{if(k in p)out[k]=p[k];});
+    out.dischargeLetter=p.dischargeLetter&&p.dischargeLetter.approved?p.dischargeLetter:null;
+    return out;
+  }
+  function eventVisible(user,ev){
+    if(ev.channel==='internal')return isStoma(user)||isAuditor(user);
+    return true;
+  }
+  function episodeView(user,ep,state){
+    const p=(state.patients||[]).find(x=>x.id===ep.patientId);
+    if(!canSeePatient(user,p))return null;
+    if(!isCommCare(user))return ep;
+    return {...ep,events:ep.events.filter(e=>eventVisible(user,e)),photos:ep.photos.filter(ph=>ph.channel!=='internal')};
+  }
+  function searchById(user,state,idCard){
+    const q=String(idCard||'').replace(/\s+/g,'').toUpperCase();
+    if(q.length<3)return [];
+    return (state.patients||[]).filter(p=>String(p.idCard).toUpperCase()===q||(!isCommCare(user)&&String(p.idCard).toUpperCase().includes(q)))
+      .map(p=>patientView(user,p)).filter(Boolean);
+  }
+
+  /* ── Referral (discharge → CommCare) ───────────────────────────────── */
+  function referToCommCare(state,user,patientId,info,nowMs){
+    if(!isStoma(user))throw err('Only the Stoma Care Team can refer a patient to CommCare.');
+    const p=state.patients.find(x=>x.id===patientId);if(!p)throw err('Patient not found.');
+    if(p.referral&&p.referral.status==='published')throw err('This patient has already been referred to CommCare.');
+    need(info&&info.service,'Choose the CommCare service.');
+    need(info&&info.independence,'Record the patient\'s level of independence.');
+    if(!p.dischargeLetter||!p.dischargeLetter.approved)throw err('Approve the discharge letter before referring.');
+    if(!(p.carePlans||[]).length)throw err('Issue a care plan before referring.');
+    p.service=info.service;
+    p.referral={status:'published',issuedBy:user.id,issuedByName:user.name,issuedAt:nowMs,independenceSummary:info.independence,
+      precautions:String(info.precautions||'').trim(),ackBy:null,ackByName:null,ackAt:null};
+    audit(state,user,'referral.published',p.id,info.service,nowMs);
+    return p.referral;
+  }
+  function acknowledgeReferral(state,user,patientId,nowMs){
+    const p=state.patients.find(x=>x.id===patientId);
+    if(!isCommCare(user)||!canSeePatient(user,p))throw err('Only the assigned CommCare service can acknowledge this referral.');
+    if(p.referral.ackAt)throw err('Already acknowledged.');
+    Object.assign(p.referral,{ackBy:user.id,ackByName:user.name,ackAt:nowMs});
+    audit(state,user,'referral.acknowledged',p.id,'',nowMs);
+  }
+
+  /* ── Episodes ──────────────────────────────────────────────────────── */
+  function openDuplicate(state,patientId,category,exceptId){
+    return (state.episodes||[]).find(e=>e.patientId===patientId&&e.category===category&&OPEN(e.status)&&e.id!==exceptId)||null;
+  }
+  function createEpisode(state,user,input,nowMs){
+    const p=state.patients.find(x=>x.id===input.patientId);
+    if(!canSeePatient(user,p))throw err('You do not have access to this patient.');
+    if(!(ROLES[user.role]||{}).canAct)throw err('Read-only access.');
+    if(!CATEGORIES[input.category])throw err('Choose the clinical issue.');
+    const dup=openDuplicate(state,p.id,input.category);
+    if(dup)throw Object.assign(err('An open episode already exists for this problem: '+dup.ref+'. Continue that episode instead.'),{duplicate:dup.ref});
+    const level=escalationLevel(input.flags);
+    const ep={id:uid('ep'),ref:nextEpisodeRef(state,nowMs),patientId:p.id,category:input.category,
+      openedAt:nowMs,openedBy:user.id,openedByName:user.name,referringNurse:user.name,
+      commcareOwner:isCommCare(user)?user.name:(input.commcareOwner||''),stomaOwner:isStoma(user)?user.name:'',
+      level,priority:LEVELS[level].priority,status:'draft',answers:{...(input.answers||{})},flags:{...(input.flags||{})},
+      checklist:{...(input.checklist||{})},photos:[],events:[],nextAction:'',nextOwner:'',reassessAt:null,
+      dueBy:null,outcome:'',resolvedAt:null};
+    ep.events.push({id:uid('ev'),type:'opened',at:nowMs,by:user.id,byName:user.name,channel:'shared',text:'Episode opened — '+CATEGORIES[input.category].label+'.'});
+    state.episodes.push(ep);
+    audit(state,user,'episode.opened',ep.ref,input.category,nowMs);
+    // RED: the urgent pathway is raised at once — never held up by the form.
+    if(level==='red'){
+      ep.events.push({id:uid('ev'),type:'urgent',at:nowMs,by:user.id,byName:user.name,channel:'shared',
+        text:'RED flag: urgent medical escalation pathway started. Do not wait for this form, photographs or a reply.'});
+      setStatus(state,user,ep,'escalated',{reason:'RED flag at referral: '+redFlagText(input.flags),nextAction:'Urgent medical review; Stoma Care Team informed',
+        nextOwner:'Attending nurse / medical team'},nowMs,{skipRole:true});
+    }
+    return ep;
+  }
+  /* A draft can be completed or corrected before it is submitted. Adding a RED
+     flag to a draft starts the urgent pathway at once. */
+  function updateDraft(state,user,ep,input,nowMs){
+    if(ep.status!=='draft')throw err('Only a draft can be edited. Add an entry to the episode instead.');
+    const p=state.patients.find(x=>x.id===ep.patientId);
+    if(!canSeePatient(user,p)||!(ROLES[user.role]||{}).canAct)throw err('You do not have access to this patient.');
+    if(input.category&&input.category!==ep.category){
+      if(!CATEGORIES[input.category])throw err('Choose the clinical issue.');
+      const dup=openDuplicate(state,ep.patientId,input.category,ep.id);
+      if(dup)throw Object.assign(err('An open episode already exists for this problem: '+dup.ref+'.'),{duplicate:dup.ref});
+      ep.category=input.category;
+    }
+    if(input.answers)ep.answers={...input.answers};
+    if(input.flags)ep.flags={...input.flags};
+    if(input.checklist)ep.checklist={...input.checklist};
+    ep.level=escalationLevel(ep.flags);ep.priority=LEVELS[ep.level].priority;
+    audit(state,user,'episode.draft_updated',ep.ref,'',nowMs);
+    if(ep.level==='red'){
+      ep.events.push({id:uid('ev'),type:'urgent',at:nowMs,by:user.id,byName:user.name,channel:'shared',
+        text:'RED flag: urgent medical escalation pathway started. Do not wait for this form, photographs or a reply.'});
+      setStatus(state,user,ep,'escalated',{reason:'RED flag: '+redFlagText(ep.flags),nextAction:'Urgent medical review; Stoma Care Team informed',
+        nextOwner:'Attending nurse / medical team'},nowMs,{skipRole:true});
+    }
+    return ep;
+  }
+  const redFlagText=f=>Object.keys(RED_FLAGS).filter(k=>f&&f[k]).map(k=>RED_FLAGS[k]).join('; ');
+  const lastIndex=(evs,type)=>{for(let i=evs.length-1;i>=0;i--)if(evs[i].type===type)return i;return -1;};
+  /* Every status change records when, who, why, what next, who next and (where
+     it applies) when to reassess. */
+  function setStatus(state,user,ep,to,info,nowMs,opts){
+    if(!(opts&&opts.skipRole)&&!mayTransition(user,ep.status,to))
+      throw err('You cannot move this episode from '+STATUSES[ep.status].label+' to '+(STATUSES[to]||{label:to}).label+'.');
+    const i=info||{};
+    need(i.reason,'Give the reason for the change.');
+    if(to!=='resolved'){need(i.nextAction,'State the next required action.');need(i.nextOwner,'Name who is responsible for the next action.');}
+    if((to==='advice_issued'||to==='monitoring')&&!i.reassessAt)throw err('Set the expected reassessment date and time.');
+    if(to==='submitted'&&ep.status==='draft'){
+      const probs=missingFields(ep.category,ep.answers,ep.level).concat(missingPhotos(ep.category,ep.photos,ep.level).map(x=>'Photograph: '+x),
+        checklistProblems(ep.checklist,ep.level).map(x=>'Checklist: '+x));
+      if(probs.length)throw Object.assign(err('The referral is incomplete:\n• '+probs.join('\n• ')),{missing:probs});
+      ep.dueBy=addWorkingMinutes(nowMs,RESPONSE_MINUTES[ep.priority]||480);
+    }
+    if(to==='advice_issued'){
+      // Each round of advice needs instructions written since the previous round.
+      const li=lastIndex(ep.events,'instruction');
+      let prev=-1;ep.events.forEach((e,k)=>{if(e.type==='status'&&e.to==='advice_issued')prev=k;});
+      if(li<0||li<prev)throw err('Write the specialist instructions before issuing advice.');
+    }
+    if(to==='monitoring'){
+      const li=lastIndex(ep.events,'instruction');
+      const ack=ep.events.findIndex((e,k)=>k>li&&e.type==='acknowledged');
+      const impl=ep.events.findIndex((e,k)=>k>li&&e.type==='implemented');
+      if(ack<0)throw err('The instructions have not been acknowledged by CommCare yet.');
+      if(impl<0)throw err('Record that the intervention was implemented first.');
+    }
+    if(to==='resolved'){
+      const oc=lastIndex(ep.events,'outcome');
+      if(oc<0||oc<lastIndex(ep.events,'implemented'))throw err('Confirm the clinical outcome after the intervention before resolving.');
+      ep.resolvedAt=nowMs;ep.outcome=ep.events[oc].text;
+    }
+    if(to==='reopened'){ep.resolvedAt=null;}
+    const from=ep.status;ep.status=to;
+    ep.nextAction=to==='resolved'?'':i.nextAction;ep.nextOwner=to==='resolved'?'':i.nextOwner;
+    ep.reassessAt=i.reassessAt||null;
+    if(isStoma(user)&&!ep.stomaOwner)ep.stomaOwner=user.name;
+    ep.events.push({id:uid('ev'),type:'status',at:nowMs,by:user.id,byName:user.name,channel:'shared',from,to,
+      reason:i.reason,nextAction:ep.nextAction,nextOwner:ep.nextOwner,reassessAt:ep.reassessAt});
+    audit(state,user,'episode.status',ep.ref,from+'→'+to,nowMs);
+    return ep;
+  }
+  function addEvent(state,user,ep,type,data,nowMs){
+    if(!(ROLES[user.role]||{}).canAct)throw err('Read-only access.');
+    const p=state.patients.find(x=>x.id===ep.patientId);
+    if(!canSeePatient(user,p))throw err('You do not have access to this patient.');
+    const d=data||{};
+    const channel=d.channel==='internal'?'internal':'shared';
+    if(channel==='internal'&&!isStoma(user))throw err('Only the Stoma Care Team can write internal notes.');
+    const ev={id:uid('ev'),type,at:nowMs,by:user.id,byName:user.name,channel,text:String(d.text||'').trim()};
+    switch(type){
+      case 'message':need(ev.text,'Write the message.');break;
+      case 'instruction':
+        if(!isStoma(user))throw err('Only the Stoma Care Team issues specialist instructions.');
+        if(channel==='internal')throw err('Instructions are shared with CommCare.');
+        if(!d.confirmShare)throw err('Confirm that these instructions are to be shared with CommCare.');
+        need(ev.text,'Write the instructions.');break;
+      case 'acknowledged':{
+        if(!isCommCare(user))throw err('CommCare acknowledges the instructions.');
+        const li=lastIndex(ep.events,'instruction');if(li<0)throw err('There are no instructions to acknowledge.');
+        if(ep.events.some((e,k)=>k>li&&e.type==='acknowledged'))throw err('These instructions are already acknowledged.');
+        ev.text=ev.text||'Instructions acknowledged.';break;}
+      case 'implemented':{
+        if(!isCommCare(user))throw err('CommCare records the intervention.');
+        const li=lastIndex(ep.events,'instruction');
+        if(!ep.events.some((e,k)=>k>li&&e.type==='acknowledged'))throw err('Acknowledge the instructions first.');
+        need(ev.text,'Describe what was done.');break;}
+      case 'outcome':need(ev.text,'Describe the clinical outcome.');
+        if(lastIndex(ep.events,'implemented')<0)throw err('Record the intervention before the outcome.');break;
+      case 'info':if(!isCommCare(user))throw err('CommCare provides the requested information.');need(ev.text,'Write the information provided.');break;
+      default:throw err('Unknown entry.');
+    }
+    if(isCommCare(user)&&!ep.commcareOwner)ep.commcareOwner=user.name;
+    ep.events.push(ev);
+    audit(state,user,'episode.'+type,ep.ref,channel,nowMs);
+    return ev;
+  }
+  function addPhoto(state,user,ep,photo,nowMs){
+    if(!(ROLES[user.role]||{}).canAct)throw err('Read-only access.');
+    const p=state.patients.find(x=>x.id===ep.patientId);
+    if(!canSeePatient(user,p))throw err('You do not have access to this patient.');
+    if(!P[photo.category])throw err('Choose what the photograph shows.');
+    if(!photo.takenAt)throw err('Enter when the photograph was taken.');
+    if(photo.takenAt>nowMs+60000)throw err('The photograph cannot be taken in the future.');
+    const channel=photo.channel==='internal'&&isStoma(user)?'internal':'shared';
+    if(channel==='shared'&&isStoma(user)&&!photo.confirmShare)throw err('Confirm that this photograph is to be shared with CommCare.');
+    const ph={id:uid('ph'),patientRef:p.idCard,episodeRef:ep.ref,category:photo.category,takenAt:photo.takenAt,uploadedAt:nowMs,
+      by:user.id,byName:user.name,description:String(photo.description||'').trim(),src:photo.src||'',channel};
+    ep.photos.push(ph);
+    ep.events.push({id:uid('ev'),type:'photo',at:nowMs,by:user.id,byName:user.name,channel,photoId:ph.id,text:'Photograph uploaded — '+P[ph.category]+'.'});
+    audit(state,user,'episode.photo',ep.ref,ph.category,nowMs);
+    return ph;
+  }
+  const PHOTO_STALE_HOURS=72;
+  function photosOutdated(ep,nowMs){
+    if(!OPEN(ep.status)||!ep.photos.length)return false;
+    const latest=Math.max(...ep.photos.map(p=>p.takenAt));
+    return nowMs-latest>PHOTO_STALE_HOURS*3600000;
+  }
+
+  /* ── Care plans ────────────────────────────────────────────────────── */
+  function issueCarePlan(state,user,patientId,plan,nowMs){
+    if(!isStoma(user))throw err('Only the Stoma Care Team issues care plans.');
+    const p=state.patients.find(x=>x.id===patientId);if(!p)throw err('Patient not found.');
+    need(plan&&plan.summary,'Summarise what changed in this version.');
+    const secs=plan.sections||{};
+    if(!Object.values(secs).some(v=>String(v||'').trim()))throw err('The care plan is empty.');
+    p.carePlans=p.carePlans||[];
+    const v={version:p.carePlans.length+1,summary:plan.summary,sections:{...secs},by:user.id,byName:user.name,at:nowMs,acks:[],implemented:[]};
+    p.carePlans.push(v);
+    audit(state,user,'careplan.issued',p.id,'V'+v.version,nowMs);
+    return v;
+  }
+  const currentPlan=p=>(p&&p.carePlans&&p.carePlans.length)?p.carePlans[p.carePlans.length-1]:null;
+  function acknowledgeCarePlan(state,user,patientId,version,nowMs){
+    const p=state.patients.find(x=>x.id===patientId);
+    if(!isCommCare(user)||!canSeePatient(user,p))throw err('Only the assigned CommCare service acknowledges care plans.');
+    const v=(p.carePlans||[]).find(x=>x.version===version);if(!v)throw err('No such version.');
+    if(v!==currentPlan(p))throw err('Only the current care plan can be acknowledged.');
+    if(v.acks.some(a=>a.by===user.id))throw err('You have already acknowledged this version.');
+    v.acks.push({by:user.id,byName:user.name,at:nowMs});
+    audit(state,user,'careplan.acknowledged',p.id,'V'+version,nowMs);
+  }
+  /* Line-level comparison of two versions, per section. */
+  function compareCarePlans(a,b){
+    const keys=[...new Set(Object.keys((a&&a.sections)||{}).concat(Object.keys((b&&b.sections)||{})))];
+    return keys.map(k=>{
+      const A=String(((a||{}).sections||{})[k]||'').split('\n').map(s=>s.trim()).filter(Boolean);
+      const B=String(((b||{}).sections||{})[k]||'').split('\n').map(s=>s.trim()).filter(Boolean);
+      return {section:k,removed:A.filter(x=>!B.includes(x)),added:B.filter(x=>!A.includes(x)),same:B.filter(x=>A.includes(x))};
+    });
+  }
+
+  /* ── Independence ──────────────────────────────────────────────────── */
+  const IND_TASKS={empty:'Emptying the pouch',remove:'Removing the appliance',clean:'Cleaning the peristomal skin',measure:'Measuring the stoma',
+    cut:'Cutting the flange',apply:'Applying the appliance',recognise:'Recognising complications',supplies:'Managing supplies'};
+  const IND_LEVELS={independent:'Independent',supervision:'Requires supervision',assistance:'Requires assistance',dependent:'Fully dependent',
+    caregiver:'Managed by caregiver',na:'Not applicable'};
+  const IND_SCORE={independent:3,supervision:2,assistance:1,dependent:0,caregiver:0};
+  function recordIndependence(state,user,patientId,scores,barriers,nowMs){
+    if(!(ROLES[user.role]||{}).canAct)throw err('Read-only access.');
+    const p=state.patients.find(x=>x.id===patientId);
+    if(!canSeePatient(user,p))throw err('You do not have access to this patient.');
+    const missing=Object.keys(IND_TASKS).filter(k=>!IND_LEVELS[(scores||{})[k]]);
+    if(missing.length)throw err('Assess every task: '+missing.map(k=>IND_TASKS[k]).join(', ')+'.');
+    p.independence=p.independence||[];
+    const rec={at:nowMs,by:user.id,byName:user.name,scores:{...scores},barriers:String(barriers||'').trim()};
+    p.independence.push(rec);
+    audit(state,user,'independence.recorded',p.id,'',nowMs);
+    return rec;
+  }
+  function independenceScore(rec){
+    if(!rec)return null;
+    const vals=Object.values(rec.scores).filter(v=>v in IND_SCORE);
+    return vals.length?Math.round(vals.reduce((s,v)=>s+IND_SCORE[v],0)/(vals.length*3)*100):null;
+  }
+
+  /* ── Notifications and dashboard ───────────────────────────────────── */
+  function lastOf(ep,type){const i=lastIndex(ep.events,type);return i<0?null:{i,ev:ep.events[i]};}
+  function notifications(state,user,nowMs){
+    const out=[];const push=(kind,tone,ep,text)=>out.push({kind,tone,ref:ep&&ep.ref,episodeId:ep&&ep.id,patientId:ep&&ep.patientId,text});
+    const eps=(state.episodes||[]).map(e=>episodeView(user,e,state)).filter(Boolean);
+    eps.forEach(ep=>{
+      if(!OPEN(ep.status))return;
+      if(ep.level==='red')push('urgent','red',ep,'Urgent clinical concern');
+      if(ep.status==='submitted'){push('new','blue',ep,'New referral awaiting review');if(ep.dueBy&&nowMs>ep.dueBy)push('unreviewed','red',ep,'Referral not reviewed within the response time');}
+      if(ep.status==='awaiting_info')push('info','orange',ep,'Additional information requested');
+      if(ep.status==='reopened')push('reopened','pink',ep,'Episode reopened');
+      const ins=lastOf(ep,'instruction');
+      if(ins&&!ep.events.some((e,k)=>k>ins.i&&e.type==='acknowledged'))push('unack','yellow',ep,'Instructions not yet acknowledged');
+      else if(ins&&!ep.events.some((e,k)=>k>ins.i&&e.type==='implemented'))push('impl','yellow',ep,'Intervention outstanding');
+      if(ep.reassessAt&&nowMs>ep.reassessAt)push('overdue','red',ep,'Reassessment overdue');
+      if(!ep.stomaOwner&&ep.status!=='draft')push('noowner','orange',ep,'No Stoma Care nurse allocated');
+      if(photosOutdated(ep,nowMs))push('photos','orange',ep,'Photographs over '+PHOTO_STALE_HOURS+' h old — updated assessment needed');
+    });
+    (state.patients||[]).forEach(p=>{
+      const v=patientView(user,p);if(!v)return;
+      if(isCommCare(user)&&p.referral&&p.referral.status==='published'&&!p.referral.ackAt)out.push({kind:'referral',tone:'blue',patientId:p.id,text:'New discharge referral to acknowledge — '+p.idCard});
+      const cp=currentPlan(p);
+      if(cp&&p.referral&&p.referral.status==='published'&&!cp.acks.length&&(isCommCare(user)||isStoma(user)))
+        out.push({kind:'careplan',tone:'purple',patientId:p.id,text:'Care plan V'+cp.version+' not yet acknowledged — '+p.idCard});
+    });
+    return out;
+  }
+  function dashboard(state,user,nowMs){
+    const eps=(state.episodes||[]).map(e=>episodeView(user,e,state)).filter(Boolean);
+    const n=notifications(state,user,nowMs);
+    const count=f=>eps.filter(f).length;
+    return {
+      newReferrals:n.filter(x=>x.kind==='referral').length+count(e=>e.status==='submitted'),
+      active:count(e=>OPEN(e.status)&&e.status!=='draft'),
+      awaitingSpecialist:count(e=>['submitted','under_review','reopened'].includes(e.status)),
+      awaitingCommCare:count(e=>e.status==='awaiting_info'),
+      adviceAwaiting:count(e=>e.status==='advice_issued'),
+      monitoring:count(e=>e.status==='monitoring'),
+      overdue:n.filter(x=>x.kind==='overdue'||x.kind==='unreviewed').length,
+      escalated:count(e=>e.status==='escalated'),
+      resolved:count(e=>e.status==='resolved'),
+      reopened:count(e=>e.status==='reopened'),
+      carePlanAcks:n.filter(x=>x.kind==='careplan').length,
+      drafts:count(e=>e.status==='draft')
+    };
+  }
+  function filterEpisodes(state,user,f){
+    const q=f||{};
+    return (state.episodes||[]).map(e=>episodeView(user,e,state)).filter(Boolean).filter(e=>{
+      const p=state.patients.find(x=>x.id===e.patientId)||{};
+      if(q.status&&e.status!==q.status)return false;
+      if(q.category&&e.category!==q.category)return false;
+      if(q.priority&&e.priority!==q.priority)return false;
+      if(q.nurse&&![e.commcareOwner,e.stomaOwner,e.referringNurse].some(n=>String(n||'').toLowerCase().includes(String(q.nurse).toLowerCase())))return false;
+      if(q.text){const t=String(q.text).toLowerCase();if(!String(e.ref).toLowerCase().includes(t)&&!String(p.idCard||'').toLowerCase().includes(t))return false;}
+      if(q.from&&e.openedAt<q.from)return false;
+      if(q.to&&e.openedAt>q.to)return false;
+      return true;
+    }).sort((a,b)=>b.openedAt-a.openedAt);
+  }
+
+  /* ── Audit measures (definitions only — computed from recorded timestamps) ── */
+  function timeline(ep,type){const e=ep.events.find(x=>x.type===type||(x.type==='status'&&x.to===type));return e?e.at:null;}
+  function measures(state){
+    const eps=(state.episodes||[]).filter(e=>e.status!=='draft');
+    const mins=(a,b)=>a!=null&&b!=null&&b>=a?Math.round((b-a)/60000):null;
+    const med=arr=>{const v=arr.filter(x=>x!=null).sort((a,b)=>a-b);if(!v.length)return null;const m=Math.floor(v.length/2);return v.length%2?v[m]:Math.round((v[m-1]+v[m])/2);};
+    const rows=eps.map(ep=>{
+      const submitted=timeline(ep,'submitted'),advice=(ep.events.find(e=>e.type==='instruction')||{}).at;
+      const ack=(ep.events.find(e=>e.type==='acknowledged')||{}).at,impl=(ep.events.find(e=>e.type==='implemented')||{}).at;
+      const firstPhoto=ep.photos.length?Math.min(...ep.photos.map(p=>p.takenAt)):null;
+      const nurses=new Set(ep.events.filter(e=>e.channel==='shared').map(e=>e.by));
+      return {ref:ep.ref,referralToAdvice:mins(submitted,advice),adviceToAck:mins(advice,ack),adviceToImpl:mins(advice,impl),
+        photoToReferral:mins(firstPhoto,submitted),toResolution:mins(submitted,ep.resolvedAt),nurses:nurses.size,
+        reopened:ep.events.some(e=>e.type==='status'&&e.to==='reopened'),complete:missingFields(ep.category,ep.answers,'green').length===0};
+    });
+    return {episodes:rows.length,
+      medianReferralToAdviceMin:med(rows.map(r=>r.referralToAdvice)),
+      medianAdviceToImplementationMin:med(rows.map(r=>r.adviceToImpl)),
+      medianToResolutionMin:med(rows.map(r=>r.toResolution)),
+      medianPhotoToReferralMin:med(rows.map(r=>r.photoToReferral)),
+      reopened:rows.filter(r=>r.reopened).length,
+      completeReferrals:rows.filter(r=>r.complete).length,
+      rows};
+  }
+
+  return {ROLES,STATUSES,TRANSITIONS,CATEGORIES,FIELDS:F,PHOTO_TYPES:P,RED_FLAGS,AMBER_FLAGS,LEVELS,CHECKLIST,SERVICE_HOURS,RESPONSE_MINUTES,
+    IND_TASKS,IND_LEVELS,PHOTO_STALE_HOURS,
+    isStoma,isCommCare,isAuditor,mayTransition,allowedTransitions,escalationLevel,checklistProblems,missingFields,missingPhotos,
+    addWorkingMinutes,nextEpisodeRef,canSeePatient,patientView,episodeView,eventVisible,searchById,referToCommCare,acknowledgeReferral,
+    openDuplicate,createEpisode,updateDraft,setStatus,addEvent,addPhoto,photosOutdated,issueCarePlan,currentPlan,acknowledgeCarePlan,compareCarePlans,
+    recordIndependence,independenceScore,notifications,dashboard,filterEpisodes,measures,audit};
+});
