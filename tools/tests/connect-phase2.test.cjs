@@ -1,0 +1,160 @@
+// Stoma Care Connect — Phase 2 verification of the workflow engine.
+// Fictional records only. Two parts:
+//  1. the full role × status permission matrix, checked against the agreed table;
+//  2. random multi-role simulations (seeded, repeatable) that must never break
+//     the safety rules, whatever order nurses press things in.
+const test=require('node:test'),assert=require('node:assert/strict'),path=require('node:path');
+const C=require(path.join(__dirname,'../../assets/connect/connect-core.js'));
+global.ConnectCore=C;
+const D=require(path.join(__dirname,'../../assets/connect/connect-data.js'));
+
+const ROLE_USERS={
+  stoma_admin:{id:'a',name:'A',role:'stoma_admin'},stoma_nurse:{id:'s',name:'S',role:'stoma_nurse'},
+  cc_charge:{id:'c',name:'C',role:'cc_charge',service:'North'},cc_nurse:{id:'n',name:'N',role:'cc_nurse',service:'North'},
+  auditor:{id:'x',name:'X',role:'auditor'}
+};
+/* The agreed table (spec §8): who may make each move. S = Stoma Care, K = any
+   CommCare nurse, CH = CommCare charge nurse only. Anything not listed is refused. */
+const AGREED={
+  'draft>submitted':'CH','draft>escalated':'S K',
+  'submitted>under_review':'S','submitted>awaiting_info':'S','submitted>escalated':'S K',
+  'under_review>awaiting_info':'S','under_review>advice_issued':'S','under_review>escalated':'S K',
+  'awaiting_info>submitted':'K','awaiting_info>under_review':'S','awaiting_info>escalated':'S K',
+  'advice_issued>monitoring':'S K','advice_issued>awaiting_info':'S','advice_issued>escalated':'S K',
+  'monitoring>resolved':'S','monitoring>advice_issued':'S','monitoring>escalated':'S K',
+  'escalated>under_review':'S','escalated>advice_issued':'S','escalated>monitoring':'S',
+  'resolved>reopened':'S K',
+  'reopened>under_review':'S','reopened>advice_issued':'S','reopened>escalated':'S K'
+};
+const allowedBy=(who,role)=>who.split(' ').some(w=>w==='S'?role.startsWith('stoma'):w==='K'?role.startsWith('cc_'):w==='CH'?role==='cc_charge':false);
+
+test('permission matrix: every role × every status pair matches the agreed table',()=>{
+  const S=Object.keys(C.STATUSES),bad=[];let checked=0;
+  for(const role of Object.keys(ROLE_USERS))for(const from of S)for(const to of S){
+    if(from===to)continue;checked++;
+    const who=AGREED[from+'>'+to],want=!!who&&allowedBy(who,role),got=C.mayTransition(ROLE_USERS[role],from,to);
+    if(want!==got)bad.push(role+' '+from+'→'+to+' got '+got);
+  }
+  assert.equal(checked,5*9*8);assert.deepEqual(bad,[]);
+  // Resolved is a dead end apart from reopening; nobody resolves without the Stoma Care Team.
+  for(const role of Object.keys(ROLE_USERS))assert.equal(C.mayTransition(ROLE_USERS[role],'monitoring','resolved'),role.startsWith('stoma'));
+});
+
+/* ── seeded random simulation ── */
+function rng(seed){let s=seed>>>0;return ()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296;};}
+function invariants(st,t){
+  const refs=new Set();
+  for(const ep of st.episodes){
+    assert.ok(!refs.has(ep.ref),'unique ref '+ep.ref);refs.add(ep.ref);
+    assert.match(ep.ref,/^COM-\d{4}-\d{6}$/);
+    assert.ok(C.STATUSES[ep.status],'known status');
+    // Every status event carries who, when and why; open moves name the next action and owner.
+    let cur='draft';
+    ep.events.forEach((e,i)=>{
+      if(i)assert.ok(e.at>=ep.events[i-1].at,'timeline order');
+      assert.ok(e.by&&e.byName,'event has an author');
+      if(e.type!=='status')return;
+      assert.equal(e.from,cur,'status chain unbroken');cur=e.to;
+      assert.ok(String(e.reason).trim(),'reason');
+      if(e.to!=='resolved'){assert.ok(String(e.nextAction).trim(),'next action');assert.ok(String(e.nextOwner).trim(),'owner');}
+      if(e.to==='advice_issued'||e.to==='monitoring')assert.ok(e.reassessAt,'reassessment date');
+      if(e.to==='resolved'){
+        const before=ep.events.slice(0,i),oc=before.map(x=>x.type).lastIndexOf('outcome'),im=before.map(x=>x.type).lastIndexOf('implemented');
+        assert.ok(oc>=0&&oc>im&&im>=0,'resolved only after implemented then outcome');
+      }
+      if(e.to==='monitoring'){
+        const before=ep.events.slice(0,i),ins=before.map(x=>x.type).lastIndexOf('instruction');
+        assert.ok(before.slice(ins+1).some(x=>x.type==='acknowledged')&&before.slice(ins+1).some(x=>x.type==='implemented'),'monitoring only after acknowledged + implemented');
+      }
+    });
+    assert.equal(cur,ep.status,'status equals last status event');
+    if(ep.level==='red')assert.notEqual(ep.status,'draft','RED is never left as a draft');
+    if(ep.status==='resolved')assert.ok(ep.resolvedAt&&ep.outcome,'resolved has outcome');
+  }
+  // One open episode per patient and problem.
+  const open=st.episodes.filter(e=>e.status!=='resolved').map(e=>e.patientId+'|'+e.category);
+  assert.equal(new Set(open).size,open.length,'no duplicate open episodes');
+  // CommCare views never contain internal material; other services see nothing.
+  for(const u of Object.values(ROLE_USERS).concat([{id:'z',name:'Z',role:'cc_charge',service:'South'}])){
+    if(!C.isCommCare(u))continue;
+    for(const ep of st.episodes){
+      const v=C.episodeView(u,ep,st);if(!v)continue;
+      assert.ok(v.events.every(e=>e.channel!=='internal'),'no internal event for CommCare');
+      assert.ok(v.photos.every(p=>p.channel!=='internal'),'no internal photo for CommCare');
+      assert.equal(st.patients.find(p=>p.id===ep.patientId).service,u.service,'own service only');
+    }
+    for(const p of st.patients){const v=C.patientView(u,p);if(v){assert.equal('internalNotes' in v,false);assert.equal('encounters' in v,false);assert.equal('handover' in v,false);}}
+  }
+  // The auditor never appears as the author of anything.
+  assert.ok(st.audit.every(a=>a.role!=='auditor'),'auditor made no changes');
+}
+const ACTIONS=['create','status','message','internal','instruction','ack','implemented','outcome','info','photo','plan','ackplan','draft'];
+function simulate(seed,steps){
+  const r=rng(seed),pick=a=>a[Math.floor(r()*a.length)];
+  let t=new Date(2027,0,4,8,0).getTime();
+  const {state:st,users}=D.build(t);
+  const people=users.concat([ROLE_USERS.auditor]);
+  let ok=0,refused=0;
+  for(let i=0;i<steps;i++){
+    t+=Math.floor(r()*6*3600000)+60000;
+    const u=pick(people),ep=st.episodes.length?pick(st.episodes):null,act=pick(ACTIONS);
+    const info={reason:r()<0.9?'Reason '+i:'',nextAction:r()<0.9?'Next '+i:'',nextOwner:r()<0.9?'Owner':'',reassessAt:r()<0.8?t+48*3600000:null};
+    try{
+      switch(act){
+        case 'create':C.createEpisode(st,u,{patientId:pick(st.patients).id,category:pick(Object.keys(C.CATEGORIES)),
+          flags:r()<0.1?{ischaemia:true}:r()<0.3?{repeatLeak:true}:{},answers:r()<0.5?{ask:'x'}:{}},t);break;
+        case 'status':if(ep)C.setStatus(st,u,ep,pick(Object.keys(C.STATUSES)),info,t);break;
+        case 'message':if(ep)C.addEvent(st,u,ep,'message',{text:r()<0.9?'m':''},t);break;
+        case 'internal':if(ep)C.addEvent(st,u,ep,'message',{text:'secret '+i,channel:'internal'},t);break;
+        case 'instruction':if(ep)C.addEvent(st,u,ep,'instruction',{text:'do x',confirmShare:r()<0.8},t);break;
+        case 'ack':if(ep)C.addEvent(st,u,ep,'acknowledged',{},t);break;
+        case 'implemented':if(ep)C.addEvent(st,u,ep,'implemented',{text:'done'},t);break;
+        case 'outcome':if(ep)C.addEvent(st,u,ep,'outcome',{text:'better'},t);break;
+        case 'info':if(ep)C.addEvent(st,u,ep,'info',{text:'more'},t);break;
+        case 'photo':if(ep)C.addPhoto(st,u,ep,{category:pick(Object.keys(C.PHOTO_TYPES)),takenAt:t-(r()<0.1?-3600000:3600000),channel:r()<0.3?'internal':'shared',confirmShare:r()<0.7},t);break;
+        case 'plan':C.issueCarePlan(st,u,pick(st.patients).id,{summary:'v',sections:{a:'line '+i}},t);break;
+        case 'ackplan':{const p=pick(st.patients);const cp=C.currentPlan(p);if(cp)C.acknowledgeCarePlan(st,u,p.id,cp.version,t);break;}
+        case 'draft':if(ep)C.updateDraft(st,u,ep,{answers:{ask:'y'},flags:r()<0.1?{bleeding:true}:{}},t);break;
+      }
+      ok++;
+    }catch(e){
+      if(!e.clinical)throw e;   // only the engine's own refusals are acceptable
+      refused++;
+    }
+    invariants(st,t);
+  }
+  return {st,ok,refused};
+}
+test('random simulations (50 seeds × 400 actions) never break a safety rule',()=>{
+  let ok=0,refused=0,resolved=0,red=0,commcareActs=0;
+  for(let seed=1;seed<=50;seed++){
+    const r=simulate(seed,400);ok+=r.ok;refused+=r.refused;
+    resolved+=r.st.episodes.filter(e=>e.status==='resolved').length;
+    red+=r.st.episodes.filter(e=>e.level==='red').length;
+    commcareActs+=r.st.audit.filter(a=>a.role&&a.role.startsWith('cc_')).length;
+  }
+  // The simulation must really exercise the workflow, not just bounce off refusals.
+  assert.ok(ok>2000,'accepted actions: '+ok);assert.ok(refused>2000,'refused actions: '+refused);
+  assert.ok(red>20,'RED episodes: '+red);assert.ok(commcareActs>500,'CommCare actions: '+commcareActs);
+  assert.ok(resolved>=4,'resolved episodes: '+resolved);   // demo data already has one per seed
+});
+
+test('a long correct loop through every status resolves, reopens and resolves again',()=>{
+  let t=new Date(2027,0,4,9,0).getTime();const H=3600000;
+  const {state:st,users}=D.build(t);
+  const U=Object.fromEntries(users.map(u=>[u.id,u]));const sn=U['demo-sn1'],ch=U['demo-chn'],cc=U['demo-ccn'];
+  const step=(u,to,x)=>C.setStatus(st,u,ep,to,Object.assign({reason:'r',nextAction:'n',nextOwner:'o',reassessAt:t+48*H},x||{}),t+=H);
+  const ep=C.createEpisode(st,cc,{patientId:'dp1',category:'careplan',answers:{ask:'Clarify cut size'},checklist:Object.fromEntries(Object.keys(C.CHECKLIST).map(k=>[k,true]))},t);
+  step(ch,'submitted');step(sn,'awaiting_info');C.addEvent(st,cc,ep,'info',{text:'Measured 31 mm'},t+=H);step(cc,'submitted');step(sn,'under_review');
+  for(let round=0;round<2;round++){
+    C.addEvent(st,sn,ep,'instruction',{text:'Cut 32 mm',confirmShare:true},t+=H);step(sn,'advice_issued');
+    C.addEvent(st,cc,ep,'acknowledged',{},t+=H);C.addEvent(st,cc,ep,'implemented',{text:'Done'},t+=H);step(cc,'monitoring');
+    C.addEvent(st,cc,ep,'outcome',{text:'Settled'},t+=H);step(sn,'resolved');
+    if(!round){step(cc,'reopened');step(sn,'under_review');}
+  }
+  assert.equal(ep.status,'resolved');
+  assert.deepEqual(ep.events.filter(e=>e.type==='status').map(e=>e.to),
+    ['submitted','awaiting_info','submitted','under_review','advice_issued','monitoring','resolved','reopened','under_review','advice_issued','monitoring','resolved']);
+  // A second round of advice needs new instructions: the old ones do not count.
+  invariants(st,t);
+});

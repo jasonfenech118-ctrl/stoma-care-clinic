@@ -1,7 +1,8 @@
 // Stoma Roster 2027 V2 — browser tests (real Chromium via Playwright).
 // Synthetic data only (tests/workspace-2027/fixtures.js). Supabase is replaced
 // by tests/workspace-2027/sbstub.js; nothing reaches the real database.
-//   node tests/workspace-2027/run.cjs            (needs: npm i playwright)
+//   node tests/workspace-2027/run.cjs            (needs: npm i playwright; the Connect
+//   accessibility test also needs axe-core on NODE_PATH)
 // Covers the current preview and the Classic app with synthetic records.
 'use strict';
 const {chromium}=require('playwright');
@@ -1555,6 +1556,111 @@ function startServer(){
     await page.click('#cx-nav [data-go="eps"]');await page.click('.cx-ep >> nth=0');await page.waitForTimeout(150);
     if(!await noHScroll(page))bad.push('episode');
     eq(bad,[],'views with sideways scroll');eq(errors,[],'page errors');await ctx.close();
+  });
+
+  /* ----- Connect Phase 2 verification ----- */
+  const openConnect=async(opt)=>{const r=await newPage(opt);await r.page.goto(CONNECT);await r.page.waitForSelector('#cx-app:not([hidden]) .cx-tiles');return r;};
+  const cxAs=async(page,id)=>{await page.selectOption('#cx-user',id);await page.waitForSelector('.cx-tiles');};
+  // Visit every screen the simulated user can reach and return the text shown.
+  async function cxSweep(page){
+    const seen=[];const grab=async l=>seen.push(l+'\n'+await page.textContent('#cx-app'));
+    for(const v of ['dash','eps','pts','refer','audit']){
+      if(!await page.locator('#cx-nav [data-go="'+v+'"]').count())continue;
+      await page.click('#cx-nav [data-go="'+v+'"]');await grab(v);
+    }
+    const st=await page.evaluate(()=>{const {S,me}=ConnectUI._state();return {eps:S.episodes.filter(e=>ConnectCore.episodeView(me,e,S)).map(e=>e.id),pts:S.patients.filter(p=>ConnectCore.canSeePatient(me,p)).map(p=>p.id)};});
+    for(const id of st.eps){
+      await page.click('#cx-nav [data-go="eps"]');await page.click('[data-ep="'+id+'"]');await grab('ep '+id);}
+    for(const id of st.pts){await page.click('#cx-nav [data-go="pts"]');await page.click('[data-pt="'+id+'"]');
+      for(const d of await page.locator('#cx-main details').all())await d.evaluate(x=>x.open=true);
+      await grab('pt '+id);}
+    await page.click('#cx-bell');await seen.push('bell\n'+await page.textContent('#cx-dialog'));await page.click('#cx-dialog [data-close]');
+    return seen;
+  }
+  await test('Connect P2: CommCare screens never show internal notes, other services or unreferred patients',async()=>{
+    const {page,ctx,errors}=await openConnect();
+    // Add more internal material through the engine, as the Stoma Care Team would.
+    await page.evaluate(()=>{const {S}=ConnectUI._state(),sn={id:'demo-sn1',name:'Demo Stoma Nurse A',role:'stoma_nurse'};
+      S.episodes.forEach(ep=>{try{ConnectCore.addEvent(S,sn,ep,'message',{text:'ZZINTERNAL '+ep.ref,channel:'internal'},Date.now());}catch(e){}});});
+    const leaks=[];
+    for(const [id,service] of [['demo-chn','North'],['demo-ccn','North'],['demo-chs','South'],['demo-ccs','South']]){
+      await cxAs(page,id);
+      const other=await page.evaluate(svc=>ConnectUI._state().S.patients.filter(p=>p.service!==svc).map(p=>p.idCard),service);
+      for(const text of await cxSweep(page)){
+        const where=id+' / '+text.split('\n')[0];
+        if(/ZZINTERNAL|likely needs convexity|Internal Stoma Care note|Demo ward review|Demo handover text|Internal — Stoma Care Team only/.test(text))leaks.push(where+': internal text');
+        other.forEach(c=>{if(text.includes(c))leaks.push(where+': other patient '+c);});
+      }
+      eq(await page.locator('#cx-nav [data-go="audit"]').count(),0,'no Audit for CommCare');
+    }
+    eq(leaks,[],'leaks');
+    // The Stoma Care Team does see its internal material.
+    await cxAs(page,'demo-sn1');
+    assert((await cxSweep(page)).some(t=>/ZZINTERNAL/.test(t)),'Stoma Care Team sees internal notes');
+    eq(errors,[],'page errors');await ctx.close();
+  });
+  await test('Connect P2: hostile text typed into any field is shown as plain text',async()=>{
+    const {page,ctx,errors}=await openConnect();
+    const evil='<img src=x onerror="window.__xss=1"><script>window.__xss=2<\/script>"\'><b>';
+    await page.evaluate(evil=>{const {S}=ConnectUI._state(),C=ConnectCore,now=Date.now();
+      const sn={id:'demo-sn1',name:evil,role:'stoma_nurse'},cc={id:'demo-chn',name:evil,role:'cc_charge',service:'North'};
+      const ep=S.episodes.find(e=>e.patientId==='dp1');
+      C.addEvent(S,sn,ep,'message',{text:evil},now);C.addEvent(S,cc,ep,'message',{text:evil},now);
+      C.addPhoto(S,cc,ep,{category:'skin',takenAt:now-1000,description:evil,src:'javascript:window.__xss=3'},now);
+      C.issueCarePlan(S,sn,'dp1',{summary:evil,sections:{[evil]:evil}},now);
+      C.recordIndependence(S,cc,'dp1',Object.fromEntries(Object.keys(C.IND_TASKS).map(k=>[k,'independent'])),evil,now);
+      S.patients[0].firstName=evil;ep.answers.ask=evil;ep.nextAction=evil;
+    },evil);
+    for(const who of ['demo-sn1','demo-chn','demo-aud']){await cxAs(page,who);await cxSweep(page);}
+    await page.click('#cx-nav [data-go="pts"]');await page.click('[data-pt="dp1"]');await page.click('[data-act=plan-diff]');
+    eq(await page.evaluate(()=>window.__xss),undefined,'no injected code ran');
+    eq(await page.locator('#cx-app img[src="x"], #cx-dialog img[src="x"], #cx-app script').count(),0,'no injected elements');
+    eq(errors,[],'page errors');await ctx.close();
+  });
+  await test('Connect P2: signing out or changing account while open closes the prototype at once',async()=>{
+    let {page,ctx}=await openConnect();
+    await page.route(/index\.html/,r=>r.fulfill({body:'<!doctype html><title>current</title>',contentType:'text/html'}));
+    await page.evaluate(u=>{window.__AUTH.user=u;window.__authEmit('SIGNED_IN',{user:u});},OTHER);
+    await until(()=>page.textContent('#cx-gate').then(t=>/Returning to Stoma Roster/.test(t)),3000,'other account refused');
+    eq(await page.textContent('#cx-main'),'','records cleared from the page');
+    assert(await page.locator('#cx-app').isHidden(),'app hidden');
+    await ctx.close();
+    ({page,ctx}=await openConnect());
+    await page.evaluate(()=>window.__authEmit('SIGNED_OUT',null));
+    await until(()=>page.textContent('#cx-gate').then(t=>/signed out/i.test(t)),3000,'signed-out gate');
+    eq(await page.textContent('#cx-main'),'','records cleared on sign-out');
+    await ctx.close();
+  });
+  await test('Connect P2: no serious accessibility problems on any screen (axe-core), light and dark',async()=>{
+    let axePath;try{axePath=require.resolve('axe-core/axe.min.js');}catch(e){throw new Error('axe-core is not installed — run with NODE_PATH pointing at a folder with axe-core');}
+    const found=[];
+    for(const scheme of ['light','dark']){
+      const {page,ctx}=await openConnect();await page.emulateMedia({colorScheme:scheme});
+      const scan=async label=>{await page.addScriptTag({path:axePath});
+        const r=await page.evaluate(async()=>(await axe.run(document,{resultTypes:['violations']})).violations.filter(v=>v.impact==='serious'||v.impact==='critical').map(v=>v.id+' ×'+v.nodes.length+' '+v.nodes.slice(0,2).map(n=>n.target.join(' ')).join(' | ')));
+        r.forEach(x=>found.push(scheme+' '+label+': '+x));};
+      for(const who of ['demo-sn1','demo-chn']){
+        await cxAs(page,who);
+        for(const v of ['dash','eps','pts','refer']){await page.click('#cx-nav [data-go="'+v+'"]');
+          if(v==='refer'){await page.selectOption('[name=patientId]',{index:1});await page.selectOption('[name=category]','leakage');}
+          await scan(who+' '+v);}
+        await page.click('#cx-nav [data-go="eps"]');await page.click('.cx-ep >> nth=0');await scan(who+' episode');
+        await page.click('#cx-nav [data-go="pts"]');await page.click('[data-pt] >> nth=0');await scan(who+' patient');
+        await page.click('#cx-bell');await scan(who+' notifications');await page.click('#cx-dialog [data-close]');
+      }
+      await ctx.close();
+    }
+    eq(found,[],'accessibility violations');
+  });
+  await test('Connect P2: keyboard only — dialogs open, trap focus and close with Escape',async()=>{
+    const {page,ctx}=await openConnect();
+    await page.focus('#cx-bell');await page.keyboard.press('Enter');
+    await page.waitForSelector('#cx-dialog[open]');
+    assert(await page.evaluate(()=>document.getElementById('cx-dialog').contains(document.activeElement)),'focus moved into the dialog');
+    await page.keyboard.press('Escape');
+    await until(()=>page.evaluate(()=>!document.getElementById('cx-dialog').open),2000,'Escape closes');
+    eq(await page.evaluate(()=>document.activeElement&&document.activeElement.id),'cx-bell','focus returns to the bell');
+    await ctx.close();
   });
 
   await browser.close();server.kill();
