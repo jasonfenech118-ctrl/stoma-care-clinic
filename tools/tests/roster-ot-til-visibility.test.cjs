@@ -1,5 +1,5 @@
-// The Monthly Roster Overtime / Time-in-Lieu sections (both add forms and both
-// monthly lists) are shown only to administrators (Jason and Jacqueline).
+// The Monthly Roster Overtime / Time-in-Lieu add forms and lists are shown to
+// every nurse; deleting stays with the administrators (Jason and Jacqueline).
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
@@ -21,23 +21,11 @@ function setup(isAdmin){
   return {w};
 }
 
-test('a non-admin sees none of the roster OT/TIL sections',()=>{
-  const {w}=setup(false);
-  for(const id of IDS)assert.equal(w.document.getElementById(id).hidden,true,id+' must be hidden');
-});
-
-test('an admin (Jason / Jacqueline) sees every roster OT/TIL section',()=>{
-  const {w}=setup(true);
-  for(const id of IDS)assert.equal(w.document.getElementById(id).hidden,false,id+' must be visible');
-});
-
-test('the gating fails safe (hidden) when the account helper is unavailable',()=>{
-  const dom=new JSDOM('<body>'+IDS.map(id=>`<div id="${id}"></div>`).join('')+'</body>');
-  const w=dom.window;   // no window.ClinicAccount
-  const ctx=vm.createContext({window:w,document:w.document});
-  vm.runInContext(grab('function canManageRosterOTTIL(){','async function renderRoster(){'),ctx);
-  ctx.applyRosterOTTILVisibility();
-  for(const id of IDS)assert.equal(w.document.getElementById(id).hidden,true);
+test('every nurse (admin or not) sees the roster OT/TIL add forms and lists',()=>{
+  for(const admin of [false,true]){
+    const {w}=setup(admin);
+    for(const id of IDS)assert.equal(w.document.getElementById(id).hidden,false,id+' must be visible (admin='+admin+')');
+  }
 });
 
 // Daily Attendance is locked to today for non-admins (no browsing other days).

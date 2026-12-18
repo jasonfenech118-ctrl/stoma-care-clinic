@@ -10,7 +10,7 @@
    │  change, and bump the "Updated" date in MANUAL_META. See CLAUDE.md.  │
    └─────────────────────────────────────────────────────────────────────┘
    =========================================================================== */
-const MANUAL_META={updated:'18 December 2026 — The Handover no longer shows a Rod? prompt when no rod is recorded; Rod due appears only for a recorded rod. An impossible or future date of birth is flagged in red and blocks saving.'};
+const MANUAL_META={updated:'18 December 2026 — Every nurse can now add Overtime and TIL Off / TIL In on the Monthly Roster; only administrators can delete them.'};
 
 /* ---- small picture helpers (crisp, printable, in-HTML) ------------------- */
 const MAN_TABS=[
@@ -714,7 +714,7 @@ const MANUAL_SECTIONS=[
     ${manNote('tip','🗓️','Each nurse has a default rotation that fills the roster automatically; clicking a day cell records an exception over it. <b>Tracey Galea</b> is on <b>Shift A — 2 days on, 1 day off — from 8 October 2026</b>. To bring a nurse in on an off day, use <b>⏰ Add OT Nurse</b> (enter the name, date and the start/finish time) — the overtime shows as <b>OT</b> on that day and in the Overtime list.')}
     ${manNote('tip','📋','The <b>Overtime Nurses</b> and <b>Time in Lieu</b> lists under the roster always show the <b>whole month</b> by date. Picking a day with <b>Jump to</b> highlights that day’s entries instead of hiding the rest.')}
     ${manNote('auto','⚙️','A nurse on overtime gets a booking column on that day in the <b>Daily Clinic</b>, the <b>postop follow-up booking</b> and the <b>siting</b> picker alike. A core nurse is always <b>one column</b>, even if their OT was also entered on the Overtime list under a slightly different spelling (e.g. “Tracy” / “Tracey” with the same surname). A <b>cancelled</b> OT entry stays in the OT audit but no longer adds a column; any patient already booked under it stays in that nurse’s own column (so the slot is still shown as taken).')}
-    ${manNote('auto','👀','Every nurse sees the <b>Overtime Nurses</b> and <b>Time in Lieu</b> lists, the <b>Overtime Staff</b> / <b>TIL Staff</b> rows and the OT/TIL times. Only the administrators (Jason and Jacqueline) have the two add forms and the delete buttons.')}
+    ${manNote('auto','👀','Every nurse sees the <b>Overtime Nurses</b> and <b>Time in Lieu</b> lists, the <b>Overtime Staff</b> / <b>TIL Staff</b> rows and the OT/TIL times. Every nurse can add Overtime and TIL Off / TIL In; only the administrators (Jason and Jacqueline) can delete them.')}
   `},
   {id:'attendance',title:'Daily Attendance & Records',keywords:'daily attendance sick sickness calendar roster sign in present records history til cancelled overtime cancelled removed',html:`
     ${manMap('calendar')}
