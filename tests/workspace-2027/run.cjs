@@ -1251,7 +1251,7 @@ function startServer(){
     await until(()=>page.evaluate(()=>typeof openComplicationPicker==='function'&&typeof fetchPatientById==='function'),15000,'app ready');
     eq(await page.evaluate(()=>fetchPatientById('rod1').then(r=>patientRodApplies(r.data))),true,'a rod is offered again for the new loop ileostomy');
     await until(()=>page.evaluate(()=>!!document.querySelector('#hv-table tr[data-pid="rod1"]')),15000,'handover row');
-    eq(await page.evaluate(()=>!!document.querySelector('#hv-table tr[data-pid="rod1"] .hv-rod-ask')),true,'Handover prompts for the new rod');
+    eq(await page.evaluate(()=>!!document.querySelector('#hv-table tr[data-pid="rod1"] .hv-rod-print, #hv-table tr[data-pid="rod1"] .hv-rod-ask')),false,'no rod recorded: no rod chip or date on the Handover');
     await page.evaluate(()=>openComplicationPicker('rod1','test'));
     await page.waitForSelector('.cmp-rod-new #rod-date',{timeout:10000});
     assert(/Rod removed on/.test(await page.evaluate(()=>document.getElementById('cmp-rod-body').innerText)),'old removal still shown');
@@ -1264,7 +1264,6 @@ function startServer(){
     eq(await page.evaluate(()=>/Rod present: Yes/.test(document.getElementById('cmp-rod-body').innerText)),true,'ROD box now shows the new rod');
     assert(/STO-7000003M-\d{8}-I/.test(await page.evaluate(()=>document.getElementById('cmp-rod-body').innerText)),'rod named by its stoma code');
     await until(()=>page.evaluate(()=>!!document.querySelector('#hv-table tr[data-pid="rod1"] .hv-rod-print')),10000,'Rod due chip on the Handover');
-    eq(await page.evaluate(()=>!!document.querySelector('#hv-table tr[data-pid="rod1"] .hv-rod-ask')),false,'prompt gone once the rod is recorded');
     assert(/STO-7000003M/.test(await page.evaluate(()=>document.querySelector('#hv-table tr[data-pid="rod1"] .hv-rod-print').innerText)),'chip shows the stoma code');
     await ctx.close();
   });

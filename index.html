@@ -45,7 +45,7 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <script src="assets/account.js?v=2026.12.14-1054"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.11.21-834"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.17-1063"></script>
+<script src="assets/manual.js?v=2026.12.18-1064"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.10.10-504"/>
 <script src="assets/audit-restore.js?v=2026.10.10-504"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -4277,7 +4277,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.17-1063';
+const APP_BUILD='2026.12.18-1064';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -20090,6 +20090,15 @@ async function saveRodRemovalDate(patientId,opts){
   if(error){alert('Could not save the ROD removal date: '+(error.message||error));return;}
   if(dropped&&dropped.includes('rod_removal_date')){
     alert('The ROD removal date column is not in the database yet.\n\nRun sql/add-rod-removal-date.sql once in Supabase, then set it again.');return;}
+  // Read it back: a write the database quietly refused (no error, nothing changed)
+  // must not be reported as saved.
+  try{
+    const back=await rodDatesFor(patientId);
+    if(String(back.rod||'')!==String(v||'')||(newRod&&back.rodRemoved)){
+      alert('⚠️ The rod was NOT saved — the database did not keep the change.\n\nRefresh the page and try again; if it still does not save, tell Jason.');
+      await refreshRodHost(patientId);return;
+    }
+  }catch(e){}
   let msg=v?`✅ ROD removal date set to ${fmtShortDate(v)}. A reminder will pop up on that day.`:'ROD removal date cleared.';
   if(stoma&&dropped&&dropped.includes('rod_stoma_uid'))
     msg+='\n\nNote: the stoma it is tied to was not saved — run sql/add-rod-stoma.sql once in Supabase to keep it.';
@@ -25323,11 +25332,6 @@ function patientRodApplies(p){
 function handoverRodPrintCarrier(p){
   const due=p&&p.rod_removal_date?String(p.rod_removal_date).slice(0,10):'';
   const removed=p&&p.rod_removed_date?String(p.rod_removed_date).slice(0,10):'';
-  // A loop stoma whose rod is not recorded yet (e.g. a new loop stoma after an
-  // older rod came out): a prompt to set it. On screen only, never printed.
-  if((!due||removed)&&p&&('rod_removal_date' in p)&&typeof patientRodApplies==='function'&&patientRodApplies(p))
-    return `<div class="hv-flangebox hv-rodchip hv-rod-ask" style="border-style:dashed;cursor:pointer;" onclick="openComplicationPicker('${p.id}','Handover')" title="Loop stoma — record whether a rod is in place and its planned removal date">
-    <span class="hv-flange-cap">🔩 Rod?</span><span class="hv-flange-note">tap to set the removal date</span></div>`;
   if(!due||removed)return '';
   const m=flangeDueMeta(due);
   return `<div class="hv-flangebox hv-flange-${m.cls} hv-rod-print hv-rodchip" data-rodprint="rod due ${htmlSafe(fmtShortDate(due))}"
