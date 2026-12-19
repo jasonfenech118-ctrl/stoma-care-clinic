@@ -18,6 +18,8 @@ html.ws-embed{--navy:#14243D;--teal:#7864C5;}
 /* 2027 opening one page: keep the default roster hidden until that page is shown (no flash of the wrong page). */
 html.ws-deep-pending .main>*{visibility:hidden!important;}
 html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24px 4px;color:#5B6B82;font-size:14px;}
+.ps-latest-link{color:var(--teal);font-weight:700;text-decoration:underline;cursor:pointer}
+.appt-flash{outline:3px solid #f59e0b;outline-offset:-3px;transition:outline-color .4s}
 </style>
 <title>MDH Stoma Care Clinic — Roster</title>
 <!-- Phone apps own separate, fixed manifests at their own entry addresses. -->
@@ -45,7 +47,7 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <script src="assets/account.js?v=2026.12.14-1054"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.11.21-834"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.19-1070"></script>
+<script src="assets/manual.js?v=2026.12.19-1071"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.10.10-504"/>
 <script src="assets/audit-restore.js?v=2026.10.10-504"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -4277,7 +4279,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.19-1070';
+const APP_BUILD='2026.12.19-1071';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -6117,7 +6119,7 @@ async function loadAppts(){
         // follow-up — hide the Seen / DNTU / Edit / Delete actions (the read-only
         // 📝 stays) until they are reverted to active.
         const terminalPt=isTerminalFollowupStatus(appt.patients?.followup_status);
-        html+=`<td class="appt-cell-card ${appt.status==='attended'?'attended':appt.status==='did_not_attend'?'dntu':'booked'}" style="padding:8px 10px;background:${bg};vertical-align:top;">
+        html+=`<td data-appt-id="${htmlSafe(appt.id)}" class="appt-cell-card ${appt.status==='attended'?'attended':appt.status==='did_not_attend'?'dntu':'booked'}" style="padding:8px 10px;background:${bg};vertical-align:top;">
           <div class="cell-time-badge">${slot}</div>
           <div class="patient-name-avatar${appt.patient_id?' appt-open-profile':''}" style="gap:7px;margin:4px 0;${appt.patient_id?'cursor:pointer;':''}"${appt.patient_id?` role="button" tabindex="0" title="Open patient profile" onclick="openPatientRecord('${jsSafe(appt.patient_id)}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openPatientRecord('${jsSafe(appt.patient_id)}');}"`:''}>${patientAvatarHTML(appt.patients||{},'xs')}<div class="appt-patient-name" style="margin:0;">${htmlSafe(nm)}</div></div>
           ${visiblePatientContactHTML(appt.patients)}
@@ -9087,20 +9089,17 @@ async function commitOutcomeFollowup(v,stomaRows){
   refreshAppointmentViews();
 }
 async function delApp(id){
-  // Appointments that were ever cancelled keep their history for audit; the DB refuses to delete them.
+  // A booking that is cancelled right now is kept (it shows as "cancelled history kept");
+  // any other booking deletes — including one whose earlier cancellation was undone.
   const{data:row}=await SB.from('appointments').select('*').eq('id',id).maybeSingle();
-  const hist=row&&(row.status==='cancelled'||(Array.isArray(row.cancellation_history)&&row.cancellation_history.length>0));
-  if(hist){
-    if(row.status==='booked'){
-      if(confirm('This appointment was cancelled before, and the clinic keeps that history, so it cannot be deleted.\n\nTo remove it from the list, cancel it instead (Cancelled by clinic, e.g. booked in error). The slot becomes free again.\n\nOpen the cancel form now?'))openCancellationForm(id);
-    }else alert('This appointment has cancellation history, which the clinic keeps, so it cannot be deleted. Use Undo cancellation only if it was cancelled by mistake.');
-    return;
-  }
-  if(!confirm('Delete this appointment?'))return;
+  if(row&&row.status==='cancelled'){alert('This appointment is cancelled, and cancelled appointments are kept. Use Undo cancellation only if it was cancelled by mistake.');return;}
+  const hadHistory=row&&Array.isArray(row.cancellation_history)&&row.cancellation_history.length>0;
+  if(!confirm(hadHistory?'Delete this appointment?\n\nIt was cancelled once before; that earlier cancellation is removed with it (the deletion stays in the Audit Trail).':'Delete this appointment?'))return;
   const{error}=await SB.from('appointments').delete().eq('id',id);
   if(error){
-    if(/cancellation history is retained/i.test(error.message||'')&&confirm('This appointment has cancellation history, so it cannot be deleted. Cancel it instead (Cancelled by clinic)?'))return openCancellationForm(id);
-    alert('Delete failed: '+error.message);return;
+    if(/cancellation history is retained/i.test(error.message||''))alert('Delete failed: the database still blocks deleting a booking that was cancelled before.\n\nRun sql/allow-delete-booked-appointment.sql once in Supabase, then try again.');
+    else alert('Delete failed: '+error.message);
+    return;
   }
   refreshAppointmentViews();
 }
@@ -9249,10 +9248,22 @@ async function searchPatientsForRebook(){
     const latest=appts.find(a=>String(a.patient_id)===String(p.id));
     const latestText=latest?`${latest.appt_date} ${String(latest.appt_slot||'').slice(0,5)} · ${statusLabel(latest.status,latest)}`:'No appointment history';
     return `<div class="patient-search-result">
-      <div><div class="ps-name">${htmlSafe(nm)}</div><div class="ps-meta">ID: ${htmlSafe(p.id_card||'—')} · Phone: ${htmlSafe(p.phone_number||'—')} · Owner: ${htmlSafe(p.followup_owner||'Common')} · Due: ${followupMonthName(p.followup_due_month)} ${htmlSafe(p.followup_year||'')}</div><div class="ps-meta">Latest: ${htmlSafe(latestText)}</div></div>
+      <div><div class="ps-name">${htmlSafe(nm)}</div><div class="ps-meta">ID: ${htmlSafe(p.id_card||'—')} · Phone: ${htmlSafe(p.phone_number||'—')} · Owner: ${htmlSafe(p.followup_owner||'Common')} · Due: ${followupMonthName(p.followup_due_month)} ${htmlSafe(p.followup_year||'')}</div><div class="ps-meta">Latest: ${latest&&latest.appt_date?`<a href="#" class="ps-latest-link" title="Open the Daily Clinic on this date" onclick="event.preventDefault();openLatestBookingDay('${jsSafe(latest.appt_date)}','${jsSafe(latest.id)}')">${htmlSafe(latestText)}</a>`:htmlSafe(latestText)}</div></div>
       <div class="ps-actions"><button class="ncb-btn" onclick="openPatientRebookModal('${p.id}')" style="background:#e8f5f4;color:var(--teal);">Rebook</button><button class="ncb-btn" onclick="openFollowupHistory('${p.id}')" style="background:#edf1f5;color:var(--navy);">History</button></div>
     </div>`;
   }).join('');
+}
+// "Latest: <date>" in Search Patient & Rebook opens the Daily Clinic on that
+// day and highlights the booking.
+async function openLatestBookingDay(date,apptId){
+  const el=document.getElementById('appt-date');
+  if(!el||!/^\d{4}-\d{2}-\d{2}$/.test(date||''))return;
+  el.value=date;
+  await loadAppts();
+  const card=apptId?document.querySelector(`td[data-appt-id="${CSS.escape(String(apptId))}"]`):null;
+  const target=card||document.getElementById('appt-date');
+  target.scrollIntoView({behavior:'smooth',block:'center'});
+  if(card){card.classList.add('appt-flash');setTimeout(()=>card.classList.remove('appt-flash'),2600);}
 }
 function clearPatientRebookSearch(){
   const input=document.getElementById('patient-rebook-search');

@@ -1,5 +1,5 @@
-// Daily Clinic 🗑: a plain booking deletes; a booking with cancellation history
-// (the DB refuses to delete it) offers to cancel it instead. Synthetic data only.
+// Daily Clinic 🗑 deletes a booking, including one whose earlier cancellation was
+// undone; a booking that is cancelled right now is kept. Synthetic data only.
 // Run: node tools/tests/delete-appointment-history.browser.cjs
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
@@ -34,22 +34,22 @@ const JASON={id:'dd084e24-e851-4243-883d-f6404299585c',email:'jason.test@example
     // 1. Plain booking: confirm, then deleted.
     await page.evaluate(()=>delApp('ad01'));
     assert.match(dialogs.at(-1),/Delete this appointment\?/);assert.equal(await has('ad01'),false,'plain booking deleted');n++;
-    // 2. Booked with history: no delete attempted, cancel form offered and opened.
+    // 2. Booked with an undone cancellation: one confirm that says so, then deleted (no cancel form).
     dialogs.length=0;await page.evaluate(()=>delApp('ad02'));
-    assert.match(dialogs[0],/cannot be deleted/);assert.match(dialogs[0],/Cancelled by clinic/);
-    assert.equal(await has('ad02'),true,'history row kept');
-    assert.deepEqual(await page.evaluate(()=>window.__cancelOpened),['ad02'],'cancel form opened');n++;
-    // 3. Declining leaves everything as it was.
-    answer=false;dialogs.length=0;await page.evaluate(()=>delApp('ad02'));
-    assert.equal(await has('ad02'),true);assert.equal((await page.evaluate(()=>window.__cancelOpened)).length,1,'nothing opened on No');n++;
-    // 4. Already cancelled: explained, not deleted, no form.
+    assert.equal(dialogs.length,1);assert.match(dialogs[0],/Delete this appointment\?/);assert.match(dialogs[0],/cancelled once before/);
+    assert.equal(await has('ad02'),false,'booking with history deleted');
+    assert.deepEqual(await page.evaluate(()=>window.__cancelOpened),[],'cancel form never opened');n++;
+    // 3. Declining keeps the booking.
+    await page.evaluate(()=>window.__DB.appointments.push({id:'ad05',patient_id:'pd01',appt_date:'2099-01-02',appt_slot:'09:00',status:'booked',cancellation_history:[]}));
+    answer=false;dialogs.length=0;await page.evaluate(()=>delApp('ad05'));
+    assert.equal(await has('ad05'),true,'kept on Cancel');n++;
+    // 4. Cancelled right now: explained, kept, no delete confirm.
     answer=true;dialogs.length=0;await page.evaluate(()=>delApp('ad03'));
-    assert.match(dialogs[0],/Undo cancellation/);assert.equal(await has('ad03'),true);assert.equal((await page.evaluate(()=>window.__cancelOpened)).length,1);n++;
-    // 5. If the DB still refuses (history unknown to the read), the cancel form is offered.
-    await page.evaluate(()=>{window.__DB.appointments.push({id:'ad04',patient_id:'pd01',appt_date:'2099-01-01',appt_slot:'11:00',status:'booked'});
-      const real=SB.from.bind(SB);SB.from=t=>{const b=real(t);if(t!=='appointments')return b;b.delete=()=>({eq:async()=>({error:{message:'Cancellation history is retained. Use Undo cancellation to correct an error.'}})});return b;};});
-    dialogs.length=0;await page.evaluate(()=>delApp('ad04'));
-    assert.ok(dialogs.some(d=>/Cancel it instead/.test(d)));assert.deepEqual((await page.evaluate(()=>window.__cancelOpened)).at(-1),'ad04');n++;
+    assert.equal(dialogs.length,1);assert.match(dialogs[0],/Undo cancellation/);assert.equal(await has('ad03'),true);n++;
+    // 5. Before the SQL is run the database refuses: the message names the SQL file.
+    await page.evaluate(()=>{const real=SB.from.bind(SB);SB.from=t=>{const b=real(t);if(t!=='appointments')return b;b.delete=()=>({eq:async()=>({error:{message:'Cancellation history is retained. Use Undo cancellation to correct an error.'}})});return b;};});
+    dialogs.length=0;await page.evaluate(()=>delApp('ad05'));
+    assert.ok(dialogs.some(d=>/allow-delete-booked-appointment\.sql/.test(d)));assert.equal(await has('ad05'),true);n++;
     assert.deepEqual(errors,[],'no page errors');n++;
     console.log('delete-appointment-history: '+n+' checks passed');
   }finally{await browser.close();server.kill();}
