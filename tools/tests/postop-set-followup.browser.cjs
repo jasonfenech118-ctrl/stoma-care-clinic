@@ -61,6 +61,22 @@ const JASON={id:'dd084e24-e851-4243-883d-f6404299585c',email:'jason.test@example
     assert.equal(await page.evaluate(()=>window.__DB.patients.find(p=>p.id==='ps02').followup_owner),'Jason','owner saved without the column');n++;
     assert.equal(await page.evaluate(()=>postopWhy['ps02']?.state),'waiting','stays listed until the SQL is run');n++;
     assert.ok(alerts.some(a=>/sql\/add-postop-followup-set\.sql/.test(a)),'asks to run the SQL: '+alerts.join(' | '));n++;
+    // 4. Booking a postop appointment: the date starts empty (no silent "today"),
+    //    the Book button names the chosen day, and that day is what is saved.
+    await page.evaluate(()=>closeModal());
+    await page.evaluate(()=>openPostopBooking('ps03'));await page.locator('#mb',{hasText:'Stayslisted'}).locator('#pb-date').waitFor();
+    assert.equal(await page.inputValue('#pb-date'),'','date starts empty');n++;
+    await page.click('#pb-save');
+    assert.match(await page.textContent('#pb-msg'),/Pick the appointment date/,'cannot book without a date');n++;
+    const day=await page.evaluate(()=>{const d=new Date();d.setDate(d.getDate()+14);while(d.getDay()===0||d.getDay()===6)d.setDate(d.getDate()+1);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');});
+    await page.fill('#pb-date',day);
+    await page.locator('#pb-slots button').first().waitFor({timeout:10000});
+    const label=await page.textContent('#pb-save');
+    assert.match(label,new RegExp('Book for .*'+new Date(day+'T12:00:00').toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'}).replace(/ /g,' ')),'button names the day: '+label);n++;
+    await page.locator('#pb-slots button').first().click();await page.waitForTimeout(300);
+    await page.click('#pb-save');
+    for(let i=0;i<50&&!(await page.evaluate(()=>window.__DB.appointments.some(a=>a.patient_id==='ps03')));i++)await new Promise(r=>setTimeout(r,100));
+    assert.equal(await page.evaluate(()=>window.__DB.appointments.find(a=>a.patient_id==='ps03')?.appt_date),day,'saved on the chosen day');n++;
     assert.deepEqual(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'page errors');
     console.log('Postop set-follow-up checks passed ('+n+' assertions)');
   }finally{await browser.close();server.kill();}

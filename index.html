@@ -45,7 +45,7 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <script src="assets/account.js?v=2026.12.14-1054"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.11.21-834"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.19-1069"></script>
+<script src="assets/manual.js?v=2026.12.19-1070"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.10.10-504"/>
 <script src="assets/audit-restore.js?v=2026.10.10-504"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -4277,7 +4277,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.19-1069';
+const APP_BUILD='2026.12.19-1070';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -9087,9 +9087,21 @@ async function commitOutcomeFollowup(v,stomaRows){
   refreshAppointmentViews();
 }
 async function delApp(id){
+  // Appointments that were ever cancelled keep their history for audit; the DB refuses to delete them.
+  const{data:row}=await SB.from('appointments').select('*').eq('id',id).maybeSingle();
+  const hist=row&&(row.status==='cancelled'||(Array.isArray(row.cancellation_history)&&row.cancellation_history.length>0));
+  if(hist){
+    if(row.status==='booked'){
+      if(confirm('This appointment was cancelled before, and the clinic keeps that history, so it cannot be deleted.\n\nTo remove it from the list, cancel it instead (Cancelled by clinic, e.g. booked in error). The slot becomes free again.\n\nOpen the cancel form now?'))openCancellationForm(id);
+    }else alert('This appointment has cancellation history, which the clinic keeps, so it cannot be deleted. Use Undo cancellation only if it was cancelled by mistake.');
+    return;
+  }
   if(!confirm('Delete this appointment?'))return;
   const{error}=await SB.from('appointments').delete().eq('id',id);
-  if(error){alert('Delete failed: '+error.message);return;}
+  if(error){
+    if(/cancellation history is retained/i.test(error.message||'')&&confirm('This appointment has cancellation history, so it cannot be deleted. Cancel it instead (Cancelled by clinic)?'))return openCancellationForm(id);
+    alert('Delete failed: '+error.message);return;
+  }
   refreshAppointmentViews();
 }
 async function editAppointment(id){
@@ -28584,18 +28596,21 @@ async function openPostopBooking(patientId){
     <div class="patient-modal-identity">${patientNameAvatarHTML(pat,nm,`<span>${htmlSafe(pat.id_card||'No ID')} · ${htmlSafe(pat.phone_number||'No phone')}</span>`,'md')}</div>
     <div class="msub">Current owner: <strong>${htmlSafe(owner)}</strong>${detailBits?' · '+htmlSafe(detailBits):''}<br/>
       Pick a free slot under the nurse who will care for the patient — that books the appointment, allocates them to that nurse, and takes them off the Postop Discharges list.</div>
-    <div class="fg" style="grid-column:1 / -1;"><label>Appointment date *</label><input type="date" id="pb-date" value="${TODAY}" onchange="refreshPostopSlots()"/></div>
+    <div class="fg" style="grid-column:1 / -1;"><label>Appointment date *</label><input type="date" id="pb-date" value="" min="${TODAY}" onchange="refreshPostopSlots()"/></div>
     <div class="fg" style="grid-column:1 / -1;"><label>Pick a slot under a nurse *</label><div id="pb-slots"><div class="ap-hint">Choose a date to see the day.</div></div></div>
     <div id="pb-msg"></div>
     <div class="booking-guidance-note">Need to edit the patient or change their status instead? <a href="#" onclick="closeModal();openPatientRecord('${patientId}');return false;">Open the full patient record</a>.</div>
-    <div class="mact"><button class="btn-cancel" onclick="closeModal()">Cancel</button><button class="btn-save" onclick="savePostopBooking()">Book Appointment</button></div>`;
+    <div class="mact"><button class="btn-cancel" onclick="closeModal()">Cancel</button><button class="btn-save" id="pb-save" onclick="savePostopBooking()">Book Appointment</button></div>`;
   openMo();
   refreshPostopSlots();
 }
 async function refreshPostopSlots(){
   const host=document.getElementById('pb-slots'); if(!host)return;
   const date=document.getElementById('pb-date')?.value;
-  if(!date){host.innerHTML='<div class="ap-hint">Pick a date.</div>';return;}
+  // The Book button names the day, so the date booked is always the one meant.
+  const saveBtn=document.getElementById('pb-save');
+  if(saveBtn)saveBtn.textContent=date?'Book for '+new Date(date+'T12:00:00').toLocaleDateString('en-GB',{weekday:'short',day:'2-digit',month:'short',year:'numeric'}):'Book Appointment';
+  if(!date){host.innerHTML='<div class="ap-hint">Pick the appointment date first.</div>';return;}
   host.innerHTML='<div class="ap-hint">Loading the day…</div>';
   const nurses=await nurseListForDate(date);
   if(!nurses.length){host.innerHTML='<div class="ap-hint" style="color:#a3241a;">Nobody is on the roster for this day. Pick another date.</div>';return;}
@@ -28682,7 +28697,8 @@ async function savePostopBooking(){
   const date=document.getElementById('pb-date')?.value;
   const msg=document.getElementById('pb-msg');
   const showErr=t=>{if(msg)msg.innerHTML=`<div class="registry-lookup-note error" style="margin:6px 0;">${htmlSafe(t)}</div>`;};
-  if(!date){showErr('Pick a date.');return;}
+  if(!date){showErr('Pick the appointment date.');return;}
+  if(date<TODAY){showErr('That date is in the past. Pick the appointment date.');return;}
   if(!ctx.slot||!ctx.nurseId){showErr('Pick a free slot under a nurse.');return;}
   const isCommon=ctx.nurseId==='common';
   // A bank-only OT / TIL nurse is booked on bank_staff_id, as the Daily Clinic does.
