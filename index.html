@@ -45,7 +45,7 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <script src="assets/account.js?v=2026.12.14-1054"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.11.21-834"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.19-1068"></script>
+<script src="assets/manual.js?v=2026.12.19-1069"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.10.10-504"/>
 <script src="assets/audit-restore.js?v=2026.10.10-504"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -4277,7 +4277,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.19-1068';
+const APP_BUILD='2026.12.19-1069';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -28277,6 +28277,7 @@ function postopNotListedReason(pid){
     case 'dntu':return `They were given an appointment${w.appt?' on '+d(w.appt):''} and did not turn up, so the DNTU list follows them up.`;
     case 'reversed':return 'Their stoma has been reversed, so there is no stoma follow-up to book.';
     case 'inpatient':return 'They are still marked as on the ward (on the Handover).';
+    case 'set-followup':return 'They were taken off this list with “Set follow-up & remove”: their nurse owner and due month were set instead of a postop appointment.';
     case 'archived':return 'Their record is archived.';
     case 'fistula':return 'They are recorded as a fistula patient, and fistula patients are not booked from this list.';
     case 'dup':return 'Another patient record with the same ID card number holds the latest discharge, so the list shows that record. Check the Update Register for a duplicate.';
@@ -28335,6 +28336,17 @@ async function loadPostopDischarges(){
     return;
   }
   const allDischarged=(data||[]).filter(r=>r.discharge_date);
+  // "Set follow-up & remove": the time a discharge was taken off this list with a
+  // nurse owner and due month. Read on its own so the list still loads before
+  // sql/add-postop-followup-set.sql has been run.
+  try{
+    const epIds=allDischarged.map(r=>r.id).filter(Boolean);
+    if(epIds.length){
+      const{data:marks,error:mErr}=await SB.from('clinical_records').select('id,postop_followup_set_at').in('id',epIds);
+      if(!mErr){const m={};(marks||[]).forEach(x=>{if(x.postop_followup_set_at)m[String(x.id)]=x.postop_followup_set_at;});
+        allDischarged.forEach(r=>{if(m[String(r.id)])r.postop_followup_set_at=m[String(r.id)];});}
+    }
+  }catch(e){}
   // Names come from the patients table, fetched in one read.
   const ids=[...new Set(allDischarged.map(e=>e.patient_id).filter(Boolean))];
   const byId={};
@@ -28397,6 +28409,8 @@ async function loadPostopDischarges(){
     // on the handover, not on this discharge worklist — drop them the moment
     // their inpatient visit is reopened, without waiting for a follow-up.
     if(pt.is_inpatient===true)return 'inpatient';
+    // Taken off by hand with a nurse owner and due month ("Set follow-up & remove").
+    if(ep.postop_followup_set_at)return 'set-followup';
     // Relocated overseas, discharged to Gozo or deceased — no follow-up to book.
     // Deceased, discharged to Gozo or relocated overseas — as the main status,
     // an extra status, or a Gozo / overseas date on or after this admission.
@@ -28468,7 +28482,7 @@ async function loadPostopDischarges(){
     <td data-label="ID number" style="font-family:monospace;font-size:12px;">${htmlSafe(r.id_card||'—')}</td>
     <td data-label="Surname"><strong>${htmlSafe(r.surname)}</strong></td>
     <td data-label="First name">${htmlSafe(r.first_name)}</td>
-    <td data-label="Appliance + notes"><div class="postop-appl">${htmlSafe(r.appliance)}</div>${r.why||''}${r.comment?`<div class="postop-comment" style="display:inline-block;margin:4px 0;padding:3px 10px;border-radius:6px;background:#39ff14;color:#062b06;font-size:13px;font-weight:800;white-space:pre-wrap;box-shadow:0 0 0 2px #1fbf00;-webkit-print-color-adjust:exact;print-color-adjust:exact;">💬 ${htmlSafe(r.comment)}</div>`:''}${r.id?`<button class="postop-revert" onclick="event.stopPropagation();openCommunityFollowup('${jsSafe(String(r.id))}')" title="Follow up by community (Comcare) — book an email follow-up instead of an in-person appointment.">📧 Community follow-up</button><button class="postop-revert" onclick="event.stopPropagation();revertPostopDischarge('${jsSafe(String(r.id))}','${jsSafe(`${r.first_name} ${r.surname}`.trim())}')" title="Discharged by mistake? Reopen the admission and put the patient back on the handover.">↩ Revert postop discharge</button>${r.episodeId?`<button class="postop-revert" style="color:#1e3a8a" onclick="event.stopPropagation();openPostopComment('${jsSafe(String(r.episodeId))}')" title="Add or edit a comment on this postop discharge.">💬 ${r.comment?'Edit comment':'Comment'}</button>`:''}`:''}</td>
+    <td data-label="Appliance + notes"><div class="postop-appl">${htmlSafe(r.appliance)}</div>${r.why||''}${r.comment?`<div class="postop-comment" style="display:inline-block;margin:4px 0;padding:3px 10px;border-radius:6px;background:#39ff14;color:#062b06;font-size:13px;font-weight:800;white-space:pre-wrap;box-shadow:0 0 0 2px #1fbf00;-webkit-print-color-adjust:exact;print-color-adjust:exact;">💬 ${htmlSafe(r.comment)}</div>`:''}${r.id?`<button class="postop-revert" onclick="event.stopPropagation();openCommunityFollowup('${jsSafe(String(r.id))}')" title="Follow up by community (Comcare) — book an email follow-up instead of an in-person appointment.">📧 Community follow-up</button>${r.episodeId?`<button class="postop-revert" style="color:#6d28d9" onclick="event.stopPropagation();openPostopSetFollowup('${jsSafe(String(r.episodeId))}')" title="Take this patient off the list by setting their nurse owner and follow-up due month instead of booking a postop appointment (e.g. admitted again).">📅 Set follow-up &amp; remove</button>`:''}<button class="postop-revert" onclick="event.stopPropagation();revertPostopDischarge('${jsSafe(String(r.id))}','${jsSafe(`${r.first_name} ${r.surname}`.trim())}')" title="Discharged by mistake? Reopen the admission and put the patient back on the handover.">↩ Revert postop discharge</button>${r.episodeId?`<button class="postop-revert" style="color:#1e3a8a" onclick="event.stopPropagation();openPostopComment('${jsSafe(String(r.episodeId))}')" title="Add or edit a comment on this postop discharge.">💬 ${r.comment?'Edit comment':'Comment'}</button>`:''}`:''}</td>
   </tr>`).join('');
   body.innerHTML=`<div class="roster-wrap"><table class="hv-xl" id="postop-table">
     <colgroup>
@@ -28510,6 +28524,51 @@ async function savePostopComment(episodeId){
   }
   try{logAudit({action:'update',entity:'patient',entity_id:String(r.id||''),patient_id:String(r.id||''),patient_name:`${r.first_name||''} ${r.surname||''}`.trim(),summary:'Postop discharge comment '+(text?'saved':'cleared')});}catch(e){}
   closeModal();await loadPostopDischarges();
+}
+/* "Set follow-up & remove": instead of booking a postop appointment, set the
+   patient's nurse owner and follow-up due month, and take this discharge off
+   the Postop Discharges list (e.g. the patient was admitted again). */
+async function openPostopSetFollowup(episodeId){
+  const r=(postopState.rows||[]).find(x=>String(x.episodeId)===String(episodeId));
+  if(!r){alert('Could not find this patient on the list. Press Refresh and try again.');return;}
+  const{data:pat,error}=await fetchPatientById(r.id);
+  if(error||!pat){alert('Could not open this patient.');return;}
+  const nm=`${pat.first_name||''} ${pat.surname||''}`.trim()||'Patient';
+  const now=new Date(),curM=Number(pat.followup_due_month)||now.getMonth()+1,curY=Number(pat.followup_year)||now.getFullYear();
+  const months=Array.from({length:12},(_,i)=>i+1).map(m=>`<option value="${m}" ${m===curM?'selected':''}>${followupMonthName(m)}</option>`).join('');
+  const mb=document.getElementById('mb');mb.className='mb'+sexModalClass(pat);
+  mb.innerHTML=`<h2>📅 Set follow-up &amp; remove</h2>
+    <div class="patient-modal-identity">${patientNameAvatarHTML(pat,nm,`<span>${htmlSafe(pat.id_card||'No ID')} · discharged ${htmlSafe(fmtShortDate(r.discharge_date))}</span>`,'md')}</div>
+    <p class="report-note" style="margin:6px 0 10px;line-height:1.55;">Sets the nurse owner and the follow-up due month, and takes the patient off <b>Postop Discharges</b> without booking an appointment. They then appear in Follow-up Planning for that nurse and month.</p>
+    <div class="fg"><label for="psf-owner">Nurse owner *</label><select id="psf-owner">${followupOwnerOptions(normaliseFollowupOwner(pat.followup_owner||'Common'))}</select></div>
+    <div class="fg"><label for="psf-month">Follow-up due month *</label><select id="psf-month">${months}</select></div>
+    <div class="fg"><label for="psf-year">Year *</label><select id="psf-year">${followupYearOptions(curY)}</select></div>
+    <div class="mact"><button class="btn-cancel" onclick="closeModal()">Cancel</button><button class="btn-save" id="psf-save" onclick="savePostopSetFollowup('${jsSafe(String(episodeId))}')">Save &amp; remove from list</button></div>`;
+  openMo();
+}
+async function savePostopSetFollowup(episodeId){
+  const r=(postopState.rows||[]).find(x=>String(x.episodeId)===String(episodeId));
+  if(!r){alert('Could not find this patient on the list. Press Refresh and try again.');return;}
+  const owner=document.getElementById('psf-owner')?.value||'';
+  const month=Number(document.getElementById('psf-month')?.value||0),year=Number(document.getElementById('psf-year')?.value||0);
+  if(!FOLLOWUP_OWNERS.includes(owner)){alert('Choose the nurse owner.');return;}
+  if(!(month>=1&&month<=12)||year<2000){alert('Choose the follow-up due month and year.');return;}
+  const btn=document.getElementById('psf-save');if(btn){btn.disabled=true;btn.textContent='Saving…';}
+  const done=()=>{if(btn){btn.disabled=false;btn.textContent='Save & remove from list';}};
+  const pr=await updatePatientTolerant(r.id,{followup_owner:owner,followup_due_month:month,followup_year:year,followup_status:'active'});
+  if(pr&&pr.error){done();alert('Could not save the follow-up: '+(pr.error.message||pr.error));return;}
+  const er=await SB.from('clinical_records').update({postop_followup_set_at:new Date().toISOString()}).eq('id',episodeId);
+  if(er.error){
+    done();
+    alert(missingColumnFromError(er.error)
+      ?'The nurse owner and due month were saved, but the patient cannot be taken off the list until Jason runs sql/add-postop-followup-set.sql once in Supabase.'
+      :'The nurse owner and due month were saved, but the patient could not be taken off the list: '+er.error.message);
+    return;
+  }
+  try{logAudit({action:'update',entity:'patient',entity_id:String(r.id),patient_id:String(r.id),patient_name:`${r.first_name||''} ${r.surname||''}`.trim(),
+    summary:`Removed from Postop Discharges — follow-up set: ${owner}, due ${followupMonthName(month)} ${year}`});}catch(e){}
+  closeModal();await loadPostopDischarges();
+  try{refreshAppointmentViews();}catch(e){}
 }
 let postopBookCtx=null;
 async function openPostopBooking(patientId){
