@@ -159,7 +159,8 @@ const MANUAL_SECTIONS=[
       `Open <a href="prototypes/stoma-care-connect.html" target="_blank" rel="noopener">Stoma Care Connect</a>. Use <b>Viewing as</b> to act as a Stoma Care nurse, a CommCare charge or community nurse, or an auditor.`,
       `<b>＋ New referral</b>: choose the patient and the problem; the form asks only what that problem needs. A red flag raises the episode as Escalated at once, with no other field required.`,
       `Open an episode (COM-number) to change its status (reason, next action, who and reassessment are required), add instructions or notes, acknowledge, record the intervention and the outcome, and upload or compare photographs.`,
-      `<b>Patients</b>: search by ID card, refer a patient to CommCare, issue and compare care-plan versions, and record independence. <b>Reset demo data</b> starts again.`
+      `<b>Patients</b>: search by ID card, refer a patient to CommCare, issue and compare care-plan versions, and record independence. <b>Reset demo data</b> starts again.`,
+      `<b>🧪 Test script</b>: work through the 14 clinical scenarios (<b>Switch to this role</b> sets the right user), mark each Pass / Fail with a comment, then <b>Copy results</b> or <b>Download results (CSV)</b>. Results are kept when the demo data is reset.`
     ])}
     ${manNote('auto','⏰','The bell lists unacknowledged instructions, overdue reassessments, referrals past the response time and photographs older than 72 hours.')}
   `},

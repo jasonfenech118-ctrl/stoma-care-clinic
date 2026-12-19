@@ -62,6 +62,8 @@
     refer('dp6','North','Independent',ccn,700);
     C.issueCarePlan(s,sn2,'dp2',{summary:'Convex added after leakage review',sections:plan('Demo 2-piece drainable, convex, cut to 32 mm\nSeal ring around the stoma','Barrier film at each change\nStoma powder on moist areas',{accessories:'Adhesive remover spray\nSeal ring'})},at(30));
     C.acknowledgeCarePlan(s,chn,'dp1',1,at(290));
+    // George Mockup: care plan ready, not yet referred (test scenario 9).
+    C.issueCarePlan(s,sn,'dp7',{summary:'Initial community care plan',sections:plan('Demo 2-piece drainable, cut to 35 mm','Barrier film at each change')},at(10));
     const ind=(pid,by,lvl,t)=>C.recordIndependence(s,by,pid,Object.fromEntries(Object.keys(C.IND_TASKS).map((k,i)=>[k,lvl[i]||lvl[0]])),'',at(t));
     ind('dp1',ccn,['independent','independent','supervision','assistance','assistance','assistance','supervision','independent'],200);
     ind('dp2',chn,['independent','supervision','supervision','assistance','assistance','supervision','supervision','independent'],350);
@@ -107,5 +109,22 @@
     C.createEpisode(s,ccn,{patientId:'dp3',category:'education',answers:{ask:'Daughter needs teaching on night drainage'}},at(1));
     return {users:USERS,services:SERVICES,state:s};
   }
-  return {USERS,SERVICES,build,demoImage};
+  /* Clinical test script (Phase 2). Same scenarios as docs/connect/phase2-testing.md. */
+  const TEST_SCRIPT=[
+    {n:1,as:'demo-chn',steps:'Patients → search 0000103D → Acknowledge receipt.',expect:'The referral shows as acknowledged, with your name and the time.'},
+    {n:2,as:'demo-ccn',steps:'Patients → search 0000104D (a South patient).',expect:'No patient found.'},
+    {n:3,as:'demo-chn',steps:'New referral → Anna Demo → Stoma bleeding → tick “Significant bleeding” → Save draft.',expect:'The episode opens as Escalated with the RED banner; no other field was required.'},
+    {n:4,as:'demo-ccn',steps:'New referral → Joseph Sample → Appliance leakage → Save draft.',expect:'Refused: an open episode already exists, with a link to open it.'},
+    {n:5,as:'demo-ccn',steps:'Open Joseph Sample’s leakage episode → Acknowledge receipt → add “Intervention implemented” → Change status → Monitoring.',expect:'Monitoring asks for the reason, next action, who is responsible and a reassessment date.'},
+    {n:6,as:'demo-sn1',steps:'Same episode → Change status → Resolved.',expect:'Refused until a clinical outcome is recorded.'},
+    {n:7,as:'demo-sn1',steps:'Add “Clinical outcome” → Change status → Resolved.',expect:'The episode closes; the timeline shows every step in order.'},
+    {n:8,as:'demo-sn1',steps:'Patients → Joseph Sample → Care plan → Compare with V1.',expect:'Removed lines in red, added lines in green.'},
+    {n:9,as:'demo-sn1',steps:'Patients → George Mockup → Refer to CommCare (South).',expect:'George is now visible to the South charge nurse.'},
+    {n:10,as:'demo-chn',steps:'Maria Testcase’s draft (Patient education) → Edit the referral → fill it → Save and submit.',expect:'Submitted, or a clear list of what is still missing.'},
+    {n:11,as:'demo-sn1',steps:'Write an Internal message on any episode, then switch to a CommCare nurse and open it.',expect:'CommCare does not see the internal message.'},
+    {n:12,as:'demo-ccn',steps:'Upload a test picture (never a patient photograph) with “Taken” set in the future.',expect:'Refused.'},
+    {n:13,as:'demo-aud',steps:'Open any episode, then the Audit page.',expect:'No buttons to change anything; the Audit page lists every action.'},
+    {n:14,as:'',steps:'Use the prototype on a phone.',expect:'Everything is readable and nothing is cut off.'}
+  ];
+  return {USERS,SERVICES,TEST_SCRIPT,build,demoImage};
 });

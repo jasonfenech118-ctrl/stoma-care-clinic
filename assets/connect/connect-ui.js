@@ -91,6 +91,7 @@
     const items=[['dash','Dashboard'],['eps','Episodes'],['pts','Patients']];
     if(canAct())items.push(['refer','＋ New referral']);
     if(C.isStoma(me)||C.isAuditor(me))items.push(['audit','Audit']);
+    items.push(['uat','🧪 Test script']);
     $('cx-nav').innerHTML=items.map(([k,l])=>'<button type="button" data-go="'+k+'"'+(view.name===k||(view.name==='ep'&&k==='eps')||(view.name==='pt'&&k==='pts')?' aria-current="page"':'')+'>'+esc(l)+'</button>').join('');
     $('cx-nav').onclick=e=>{const b=e.target.closest('[data-go]');if(b)go(b.dataset.go);};
     const n=C.notifications(S,me,now()).length;$('cx-bell-n').hidden=!n;$('cx-bell-n').textContent=n;
@@ -99,7 +100,7 @@
     if(!S)return;nav();
     const v=view.name,m=$('cx-main');
     m.innerHTML=v==='eps'?episodesView():v==='ep'?episodeView(view.arg):v==='pts'?patientsView():v==='pt'?patientView(view.arg):
-      v==='refer'?referView(view.arg):v==='audit'?auditView():dashView();
+      v==='refer'?referView(view.arg):v==='audit'?auditView():v==='uat'?uatView():dashView();
   }
 
   /* ── dashboard ──────────────────────────────────────────────────────── */
@@ -321,6 +322,39 @@
       S.audit.slice().reverse().slice(0,300).map(a=>'<tr><td>'+fmt(a.at)+'</td><td>'+esc(a.byName)+'</td><td>'+esc((C.ROLES[a.role]||{}).label||a.role)+'</td><td>'+esc(a.action)+'</td><td>'+esc(a.target)+'</td><td>'+esc(a.detail)+'</td></tr>').join('')+'</tbody></table></div>';
   }
 
+  /* ── clinical test script (Phase 2) ─────────────────────────────────
+     Results are kept apart from the demo records, so Reset demo data keeps them. */
+  const UAT_KEY=()=>'scc-uat-v1:'+(account&&account.id);
+  function uatLoad(){try{const v=JSON.parse(localStorage.getItem(UAT_KEY())||'null');if(v&&v.results)return v;}catch(e){}return {tester:'',results:{}};}
+  function uatSave(u){try{localStorage.setItem(UAT_KEY(),JSON.stringify(u));}catch(e){say('Could not save the test results in this browser.');}}
+  const RESULT={pass:'Pass',fail:'Fail',skip:'Not tried'};
+  function uatCounts(u){const c={pass:0,fail:0,skip:0};D.TEST_SCRIPT.forEach(t=>c[(u.results[t.n]||{}).result||'skip']++);return c;}
+  function uatView(){
+    const u=uatLoad(),c=uatCounts(u);
+    return '<h1>Clinical test script</h1><p class="cx-muted">Press <b>Reset demo data</b> before starting. Work through each scenario as the role shown and record what happened — comments on wording and layout help too. Results stay in this browser until you clear them.</p>'+
+      '<form data-form="uat-tester" class="cx-filters"><label>Tester<input name="tester" value="'+esc(u.tester)+'" autocomplete="off"></label><button class="cx-btn">Save name</button></form>'+
+      '<p class="cx-uat-sum" aria-live="polite"><span class="cx-st cx-st-green">Pass '+c.pass+'</span> <span class="cx-st cx-st-red">Fail '+c.fail+'</span> <span class="cx-st cx-st-grey">Not tried '+c.skip+'</span></p>'+
+      '<ol class="cx-uat">'+D.TEST_SCRIPT.map(t=>{const r=u.results[t.n]||{},who=USERS.find(x=>x.id===t.as);
+        return '<li class="cx-card cx-uat-item'+(r.result?' is-'+r.result:'')+'" data-uat="'+t.n+'"><h2>Scenario '+t.n+'</h2>'+
+          '<p><b>Act as:</b> '+(who?esc(who.name)+(me.id===who.id?' <span class="cx-ok">(current)</span>':' <button type="button" class="cx-btn" data-act="uat-as" data-id="'+esc(who.id)+'">Switch to this role</button>'):'any role')+'</p>'+
+          '<p><b>Steps:</b> '+esc(t.steps)+'</p><p><b>Expected:</b> '+esc(t.expect)+'</p>'+
+          '<form data-form="uat" data-n="'+t.n+'" class="cx-form"><fieldset class="cx-wide cx-row"><legend>Result</legend>'+Object.entries(RESULT).map(([k,l])=>
+            '<label class="cx-check"><input type="radio" name="result" value="'+k+'"'+((r.result||'skip')===k?' checked':'')+'> '+l+'</label>').join('')+'</fieldset>'+
+          '<label class="cx-wide">What happened / comments<textarea name="comment" rows="2">'+esc(r.comment||'')+'</textarea></label>'+
+          '<button class="cx-btn">Save result</button>'+(r.at?' <span class="cx-muted">Saved '+fmt(r.at)+'</span>':'')+'</form></li>';}).join('')+'</ol>'+
+      '<div class="cx-row"><button type="button" class="cx-btn cx-btn-primary" data-act="uat-copy">Copy results</button><button type="button" class="cx-btn" data-act="uat-csv">Download results (CSV)</button><button type="button" class="cx-btn" data-act="uat-clear">Clear results</button></div>';
+  }
+  function uatText(){
+    const u=uatLoad(),c=uatCounts(u);
+    return ['Stoma Care Connect — clinical test results (fictional records)','Tester: '+(u.tester||'—')+' · '+fmt(now()),'Pass '+c.pass+' · Fail '+c.fail+' · Not tried '+c.skip,'']
+      .concat(D.TEST_SCRIPT.map(t=>{const r=u.results[t.n]||{};return t.n+'. '+RESULT[r.result||'skip']+' — '+t.steps+(r.comment?'\n   Comment: '+r.comment:'');})).join('\n');
+  }
+  function uatCSV(){
+    const u=uatLoad(),q=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';
+    return ['Scenario,Role,Steps,Expected,Result,Comment,Saved,Tester'].concat(D.TEST_SCRIPT.map(t=>{const r=u.results[t.n]||{},who=USERS.find(x=>x.id===t.as);
+      return [t.n,who?who.name:'Any',t.steps,t.expect,RESULT[r.result||'skip'],r.comment||'',r.at?new Date(r.at).toISOString():'',u.tester].map(q).join(',');})).join('\r\n');
+  }
+
   /* ── dialogs ────────────────────────────────────────────────────────── */
   function dialog(title,body,onOk,okLabel){
     const d=$('cx-dialog');
@@ -361,6 +395,10 @@
     const act=b.dataset.act;
     try{
       if(act==='clear-filters'){filters={};return render();}
+      if(act==='uat-as'){me=USERS.find(x=>x.id===b.dataset.id);$('cx-user').value=me.id;save();render();return say('Now viewing as '+me.name+'.');}
+      if(act==='uat-copy'){const t=uatText();(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>say('Results copied.'),()=>dialog('Copy the results','<textarea rows="12" readonly class="cx-wide">'+esc(t)+'</textarea>',null));return;}
+      if(act==='uat-csv'){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([uatCSV()],{type:'text/csv'}));a.download='connect-test-results.csv';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},0);return say('Results downloaded.');}
+      if(act==='uat-clear'){if(!confirm('Clear all recorded test results?'))return;try{localStorage.removeItem(UAT_KEY());}catch(e){}render();return say('Test results cleared.');}
       if(act==='clear-id'){filters.idq='';return render();}
       if(act==='ack'){const ep=S.episodes.find(x=>x.id===view.arg);C.addEvent(S,me,ep,'acknowledged',{},now());save();render();return say('Instructions acknowledged.');}
       if(act==='ack-ref'){C.acknowledgeReferral(S,me,b.dataset.id,now());save();render();return say('Referral acknowledged.');}
@@ -388,6 +426,9 @@
     const fd=new FormData(f),kind=f.dataset.form;
     try{
       if(kind==='filters'){filters={};for(const [k,v] of fd)if(String(v).trim())filters[k]=String(v).trim();return render();}
+      if(kind==='uat-tester'){const u=uatLoad();u.tester=String(fd.get('tester')||'').trim();uatSave(u);render();return say('Tester saved.');}
+      if(kind==='uat'){const u=uatLoad(),n=f.dataset.n;u.results[n]={result:fd.get('result')||'skip',comment:String(fd.get('comment')||'').trim(),at:now()};uatSave(u);render();
+        const el=document.querySelector('[data-uat="'+n+'"]');if(el)el.scrollIntoView({block:'nearest'});return say('Scenario '+n+' saved.');}
       if(kind==='idsearch'){filters.idq=String(fd.get('idq')||'').trim();return render();}
       if(kind==='entry'){
         const ep=S.episodes.find(x=>x.id===view.arg);
@@ -439,6 +480,6 @@
       img.src=url;
     });
   }
-  window.ConnectUI={_state:()=>({S,me,view}),_reset:()=>{try{localStorage.removeItem(KEY);}catch(e){}}};
+  window.ConnectUI={_state:()=>({S,me,view}),_uatText:()=>uatText(),_uatCSV:()=>uatCSV(),_reset:()=>{try{localStorage.removeItem(KEY);}catch(e){}}};
   boot();
 })();

@@ -1,4 +1,4 @@
-# Stoma Care Connect — Phase 2 testing (stage 1)
+# Stoma Care Connect — Phase 2 testing
 
 Prototype: `prototypes/stoma-care-connect.html` (Jason's account only, fictional records,
 no link to the Stoma Roster database). Engine: `assets/connect/connect-core.js`.
@@ -19,7 +19,9 @@ no link to the Stoma Roster database). Engine: `assets/connect/connect-core.js`.
 | Keyboard | Dialog opens from the keyboard, focus moves in, Escape closes, focus returns | Pass |
 | Phone (390 px) | Every screen; no sideways scrolling | Pass |
 | Engine unit tests | 12 rule tests + 3 Phase 2 tests | Pass |
-| Rest of the app | Full browser suite | 78 / 78 pass |
+| Test script itself | A browser test performs scenarios 1–13 below exactly as written | **Defect found and fixed:** scenario 9 could not work — George Mockup had no care plan, so the referral was refused. He now has one. Passes. |
+| Test-script page | Record Pass / Fail with comments, survive a demo reset, copy and CSV export | Pass |
+| Rest of the app | Full browser suite | 80 / 80 pass (19 December 2026, build 2026.12.19-1068) |
 
 Run: `node --test tools/tests/connect-*.test.cjs` and `node tests/workspace-2027/run.cjs`
 (the accessibility test needs `axe-core` on `NODE_PATH`).
@@ -38,7 +40,7 @@ Run: `node --test tools/tests/connect-*.test.cjs` and `node tests/workspace-2027
 
 ## 3. Clinical test script (fictional patients only)
 
-Open the prototype, press **Reset demo data**, then work through each scenario. Mark
+Open the prototype, press **Reset demo data**, then open **🧪 Test script**: it lists these scenarios, switches to the right role with one press, and records the results (Copy results / Download results (CSV)). Mark
 **Pass / Fail** and write what was confusing — wording and layout comments are as useful as faults.
 
 | # | Act as | Steps | Expected | Pass / Fail · comment |

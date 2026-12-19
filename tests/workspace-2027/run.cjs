@@ -1549,7 +1549,7 @@ function startServer(){
     const {page,ctx,errors}=await newPage({viewport:{width:390,height:844},mobile:true,touch:true});
     await page.goto(CONNECT);await page.waitForSelector('#cx-app:not([hidden]) .cx-tiles');
     const bad=[];
-    for(const v of ['dash','eps','pts','refer','audit']){
+    for(const v of ['dash','eps','pts','refer','audit','uat']){
       await page.click('#cx-nav [data-go="'+v+'"]');await page.waitForTimeout(150);
       if(!await noHScroll(page))bad.push(v);
     }
@@ -1564,6 +1564,8 @@ function startServer(){
   // Visit every screen the simulated user can reach and return the text shown.
   async function cxSweep(page){
     const seen=[];const grab=async l=>seen.push(l+'\n'+await page.textContent('#cx-app'));
+    // Every clinical screen. The 🧪 Test script page is tester tooling (its steps quote
+    // fictional ID cards) and not part of the CommCare interface, so it is not scanned here.
     for(const v of ['dash','eps','pts','refer','audit']){
       if(!await page.locator('#cx-nav [data-go="'+v+'"]').count())continue;
       await page.click('#cx-nav [data-go="'+v+'"]');await grab(v);
@@ -1641,7 +1643,7 @@ function startServer(){
         r.forEach(x=>found.push(scheme+' '+label+': '+x));};
       for(const who of ['demo-sn1','demo-chn']){
         await cxAs(page,who);
-        for(const v of ['dash','eps','pts','refer']){await page.click('#cx-nav [data-go="'+v+'"]');
+        for(const v of ['dash','eps','pts','refer','uat']){await page.click('#cx-nav [data-go="'+v+'"]');
           if(v==='refer'){await page.selectOption('[name=patientId]',{index:1});await page.selectOption('[name=category]','leakage');}
           await scan(who+' '+v);}
         await page.click('#cx-nav [data-go="eps"]');await page.click('.cx-ep >> nth=0');await scan(who+' episode');
@@ -1661,6 +1663,95 @@ function startServer(){
     await until(()=>page.evaluate(()=>!document.getElementById('cx-dialog').open),2000,'Escape closes');
     eq(await page.evaluate(()=>document.activeElement&&document.activeElement.id),'cx-bell','focus returns to the bell');
     await ctx.close();
+  });
+
+  await test('Connect P2: every scenario in the clinical test script works as written',async()=>{
+    const {page,ctx,errors}=await openConnect();
+    const main=()=>page.textContent('#cx-main');
+    const openPt=async idc=>{await page.click('#cx-nav [data-go="pts"]');await page.fill('[name=idq]',idc);await page.click('[data-form=idsearch] button');};
+    const statusTo=async(to,extra)=>{await page.click('[data-status='+to+']');await page.fill('#cx-dialog [name=reason]','Test');
+      if(await page.locator('#cx-dialog [name=nextAction]').count())await page.fill('#cx-dialog [name=nextAction]','Next');
+      if(await page.locator('#cx-dialog [name=reassessAt]').count())await page.fill('#cx-dialog [name=reassessAt]',await page.evaluate(()=>{const d=new Date(Date.now()+86400000);return new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,16);}));
+      await page.click('#cx-dialog button[value=ok]');};
+    const entry=async(type,text,channel)=>{await page.selectOption('[data-form=entry] [name=type]',type);if(channel)await page.selectOption('[data-form=entry] [name=channel]',channel);
+      await page.fill('[data-form=entry] [name=text]',text);await page.click('[data-form=entry] button');await page.waitForSelector('.cx-timeline >> text='+text);};
+    const roles=await page.evaluate(()=>ConnectData.TEST_SCRIPT.map(t=>t.as));
+    eq(roles.length,14,'14 scenarios');
+    // 1
+    await cxAs(page,'demo-chn');await openPt('0000103D');await page.click('[data-pt]');await page.click('[data-act=ack-ref]');
+    assert(/Acknowledged by Demo Charge Nurse \(North\)/.test(await main()),'1: acknowledged with name');
+    // 2
+    await cxAs(page,'demo-ccn');await openPt('0000104D');assert(/No patient found/.test(await main()),'2: South patient hidden');
+    // 3
+    await cxAs(page,'demo-chn');await page.click('#cx-nav [data-go="refer"]');await page.selectOption('[name=patientId]','dp1');await page.selectOption('[name=category]','bleeding');
+    await page.check('[name=flag-bleeding]');await page.click('button[value=save]');await page.waitForSelector('h1 .cx-st-red');assert(/RED — urgent pathway/.test(await main()),'3: RED banner');
+    // 4
+    await cxAs(page,'demo-ccn');await page.click('#cx-nav [data-go="refer"]');await page.selectOption('[name=patientId]','dp2');await page.selectOption('[name=category]','leakage');
+    await page.click('button[value=save]');await until(()=>page.textContent('.cx-refer .cx-err').then(t=>/already exists/.test(t)),3000,'4: duplicate refused');
+    // 5
+    await page.click('.cx-refer .cx-err [data-ep]');await page.click('[data-act=ack]');await page.waitForSelector('[data-act=ack]',{state:'detached'});
+    await entry('implemented','Applied convex');
+    await page.click('[data-status=monitoring]');
+    for(const n of ['reason','nextAction','nextOwner','reassessAt'])assert(await page.locator('#cx-dialog [name='+n+']').count(),'5: asks for '+n);
+    await page.click('#cx-dialog [data-close]');await statusTo('monitoring');await page.waitForSelector('h1 .cx-st-green');
+    const leak=await page.evaluate(()=>ConnectUI._state().view.arg);
+    // 6
+    await cxAs(page,'demo-sn1');await page.click('#cx-nav [data-go="eps"]');await page.click('[data-ep="'+leak+'"]');
+    await statusTo('resolved');await until(()=>page.textContent('#cx-dialog .cx-err').then(t=>/clinical outcome/.test(t)),3000,'6: resolve refused');await page.click('#cx-dialog [data-close]');
+    // 7
+    await entry('outcome','Seal holding');await statusTo('resolved');await page.waitForSelector('h1 .cx-st-done');
+    // 8
+    await openPt('0000102D');await page.click('[data-pt]');await page.click('[data-act=plan-diff]');
+    assert(await page.locator('#cx-dialog .cx-del').count()&&await page.locator('#cx-dialog .cx-add').count(),'8: removed and added lines');await page.click('#cx-dialog [data-close]');
+    // 9
+    await openPt('0000107D');await page.click('[data-pt]');await page.selectOption('[data-form=refer-cc] [name=service]','South');
+    await page.fill('[data-form=refer-cc] [name=independence]','Independent');await page.click('[data-form=refer-cc] button');
+    await until(()=>main().then(t=>/Referred by/.test(t)),3000,'9: referred');
+    await cxAs(page,'demo-chs');await openPt('0000107D');assert(/George/.test(await main()),'9: visible to South');
+    // 10
+    await cxAs(page,'demo-chn');await page.click('#cx-nav [data-go="eps"]');
+    const draft=await page.evaluate(()=>ConnectUI._state().S.episodes.find(e=>e.status==='draft'&&e.patientId==='dp3').id);
+    await page.click('[data-ep="'+draft+'"]');await page.click('[data-go2=refer]');
+    await page.fill('[name=ans-latest]','Today');for(const k of await page.evaluate(()=>Object.keys(ConnectCore.CHECKLIST)))await page.check('[name=chk-'+k+']');
+    await page.click('button[value=submit]');await page.waitForSelector('h1 .cx-st-blue');
+    // 11
+    await cxAs(page,'demo-sn1');await page.click('#cx-nav [data-go="eps"]');await page.click('[data-ep="'+draft+'"]');await entry('message','UATSECRET','internal');
+    await cxAs(page,'demo-chn');await page.click('#cx-nav [data-go="eps"]');await page.click('[data-ep="'+draft+'"]');
+    assert(!/UATSECRET/.test(await main()),'11: internal message hidden');
+    // 12
+    await cxAs(page,'demo-ccn');await page.click('#cx-nav [data-go="eps"]');await page.click('[data-ep="'+leak+'"]');
+    await page.setInputFiles('[data-form=photo] [name=file]',{name:'test.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=','base64')});
+    await page.evaluate(()=>{const i=document.querySelector('[data-form=photo] [name=takenAt]');i.removeAttribute('max');const d=new Date(Date.now()+86400000);i.value=new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,16);});
+    const before=await page.evaluate(id=>ConnectUI._state().S.episodes.find(e=>e.id===id).photos.length,leak);
+    await page.click('[data-form=photo] button');await until(()=>page.textContent('[data-form=photo] .cx-err').then(t=>/future/.test(t)),3000,'12: future photo refused');
+    eq(await page.evaluate(id=>ConnectUI._state().S.episodes.find(e=>e.id===id).photos.length,leak),before,'12: not stored');
+    // 13
+    await cxAs(page,'demo-aud');await page.click('#cx-nav [data-go="eps"]');await page.click('[data-ep="'+leak+'"]');
+    eq(await page.locator('#cx-main [data-status],#cx-main form').count(),0,'13: auditor has no actions');
+    await page.click('#cx-nav [data-go="audit"]');assert(/episode\.status/.test(await main()),'13: audit trail lists actions');
+    eq(errors,[],'page errors');await ctx.close();
+  });
+  await test('Connect P2: the test-script page records results, survives a demo reset and exports them',async()=>{
+    const {page,ctx,errors}=await openConnect();
+    await page.click('#cx-nav [data-go="uat"]');
+    eq(await page.locator('.cx-uat-item').count(),14,'14 scenarios listed');
+    await page.fill('[name=tester]','Test Tester');await page.click('[data-form=uat-tester] button');
+    await page.click('[data-uat="3"] [data-act=uat-as]');
+    eq(await page.inputValue('#cx-user'),'demo-chn','role switched from the scenario');
+    await page.check('[data-uat="3"] [value=pass]');await page.click('[data-uat="3"] [data-form=uat] button');
+    await page.check('[data-uat="4"] [value=fail]');await page.fill('[data-uat="4"] [name=comment]','Link was hard to see, "quotes", commas');await page.click('[data-uat="4"] [data-form=uat] button');
+    await until(()=>page.textContent('.cx-uat-sum').then(t=>/Pass 1/.test(t)&&/Fail 1/.test(t)&&/Not tried 12/.test(t)),3000,'summary counts');
+    page.once('dialog',d=>d.accept());await page.click('#cx-reset');await page.waitForSelector('.cx-tiles');
+    await page.reload();await page.waitForSelector('#cx-app:not([hidden])');await page.click('#cx-nav [data-go="uat"]');
+    assert(await page.isChecked('[data-uat="4"] [value=fail]'),'result kept after reset and reload');
+    const txt=await page.evaluate(()=>ConnectUI._uatText());
+    assert(/Tester: Test Tester/.test(txt)&&/Pass 1 · Fail 1 · Not tried 12/.test(txt)&&/Comment: Link was hard to see/.test(txt),'copied text');
+    const csv=await page.evaluate(()=>ConnectUI._uatCSV());
+    eq(csv.split('\r\n').length,15,'CSV header + 14 rows');
+    assert(csv.includes('"Link was hard to see, ""quotes"", commas"'),'CSV quoting');
+    page.once('dialog',d=>d.accept());await page.click('[data-act=uat-clear]');
+    await until(()=>page.textContent('.cx-uat-sum').then(t=>/Not tried 14/.test(t)),3000,'cleared');
+    eq(errors,[],'page errors');await ctx.close();
   });
 
   await browser.close();server.kill();

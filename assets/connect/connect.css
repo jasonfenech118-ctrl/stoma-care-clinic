@@ -89,3 +89,7 @@ fieldset{border:1px solid var(--cx-line);border-radius:.8rem;padding:.6rem .8rem
 @media (prefers-reduced-motion:reduce){.cx-toast{transition:none}}
 /* Dark mode: the pink / red / violet fills are light there, so their text is dark (contrast ≥ 4.5:1). */
 @media (prefers-color-scheme:dark){.cx-badge,.cx-lv-red,.cx-int{color:#150d22}}
+/* Clinical test script */
+.cx-uat{list-style:none;margin:0;padding:0}.cx-uat-item{border-left-width:6px}
+.cx-uat-item.is-pass{border-left-color:var(--cx-green)}.cx-uat-item.is-fail{border-left-color:var(--cx-red)}
+.cx-uat-sum{display:flex;flex-wrap:wrap;gap:.4rem}
