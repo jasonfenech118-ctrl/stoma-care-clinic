@@ -13,7 +13,9 @@ const JASON={id:'dd084e24-e851-4243-883d-f6404299585c',email:'jason.test@example
 const NURSE={id:'00000000-0000-4000-8000-0000000000a1',email:'nurse.test@example.test',user_metadata:{full_name:'Test Nurse'}};
 const STRANGER={id:'00000000-0000-4000-8000-0000000000a9',email:'x.test@example.test',user_metadata:{}};
 const PT='10000000-0000-4000-8000-000000000001';
-const db=()=>({patients:[{id:PT,first_name:'Testa',surname:'Liveone',id_card:'9000701L',date_of_birth:'1950-01-01',stoma_type:'End colostomy',surgery_date:'2026-11-01'}],
+const PT2='10000000-0000-4000-8000-000000000002';   // on the Stoma Roster, never referred to CommCare
+const db=()=>({patients:[{id:PT,first_name:'Testa',surname:'Liveone',id_card:'9000701L',date_of_birth:'1950-01-01',stoma_type:'End colostomy',surgery_date:'2026-11-01'},
+    {id:PT2,first_name:'Testb',surname:'Livetwo',id_card:'9000702L',date_of_birth:'1952-01-01',stoma_type:'Loop ileostomy',surgery_date:'2026-11-02'}],
   patient_discharge_letters:[{id:'dl1',patient_id:PT,created_at:'2026-11-20T10:00:00Z'}],
   connect_members:[{user_id:JASON.id,display_name:'Test Jason',role:'stoma_admin',pilot:false,active:true},{user_id:NURSE.id,display_name:'Test Nurse',role:'stoma_nurse',pilot:true,active:true}],
   connect_settings:[{id:1,rollout:'pilot'}],connect_patient_files:[],connect_episodes:[],connect_audit:[]});
@@ -79,6 +81,14 @@ const ME={[JASON.id]:{role:'stoma_admin',is_owner:true,display_name:'Test Jason'
     // Recording for CommCare shows what CommCare sees: ＋ Open a ticket finds the patient by the ID card read out on the phone.
     assert.equal(await page.locator('#cx-nav [data-go="refer"]').count(),0,'no patient list to pick from');
     await page.click('#cx-nav [data-go="open"]');
+    // CommCare's rule holds in Live: a Roster patient who is not referred to them is not on their list,
+    // and the number is not looked up in the Stoma Roster (that is only Jason's demo test).
+    const rosterReads=()=>page.evaluate(()=>window.__queries.filter(q=>q.table==='patients').length);
+    const reads0=await rosterReads();
+    await page.fill('#cx-find-q','9000702L');await page.waitForSelector('.cx-notfound');await page.waitForTimeout(300);
+    assert.equal(await page.locator('.cx-real, .cx-real-note, .cx-looking').count(),0,'no Roster lookup in Live');
+    assert.doesNotMatch(await page.textContent('#cx-found'),/Livetwo|Testb/);
+    assert.equal(await rosterReads(),reads0,'the Stoma Roster was not searched');
     await page.fill('#cx-find-q','9000 701l');await page.waitForSelector('.cx-found-card');
     const found=await page.textContent('.cx-found-card');
     assert.match(found,/Testa Liveone/);assert.match(found,/End colostomy/);assert.match(found,/North · referral not yet acknowledged/);
@@ -143,6 +153,16 @@ const ME={[JASON.id]:{role:'stoma_admin',is_owner:true,display_name:'Test Jason'
       await page.waitForFunction(()=>/Live records/.test((document.getElementById('cx-banner')||{}).textContent||''),null,{timeout:10000});
       assert.doesNotMatch(await page.textContent('#cx-nav'),/Members/);
       assert.equal(await page.isVisible('#cx-user-wrap'),false);assert.equal(await page.isVisible('#cx-relay'),true);
+      assert.deepEqual(errors,[]);n++;await ctx.close();}
+    // 9b. A pilot nurse who switches to the demo: CommCare's view never looks numbers up in the Stoma Roster.
+    {const {page,ctx,errors}=await open(NURSE,'demo');
+      await page.waitForSelector('#cx-app:not([hidden]) .cx-today');
+      await page.selectOption('#cx-user','demo-chn');await page.waitForSelector('.cx-home');
+      await page.click('.cx-home [data-act=open-ticket]');
+      const reads0=await page.evaluate(()=>window.__queries.filter(q=>q.table==='patients').length);
+      await page.type('#cx-find-q','9000702L');await page.waitForSelector('.cx-notfound');await page.waitForTimeout(300);
+      assert.equal(await page.locator('.cx-real, .cx-real-note, .cx-looking').count(),0,'no Roster lookup for other nurses');
+      assert.equal(await page.evaluate(()=>window.__queries.filter(q=>q.table==='patients').length),reads0,'the Stoma Roster was not searched');
       assert.deepEqual(errors,[]);n++;await ctx.close();}
     // 10. The Daily Clinic 💬 link (#ep=<id>) opens that episode in Live, even for Jason (demo by default).
     {const EPID='30000000-0000-4000-8000-0000000000e1';

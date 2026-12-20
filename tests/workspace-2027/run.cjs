@@ -1638,6 +1638,11 @@ function startServer(){
       const pts=await page.evaluate(()=>{const {S,me}=ConnectUI._state();return S.patients.map(p=>({idCard:p.idCard,name:p.surname,mine:ConnectCore.canSeePatient(me,p)}));});
       for(const p of pts){
         await page.click('#cx-nav [data-go="open"]');await page.fill('#cx-find-q',p.idCard);
+        // Jason's demo also looks the number up in the (synthetic) Stoma Roster: the in-between
+        // “Looking…” line must not leak either, and the checks below read the settled answer.
+        const early=await page.textContent('#cx-found');
+        if(!p.mine&&(early.includes(p.name)||await page.locator('.cx-found-card').count()))leaks.push(id+' / open '+p.idCard+': details while looking');
+        await page.waitForFunction(()=>!document.querySelector('#cx-found .cx-looking'),null,{timeout:5000});
         const box=await page.textContent('#cx-found'),found=await page.locator('.cx-found-card').count();
         if(p.mine){if(!found)leaks.push(id+': own patient '+p.idCard+' not found');if(internal.test(box))leaks.push(id+' / open '+p.idCard+': internal text');}
         else{if(found||box.includes(p.name))leaks.push(id+' / open '+p.idCard+': details of a patient not referred to '+service);
@@ -1992,6 +1997,52 @@ function startServer(){
     // The 🔔 shortcut on Home opens what needs CommCare.
     await page.click('#cx-nav [data-go="dash"]');
     if(await page.locator('.cx-home [data-act=needs]').count()){await page.click('.cx-home [data-act=needs]');await page.waitForSelector('#cx-dialog[open]');await page.click('#cx-dialog [data-close]');}
+    eq(errors,[],'page errors');await ctx.close();
+  });
+  await test('Connect: Jason finds real Stoma Roster patients by ID card in the demo’s CommCare view; nothing about them is kept',async()=>{
+    const {page,ctx,errors}=await openConnect();
+    const real=()=>page.evaluate(()=>ConnectUI._state().S.patients.filter(p=>p._real).map(p=>p.surname));
+    const stored=()=>page.evaluate(()=>Object.keys(localStorage).map(k=>k+'='+localStorage.getItem(k)).join('\n'));
+    const storedEps=()=>page.evaluate(()=>JSON.parse(localStorage.getItem(Object.keys(localStorage).find(k=>k.startsWith('scc-proto')))).state.episodes.length);
+    await cxAs(page,'demo-chn');await page.waitForSelector('.cx-home');
+    await page.click('.cx-home [data-act=open-ticket]');
+    // A demo patient still comes first, and is not labelled real.
+    await page.type('#cx-find-q','0000101D');await page.waitForSelector('.cx-found-card');
+    eq(await page.locator('.cx-real, .cx-real-tag').count(),0,'a demo patient is not labelled real');
+    // Synthetic Roster record p7 (9000007T) and its messy duplicate p61 (" 09000007t"): the Roster's own matching rule.
+    await page.fill('#cx-find-q','9000007t');await page.waitForSelector('.cx-found-card.cx-real');
+    const card=await page.textContent('.cx-found-card');
+    for(const t of ['Real patient from the Stoma Roster','Test Person07','9000007T','Born','Stoma','not a real referral','2 Stoma Roster records have this ID card',
+      'Are you sure you want to open a ticket for Test Person07?','is not saved'])assert(card.includes(t),'the card shows '+t);
+    await page.click('[data-act=open-no]');eq(await real(),[],'No brings nobody in');
+    const before=await storedEps();
+    // Yes: the patient comes into this tab only, under a blue banner, and the whole CommCare flow works.
+    await page.fill('#cx-find-q','09000007T');await page.waitForSelector('.cx-found-card.cx-real');
+    await page.click('[data-act=open-yes]');await page.waitForSelector('.cx-refer .cx-chosen');
+    assert(/Test Person07/.test(await page.textContent('.cx-chosen')),'the form has the real patient');
+    assert(/real patient test/i.test(await page.textContent('#cx-banner'))&&(await page.getAttribute('#cx-strip','class')).includes('is-real'),'the banner says a real patient is open');
+    await page.check('[data-form=refer] [name=prob-other]');await page.click('[data-form=refer] button[value=save]');
+    const ref=await until(()=>page.evaluate(()=>{const {S}=ConnectUI._state(),e=S.episodes.find(x=>S.patients.some(p=>p.id===x.patientId&&p._real));return e&&e.ref;}),5000,'a ticket for the real patient');
+    const ls=await stored();
+    assert(!/Person07|9000007|Duplicate/i.test(ls)&&!ls.includes(ref),'nothing about the real patient is written to this browser');
+    eq(await storedEps(),before,'the demo keeps only its own tickets');
+    await page.click('#cx-nav [data-go="eps"]');assert((await page.textContent('#cx-main')).includes(ref),'listed under Opened tickets while the tab is open');
+    await cxAs(page,'demo-sn1');assert((await page.textContent('#cx-main')).includes('Person07'),'the Stoma Care Team view sees it too');
+    // Accessibility of the real-patient banner and card, light and dark.
+    const axePath=require.resolve('axe-core/axe.min.js');
+    await cxAs(page,'demo-chn');await page.click('.cx-home [data-act=open-ticket]');await page.fill('#cx-find-q','9000007T');await page.waitForSelector('.cx-found-card.cx-real');
+    for(const scheme of ['light','dark']){await page.emulateMedia({colorScheme:scheme});await page.addScriptTag({path:axePath});
+      eq(await page.evaluate(async()=>(await axe.run(document,{resultTypes:['violations']})).violations.filter(v=>v.impact==='serious'||v.impact==='critical').map(v=>v.id+' '+v.nodes.slice(0,2).map(n=>n.target.join(' ')).join(' | '))),[],'axe '+scheme);}
+    await page.emulateMedia({colorScheme:'light'});
+    // Reload: gone, and the demo banner is back.
+    await page.reload();await page.waitForSelector('#cx-app:not([hidden]) .cx-today');
+    eq(await real(),[],'gone after a reload');
+    assert(/fictional records only/.test(await page.textContent('#cx-banner')),'the demo banner is back');
+    // A number in neither list: CommCare's answer, plus a note that only Jason sees.
+    await cxAs(page,'demo-chn');await page.click('.cx-home [data-act=open-ticket]');
+    await page.type('#cx-find-q','7654321X');await page.waitForSelector('.cx-notfound .cx-real-note');
+    assert(/Not in the Stoma Roster either/.test(await page.textContent('#cx-found')),'Jason is told the Roster has no such number');
+    // The Stoma Care Team view has no Open a ticket, so no lookup from there.
     eq(errors,[],'page errors');await ctx.close();
   });
   await browser.close();server.kill();

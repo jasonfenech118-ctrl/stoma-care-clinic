@@ -86,7 +86,7 @@
   }
   function save(){
     if(MODE==='live')return saveLive();
-    const data={users:USERS,services:D.SERVICES,state:S,me:me&&me.id};
+    const data={users:USERS,services:D.SERVICES,state:demoOnly(S),me:me&&me.id};
     try{localStorage.setItem(KEY,JSON.stringify(data));return;}catch(e){}
     // Browser storage full: keep the records, drop uploaded pictures (demo images stay).
     try{
@@ -94,6 +94,15 @@
       lite.state.episodes.forEach(ep=>ep.photos.forEach(p=>{if(!/^data:image\/svg/.test(p.src))p.src='';}));
       localStorage.setItem(KEY,JSON.stringify(lite));say('Saved — uploaded pictures are kept for this visit only (browser storage is full).');
     }catch(e){say('Could not save the demo data in this browser.');}
+  }
+  /* What the demo may keep in this browser: never a real patient from the Stoma Roster,
+     their tickets, or audit lines about them (see “Testing with real patients”). */
+  function demoOnly(st){
+    const real=new Set(st.patients.filter(p=>p._real).map(p=>p.id));
+    if(!real.size)return st;
+    const eps=st.episodes.filter(e=>real.has(e.patientId)),drop=new Set([...real].concat(eps.map(e=>e.id),eps.map(e=>e.ref)));
+    return Object.assign({},st,{patients:st.patients.filter(p=>!real.has(p.id)),episodes:st.episodes.filter(e=>!real.has(e.patientId)),
+      audit:(st.audit||[]).filter(a=>!drop.has(a.target))});
   }
   function start(u){
     account=u;KEY='scc-proto-v1:'+u.id;
@@ -167,10 +176,11 @@
   /* The strip under the top bar says which records these are and who you act as. */
   function strip(){
     const live=MODE==='live',relay=live&&me&&me.relayedBy;
-    $('cx-strip').className='cx-strip '+(relay?'is-relay':live?'is-live':'is-demo');
+    $('cx-strip').className='cx-strip '+(relay?'is-relay':live?'is-live':hasReal()?'is-demo is-real':'is-demo');
     $('cx-banner').innerHTML=relay
       ?'<strong>Recording for '+esc(me.name)+'</strong> (CommCare '+esc(me.service)+', '+esc(String(C.VIA[me.via]||'').toLowerCase())+') — each entry names them and you.'
       :live?'<strong>Live records</strong> · saved and audited. When CommCare phones or emails, use 📞 Record for CommCare (until their Power App is ready).'
+      :hasReal()?'<strong>Demo + real patient test</strong> · a real Stoma Roster patient is open in this tab only. Nothing about them is saved — reload, close the tab or reset the demo to clear them.'
       :'<strong>Demo</strong> · fictional records only — never enter real patient information.';
     $('cx-user-wrap').hidden=live;$('cx-reset').hidden=live;
   }
@@ -506,6 +516,24 @@
      patient — and the page never says the patient was never seen. */
   let finder=null;   // {q, tried}
   const idKey=v=>String(v||'').replace(/\s+/g,'').toUpperCase();
+  /* The Stoma Roster's own rule: spaces, small letters and leading zeros do not matter. */
+  const normId=v=>idKey(v).replace(/^0+(?=\d)/,'');
+  /* Testing with real patients (Jason only, Demo, CommCare view): a whole ID card number
+     that is not a demo patient is looked up in the Stoma Roster, read-only. A ticket
+     can then be tried for that patient, but only in this tab — nothing about a real
+     patient is written to this browser or to Connect's records, and it all goes on
+     reload. CommCare's own rule (only patients referred to their service) is unchanged
+     for everyone else and in Live. */
+  const regCache=new Map();     // normalised ID card → {status:'loading'|'done', rows, error}
+  const regOK=()=>MODE==='demo'&&!!LIVE&&!!LIVE.lookupIdCard&&!!account&&RV.isOwner(account)&&!!me&&C.isCommCare(me);
+  function lookUp(key){
+    if(regCache.has(key))return;
+    regCache.set(key,{status:'loading'});
+    LIVE.lookupIdCard(key).then(rows=>regCache.set(key,{status:'done',rows}),x=>regCache.set(key,{status:'done',rows:[],error:x.message||String(x)}))
+      .then(()=>{const box=$('cx-found');if(box&&finder&&normId(finder.q)===key)box.innerHTML=foundHTML();});
+  }
+  const isReal=p=>!!(p&&p._real);
+  const hasReal=()=>MODE==='demo'&&!!S&&S.patients.some(isReal);
   function openView(){
     if(!finder)finder={q:'',tried:false};
     return '<div class="cx-open"><p class="cx-crumb"><button type="button" class="cx-link" data-go2="dash">← Home</button></p>'+
@@ -515,25 +543,61 @@
         '<button class="cx-btn">Search</button></div></form>'+
       '<div id="cx-found" class="cx-found" aria-live="polite">'+foundHTML()+'</div></div>';
   }
+  const realTag='<p class="cx-real-tag"><span aria-hidden="true">●</span> Real patient from the Stoma Roster · test only, nothing is saved</p>';
+  const confirmHTML=(p,attr,note)=>'<div class="cx-confirm"><p><b>Are you sure you want to open a ticket for '+esc(p.firstName+' '+p.surname)+'?</b></p>'+(note||'')+'<div class="cx-row">'+
+    '<button type="button" class="cx-btn cx-btn-primary" data-act="open-yes" '+attr+'>Yes, open a ticket</button>'+
+    '<button type="button" class="cx-btn" data-act="open-no">No</button></div></div>';
+  const stomaFact=p=>(p.stomas||[]).map(x=>esc(x.type)+(x.formed?' <span class="cx-muted">(operation '+esc(fmtDay(x.formed))+')</span>':'')).join(', ')||'—';
   function foundHTML(){
     const q=idKey(finder&&finder.q);if(!q)return '';
-    const p=C.searchById(me,S,q).find(x=>idKey(x.idCard)===q);
-    // Say “not found” only once the number looks complete (digits then a letter) or Search was pressed.
-    if(!p)return finder.tried||/^\d{3,}[A-Z]$/.test(q)?'<section class="cx-card cx-notfound"><h2>Not on your list</h2>'+
-      '<p>No patient with ID card <b>'+esc(q)+'</b> is on the CommCare'+(me.service?' '+esc(me.service):'')+' list.</p>'+
-      '<p>Check the number against the patient’s ID card. If it is right, phone the Stoma Care Team — the patient may not have been referred to your service yet.</p></section>':'';
-    const cp=C.currentPlan(p),open=visibleEps({}).filter(e=>e.patientId===p.id&&e.status!=='resolved');
-    return '<section class="cx-card cx-found-card" aria-labelledby="cx-found-h"><h2 id="cx-found-h">'+pname(p)+'</h2><dl class="cx-facts">'+
+    const key=normId(q);
+    // Same as C.searchById (exact, and only patients this view may see), with the Roster's leading-zero rule.
+    const p=key.length<3?null:S.patients.map(x=>C.patientView(me,x)).filter(Boolean).find(x=>normId(x.idCard)===key);
+    const tried=finder.tried||/^\d{3,}[A-Z]$/.test(q);
+    if(!p){
+      // Say “not found” only once the number looks complete (digits then a letter) or Search was pressed.
+      if(!tried)return '';
+      let extra='';
+      if(regOK()&&key.length>=3){
+        const r=regCache.get(key);
+        if(!r||r.status==='loading'){lookUp(key);return '<section class="cx-card cx-looking" role="status"><p>Looking for '+esc(q)+' in the Stoma Roster…</p></section>';}
+        if(r.rows.length)return registryHTML(r.rows);
+        extra='<p class="cx-real-note">'+(r.error?esc(r.error):'Not in the Stoma Roster either (checked for you as Jason — CommCare will only ever see the message above).')+'</p>';
+      }
+      return '<section class="cx-card cx-notfound"><h2>Not on your list</h2>'+
+        '<p>No patient with ID card <b>'+esc(q)+'</b> is on the CommCare'+(me.service?' '+esc(me.service):'')+' list.</p>'+
+        '<p>Check the number against the patient’s ID card. If it is right, phone the Stoma Care Team — the patient may not have been referred to your service yet.</p>'+extra+'</section>';
+    }
+    // p is CommCare's copy (C.patientView), so ask the working set whether it is a real patient.
+    const real=isReal(patient(p.id)),cp=C.currentPlan(p),open=visibleEps({}).filter(e=>e.patientId===p.id&&e.status!=='resolved');
+    return '<section class="cx-card cx-found-card'+(real?' cx-real':'')+'" aria-labelledby="cx-found-h">'+(real?realTag:'')+'<h2 id="cx-found-h">'+pname(p)+'</h2><dl class="cx-facts">'+
         fact('Born',fmtDay(p.dob))+
-        fact('Stoma',(p.stomas||[]).map(x=>esc(x.type)).join(', ')||'—')+
+        fact('Stoma',real?stomaFact(p):(p.stomas||[]).map(x=>esc(x.type)).join(', ')||'—')+
         fact('Bag on file',(p.appliances||[]).map(x=>esc(x.name)+' <span class="cx-id">'+esc(x.code)+'</span>').join('<br>')||'—')+
-        fact('CommCare',esc(p.service||'—')+(p.referral?(p.referral.ackAt?' · referral acknowledged':' · referral not yet acknowledged'):''))+
+        fact('CommCare',esc(p.service||'—')+(real?' · test only, not a real referral':p.referral?(p.referral.ackAt?' · referral acknowledged':' · referral not yet acknowledged'):''))+
         fact('Care plan',cp?'V'+cp.version+' — '+esc(cp.summary):'None yet')+'</dl>'+
       (open.length?'<div class="cx-note">Already open for this patient: '+open.map(e=>'<button type="button" class="cx-link" data-ep="'+esc(e.id)+'">'+esc(e.ref)+' — '+esc(C.issueText(e))+'</button> ('+esc(C.STATUSES[e.status].label)+')').join(', ')+
         '. If it is the same problem, add to that ticket instead.</div>':'')+
-      '<div class="cx-confirm"><p><b>Are you sure you want to open a ticket for '+esc(p.firstName+' '+p.surname)+'?</b></p><div class="cx-row">'+
-        '<button type="button" class="cx-btn cx-btn-primary" data-act="open-yes" data-pid="'+esc(p.id)+'">Yes, open a ticket</button>'+
-        '<button type="button" class="cx-btn" data-act="open-no">No</button></div></div></section>';
+      confirmHTML(p,'data-pid="'+esc(p.id)+'"')+'</section>';
+  }
+  /* A real patient found in the Stoma Roster (Jason's test only). */
+  function registryHTML(rows){
+    const r=rows[0];
+    return '<section class="cx-card cx-found-card cx-real" aria-labelledby="cx-found-h">'+realTag+'<h2 id="cx-found-h">'+pname(r)+'</h2><dl class="cx-facts">'+
+        fact('Born',fmtDay(r.dob))+fact('Stoma',stomaFact(r))+
+        fact('Discharge letter',r.dischargeLetter?'On file in the Stoma Roster':'None on file')+
+        fact('CommCare','For this test, treated as referred to CommCare '+esc(me.service||'')+' (not a real referral)')+'</dl>'+
+      (rows.length>1?'<div class="cx-note">'+rows.length+' Stoma Roster records have this ID card — check them in the Stoma Roster. This shows the first.</div>':'')+
+      confirmHTML(r,'data-reg="'+esc(r.id)+'"','<p class="cx-muted cx-small">Test only: the ticket stays in this tab and is not saved. It disappears when you reload or close the page, switch to Live, or reset the demo.</p>')+'</section>';
+  }
+  /* Bring the real patient into this tab's working set, with a test-only referral to
+     the viewer's service so the CommCare screens can be tried end to end. */
+  function addReal(id){
+    const key=normId(finder&&finder.q),r=(regCache.get(key)||{}).rows||[],row=r.find(x=>String(x.id)===String(id));
+    if(!row)return null;
+    if(!S.patients.some(x=>x.id===row.id))S.patients.push(Object.assign(JSON.parse(JSON.stringify(row)),{_real:true,service:me.service,
+      referral:{status:'published',test:true,issuedBy:'test',issuedByName:'Test only — not a real referral',issuedAt:now(),independenceSummary:'Test only',precautions:'',ackBy:null,ackByName:null,ackAt:null}}));
+    return row.id;
   }
   function onInput(e){
     if(e.target.id!=='cx-find-q'||!finder)return;
@@ -790,7 +854,9 @@
       if(act==='detach-photo'){readDraft(b.closest('form'));draft.photos.splice(+b.dataset.i,1);render();return say('Photograph removed.');}
       if(act==='uat-as'){useView(b.dataset.id);render();return say('Now viewing as '+viewLabel(me)+'.');}
       if(act==='open-ticket'||act==='open-for'){finder={q:act==='open-for'?b.dataset.id:'',tried:act==='open-for'};go('open');if(act==='open-ticket')try{$('cx-find-q').focus();}catch(x){}return;}
-      if(act==='open-yes'){draft=null;finder=null;view={name:'refer',pid:b.dataset.pid};render();try{window.scrollTo(0,0);$('cx-main').focus({preventScroll:true});}catch(x){}return;}
+      if(act==='open-yes'){const pid=b.dataset.reg?addReal(b.dataset.reg):b.dataset.pid;if(!pid)return say('Search again — that result is no longer shown.');
+        if(b.dataset.reg)say('Real patient brought in for this test — nothing about them is saved.');
+        draft=null;finder=null;view={name:'refer',pid};render();try{window.scrollTo(0,0);$('cx-main').focus({preventScroll:true});}catch(x){}return;}
       if(act==='open-no'){finder={q:'',tried:false};render();try{$('cx-find-q').focus();}catch(x){}return say('No ticket opened.');}
       if(act==='needs')return showNotifications();
       if(act==='uat-copy'){const t=uatText();(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>say('Results copied.'),()=>dialog('Copy the results','<textarea rows="12" readonly class="cx-wide">'+esc(t)+'</textarea>',null));return;}
@@ -850,7 +916,7 @@
       if(kind==='uat-tester'){const u=uatLoad();u.tester=String(fd.get('tester')||'').trim();uatSave(u);render();return say('Tester saved.');}
       if(kind==='uat'){const u=uatLoad(),n=f.dataset.n;u.results[n]={result:fd.get('result')||'skip',comment:String(fd.get('comment')||'').trim(),at:now()};uatSave(u);render();
         const el=document.querySelector('[data-uat="'+n+'"]');if(el)el.scrollIntoView({block:'nearest'});return say('Scenario '+n+' saved.');}
-      if(kind==='find-pt'){finder={q:String(fd.get('q')||''),tried:true};const box=$('cx-found');if(box)box.innerHTML=foundHTML();return;}
+      if(kind==='find-pt'){finder={q:String(fd.get('q')||''),tried:true};const k=normId(finder.q),c=regCache.get(k);if(c&&c.error)regCache.delete(k);const box=$('cx-found');if(box)box.innerHTML=foundHTML();return;}
       if(kind==='idsearch'){filters.idq=String(fd.get('idq')||'').trim();
         if(MODE==='live'&&C.isStoma(me)&&filters.idq)await LIVE.findPatients(S,filters.idq);
         return render();}

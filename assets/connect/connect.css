@@ -265,6 +265,13 @@ fieldset{border:1px solid var(--cx-line);border-radius:.8rem;padding:.6rem .8rem
 .cx-confirm p{margin:0 0 .6rem}
 .cx-notfound{border-left:5px solid var(--cx-amber)}
 .cx-notfound p{margin:.35rem 0}
+/* Jason's test with a real Stoma Roster patient: blue, so it never looks like the demo. */
+.cx-found-card.cx-real{border-left-color:var(--cx-blue)}
+.cx-real-tag{display:inline-flex;gap:.4rem;align-items:center;margin:0 0 .5rem;padding:.2rem .6rem;border-radius:999px;background:#e3ecfa;color:#123d7a;font-size:.85rem;font-weight:600}
+.cx-real-tag span{color:var(--cx-blue)}
+.cx-real-note{margin-top:.6rem!important;padding-top:.5rem;border-top:1px dashed var(--cx-line);color:var(--cx-muted);font-size:.92rem}
+.cx-looking{color:var(--cx-muted)}.cx-looking p{margin:0}
+.cx-strip.is-demo.is-real{background:#e3ecfa;color:#123d7a;border-color:#9dbbe6}
 .cx-chosen{margin:.2rem 0 .3rem;font-size:1.05rem}
 
 /* ── small screens, motion, dark ─────────────────────────────────────── */
@@ -284,6 +291,7 @@ fieldset{border:1px solid var(--cx-line);border-radius:.8rem;padding:.6rem .8rem
   .cx-strip.is-demo{background:#33280b;color:#ffe7a8;border-color:#5a4610}
   .cx-strip.is-live{background:#0f2e1a;color:#c9f0d5;border-color:#245a36}
   .cx-strip.is-relay{background:#2c1b45;color:#e6d6ff;border-color:#4c3375}
+  .cx-strip.is-demo.is-real,.cx-real-tag{background:#13294d;color:#c4dcff;border-color:#2f5288}.cx-real-tag span{color:#8ab8ff}
   .cx-st-grey,.cx-tag{background:#2c2537;color:#e2dcea}.cx-st-blue{background:#13294d;color:#c4dcff}.cx-st-purple{background:#2e1a52;color:#dcc9ff}
   .cx-st-orange{background:#4a2a08;color:#ffd3a3}.cx-st-yellow{background:#3f3405;color:#ffe9a0}.cx-st-green,.cx-lv-green{background:#0f3a22;color:#b9f0cc}
   .cx-st-done{background:#0f3a22;color:#b9f0cc;border-color:#2f7a4c}.cx-st-red{background:#4a1512;color:#ffc9c2}.cx-st-pink{background:#4a1230;color:#ffc2dc}

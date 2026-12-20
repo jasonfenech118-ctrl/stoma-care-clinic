@@ -18,6 +18,7 @@
   const FILE_KEYS=['service','carePlans','appliances','precautions','independence','referral','internalNotes'];
   const PATIENT_COLS='id,first_name,surname,id_card,date_of_birth,stoma_type,surgery_date';
   const clone=v=>JSON.parse(JSON.stringify(v));
+  const normId=v=>String(v||'').trim().toUpperCase().replace(/\s+/g,'').replace(/^0+(?=\d)/,'');
   const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
   const conflictError=()=>Object.assign(new Error('Someone else changed this record while you were working. Your last change was not saved — the page will reload the latest version.'),{conflict:true,clinical:true});
 
@@ -92,6 +93,26 @@
       const p=basePatient(r,letters[r.id]);state.patients.push(p);snap.patients.push(clone(p));
       return r.id;
     }
+    /* Look a patient up in the Stoma Roster by ID card, read-only, for the demo's
+       CommCare "Open a ticket" test (Jason only; the caller checks). The same rule as
+       the Roster: spaces, small letters and leading zeros do not matter. Nothing is
+       added to Connect's records and nothing is saved. */
+    async function lookupIdCard(idCard){
+      const key=normId(idCard).replace(/[%_,()\\]/g,'');
+      if(key.length<3)return [];
+      const m=/^(\d+)(\D*)$/.exec(key),tries=new Set([key]);
+      if(m)for(let z=1;m[1].length+z<=9;z++)tries.add('0'.repeat(z)+key);
+      // Exact forms first (with leading zeros, small letters); older rows may also hold
+      // spaces, so a wider match runs alongside. Both go through the same exact check.
+      const [a,b]=await Promise.all([
+        SB.from('patients').select(PATIENT_COLS).in('id_card',[...tries].flatMap(v=>[v,v.toLowerCase()])).limit(10),
+        m?SB.from('patients').select(PATIENT_COLS).ilike('id_card','%'+m[1]+'%'+m[2]+'%').limit(25):{data:[]}]);
+      const bad=[a,b].find(x=>x.error);if(bad)throw new Error('Could not search the Stoma Roster: '+bad.error.message);
+      const seen=new Set(),rows=(a.data||[]).concat(b.data||[]).filter(r=>normId(r.id_card)===key&&!seen.has(r.id)&&seen.add(r.id));
+      if(!rows.length)return [];
+      const letters=await lettersFor(rows.map(r=>r.id));
+      return rows.slice(0,5).map(r=>basePatient(r,letters[r.id]));
+    }
     /* Write what changed since the last load / save. Order: patient files, then
        episodes, then the audit entries describing them. */
     async function save(state){
@@ -147,7 +168,7 @@
       const {error}=await SB.from('connect_members').update(patch).eq('user_id',userId);
       if(error)throw new Error('Could not update the member: '+error.message);
     }
-    return {me,load,save,findPatients,addPatient,setRollout,addMember,updateMember,newId:()=>uuid(),_snap:()=>snap};
+    return {me,load,save,findPatients,addPatient,lookupIdCard,setRollout,addMember,updateMember,newId:()=>uuid(),_snap:()=>snap};
   }
 
   /* Dataverse-ready export: the same UUIDs, Dataverse-style stoma_ column names.

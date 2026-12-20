@@ -64,4 +64,6 @@ Open the prototype, press **Reset demo data**, then open **Test script**: it lis
 
 The other roles the engine knows (CommCare community nurses, CommCare South, the auditor) are no longer offered in the demo picker. Their rules are still covered by the unit tests in `tools/tests/connect-core.test.cjs` and by the browser suite, which reaches them through a demo-only test hook.
 
+**Testing with real patients (Jason only, from 20 December 2026).** In the demo's CommCare view, a whole ID card number that is not one of the fictional patients is looked up in the Stoma Roster, read-only (spaces, small letters and leading zeros do not matter; a duplicate Roster record is pointed out). The real patient is shown with a blue label and can be taken through the whole flow, but only in that browser tab: nothing about a real patient is written to the browser or to Connect's records, and a reload, closing the tab, switching to Live or *Reset demo data* clears them. Other accounts, and Live, keep CommCare's rule (only patients referred to their service). This is for planning; CommCare will not have it.
+
 Record any fault with: scenario number, view, what you pressed, what you expected, what happened.
