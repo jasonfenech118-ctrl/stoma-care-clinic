@@ -22,25 +22,6 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 .appt-flash{outline:3px solid #f59e0b;outline-offset:-3px;transition:outline-color .4s}
 .connect-ticket-btn{padding:2px 6px;border-radius:5px;font-size:9px;font-weight:700;cursor:pointer;border:none;background:#fce4ec;color:#880e4f;}
 #connect-btn{position:relative}
-.connect-alerts{position:fixed;right:16px;bottom:16px;z-index:10050;display:flex;flex-direction:column;gap:8px;max-width:min(360px,calc(100vw - 32px))}
-.connect-alert{background:#fff;border:1px solid #f48fb1;border-left:6px solid #c2185b;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.18);padding:10px 12px;display:flex;flex-direction:column;gap:6px;font-size:13px;color:#2a1033}
-.connect-alert.is-red{border-left-color:#b3261e;background:#fff5f5}
-.connect-alert div{display:flex;gap:6px}.connect-alert button{border:0;border-radius:6px;padding:5px 10px;font-weight:700;cursor:pointer;background:#fce4ec;color:#880e4f}
-.connect-alert .ca-open{background:#c2185b;color:#fff}
-.connect-hub{border:0;border-radius:14px;padding:0;width:min(640px,calc(100vw - 24px));max-height:85vh;box-shadow:0 20px 60px rgba(0,0,0,.3);color:#24123a}
-.connect-hub::backdrop{background:rgba(20,10,30,.45)}
-.connect-hub .ch-head{display:flex;justify-content:space-between;align-items:center;padding:14px 16px;background:#5b2a86;color:#fff;position:sticky;top:0}
-.connect-hub .ch-head h2{margin:0;font-size:17px}.connect-hub .ch-head button{background:none;border:0;color:#fff;font-size:18px;cursor:pointer}
-.connect-hub .ch-note{margin:10px 16px;font-size:12px;color:#5f5470}.connect-hub .ch-note a{color:#1e63c4}
-.connect-hub li.ch-row{display:flex;align-items:stretch;gap:6px}.connect-hub li.ch-row button[data-open]{flex:1}
-.connect-hub .ch-prof,.connect-hub .ch-new{border:1px solid #d9c9ee!important;border-radius:6px;background:#f7f4fc!important;color:#5b2a86;font-weight:700;padding:4px 8px!important;width:auto!important;cursor:pointer;white-space:nowrap;align-self:center}
-.connect-alert .ca-pt{background:#ede4f7;color:#5b2a86}
-.connect-pt-btn .cpb-n{display:inline-block;margin-left:4px;padding:0 7px;border-radius:9px;background:#ede4f7;color:#5b2a86;font-size:11px;font-weight:700}
-.connect-pt-btn .cpb-n.is-review{background:#b3261e;color:#fff}
-.connect-hub .ch-group{margin:0 16px 10px;border:1px solid #e2d9f0;border-radius:10px;padding:6px 10px}
-.connect-hub summary{font-weight:700;cursor:pointer;padding:4px 0}.connect-hub .ch-review summary{color:#b3261e}
-.connect-hub ul{list-style:none;margin:4px 0;padding:0}.connect-hub li button{width:100%;text-align:left;border:0;border-top:1px solid #eee;background:none;padding:8px 2px;cursor:pointer;font:inherit;color:inherit}
-.connect-hub li button:hover{background:#f7f4fc}.connect-hub li span{display:block;font-size:12px;color:#5f5470}.connect-hub .ch-empty{font-size:12px;color:#5f5470;margin:4px 0}
 </style>
 <title>MDH Stoma Care Clinic — Roster</title>
 <!-- Phone apps own separate, fixed manifests at their own entry addresses. -->
@@ -68,7 +49,7 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <script src="assets/account.js?v=2026.12.14-1054"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.11.21-834"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.20-1079"></script>
+<script src="assets/manual.js?v=2026.12.20-1080"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.10.10-504"/>
 <script src="assets/audit-restore.js?v=2026.10.10-504"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -78,7 +59,8 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <script defer src="assets/holistic-summary.js?v=2026.12.01-957"></script>
 <script defer src="assets/holistic-summary-next.js?v=2026.12.02-966"></script>
 <script defer src="assets/research-workspace.js?v=2026.12.02-966"></script>
-<script defer src="assets/connect-hub.js?v=2026.12.20-1075"></script>
+<script defer src="assets/connect-hub.js?v=2026.12.20-1080"></script>
+<link rel="stylesheet" href="assets/connect-hub.css?v=2026.12.20-1080"/>
 <script defer src="assets/poyc16.js?v=2026.11.28-926"></script>
 <script defer src="assets/patient-communications.js?v=2026.12.05-980"></script>
 <link rel="stylesheet" href="assets/patient-images.css?v=2026.11.26-891"/>
@@ -2884,7 +2866,7 @@ tr.siting-dup-row td{background:#fffbeb;}
     </div>
     <button class="help-btn" id="help-btn" onclick="toggleManualDock()" title="Help" aria-label="Open the help"><span class="toolbar-icon" aria-hidden="true">❓</span></button>
     <button class="rw-top-btn email-inbox-btn" id="email-inbox-btn" type="button" style="display:none" onclick="window.EmailInbox&&EmailInbox.open()" title="Unfiled emails (administrators, testing)" aria-label="Open the Unfiled emails tray"><span aria-hidden="true">📥</span><span class="bell-badge" id="email-inbox-badge">0</span></button>
-    <button class="rw-top-btn" id="connect-btn" type="button" style="display:none" title="CommCare communication" aria-label="Open CommCare communication"><span aria-hidden="true">💬</span><span class="bell-badge" id="connect-badge" style="display:none">0</span></button>
+    <button class="rw-top-btn" id="connect-btn" type="button" style="display:none" title="CommCare communication · opens Stoma Care Connect in a new tab" aria-label="Open CommCare communication in a new tab"><span aria-hidden="true">💬</span><span class="bell-badge" id="connect-badge" style="display:none">0</span></button>
     <button class="rw-top-btn" id="research-btn" type="button" style="display:none" onclick="window.ResearchWorkspace&&ResearchWorkspace.open()" title="Research workspace (study members only)" aria-label="Open the research workspace"><span aria-hidden="true">🔬</span></button>
     <div class="bell-wrap">
       <button class="bell-btn" id="task-btn" onclick="event.stopPropagation();toggleTaskInputPanel()" title="Add a to-do or dated reminder" aria-label="Add a to-do or dated reminder"><span class="toolbar-icon" aria-hidden="true">📝</span><span class="bell-badge" id="task-badge">0</span></button>
@@ -4303,7 +4285,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.20-1079';
+const APP_BUILD='2026.12.20-1080';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within

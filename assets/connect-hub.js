@@ -1,11 +1,15 @@
 /* Stoma Care Connect hub inside the Stoma Roster (💬 CommCare communication).
    Used by the classic top bar, the Stoma Roster 2027 left sidebar and the
-   patient profile (patientButton).
+   patient profile (patientButton). Styles: assets/connect-hub.css (both pages);
+   classes use the cxh- prefix because clinical-history.css styles ch-* page-wide.
+   - The top-bar / sidebar button opens Stoma Care Connect's ticket list in a new
+     tab (#tickets); the patient profile's button opens a popup of that patient's
+     tickets, and every ticket there opens in a new tab.
    - Shown only when the database says this account may use Connect
      (connect_me role; Jason, or a member while the rollout switch allows).
-   - Lists every Connect ticket in three groups: Needs review (new, escalated,
-     reopened), Pending (draft, under review, awaiting information, advice issued,
-     monitoring) and Closed (resolved). Each opens the ticket in Connect.
+   - Groups tickets as Needs review (new, escalated, reopened), Pending (draft,
+     under review, awaiting information, advice issued, monitoring) and Closed
+     (resolved) — the same groups as Connect's ticket list.
    - Live alerts: a new ticket, or a change made by someone else, raises an alert
      that stays until dismissed. Updates arrive through Supabase Realtime when the
      table is published, and a check every 60 seconds covers everything else.
@@ -17,6 +21,9 @@
   const LABEL={draft:'Draft',submitted:'New — awaiting review',under_review:'Under review',awaiting_info:'Awaiting information',
     advice_issued:'Advice issued',monitoring:'Monitoring',resolved:'Resolved',escalated:'Escalated',reopened:'Reopened'};
   const GROUPS=[['review','Needs review'],['pending','Pending'],['closed','Closed']];
+  // Status pill colours in the popup (red = escalated, amber = waiting on someone, green = closed).
+  const TONE={submitted:'blue',escalated:'red',reopened:'amber',draft:'grey',under_review:'blue',awaiting_info:'amber',
+    advice_issued:'purple',monitoring:'purple',resolved:'green'};
   const POLL_MS=60000;
   let SB=null,me='',eps=[],names={},known=null,timer=null,chan=null,busy=null,again=false,url='prototypes/stoma-care-connect.html',
     BTN=null,BADGE=null,openPt=null,accessP=null;
@@ -28,6 +35,7 @@
   const ptName=id=>{const p=names[id];return p?(p.first_name+' '+p.surname).trim()+(p.id_card?' · '+p.id_card:''):'Patient';};
   const openEp=id=>window.open(url+'#ep='+encodeURIComponent(id),'_blank','noopener');
   const openNew=pid=>window.open(url+'#pt='+encodeURIComponent(pid),'_blank','noopener');
+  const openList=()=>window.open(url+'#tickets','_blank','noopener');
   /* Does this account have Connect? Asked of the database once per page. */
   function access(db){
     if(!accessP)accessP=Promise.resolve().then(()=>db.rpc('connect_me')).then(r=>(!r.error&&r.data&&r.data.role)?r.data:null).catch(()=>null);
@@ -44,7 +52,7 @@
     const btn=BTN;if(!btn||!SB)return false;
     const ok=await access(SB);
     if(!ok){btn.hidden=true;btn.style.display='none';return false;}
-    btn.hidden=false;btn.style.display='';btn.onclick=()=>openPanel();
+    btn.hidden=false;btn.style.display='';btn.onclick=()=>openList();
     try{known=JSON.parse(localStorage.getItem(KEY())||'null');}catch(e){known=null;}
     await refresh();
     try{
@@ -89,7 +97,7 @@
   function badge(){
     const n=eps.filter(e=>GROUP[e.status]==='review').length,b=BADGE;
     if(b){b.textContent=n;b.style.display=n?'':'none';b.hidden=!n;}
-    const btn=BTN;if(btn)btn.title='CommCare communication'+(n?' — '+n+' ticket'+(n===1?'':'s')+' need'+(n===1?'s':'')+' review':'');
+    const btn=BTN;if(btn)btn.title='CommCare communication'+(n?' — '+n+' ticket'+(n===1?'':'s')+' need'+(n===1?'s':'')+' review':'')+' · opens Stoma Care Connect in a new tab';
   }
   function alertBox(e,title){
     let box=$('connect-alerts');
@@ -97,7 +105,7 @@
     if(box.querySelector('[data-ep="'+e.id+'"]'))box.querySelector('[data-ep="'+e.id+'"]').remove();
     const el=document.createElement('div');el.className='connect-alert'+(e.status==='escalated'?' is-red':'');el.dataset.ep=e.id;
     el.innerHTML='<strong>💬 '+esc(title)+'</strong><span>'+esc(e.ref)+' · '+esc(ptName(String(e.patient_id)))+'<br>'+esc(cat(e.category))+'</span>'+
-      '<div><button type="button" class="ca-open">Open</button>'+(openPt?'<button type="button" class="ca-pt">🪪 Profile</button>':'')+'<button type="button" class="ca-close" aria-label="Dismiss">Dismiss</button></div>';
+      '<div><button type="button" class="ca-open">Open ↗</button>'+(openPt?'<button type="button" class="ca-pt">🪪 Profile</button>':'')+'<button type="button" class="ca-close" aria-label="Dismiss">Dismiss</button></div>';
     el.querySelector('.ca-open').onclick=()=>{openEp(e.id);el.remove();};
     if(openPt)el.querySelector('.ca-pt').onclick=()=>{openPt(String(e.patient_id));el.remove();};
     el.querySelector('.ca-close').onclick=()=>el.remove();
@@ -113,7 +121,7 @@
         const b=ev.target.closest('[data-open]');if(b)openEp(b.dataset.open);
         const p=ev.target.closest('[data-profile]');if(p&&openPt){d.close();openPt(p.dataset.profile);}
         const n=ev.target.closest('[data-new]');if(n)openNew(n.dataset.new);
-        if(ev.target.closest('[data-hub-close]'))d.close();
+        if(ev.target.closest('[data-hub-close]')||ev.target===d)d.close();   // ✕, or a click on the dimmed backdrop
       });}
     return d;
   }
@@ -125,14 +133,27 @@
     const d=$('connect-hub');if(!d)return;
     const list=panelList||(panelPt?eps.filter(e=>String(e.patient_id)===panelPt):eps);
     const by={review:[],pending:[],closed:[]};list.forEach(e=>{(by[GROUP[e.status]]||by.pending).push(e);});
-    const showPt=!panelPt,prof=openPt&&panelProfile;
-    d.innerHTML='<div class="ch-head"><h2 id="connect-hub-h">💬 CommCare communication'+(panelPt?' — '+esc(panelName||ptName(panelPt)):'')+'</h2><button type="button" data-hub-close aria-label="Close">✕</button></div>'+
-      '<p class="ch-note">'+(panelPt?'This patient\'s tickets with the community nurses. <button type="button" class="ch-new" data-new="'+esc(panelPt)+'">＋ New ticket / patient file in Connect</button>':
-        'Updates appear here and as alerts while the app is open. <a href="'+esc(url)+'" target="_blank" rel="noopener">Open Stoma Care Connect</a>')+'</p>'+
-      GROUPS.map(([k,l])=>'<details class="ch-group ch-'+k+'"'+(k!=='closed'?' open':'')+'><summary>'+esc(l)+' ('+by[k].length+')</summary>'+
-        (by[k].length?'<ul>'+by[k].map(e=>'<li class="ch-row"><button type="button" data-open="'+esc(e.id)+'"><b>'+esc(e.ref)+'</b>'+(showPt?' · '+esc(ptName(String(e.patient_id))):'')+
-          '<span>'+esc(cat(e.category))+' · '+esc(LABEL[e.status]||e.status)+' · '+esc(when(e.updated_at||e.created_at))+'</span></button>'+
-          (prof?'<button type="button" class="ch-prof" data-profile="'+esc(String(e.patient_id))+'" aria-label="Open the patient profile of '+esc(ptName(String(e.patient_id)))+'">🪪 Profile</button>':'')+'</li>').join('')+'</ul>':'<p class="ch-empty">None.</p>')+'</details>').join('');
+    const showPt=!panelPt,prof=openPt&&panelProfile,who=panelPt?(panelName||ptName(panelPt)):'';
+    // A live refresh redraws the popup: keep the groups the nurse opened or closed.
+    const was={};d.querySelectorAll('details.cxh-group').forEach(g=>{was[g.dataset.g]=g.open;});
+    const row=e=>{const pid=String(e.patient_id),pn=ptName(pid);
+      return '<li class="cxh-row"><button type="button" class="cxh-ticket" data-open="'+esc(e.id)+'" title="Opens in a new tab">'+
+        '<span class="cxh-t-line"><b class="cxh-t-ref">'+esc(e.ref)+'</b><span class="cxh-pill cxh-p-'+(TONE[e.status]||'grey')+'">'+esc(LABEL[e.status]||e.status)+'</span></span>'+
+        (showPt?'<span class="cxh-t-pt">'+esc(pn)+'</span>':'')+
+        '<span class="cxh-t-sub">'+esc(cat(e.category))+' · Updated '+esc(when(e.updated_at||e.created_at))+'</span>'+
+        '<span class="cxh-t-go" aria-hidden="true">↗</span></button>'+
+        (prof?'<button type="button" class="cxh-prof" data-profile="'+esc(pid)+'" aria-label="Open the patient profile of '+esc(pn)+'">🪪 Profile</button>':'')+'</li>';};
+    d.innerHTML='<div class="cxh-head"><span class="cxh-ico" aria-hidden="true">💬</span><div class="cxh-title">'+
+        '<h2 id="connect-hub-h">CommCare communication'+(who?'<span class="cxh-who">'+esc(who)+'</span>':'')+'</h2>'+
+        '<p class="cxh-sub">'+(panelPt?'This patient’s tickets with the community nurses.':'Every Stoma Care Connect ticket, newest first.')+'</p></div>'+
+        '<button type="button" class="cxh-x" data-hub-close aria-label="Close">✕</button></div>'+
+      '<div class="cxh-body"><div class="cxh-stats">'+GROUPS.map(([k,l])=>'<div class="cxh-stat cxh-s-'+k+'"><b>'+by[k].length+'</b><span>'+esc(l)+'</span></div>').join('')+'</div>'+
+        (list.length?GROUPS.filter(([k])=>by[k].length).map(([k,l])=>'<details class="cxh-group cxh-'+k+'" data-g="'+k+'"'+((k in was?was[k]:k!=='closed')?' open':'')+'>'+
+            '<summary><span>'+esc(l)+'</span><span class="cxh-n">'+by[k].length+'</span></summary><ul class="cxh-list">'+by[k].map(row).join('')+'</ul></details>').join('')
+          :'<div class="cxh-none"><span aria-hidden="true">✓</span><p><b>'+(panelPt?'No tickets for this patient yet.':'No tickets yet.')+'</b>New tickets and replies show here, and as alerts, by themselves.</p></div>')+
+      '</div><div class="cxh-foot"><span class="cxh-live">Live — updates by themselves</span><span class="cxh-acts">'+
+        (panelPt?'<button type="button" class="cxh-btn cxh-btn-primary cxh-new" data-new="'+esc(panelPt)+'">＋ New ticket / patient file ↗</button>':'')+
+        '<a class="cxh-btn'+(panelPt?'':' cxh-btn-primary')+'" href="'+esc(url)+'#tickets" target="_blank" rel="noopener">Open Stoma Care Connect ↗</a></span></div>';
   }
 
   /* 💬 CommCare communication on a patient profile. Hidden for accounts without

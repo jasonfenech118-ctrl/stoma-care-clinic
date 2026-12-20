@@ -1,6 +1,9 @@
-// Stoma Roster 💬 CommCare communication hub: shown only for Connect accounts,
-// lists tickets as Needs review / Pending / Closed, counts what needs review, and
-// raises a live alert for a new ticket or someone else's change (not your own).
+// Stoma Roster 💬 CommCare communication hub: shown only for Connect accounts; the
+// button opens Stoma Care Connect's ticket list in a new tab and counts what needs
+// review; the patient profile's popup lists that patient's tickets as Needs review /
+// Pending / Closed; a new ticket or someone else's change (not your own) raises a
+// live alert. Both pages load the shared stylesheet (the 2027 page used to show the
+// popup and alerts unstyled).
 // Synthetic data only. Run: node tools/tests/connect-hub.browser.cjs
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
@@ -36,12 +39,27 @@ const ep=(n,status,pid,by)=>({id:'40000000-0000-4000-8000-00000000000'+n,ref:'CO
     const {page,ctx,errors}=await open('stoma_admin');
     await page.waitForFunction(()=>document.getElementById('connect-btn').style.display===''&&document.getElementById('connect-badge').textContent==='2',null,{timeout:10000});
     assert.equal(await page.locator('.connect-alert').count(),0,'first visit: no flood of old alerts');n++;
-    await page.click('#connect-btn');await page.waitForSelector('#connect-hub[open]');
-    const sums=await page.$$eval('#connect-hub summary',x=>x.map(y=>y.textContent));
-    assert.deepEqual(sums,['Needs review (2)','Pending (1)','Closed (1)']);n++;
-    assert.match(await page.textContent('#connect-hub .ch-review'),/COM-2027-000001 · Test Hubone · 9001201T/);n++;
+    // The top-bar button opens Connect's ticket list in a new tab — no popup over the page.
+    const [list]=await Promise.all([ctx.waitForEvent('page'),page.click('#connect-btn')]);
+    assert.match(list.url(),/prototypes\/stoma-care-connect\.html#tickets$/);await list.close();
+    assert.equal(await page.locator('#connect-hub[open]').count(),0,'no popup');n++;
+    assert.match(await page.getAttribute('#connect-btn','title'),/2 tickets need review · opens Stoma Care Connect in a new tab/);n++;
+    // Every ticket, grouped (the same popup the patient profile uses, here for all patients).
+    await page.evaluate(()=>ConnectHub.openPanel());await page.waitForSelector('#connect-hub[open]');
+    const groups=await page.$$eval('#connect-hub details.cxh-group',x=>x.map(g=>g.querySelector('summary span').textContent+' '+g.querySelector('.cxh-n').textContent+' '+g.querySelectorAll('.cxh-ticket').length+(g.open?' open':' shut')));
+    assert.deepEqual(groups,['Needs review 2 2 open','Pending 1 1 open','Closed 1 1 shut']);n++;
+    assert.deepEqual(await page.$$eval('#connect-hub .cxh-stat',x=>x.map(y=>y.textContent)),['2Needs review','1Pending','1Closed']);n++;
+    const r1=page.locator('#connect-hub .cxh-review .cxh-ticket',{hasText:'COM-2027-000001'});
+    assert.equal(await r1.locator('.cxh-t-pt').textContent(),'Test Hubone · 9001201T');
+    assert.equal(await r1.locator('.cxh-pill').textContent(),'New — awaiting review');n++;
+    assert.match(await page.locator('#connect-hub .cxh-ticket',{hasText:'COM-2027-000004'}).locator('.cxh-pill').getAttribute('class'),/cxh-p-red/,'escalated: red');n++;
+    // Styled: the purple header lays out as a row and the popup is a column with a scrolling body.
+    assert.deepEqual(await page.evaluate(()=>{const d=document.getElementById('connect-hub'),h=d.querySelector('.cxh-head');return [getComputedStyle(d).flexDirection,getComputedStyle(h).display,getComputedStyle(d.querySelector('.cxh-body')).overflowY];}),['column','flex','auto']);n++;
     const [pop]=await Promise.all([ctx.waitForEvent('page'),page.click('#connect-hub [data-open$="000004"]')]);
     assert.match(pop.url(),/stoma-care-connect\.html#ep=40000000-0000-4000-8000-000000000004/);n++;await pop.close();
+    // A live redraw keeps a group the nurse opened.
+    await page.click('#connect-hub .cxh-closed summary');await page.evaluate(()=>ConnectHub.refresh());
+    assert.equal(await page.$eval('#connect-hub .cxh-closed',g=>g.open),true,'opened group stays open after a refresh');n++;
     await page.click('#connect-hub [data-hub-close]');
     // A new ticket from someone else arrives → live alert, badge goes up.
     await page.evaluate(e=>{window.__DB.connect_episodes.push(e);return ConnectHub.refresh();},ep(5,'submitted','ph02'));
@@ -65,13 +83,17 @@ const ep=(n,status,pid,by)=>({id:'40000000-0000-4000-8000-00000000000'+n,ref:'CO
     await page.click('.connect-pt-btn');await page.waitForSelector('#connect-hub[open]');
     assert.match(await page.textContent('#connect-hub-h'),/Test Hubtwo/);
     assert.deepEqual(await page.$$eval('#connect-hub [data-open]',x=>x.map(y=>y.querySelector('b').textContent).sort()),['COM-2027-000002','COM-2027-000004','COM-2027-000005'],'only this patient');n++;
+    assert.deepEqual(await page.$$eval('#connect-hub .cxh-stat b',x=>x.map(y=>y.textContent)),['2','1','0'],'this patient: 2 need review, 1 pending, none closed');
+    assert.equal(await page.locator('#connect-hub .cxh-closed').count(),0,'an empty group is not drawn');
+    assert.equal(await page.locator('#connect-hub .cxh-t-pt').count(),0,'one patient: the name is in the heading, not on every row');n++;
     const [pnew]=await Promise.all([ctx.waitForEvent('page'),page.click('#connect-hub [data-new]')]);
     assert.match(pnew.url(),/stoma-care-connect\.html#pt=ph02$/);n++;await pnew.close();
     // A ticket change elsewhere updates the profile button live.
     await page.evaluate(()=>{const e=window.__DB.connect_episodes.find(x=>x.ref==='COM-2027-000002');e.status='resolved';e.updated_by='x';return ConnectHub.refresh();});
     await page.waitForFunction(()=>document.querySelector('.connect-pt-btn .cpb-n').textContent==='2 open',null,{timeout:5000});n++;
-    await page.waitForFunction(()=>[...document.querySelectorAll('#connect-hub [data-open] b')].length===3&&/Resolved/.test(document.querySelector('#connect-hub .ch-closed').textContent),null,{timeout:5000});n++;
-    await page.click('#connect-hub [data-hub-close]');
+    await page.waitForFunction(()=>[...document.querySelectorAll('#connect-hub [data-open] b')].length===3&&/Resolved/.test(document.querySelector('#connect-hub .cxh-closed').textContent),null,{timeout:5000});n++;
+    // A click on the dimmed backdrop closes the popup too.
+    await page.mouse.click(5,5);await page.waitForFunction(()=>!document.querySelector('#connect-hub[open]'),null,{timeout:3000});n++;
     // A reload does not repeat alerts already seen.
     await page.locator('.connect-alert .ca-close').evaluateAll(b=>b.forEach(x=>x.click()));
     await page.evaluate(()=>sessionStorage.setItem('db',JSON.stringify(window.__DB)));
@@ -86,13 +108,22 @@ const ep=(n,status,pid,by)=>({id:'40000000-0000-4000-8000-00000000000'+n,ref:'CO
       await page.waitForSelector('#v2-connect',{state:'visible',timeout:20000});
       assert.equal(await page.$eval('#v2-connect',b=>!!b.closest('#v2-nav')),true,'in the left navigation');n++;
       await page.waitForFunction(()=>document.getElementById('v2-connect-count').textContent==='2'&&!document.getElementById('v2-connect-count').hidden);n++;
-      await page.click('#v2-connect');await page.waitForSelector('#connect-hub[open]');
-      const [pop]=await Promise.all([ctx.waitForEvent('page'),page.click('#connect-hub [data-open$="000004"]')]);
-      assert.match(pop.url(),/prototypes\/stoma-care-connect\.html#ep=40000000-0000-4000-8000-000000000004/);n++;await pop.close();
-      await page.locator('#connect-hub .ch-prof').first().click();
-      await page.waitForFunction(()=>!document.querySelector('#connect-hub[open]')&&/Test Hub(one|two)/.test(document.querySelector('.v2-main').textContent),null,{timeout:10000});n++;
+      assert.match(await page.textContent('#v2-connect'),/CommCare communication \(opens in a new tab\)/,'says it opens a new tab');
+      const [pop]=await Promise.all([ctx.waitForEvent('page'),page.click('#v2-connect')]);
+      assert.match(pop.url(),/prototypes\/stoma-care-connect\.html#tickets$/);await pop.close();
+      assert.equal(await page.locator('#connect-hub[open]').count(),0,'2027: no popup, a new tab');n++;
+      // The live alert is styled here too (fixed in the corner) and its Profile opens the 2027 patient page.
       await page.evaluate(e=>{window.__DB.connect_episodes.push(e);return ConnectHub.refresh();},ep(6,'submitted','ph01'));
       await page.waitForSelector('.connect-alert');assert.match(await page.textContent('.connect-alert'),/COM-2027-000006/);n++;
+      assert.deepEqual(await page.evaluate(()=>{const b=document.getElementById('connect-alerts');return [getComputedStyle(b).position,getComputedStyle(b.querySelector('.connect-alert')).borderLeftWidth];}),['fixed','5px'],'2027: the alert is styled');n++;
+      const [aop]=await Promise.all([ctx.waitForEvent('page'),page.locator('.connect-alert .ca-open').first().click()]);
+      assert.match(aop.url(),/prototypes\/stoma-care-connect\.html#ep=40000000-0000-4000-8000-000000000006/);await aop.close();n++;
+      await page.evaluate(e=>{window.__DB.connect_episodes.push(e);return ConnectHub.refresh();},ep(7,'escalated','ph02'));
+      await page.locator('.connect-alert',{hasText:'COM-2027-000007'}).locator('.ca-pt').click();
+      await page.waitForFunction(()=>/Test Hubtwo/.test(document.querySelector('.v2-main').textContent),null,{timeout:10000});n++;
+      // The popup is styled in the 2027 page as well.
+      await page.evaluate(()=>ConnectHub.openPanel());await page.waitForSelector('#connect-hub[open]');
+      assert.equal(await page.$eval('#connect-hub .cxh-head',h=>getComputedStyle(h).display),'flex','2027: the popup is styled');n++;
       assert.deepEqual(errors,[]);await ctx.close();}
     console.log('connect-hub: '+n+' checks passed');
   }finally{await browser.close();server.kill();}

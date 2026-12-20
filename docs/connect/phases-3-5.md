@@ -53,7 +53,9 @@ people; the audit keeps the signed-in account.
   Jason. Setting it to **pilot** opens live records to pilot members only. Only
   Jason can change it (database policy), and the page asks before each change.
 - The 💬 CommCare communication button (classic top bar, 2027 sidebar,
-  patient profile) appears only for accounts the database lets in.
+  patient profile) appears only for accounts the database lets in. The top-bar
+  and sidebar button opens Connect's ticket list in a new tab (`#tickets`); the
+  patient profile's button shows that patient's tickets in a popup.
 
 ## Phase 5 — rollout
 - Rollout **all**: every active member. Removing a member, or switching back

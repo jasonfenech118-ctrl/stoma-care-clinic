@@ -1,0 +1,106 @@
+/* 💬 CommCare communication (assets/connect-hub.js): live alerts, the ticket popup
+   and the patient-profile count. One stylesheet for the classic page and Stoma
+   Roster 2027, so both always look the same. */
+.connect-alerts,.connect-hub,.connect-pt-btn{
+  --cxh-ink:#24123a;--cxh-muted:#5f5470;--cxh-bg:#fff;--cxh-soft:#f7f4fc;--cxh-line:#e6def2;
+  --cxh-accent:#5b2a86;--cxh-accent-ink:#fff;--cxh-head:linear-gradient(135deg,#3f1d63 0%,#5b2a86 55%,#7b3fb8 100%);
+  --cxh-red:#b3261e;--cxh-red-bg:#fde3e0;--cxh-amber:#8a5000;--cxh-amber-bg:#fff0d6;--cxh-blue:#0d3f86;--cxh-blue-bg:#e0ecff;
+  --cxh-green:#1b6b37;--cxh-green-bg:#dff3e6;--cxh-grey:#4a4458;--cxh-grey-bg:#eeebf3;--cxh-purple:#4a1f8a;--cxh-purple-bg:#eee4ff;
+  --cxh-pink:#c2185b;--cxh-alert-red:#fff5f5;
+}
+:root[data-theme="dark"] :is(.connect-alerts,.connect-hub){
+  --cxh-ink:#eee8f8;--cxh-muted:#b8aecb;--cxh-bg:#1d1726;--cxh-soft:#251d31;--cxh-line:#3a2f4b;
+  --cxh-accent:#c9a6ff;--cxh-accent-ink:#150d22;--cxh-head:linear-gradient(135deg,#2a1645 0%,#43216b 100%);
+  --cxh-red:#ffb4ab;--cxh-red-bg:#4a1512;--cxh-amber:#ffd08a;--cxh-amber-bg:#3f2c08;--cxh-blue:#c4dcff;--cxh-blue-bg:#13294d;
+  --cxh-green:#9be3b4;--cxh-green-bg:#123522;--cxh-grey:#e2dcea;--cxh-grey-bg:#2c2537;--cxh-purple:#dcc9ff;--cxh-purple-bg:#2e1a52;
+  --cxh-pink:#ff8ab8;--cxh-alert-red:#2c1517;
+}
+
+/* Live alerts — bottom right, stay until dismissed. */
+.connect-alerts{position:fixed;right:16px;bottom:16px;z-index:10050;display:flex;flex-direction:column;gap:10px;width:min(360px,calc(100vw - 32px));
+  font:13px/1.45 Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+.connect-alert{display:flex;flex-direction:column;gap:6px;padding:12px 14px;border:1px solid var(--cxh-line);border-left:5px solid var(--cxh-pink);border-radius:12px;
+  background:var(--cxh-bg);color:var(--cxh-ink);box-shadow:0 12px 32px rgba(20,8,40,.22)}
+.connect-alert.is-red{border-left-color:var(--cxh-red);background:var(--cxh-alert-red)}
+.connect-alert strong{font-size:13.5px}
+.connect-alert span{color:var(--cxh-muted)}
+.connect-alert div{display:flex;flex-wrap:wrap;gap:6px;margin-top:2px}
+.connect-alert button{border:1px solid transparent;border-radius:8px;padding:6px 12px;font:inherit;font-weight:700;cursor:pointer;background:var(--cxh-purple-bg);color:var(--cxh-purple)}
+.connect-alert .ca-open{background:var(--cxh-accent);color:var(--cxh-accent-ink)}
+.connect-alert .ca-close{background:transparent;border-color:var(--cxh-line);color:var(--cxh-muted)}
+.connect-alert button:hover{filter:brightness(.95)}
+
+/* The patient profile's 💬 button: how many of the patient's tickets are open. */
+.connect-pt-btn .cpb-n{display:inline-block;margin-left:4px;padding:0 7px;border-radius:9px;background:#ede4f7;color:#5b2a86;font-size:11px;font-weight:700}
+.connect-pt-btn .cpb-n.is-review{background:#b3261e;color:#fff}
+.connect-pt-btn .cpb-n[hidden]{display:none}
+
+/* The popup: a patient's tickets with the community nurses. */
+/* margin:auto keeps it centred — the classic page resets every margin to 0. */
+.connect-hub{margin:auto;border:0;border-radius:16px;padding:0;width:min(620px,calc(100vw - 24px));max-height:min(86vh,780px);overflow:hidden;
+  background:var(--cxh-bg);color:var(--cxh-ink);box-shadow:0 24px 70px rgba(20,8,40,.38);font:14px/1.45 Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+.connect-hub[open]{display:flex;flex-direction:column}
+.connect-hub::backdrop{background:rgba(20,10,30,.5)}
+.connect-hub *{box-sizing:border-box}
+.connect-hub button,.connect-hub a{font:inherit}
+.connect-hub :focus-visible{outline:3px solid #1e5bb8;outline-offset:2px}
+.connect-hub .cxh-head{flex:none;display:flex;align-items:flex-start;gap:12px;padding:16px 16px 16px 18px;background:var(--cxh-head);color:#fff}
+.connect-hub .cxh-ico{flex:none;display:grid;place-items:center;width:42px;height:42px;border-radius:12px;background:rgba(255,255,255,.16);font-size:21px;line-height:1}
+.connect-hub .cxh-title{flex:1;min-width:0}
+.connect-hub h2{margin:1px 0 0;font-size:17px;line-height:1.3;font-weight:700;color:#fff}
+.connect-hub .cxh-who{display:block;margin-top:1px;font-size:14px;font-weight:600;color:rgba(255,255,255,.92);overflow-wrap:anywhere}
+.connect-hub .cxh-sub{margin:3px 0 0;font-size:12.5px;color:rgba(255,255,255,.8)}
+.connect-hub .cxh-x{flex:none;display:grid;place-items:center;width:38px;height:38px;padding:0;border:0;border-radius:50%;background:rgba(255,255,255,.14);color:#fff;font-size:16px;cursor:pointer}
+.connect-hub .cxh-x:hover{background:rgba(255,255,255,.28)}
+.connect-hub .cxh-x:focus-visible{outline-color:#fff}
+.connect-hub .cxh-body{flex:1;min-height:0;overflow:auto;padding:16px 18px 6px}
+.connect-hub .cxh-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 16px}
+.connect-hub .cxh-stat{min-width:0;padding:10px 12px;border:1px solid var(--cxh-line);border-radius:12px;background:var(--cxh-soft)}
+.connect-hub .cxh-stat b{display:block;font-size:22px;line-height:1.15;font-variant-numeric:tabular-nums}
+.connect-hub .cxh-stat span{display:block;font-size:12px;font-weight:600;color:var(--cxh-muted)}
+.connect-hub .cxh-s-review b{color:var(--cxh-red)}.connect-hub .cxh-s-pending b{color:var(--cxh-amber)}.connect-hub .cxh-s-closed b{color:var(--cxh-green)}
+.connect-hub .cxh-review{--cxh-tone:#c62828}.connect-hub .cxh-pending{--cxh-tone:#d08700}.connect-hub .cxh-closed{--cxh-tone:#2e8b57}
+.connect-hub .cxh-group{margin:0 0 14px}
+.connect-hub .cxh-group>summary{display:flex;align-items:center;gap:8px;padding:4px 2px;list-style:none;cursor:pointer;font-size:12.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--cxh-muted)}
+.connect-hub .cxh-group>summary::-webkit-details-marker{display:none}
+.connect-hub .cxh-group>summary::before{content:"";flex:none;width:9px;height:9px;border-radius:50%;background:var(--cxh-tone)}
+.connect-hub .cxh-group>summary::after{content:"▾";margin-left:auto;font-size:14px;transition:transform .15s}
+.connect-hub .cxh-group:not([open])>summary::after{transform:rotate(-90deg)}
+.connect-hub .cxh-n{display:inline-grid;place-items:center;min-width:22px;height:20px;padding:0 7px;border-radius:10px;background:var(--cxh-grey-bg);color:var(--cxh-grey);font-size:12px;letter-spacing:0}
+.connect-hub .cxh-list{display:grid;gap:8px;margin:6px 0 0;padding:0;list-style:none}
+.connect-hub .cxh-row{display:flex;align-items:stretch;gap:8px}
+.connect-hub .cxh-ticket{flex:1;min-width:0;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:3px 10px;margin:0;padding:10px 12px;
+  border:1px solid var(--cxh-line);border-left:4px solid var(--cxh-tone);border-radius:12px;background:var(--cxh-bg);color:var(--cxh-ink);text-align:left;cursor:pointer;
+  transition:background-color .15s,border-color .15s}
+.connect-hub .cxh-ticket:hover{background:var(--cxh-soft);border-color:var(--cxh-accent);border-left-color:var(--cxh-tone)}
+.connect-hub .cxh-ticket>span:not(.cxh-t-go){grid-column:1;min-width:0}
+.connect-hub .cxh-t-line{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}
+.connect-hub .cxh-t-ref{font-weight:700;font-variant-numeric:tabular-nums}
+.connect-hub .cxh-t-pt{font-weight:600;overflow-wrap:anywhere}
+.connect-hub .cxh-t-sub{font-size:12.5px;color:var(--cxh-muted)}
+.connect-hub .cxh-t-go{grid-column:2;grid-row:1/span 3;font-size:16px;color:var(--cxh-muted)}
+.connect-hub .cxh-pill{display:inline-block;padding:1px 9px;border-radius:999px;font-size:11.5px;font-weight:700;line-height:1.6}
+.connect-hub .cxh-p-red{background:var(--cxh-red-bg);color:var(--cxh-red)}.connect-hub .cxh-p-amber{background:var(--cxh-amber-bg);color:var(--cxh-amber)}
+.connect-hub .cxh-p-blue{background:var(--cxh-blue-bg);color:var(--cxh-blue)}.connect-hub .cxh-p-green{background:var(--cxh-green-bg);color:var(--cxh-green)}
+.connect-hub .cxh-p-grey{background:var(--cxh-grey-bg);color:var(--cxh-grey)}.connect-hub .cxh-p-purple{background:var(--cxh-purple-bg);color:var(--cxh-purple)}
+.connect-hub .cxh-prof{flex:none;align-self:center;padding:8px 10px;border:1px solid var(--cxh-line);border-radius:10px;background:var(--cxh-soft);color:var(--cxh-accent);font-weight:700;white-space:nowrap;cursor:pointer}
+.connect-hub .cxh-prof:hover{border-color:var(--cxh-accent)}
+.connect-hub .cxh-none{display:flex;align-items:center;gap:12px;margin:4px 0 14px;padding:14px 16px;border:1px dashed var(--cxh-line);border-radius:12px;background:var(--cxh-soft)}
+.connect-hub .cxh-none>span{flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--cxh-green-bg);color:var(--cxh-green);font-weight:800}
+.connect-hub .cxh-none p{margin:0;color:var(--cxh-muted)}.connect-hub .cxh-none b{display:block;color:var(--cxh-ink)}
+.connect-hub .cxh-foot{flex:none;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:12px 18px;border-top:1px solid var(--cxh-line);background:var(--cxh-soft)}
+.connect-hub .cxh-live{display:inline-flex;align-items:center;gap:7px;font-size:12px;color:var(--cxh-muted)}
+.connect-hub .cxh-live::before{content:"";width:8px;height:8px;border-radius:50%;background:#2e8b57;box-shadow:0 0 0 3px rgba(46,139,87,.2)}
+.connect-hub .cxh-acts{display:flex;flex-wrap:wrap;gap:8px;margin-left:auto}
+.connect-hub .cxh-btn{display:inline-flex;align-items:center;gap:6px;min-height:38px;padding:7px 13px;border:1px solid var(--cxh-line);border-radius:10px;
+  background:var(--cxh-bg);color:var(--cxh-accent);font-weight:700;text-decoration:none;cursor:pointer}
+.connect-hub .cxh-btn:hover{border-color:var(--cxh-accent)}
+.connect-hub .cxh-btn-primary{background:var(--cxh-accent);border-color:var(--cxh-accent);color:var(--cxh-accent-ink)}
+.connect-hub .cxh-btn-primary:hover{filter:brightness(1.08)}
+@media (max-width:520px){
+  .connect-hub{width:calc(100vw - 16px);max-height:92vh}
+  .connect-hub .cxh-body{padding:14px 14px 4px}.connect-hub .cxh-foot{padding:12px 14px}
+  .connect-hub .cxh-row{flex-wrap:wrap}.connect-hub .cxh-prof{align-self:flex-end}
+  .connect-hub .cxh-acts,.connect-hub .cxh-btn{width:100%;justify-content:center}
+}
+@media (prefers-reduced-motion:reduce){.connect-hub *{transition:none!important}}

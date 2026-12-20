@@ -617,4 +617,6 @@ dialog.v2-palette[open]{animation:v2-pop var(--t-drawer) var(--ease)}
 .v2-quota-text{margin:4px 0 0;font-size:12px}
 .v2-connect-group[hidden]{display:none!important}
 .v2-connect-group .v2-area-tab{position:relative}
+.v2-nav .v2-ext{width:14px;height:14px;flex:0 0 14px;opacity:.75}
+.v2-collapsed .v2-nav .v2-ext{display:none}
 .v2-collapsed .v2-connect-group .v2-badge{position:absolute;top:2px;right:2px;min-width:18px;height:18px;font-size:11px}

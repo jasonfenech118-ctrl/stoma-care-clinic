@@ -39,6 +39,8 @@
   let pendingEp=(/^#ep=([0-9a-f-]{36})$/i.exec(location.hash||'')||[])[1]||null;
   // From the patient profile's 💬 button: #pt=<patient id> opens that patient's live file.
   let pendingPt=(/^#pt=([0-9a-f-]{36})$/i.exec(location.hash||'')||[])[1]||null;
+  // From the Stoma Roster's 💬 CommCare communication button: #tickets opens the live ticket list.
+  let pendingList=/^#tickets$/i.test(location.hash||'');
   // Live: a link back to the patient profile in the Stoma Roster (same patient id).
   const profileLink=id=>MODE==='live'&&id?' <a class="cx-btn cx-btn-sm cx-profile" href="../index.html?stay=1#patient='+encodeURIComponent(id)+'" target="_blank" rel="noopener">🪪 Patient profile</a>':'';
 
@@ -103,7 +105,7 @@
     $('cx-reset').onclick=resetDemo;
     let want='demo';try{want=localStorage.getItem('scc-mode:'+u.id)||'';}catch(e){}
     if(!want)want=RV.isOwner(u)?'demo':'live';
-    if((pendingEp||pendingPt)&&liveOK)want='live';
+    if((pendingEp||pendingPt||pendingList)&&liveOK)want='live';
     if(!liveOK)want='demo';
     wireDemo();
     $('cx-main').addEventListener('click',onClick);
@@ -135,7 +137,8 @@
       let tp=null;
       if(!target&&pendingPt&&C.isStoma(me)){try{if(LIVE.addPatient)await LIVE.addPatient(S,pendingPt);}catch(e){}tp=patient(pendingPt);}
       pendingPt=null;
-      if(target)go('ep',target.id);else if(tp)go('pt',tp.id);else go('dash');
+      const list=pendingList;pendingList=false;
+      if(target)go('ep',target.id);else if(tp)go('pt',tp.id);else if(list)go('eps');else go('dash');
     }catch(x){
       S=null;$('cx-main').innerHTML='<p class="cx-err">'+esc(x.message)+'</p>';
       if(RV.isOwner(account)){say('Live records could not load — showing the demo.');enterMode('demo');}

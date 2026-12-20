@@ -412,10 +412,12 @@
     markAreas();
   }
   /* 💬 CommCare communication (Stoma Care Connect) — hidden until the database says
-     this account has Connect; assets/connect-hub.js fills the badge and raises live alerts. */
+     this account has Connect; assets/connect-hub.js fills the badge, raises live alerts
+     and opens Stoma Care Connect's ticket list in a new tab. */
   function connectNav(){
     const badge=h('span',{id:'v2-connect-count',class:'v2-badge',hidden:true,'aria-hidden':'true'});
-    const button=h('button',{type:'button',id:'v2-connect',class:'v2-area-tab','aria-haspopup':'dialog'},I('chat'),h('span',{class:'v2-nav-label'},'CommCare communication'),badge);
+    const button=h('button',{type:'button',id:'v2-connect',class:'v2-area-tab'},I('chat'),
+      h('span',{class:'v2-nav-label'},'CommCare communication',h('span',{class:'sr-only'},' (opens in a new tab)')),WSIcons.svg('external','v2-ext'),badge);
     return h('div',{class:'v2-area-group v2-connect-group',style:'--area-color:#c2185b',hidden:true},button);
   }
   function startConnect(u){
