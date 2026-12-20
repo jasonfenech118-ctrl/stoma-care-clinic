@@ -1488,8 +1488,8 @@ function startServer(){
   });
   await test('Connect: Jason runs a full closed loop across simulated roles; CommCare never sees internal notes',async()=>{
     const {page,ctx,errors}=await newPage();
-    await page.goto(CONNECT);await page.waitForSelector('#cx-app:not([hidden]) .cx-tiles');
-    const as=async id=>{await page.selectOption('#cx-user',id);await page.waitForSelector('.cx-tiles');};
+    await page.goto(CONNECT);await page.waitForSelector('#cx-app:not([hidden]) .cx-today');
+    const as=async id=>{await page.selectOption('#cx-user',id);await page.waitForSelector('.cx-today');};
     // CommCare charge nurse (North): the RED pathway is never blocked by an empty form.
     await as('demo-chn');
     await page.click('#cx-nav [data-go="refer"]');
@@ -1551,7 +1551,7 @@ function startServer(){
   });
   await test('Connect: fits a 390 px phone screen',async()=>{
     const {page,ctx,errors}=await newPage({viewport:{width:390,height:844},mobile:true,touch:true});
-    await page.goto(CONNECT);await page.waitForSelector('#cx-app:not([hidden]) .cx-tiles');
+    await page.goto(CONNECT);await page.waitForSelector('#cx-app:not([hidden]) .cx-today');
     const bad=[];
     for(const v of ['dash','eps','pts','refer','audit','uat']){
       await page.click('#cx-nav [data-go="'+v+'"]');await page.waitForTimeout(150);
@@ -1563,8 +1563,8 @@ function startServer(){
   });
 
   /* ----- Connect Phase 2 verification ----- */
-  const openConnect=async(opt)=>{const r=await newPage(opt);await r.page.goto(CONNECT);await r.page.waitForSelector('#cx-app:not([hidden]) .cx-tiles');return r;};
-  const cxAs=async(page,id)=>{await page.selectOption('#cx-user',id);await page.waitForSelector('.cx-tiles');};
+  const openConnect=async(opt)=>{const r=await newPage(opt);await r.page.goto(CONNECT);await r.page.waitForSelector('#cx-app:not([hidden]) .cx-today');return r;};
+  const cxAs=async(page,id)=>{await page.selectOption('#cx-user',id);await page.waitForSelector('.cx-today');};
   // Visit every screen the simulated user can reach and return the text shown.
   async function cxSweep(page){
     const seen=[];const grab=async l=>seen.push(l+'\n'+await page.textContent('#cx-app'));
@@ -1724,6 +1724,7 @@ function startServer(){
     assert(!/UATSECRET/.test(await main()),'11: internal message hidden');
     // 12
     await cxAs(page,'demo-ccn');await page.click('#cx-nav [data-go="eps"]');await page.click('[data-ep="'+leak+'"]');
+    await page.click('.cx-addphoto summary');
     await page.setInputFiles('[data-form=photo] [name=file]',{name:'test.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=','base64')});
     await page.evaluate(()=>{const i=document.querySelector('[data-form=photo] [name=takenAt]');i.removeAttribute('max');const d=new Date(Date.now()+86400000);i.value=new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,16);});
     const before=await page.evaluate(id=>ConnectUI._state().S.episodes.find(e=>e.id===id).photos.length,leak);
@@ -1745,7 +1746,7 @@ function startServer(){
     await page.check('[data-uat="3"] [value=pass]');await page.click('[data-uat="3"] [data-form=uat] button');
     await page.check('[data-uat="4"] [value=fail]');await page.fill('[data-uat="4"] [name=comment]','Link was hard to see, "quotes", commas');await page.click('[data-uat="4"] [data-form=uat] button');
     await until(()=>page.textContent('.cx-uat-sum').then(t=>/Pass 1/.test(t)&&/Fail 1/.test(t)&&/Not tried 12/.test(t)),3000,'summary counts');
-    page.once('dialog',d=>d.accept());await page.click('#cx-reset');await page.waitForSelector('.cx-tiles');
+    page.once('dialog',d=>d.accept());await page.click('#cx-reset');await page.waitForSelector('.cx-today');
     await page.reload();await page.waitForSelector('#cx-app:not([hidden])');await page.click('#cx-nav [data-go="uat"]');
     assert(await page.isChecked('[data-uat="4"] [value=fail]'),'result kept after reset and reload');
     const txt=await page.evaluate(()=>ConnectUI._uatText());
@@ -1755,6 +1756,72 @@ function startServer(){
     assert(csv.includes('"Link was hard to see, ""quotes"", commas"'),'CSV quoting');
     page.once('dialog',d=>d.accept());await page.click('[data-act=uat-clear]');
     await until(()=>page.textContent('.cx-uat-sum').then(t=>/Not tried 14/.test(t)),3000,'cleared');
+    eq(errors,[],'page errors');await ctx.close();
+  });
+  await test('Connect: Today lists each ticket once, a Stoma Care nurse takes a ticket, search finds names, a referral keeps its photographs',async()=>{
+    const {page,ctx,errors}=await openConnect();
+    const st=()=>page.evaluate(()=>{const {S,me}=ConnectUI._state();return {S,me};});
+    await cxAs(page,'demo-sn1');
+    // Every open ticket appears exactly once across Needs you / Waiting / Monitoring; the unallocated RED one leads.
+    const ids=await page.locator('.cx-today [data-ep]').evaluateAll(b=>b.map(x=>x.dataset.ep));
+    const open=await page.evaluate(()=>{const {S,me}=ConnectUI._state();return S.episodes.filter(e=>e.status!=='resolved'&&ConnectCore.episodeView(me,e,S)).map(e=>e.id).sort();});
+    eq(ids.slice().sort(),open,'each open ticket listed once');
+    const red=(await st()).S.episodes.find(e=>e.ref==='COM-2026-000003');
+    eq(ids[0],red.id,'unallocated RED ticket first');
+    // Take it, then a colleague takes it over (asked first); CommCare sees who has it.
+    await page.click('.cx-today [data-ep="'+red.id+'"]');
+    assert(/Take this ticket/.test(await page.textContent('[data-act=take]')),'take button');
+    await page.click('[data-act=take]');await page.waitForSelector('[data-act=take]',{state:'detached'});
+    eq((await st()).S.episodes.find(e=>e.id===red.id).stomaOwner,'Demo Stoma Nurse A','taken');
+    assert(/Stoma Care nurse: Demo Stoma Nurse A\./.test(await page.textContent('.cx-timeline')),'allocation shown in the conversation');
+    await cxAs(page,'demo-sn2');await page.click('#cx-nav [data-go="eps"]');await page.click('[data-ep="'+red.id+'"]');
+    assert(/Take over this ticket/.test(await page.textContent('[data-act=take]')),'take-over button');
+    let asked='';page.once('dialog',d=>{asked=d.message();d.accept();});
+    await page.click('[data-act=take]');await page.waitForSelector('[data-act=take]',{state:'detached'});
+    assert(/with Demo Stoma Nurse A/.test(asked),'asks before taking over');
+    eq((await st()).S.episodes.find(e=>e.id===red.id).stomaOwner,'Demo Stoma Nurse B','taken over');
+    await cxAs(page,'demo-chn');await page.click('#cx-nav [data-go="eps"]');await page.click('[data-ep="'+red.id+'"]');
+    assert(/taken over from Demo Stoma Nurse A/.test(await page.textContent('.cx-timeline')),'CommCare sees who has it');
+    eq(await page.locator('[data-act=take]').count(),0,'CommCare cannot take tickets');
+    // Search by name; the groups match the Roster's Needs review / Pending / Closed.
+    await cxAs(page,'demo-sn1');await page.click('#cx-nav [data-go="eps"]');
+    await page.fill('[data-form=filters] [name=text]','rita');await page.click('[data-form=filters] button.cx-btn');
+    const rows=await page.locator('.cx-ep').allTextContents();
+    assert(rows.length===1&&/Rita Placeholder/.test(rows[0]),'name search: '+JSON.stringify(rows));
+    await page.click('[data-act=clear-filters]');
+    await page.click('[data-group=closed]');
+    eq(await page.locator('.cx-ep').count(),await page.locator('.cx-ep .cx-st-done').count(),'Closed shows resolved only');
+    assert(await page.locator('.cx-ep').count()>0,'a closed ticket is listed');
+    await page.click('[data-group=review]');
+    const rev=await page.locator('.cx-ep').evaluateAll(b=>b.map(x=>x.dataset.ep));
+    const S1=(await st()).S;
+    assert(rev.length>0&&rev.every(id=>['submitted','escalated','reopened'].includes(S1.episodes.find(e=>e.id===id).status)),'Needs review groups');
+    // One-page referral: CommCare attaches photographs on the form; a future time is refused; they are saved with the ticket.
+    await cxAs(page,'demo-chn');await page.click('#cx-nav [data-go="refer"]');
+    await page.selectOption('[name=patientId]','dp1');await page.selectOption('[name=category]','retraction');
+    const png={name:'test.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=','base64')};
+    await page.fill('[name=ans-ask]','Please advise on convexity');
+    await page.setInputFiles('[name=ph-file]',png);
+    await page.evaluate(()=>{const i=document.querySelector('[name=ph-takenAt]');i.removeAttribute('max');const d=new Date(Date.now()+86400000);i.value=new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,16);});
+    await page.click('[data-act=attach-photo]');
+    await until(()=>page.textContent('.cx-attach-err').then(t=>/future/.test(t)),3000,'future photo refused on the form');
+    eq(await page.locator('.cx-attached li').count(),0,'nothing attached');
+    // The nurse corrects the time (the refused value stays in the field so it can be fixed).
+    await page.evaluate(()=>{const i=document.querySelector('[name=ph-takenAt]');const d=new Date(Date.now()-3600000);i.value=new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,16);});
+    for(const cat of ['nobag','abdomen','skin']){
+      await page.setInputFiles('[name=ph-file]',png);await page.selectOption('[name=ph-category]',cat);
+      const n=await page.locator('.cx-attached li').count();await page.click('[data-act=attach-photo]');
+      await until(()=>page.locator('.cx-attached li').count().then(c=>c===n+1),3000,'attached '+cat);
+    }
+    eq(await page.inputValue('[name=ans-ask]'),'Please advise on convexity','typed details kept while attaching');
+    await page.click('.cx-attached li:nth-child(3) [data-act=detach-photo]');
+    await until(()=>page.locator('.cx-attached li').count().then(c=>c===2),3000,'one removed');
+    await page.click('button[value=save]');await page.waitForSelector('h1 .cx-st-grey');
+    const made=(await st()).S.episodes.find(e=>e.patientId==='dp1'&&e.category==='retraction');
+    eq(made.photos.map(p=>p.category).sort(),['abdomen','nobag'],'photographs saved with the referral');
+    assert(made.photos.every(p=>/^data:image\/jpeg/.test(p.src)&&p.byName==='Demo Charge Nurse (North)'),'photographs reduced and signed');
+    eq(made.answers.ask,'Please advise on convexity','details saved');
+    assert(/Photograph uploaded/.test(await page.textContent('.cx-timeline')),'photographs in the conversation');
     eq(errors,[],'page errors');await ctx.close();
   });
 

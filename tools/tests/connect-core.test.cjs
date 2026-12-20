@@ -236,3 +236,88 @@ test('setIdFactory gives live records real UUIDs and can be cleared',()=>{
   finally{C.setIdFactory(null);}
   const ep2=C.createEpisode(s,sn,{patientId:'dp6',category:'education',answers:{}},Date.UTC(2027,0,11,11));assert.match(ep2.id,/^ep-/);
 });
+
+test('work list: one entry per ticket, grouped by whose turn it is; other services never appear',()=>{
+  const {s,ep}=submitted();
+  // A submitted ticket has several reasons (new, no nurse allocated) but is listed once.
+  assert.ok(C.notifications(s,users.sn,T0).filter(n=>n.episodeId===ep.id).length>1);
+  let a=C.attention(s,users.sn,T0);
+  assert.deepEqual(a.mine.map(x=>x.ep.id),[ep.id]);assert.equal(a.waiting.length,0);
+  assert.deepEqual(a.mine[0].tags.map(t=>t.label),['New','No nurse allocated']);
+  a=C.attention(s,users.charge,T0);
+  assert.deepEqual([a.mine.length,a.waiting.map(x=>x.ep.id)],[0,[ep.id]],'CommCare waits for the Stoma Care Team');
+  a=C.attention(s,users.otherCharge,T0);
+  assert.deepEqual([a.mine.length,a.waiting.length,a.monitoring.length,a.patients.length],[0,0,0,0],'other service sees nothing');
+  // Past the response time it is flagged overdue.
+  assert.equal(C.attention(s,users.sn,ep.dueBy+H).mine[0].overdue,true);
+  // Advice issued: CommCare's turn (acknowledge), the Stoma Care Team waits.
+  const next={reason:'r',nextAction:'n',nextOwner:'o'};
+  C.setStatus(s,users.sn,ep,'under_review',next,T0+H);
+  C.addEvent(s,users.sn,ep,'instruction',{text:'Convex',confirmShare:true},T0+H);
+  C.setStatus(s,users.sn,ep,'advice_issued',{...next,reassessAt:T0+48*H},T0+H);
+  a=C.attention(s,users.charge,T0+2*H);
+  assert.deepEqual(a.mine.map(x=>x.ep.id),[ep.id]);assert.ok(a.mine[0].tags.some(t=>t.label==='Not acknowledged'));
+  assert.deepEqual(C.attention(s,users.sn,T0+2*H).waiting.map(x=>x.ep.id),[ep.id]);
+  // Monitoring: watched by both sides until the reassessment date passes, then it needs both.
+  C.addEvent(s,users.ccn,ep,'acknowledged',{},T0+3*H);C.addEvent(s,users.ccn,ep,'implemented',{text:'Done'},T0+4*H);
+  C.setStatus(s,users.ccn,ep,'monitoring',{...next,reassessAt:T0+24*H},T0+5*H);
+  for(const u of [users.sn,users.charge]){
+    assert.deepEqual(C.attention(s,u,T0+6*H).monitoring.map(x=>x.ep.id),[ep.id]);
+    const late=C.attention(s,u,T0+30*H);
+    assert.deepEqual(late.mine.map(x=>x.ep.id),[ep.id]);assert.equal(late.mine[0].overdue,true);
+  }
+  // Closed tickets leave the list.
+  C.addEvent(s,users.sn,ep,'outcome',{text:'Seal holding'},T0+30*H);
+  C.setStatus(s,users.sn,ep,'resolved',{reason:'r'},T0+31*H);
+  a=C.attention(s,users.sn,T0+32*H);
+  assert.equal(a.mine.length+a.waiting.length+a.monitoring.length,0);
+});
+
+test('work list: RED first; drafts wait for CommCare; acknowledgements are CommCare’s to do',()=>{
+  const {s,ep}=submitted();
+  const red=C.createEpisode(s,users.ccn,{patientId:'p1',category:'colour',flags:{ischaemia:true}},T0+H);
+  const a=C.attention(s,users.sn,T0+2*H);
+  assert.deepEqual(a.mine.map(x=>x.ep.id),[red.id,ep.id],'RED ticket listed first');
+  assert.equal(a.mine[0].tone,'red');
+  const draft=C.createEpisode(s,users.ccn,{patientId:'p1',category:'skin'},T0+H);
+  const cc=C.attention(s,users.charge,T0+2*H);
+  const d=cc.mine.find(x=>x.ep.id===draft.id);assert.ok(d,'the draft is CommCare’s to finish');
+  assert.ok(d.tags.some(t=>t.kind==='draft'));
+  assert.ok(C.attention(s,users.sn,T0+2*H).waiting.some(x=>x.ep.id===draft.id));
+  // The referral and care plan wait for CommCare: theirs to act on, the Stoma Care Team only watches.
+  assert.ok(cc.patientsToAct.some(n=>n.kind==='referral'));
+  const st=C.attention(s,users.sn,T0+2*H);
+  assert.deepEqual(st.patientsToAct,[]);assert.ok(st.patients.some(n=>n.kind==='careplan'));
+  C.acknowledgeReferral(s,users.charge,'p1',T0+3*H);
+  assert.ok(!C.attention(s,users.charge,T0+3*H).patientsToAct.some(n=>n.kind==='referral'));
+});
+
+test('take a ticket: Stoma Care nurses only, shared with CommCare, audited; take-over names the previous nurse',()=>{
+  const {s,ep}=submitted();
+  const sn2={id:'u-sn2',name:'Second Specialist',role:'stoma_nurse'};
+  assert.throws(()=>C.allocate(s,users.charge,ep,T0),/Only a Stoma Care nurse/);
+  assert.throws(()=>C.allocate(s,users.aud,ep,T0),/Only a Stoma Care nurse/);
+  const draft=C.createEpisode(s,users.ccn,{patientId:'p1',category:'skin'},T0);
+  assert.throws(()=>C.allocate(s,users.sn,draft,T0),/submitted, open ticket/);
+  assert.ok(C.notifications(s,users.sn,T0).some(n=>n.kind==='noowner'&&n.episodeId===ep.id));
+  C.allocate(s,users.sn,ep,T0+H);
+  assert.equal(ep.stomaOwner,'Specialist Test');
+  assert.ok(!C.notifications(s,users.sn,T0+H).some(n=>n.kind==='noowner'&&n.episodeId===ep.id),'no longer unallocated');
+  const ev=ep.events.at(-1);
+  assert.deepEqual([ev.type,ev.channel,ev.text],['allocated','shared','Stoma Care nurse: Specialist Test.']);
+  assert.ok(C.episodeView(users.ccn,ep,s).events.some(e=>e.type==='allocated'),'CommCare sees who has it');
+  assert.equal(s.audit.at(-1).action,'episode.allocated');
+  assert.throws(()=>C.allocate(s,users.sn,ep,T0+H),/already yours/);
+  C.allocate(s,sn2,ep,T0+2*H);
+  assert.equal(ep.stomaOwner,'Second Specialist');
+  assert.equal(ep.events.at(-1).text,'Stoma Care nurse: Second Specialist (taken over from Specialist Test).');
+});
+
+test('ticket search matches the patient’s name as well as the COM number and ID card',()=>{
+  const {s}=submitted();
+  assert.equal(C.filterEpisodes(s,users.sn,{text:'Fictional One'}).length,1);
+  assert.equal(C.filterEpisodes(s,users.sn,{text:'  one '}).length,1,'case and spaces ignored');
+  assert.equal(C.filterEpisodes(s,users.sn,{text:'Fictional Two'}).length,0);
+  assert.equal(C.filterEpisodes(s,users.sn,{text:'COM-2027-000001'}).length,1);
+  assert.equal(C.filterEpisodes(s,users.otherCharge,{text:'Fictional One'}).length,0,'still limited to what the account may see');
+});

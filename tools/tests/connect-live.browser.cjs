@@ -151,7 +151,7 @@ const ME={[JASON.id]:{role:'stoma_admin',is_owner:true,display_name:'Test Jason'
     {const {page,ctx,errors}=await open(JASON,'demo','#pt='+PT);
       await page.waitForFunction(()=>/Liveone/.test(document.querySelector('#cx-main h1')?.textContent||''),null,{timeout:10000});
       assert.equal(await page.inputValue('#cx-mode'),'live');
-      assert.match(await page.textContent('#cx-main'),/Episodes/,'the patient file is open');
+      assert.match(await page.textContent('#cx-main'),/Tickets/,'the patient file is open');
       assert.equal(await page.getAttribute('#cx-main .cx-profile','href'),'../index.html?stay=1#patient='+PT);
       assert.deepEqual(errors,[]);n++;await ctx.close();}
     console.log('connect-live: '+n+' checks passed');

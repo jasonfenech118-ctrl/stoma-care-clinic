@@ -6,31 +6,31 @@
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
 <title>Stoma Roster</title>
-<link rel="stylesheet" href="../assets/connect/connect.css?v=4">
+<link rel="stylesheet" href="../assets/connect/connect.css?v=5">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.3"></script>
 <script src="../assets/roster-version.js?v=2027.4.1"></script>
-<script src="../assets/connect/connect-core.js?v=2"></script>
-<script src="../assets/connect/connect-data.js?v=2"></script>
-<script src="../assets/connect/connect-live.js?v=2"></script>
-<script src="../assets/connect/connect-ui.js?v=5" defer></script>
+<script src="../assets/connect/connect-core.js?v=3"></script>
+<script src="../assets/connect/connect-data.js?v=3"></script>
+<script src="../assets/connect/connect-live.js?v=3"></script>
+<script src="../assets/connect/connect-ui.js?v=6" defer></script>
 </head>
 <body>
 <section id="cx-gate" class="cx-gate" role="status" aria-live="polite"><p>Checking your sign-in…</p></section>
 <div id="cx-app" hidden>
   <header class="cx-top">
-    <div class="cx-brand"><strong>Stoma Care Connect</strong><small>Community referral platform · prototype</small></div>
-    <label class="cx-role" id="cx-mode-wrap" hidden>Records
+    <div class="cx-brand"><strong>Stoma Care Connect</strong><small>Communication with CommCare</small></div>
+    <label class="cx-mode" id="cx-mode-wrap" hidden><span>Records</span>
       <select id="cx-mode" aria-label="Which records"><option value="demo">Demo (fictional)</option><option value="live">Live</option></select>
     </label>
-    <label class="cx-role" id="cx-user-wrap">Viewing as
-      <select id="cx-user" aria-label="Simulated user"></select>
-    </label>
-    <button type="button" id="cx-relay" class="cx-btn" hidden>📞 Record for CommCare</button>
-    <button type="button" id="cx-bell" class="cx-btn" aria-label="Notifications">🔔 <span id="cx-bell-n" class="cx-badge" hidden></span></button>
-    <a class="cx-btn" href="../index.html?stay=1">← Stoma Roster</a>
+    <button type="button" id="cx-bell" class="cx-top-btn" aria-label="Needs you"><span aria-hidden="true">🔔</span><span id="cx-bell-n" class="cx-badge" hidden></span></button>
+    <a class="cx-top-btn" href="../index.html?stay=1">← Stoma Roster</a>
   </header>
-  <p class="cx-demo" id="cx-banner" role="note"><strong>Prototype · fictional records only.</strong> Nothing here reads or changes the Stoma Roster. Do not enter or upload real patient information.
-    <button type="button" id="cx-reset" class="cx-link">Reset demo data</button></p>
+  <div id="cx-strip" class="cx-strip is-demo">
+    <p id="cx-banner" role="note"><strong>Demo</strong> · fictional records only — never enter real patient information.</p>
+    <label class="cx-role" id="cx-user-wrap">Viewing as <select id="cx-user" aria-label="Simulated user"></select></label>
+    <button type="button" id="cx-reset" class="cx-link">Reset demo data</button>
+    <button type="button" id="cx-relay" class="cx-btn cx-btn-sm" hidden>📞 Record for CommCare</button>
+  </div>
   <nav id="cx-nav" class="cx-nav" aria-label="Stoma Care Connect"></nav>
   <main id="cx-main" tabindex="-1"></main>
   <p id="cx-status" class="cx-sr" role="status" aria-live="polite"></p>

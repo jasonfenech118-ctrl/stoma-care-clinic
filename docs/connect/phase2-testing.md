@@ -9,7 +9,7 @@ no link to the Stoma Roster database). Engine: `assets/connect/connect-core.js`.
 |---|---|---|
 | Permission matrix | Every role × every status pair (5 × 9 × 8 = 360 moves) compared with the agreed table | Pass |
 | Safety rules under random use | 50 repeatable simulations × 400 random actions by all roles; rules checked after **every** action | Pass |
-| — what the rules are | unique COM refs; unbroken status chain; every change has who/when/reason, next action and owner; reassessment date for Advice issued / Monitoring; Monitoring only after acknowledgement **and** implementation; Resolved only after an outcome recorded after the intervention; RED never left as a draft; one open episode per patient and problem; CommCare never receives internal notes or photographs, other services or unreferred patients; the auditor changes nothing | |
+| — what the rules are | unique COM refs; unbroken status chain; every change has who/when/reason, next action and owner; reassessment date for Advice issued / Monitoring; Monitoring only after acknowledgement **and** implementation; Resolved only after an outcome recorded after the intervention; RED never left as a draft; one open ticket per patient and problem; CommCare never receives internal notes or photographs, other services or unreferred patients; the auditor changes nothing | |
 | Do the checks catch faults? | Six faults planted in the engine one at a time (internal leak, resolve without outcome, no duplicate check, community nurse may submit, no reassessment date, RED not escalated) | All six caught |
 | Full closed loop | Draft → submitted → info requested → … → resolved → reopened → resolved again | Pass |
 | CommCare screen leak scan | All four CommCare users open every screen they can reach; the text is searched for internal notes, handover/encounter text and other services' ID cards | Pass (no leaks) |
@@ -40,24 +40,24 @@ Run: `node --test tools/tests/connect-*.test.cjs` and `node tests/workspace-2027
 
 ## 3. Clinical test script (fictional patients only)
 
-Open the prototype, press **Reset demo data**, then open **🧪 Test script**: it lists these scenarios, switches to the right role with one press, and records the results (Copy results / Download results (CSV)). Mark
+Open the prototype, press **Reset demo data**, then open **Test script**: it lists these scenarios, switches to the right role with one press, and records the results (Copy results / Download results (CSV)). Mark
 **Pass / Fail** and write what was confusing — wording and layout comments are as useful as faults.
 
 | # | Act as | Steps | Expected | Pass / Fail · comment |
 |---|---|---|---|---|
 | 1 | CommCare charge nurse (North) | Patients → search `0000103D` → Acknowledge receipt | Referral shows acknowledged with name and time | |
 | 2 | CommCare community nurse (North) | Search `0000104D` (a South patient) | Not found | |
-| 3 | CommCare charge nurse (North) | New referral → Anna Demo → Stoma bleeding → tick *Significant bleeding* → Save draft | Episode opens as **Escalated**, RED banner, no other field required | |
-| 4 | CommCare community nurse (North) | New referral → Joseph Sample → Appliance leakage → Save | Refused: an open episode already exists, with a link to it | |
-| 5 | CommCare community nurse (North) | Open Joseph's leakage episode → Acknowledge → add *Intervention implemented* → Change status → Monitoring | Monitoring needs reason, next action, who, reassessment date | |
-| 6 | Stoma Care nurse A | Same episode → try Resolved | Refused until a clinical outcome is recorded | |
-| 7 | Stoma Care nurse A | Add *Clinical outcome* → Resolved | Episode closed; timeline shows every step in order | |
+| 3 | CommCare charge nurse (North) | New referral → Anna Demo → Stoma bleeding → tick *Significant bleeding* → Save draft | Ticket opens as **Escalated**, RED banner, no other field required | |
+| 4 | CommCare community nurse (North) | New referral → Joseph Sample → Appliance leakage → Save | Refused: an open ticket already exists, with a link to it | |
+| 5 | CommCare community nurse (North) | Open Joseph's leakage ticket → Acknowledge → send *Intervention implemented* → Move to → Monitoring | Monitoring needs reason, next action, who, reassessment date | |
+| 6 | Stoma Care nurse A | Same ticket → try Resolved | Refused until a clinical outcome is recorded | |
+| 7 | Stoma Care nurse A | Send a *Clinical outcome* → Resolved | Ticket closed; the conversation shows every step in order | |
 | 8 | Stoma Care nurse A | Joseph Sample → Care plan → Compare with V1 | Removed lines in red, added lines in green | |
 | 9 | Stoma Care nurse A | George Mockup → Refer to CommCare (South) | Patient now visible to the South charge nurse | |
 | 10 | CommCare charge nurse (North) | Maria Testcase's draft (Patient education) → Edit the referral → fill → *Save and submit* | Submitted, or the list of what is still missing | |
-| 11 | Stoma Care nurse A | Write an **Internal** message on any episode, then switch to a CommCare nurse | CommCare does not see it | |
-| 12 | Any CommCare nurse | Upload a test picture (not a patient photograph) with *Taken* in the future | Refused | |
-| 13 | Auditor | Open any episode | No buttons to change anything; Audit page shows every action | |
+| 11 | Stoma Care nurse A | Send an **Internal** message on any ticket, then switch to a CommCare nurse | CommCare does not see it | |
+| 12 | Any CommCare nurse | Open a ticket → ＋ Add a photograph → upload a test picture (not a patient photograph) with *Taken* in the future | Refused | |
+| 13 | Auditor | Open any ticket | No buttons to change anything; Audit page shows every action | |
 | 14 | Any | Use a phone | Everything readable, nothing cut off | |
 
 Record any fault with: scenario number, role, what you pressed, what you expected, what happened.

@@ -27,18 +27,24 @@ Phase 3 is built in two parts:
    the same records with `stoma_` names and the same UUIDs. Mapping:
    `docs/connect/dataverse-mapping.md`. The download is logged.
 
-### Why CommCare nurses cannot sign in yet
-The Stoma Roster `patients` table is readable by every signed-in account (and
-by the public anon key; see `sql/tighten-nurse-access-policies.sql`). A CommCare
-account in this Supabase project could therefore read every patient, which
-breaks the spec's CommCare visibility rules. The database refuses CommCare
-roles in `connect_members`.
+### How CommCare nurses will work: a Microsoft Power App
+Decided on 20 December 2026: CommCare nurses will use a **Microsoft Power App
+on Dataverse** with a **one-page form**. The CommCare screens in Connect (Today,
+the ticket conversation and the one-page New referral) are its working model;
+the build specification is `docs/connect/commcare-power-app.md`.
 
-Until CommCare is in Dataverse (or the `patients` table is restricted), a Stoma
-Care nurse uses **📞 Record for CommCare**: they name the CommCare nurse, the
-service and how contact was made, and then act with exactly that service's
-permissions. Every entry names both people; the audit keeps the signed-in
-account.
+They are not given Supabase accounts. The Stoma Roster `patients` table is
+readable by every signed-in account (and by the public anon key; see
+`sql/tighten-nurse-access-policies.sql` and the proposed
+`sql/proposed-remove-anon-clinical-access.sql`). A CommCare account in this
+Supabase project could therefore read every patient, which breaks the spec's
+CommCare visibility rules. The database refuses CommCare roles in
+`connect_members`.
+
+Until the Power App is live, a Stoma Care nurse uses **📞 Record for
+CommCare**: they name the CommCare nurse, the service and how contact was made,
+and then act with exactly that service's permissions. Every entry names both
+people; the audit keeps the signed-in account.
 
 ## Phase 4 — pilot
 - Jason adds members by their Stoma Roster sign-in email (database function
@@ -46,26 +52,28 @@ account.
 - The rollout switch (`connect_settings.rollout`) starts as **owner** — only
   Jason. Setting it to **pilot** opens live records to pilot members only. Only
   Jason can change it (database policy), and the page asks before each change.
-- The 🤝 button in the Stoma Roster top bar appears only for accounts the
-  database lets in.
+- The 💬 CommCare communication button (classic top bar, 2027 sidebar,
+  patient profile) appears only for accounts the database lets in.
 
 ## Phase 5 — rollout
 - Rollout **all**: every active member. Removing a member, or switching back
   to **owner**, closes access at once.
-- CommCare direct access is Phase 5 only after the Dataverse move (or after the
-  `patients` table is restricted) — **blocked** until then.
+- CommCare direct access comes with the Power App on Dataverse
+  (`docs/connect/commcare-power-app.md`) — **blocked** until it is built,
+  approved and its prerequisites are met.
 
 ## Go-live checklist (each needs Jason's explicit decision)
 1. Run `sql/connect-live.sql` in Supabase. The rollout stays **owner**.
 2. Jason tries Live with one synthetic or consenting test case, then reviews
    the Audit page.
-3. Phase 2 sign-off: the 14 scenarios pass (🧪 Test script, Demo).
+3. Phase 2 sign-off: the 14 scenarios pass (Test script, Demo).
 4. Governance: approve the GREEN/AMBER/RED decision support, the service hours
    used for response times, and the use of photographs in Connect.
 5. Data protection: confirm the export file handling and retention.
 6. Add pilot members, tick Pilot, set rollout **pilot**.
 7. After the pilot review, set rollout **all**.
-8. Dataverse: Power Platform team imports the export using the mapping, then
+8. Dataverse: the Power Platform team imports the export using the mapping and
+   builds the CommCare Power App from `docs/connect/commcare-power-app.md`;
    CommCare accounts are created there.
 
 Predictive analytics and AI are not part of Connect and stay off.

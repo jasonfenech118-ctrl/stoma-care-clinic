@@ -44,7 +44,7 @@
     awaiting_info:{label:'Awaiting information',icon:'🟠',tone:'orange',meaning:'Additional clinical information or photographs requested.'},
     advice_issued:{label:'Advice issued',icon:'🟡',tone:'yellow',meaning:'Specialist instructions provided and awaiting implementation.'},
     monitoring:{label:'Monitoring',icon:'🟢',tone:'green',meaning:'Intervention undertaken and clinical outcome being monitored.'},
-    resolved:{label:'Resolved',icon:'✅',tone:'done',meaning:'Clinical outcome confirmed and episode closed.'},
+    resolved:{label:'Resolved',icon:'✅',tone:'done',meaning:'Clinical outcome confirmed and ticket closed.'},
     escalated:{label:'Escalated',icon:'🔴',tone:'red',meaning:'Further specialist or medical intervention required.'},
     reopened:{label:'Reopened',icon:'🔄',tone:'pink',meaning:'A previously resolved clinical issue has returned.'}
   };
@@ -281,7 +281,7 @@
     if(!(ROLES[user.role]||{}).canAct)throw err('Read-only access.');
     if(!CATEGORIES[input.category])throw err('Choose the clinical issue.');
     const dup=openDuplicate(state,p.id,input.category);
-    if(dup)throw Object.assign(err('An open episode already exists for this problem: '+dup.ref+'. Continue that episode instead.'),{duplicate:dup.ref});
+    if(dup)throw Object.assign(err('An open ticket already exists for this problem: '+dup.ref+'. Continue that ticket instead.'),{duplicate:dup.ref});
     const level=escalationLevel(input.flags);
     const ep={id:uid('ep'),ref:nextEpisodeRef(state,nowMs),patientId:p.id,category:input.category,
       openedAt:nowMs,openedBy:user.id,openedByName:user.name,referringNurse:user.name,
@@ -289,7 +289,7 @@
       level,priority:LEVELS[level].priority,status:'draft',answers:{...(input.answers||{})},flags:{...(input.flags||{})},
       checklist:{...(input.checklist||{})},photos:[],events:[],nextAction:'',nextOwner:'',reassessAt:null,
       dueBy:null,outcome:'',resolvedAt:null};
-    ep.events.push({id:uid('ev'),type:'opened',at:nowMs,...stamp(user),channel:'shared',text:'Episode opened — '+CATEGORIES[input.category].label+'.'});
+    ep.events.push({id:uid('ev'),type:'opened',at:nowMs,...stamp(user),channel:'shared',text:'Ticket opened — '+CATEGORIES[input.category].label+'.'});
     state.episodes.push(ep);
     audit(state,user,'episode.opened',ep.ref,input.category,nowMs);
     // RED: the urgent pathway is raised at once — never held up by the form.
@@ -304,13 +304,13 @@
   /* A draft can be completed or corrected before it is submitted. Adding a RED
      flag to a draft starts the urgent pathway at once. */
   function updateDraft(state,user,ep,input,nowMs){
-    if(ep.status!=='draft')throw err('Only a draft can be edited. Add an entry to the episode instead.');
+    if(ep.status!=='draft')throw err('Only a draft can be edited. Add to the ticket’s conversation instead.');
     const p=state.patients.find(x=>x.id===ep.patientId);
     if(!canSeePatient(user,p)||!(ROLES[user.role]||{}).canAct)throw err('You do not have access to this patient.');
     if(input.category&&input.category!==ep.category){
       if(!CATEGORIES[input.category])throw err('Choose the clinical issue.');
       const dup=openDuplicate(state,ep.patientId,input.category,ep.id);
-      if(dup)throw Object.assign(err('An open episode already exists for this problem: '+dup.ref+'.'),{duplicate:dup.ref});
+      if(dup)throw Object.assign(err('An open ticket already exists for this problem: '+dup.ref+'.'),{duplicate:dup.ref});
       ep.category=input.category;
     }
     if(input.answers)ep.answers={...input.answers};
@@ -332,7 +332,7 @@
      it applies) when to reassess. */
   function setStatus(state,user,ep,to,info,nowMs,opts){
     if(!(opts&&opts.skipRole)&&!mayTransition(user,ep.status,to))
-      throw err('You cannot move this episode from '+STATUSES[ep.status].label+' to '+(STATUSES[to]||{label:to}).label+'.');
+      throw err('You cannot move this ticket from '+STATUSES[ep.status].label+' to '+(STATUSES[to]||{label:to}).label+'.');
     const i=info||{};
     need(i.reason,'Give the reason for the change.');
     if(to!=='resolved'){need(i.nextAction,'State the next required action.');need(i.nextOwner,'Name who is responsible for the next action.');}
@@ -496,7 +496,7 @@
       if(ep.level==='red')push('urgent','red',ep,'Urgent clinical concern');
       if(ep.status==='submitted'){push('new','blue',ep,'New referral awaiting review');if(ep.dueBy&&nowMs>ep.dueBy)push('unreviewed','red',ep,'Referral not reviewed within the response time');}
       if(ep.status==='awaiting_info')push('info','orange',ep,'Additional information requested');
-      if(ep.status==='reopened')push('reopened','pink',ep,'Episode reopened');
+      if(ep.status==='reopened')push('reopened','pink',ep,'Ticket reopened');
       const ins=lastOf(ep,'instruction');
       if(ins&&!ep.events.some((e,k)=>k>ins.i&&e.type==='acknowledged'))push('unack','yellow',ep,'Instructions not yet acknowledged');
       else if(ins&&!ep.events.some((e,k)=>k>ins.i&&e.type==='implemented'))push('impl','yellow',ep,'Intervention outstanding');
@@ -532,6 +532,55 @@
       drafts:count(e=>e.status==='draft')
     };
   }
+  /* A Stoma Care nurse takes a ticket (or takes it over from a colleague). Shared
+     with CommCare so they know who is handling it. */
+  function allocate(state,user,ep,nowMs){
+    if(!isStoma(user)||!(ROLES[user.role]||{}).canAct)throw err('Only a Stoma Care nurse can take a ticket.');
+    if(!ep||!OPEN(ep.status)||ep.status==='draft')throw err('Only a submitted, open ticket can be taken.');
+    if(ep.stomaOwner===user.name)throw err('This ticket is already yours.');
+    const from=ep.stomaOwner||'';
+    ep.stomaOwner=user.name;
+    ep.events.push({id:uid('ev'),type:'allocated',at:nowMs,...stamp(user),channel:'shared',
+      text:'Stoma Care nurse: '+user.name+(from?' (taken over from '+from+')':'')+'.'});
+    audit(state,user,'episode.allocated',ep.ref,(from||'—')+'→'+user.name,nowMs);
+    return ep;
+  }
+  /* Whose move it is, by status. Drafts wait for CommCare to submit. */
+  const TURN={draft:'commcare',submitted:'stoma',under_review:'stoma',awaiting_info:'commcare',advice_issued:'commcare',
+    monitoring:'monitoring',escalated:'stoma',reopened:'stoma'};
+  const TAGS={urgent:'Urgent',new:'New',unreviewed:'Past response time',info:'Information requested',reopened:'Reopened',
+    unack:'Not acknowledged',impl:'Intervention outstanding',overdue:'Reassessment overdue',noowner:'No nurse allocated',photos:'Photos over 72 h'};
+  const TONE_RANK={red:0,orange:1,pink:2,yellow:3,blue:4,purple:5};
+  /* The work list, one entry per ticket (not one per reason): 'mine' is what this
+     account's side must act on, 'waiting' is with the other side, 'monitoring' is
+     being watched. Patient-level items (acknowledgements) come separately. */
+  function attention(state,user,nowMs){
+    const notes=notifications(state,user,nowMs),by={};
+    notes.forEach(n=>{if(n.episodeId)(by[n.episodeId]=by[n.episodeId]||[]).push(n);});
+    const side=isCommCare(user)?'commcare':'stoma';
+    const out={mine:[],waiting:[],monitoring:[],patients:notes.filter(n=>!n.episodeId)};
+    (state.episodes||[]).map(e=>episodeView(user,e,state)).filter(Boolean).filter(e=>OPEN(e.status)).forEach(ep=>{
+      const reasons=by[ep.id]||[];
+      const overdue=reasons.some(r=>r.kind==='overdue'||r.kind==='unreviewed');
+      const tone=reasons.reduce((t,r)=>(TONE_RANK[r.tone]??9)<(TONE_RANK[t]??9)?r.tone:t,'');
+      const tags=reasons.map(r=>({kind:r.kind,tone:r.tone,label:TAGS[r.kind]||r.text,text:r.text}));
+      if(ep.status==='draft')tags.push({kind:'draft',tone:'blue',label:'Draft — not yet submitted',text:'Draft referral: complete it and the charge nurse submits it.'});
+      const item={ep,tone:tone||(tags[0]&&tags[0].tone)||'',overdue,tags};
+      const turn=TURN[ep.status];
+      if(turn===side||(turn==='monitoring'&&overdue)||(side==='stoma'&&ep.level==='red'))out.mine.push(item);
+      else if(turn==='monitoring')out.monitoring.push(item);
+      else out.waiting.push(item);
+    });
+    const due=e=>Math.min(e.dueBy||Infinity,e.reassessAt||Infinity);
+    const last=e=>Math.max(e.openedAt||0,...(e.events||[]).map(v=>v.at||0));
+    // RED tickets first, then the most serious reason, the earliest deadline, the latest activity.
+    const red=x=>x.ep.level==='red'?0:1,num=v=>Number.isFinite(v)?v:9e15;
+    const order=(a,b)=>(red(a)-red(b))||((TONE_RANK[a.tone]??9)-(TONE_RANK[b.tone]??9))||(num(due(a.ep))-num(due(b.ep)))||(last(b.ep)-last(a.ep));
+    out.mine.sort(order);out.waiting.sort(order);out.monitoring.sort(order);
+    // Acknowledgements are CommCare's to do; the Stoma Care side only watches them.
+    out.patientsToAct=side==='commcare'?out.patients:[];
+    return out;
+  }
   function filterEpisodes(state,user,f){
     const q=f||{};
     return (state.episodes||[]).map(e=>episodeView(user,e,state)).filter(Boolean).filter(e=>{
@@ -540,7 +589,8 @@
       if(q.category&&e.category!==q.category)return false;
       if(q.priority&&e.priority!==q.priority)return false;
       if(q.nurse&&![e.commcareOwner,e.stomaOwner,e.referringNurse].some(n=>String(n||'').toLowerCase().includes(String(q.nurse).toLowerCase())))return false;
-      if(q.text){const t=String(q.text).toLowerCase();if(!String(e.ref).toLowerCase().includes(t)&&!String(p.idCard||'').toLowerCase().includes(t))return false;}
+      if(q.text){const t=String(q.text).toLowerCase().trim(),name=((p.firstName||'')+' '+(p.surname||'')).toLowerCase();
+        if(!String(e.ref).toLowerCase().includes(t)&&!String(p.idCard||'').toLowerCase().includes(t)&&!name.includes(t))return false;}
       if(q.from&&e.openedAt<q.from)return false;
       if(q.to&&e.openedAt>q.to)return false;
       return true;
@@ -577,5 +627,5 @@
     isStoma,isCommCare,isAuditor,mayTransition,allowedTransitions,escalationLevel,checklistProblems,missingFields,missingPhotos,
     addWorkingMinutes,nextEpisodeRef,canSeePatient,patientView,episodeView,eventVisible,searchById,referToCommCare,acknowledgeReferral,
     openDuplicate,createEpisode,updateDraft,setStatus,addEvent,addPhoto,photosOutdated,issueCarePlan,currentPlan,acknowledgeCarePlan,compareCarePlans,
-    recordIndependence,independenceScore,notifications,dashboard,filterEpisodes,measures,audit};
+    recordIndependence,independenceScore,notifications,dashboard,attention,allocate,TURN,filterEpisodes,measures,audit};
 });

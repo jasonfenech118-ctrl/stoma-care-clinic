@@ -25,7 +25,8 @@ Columns by table:
   (COM-YYYY-NNNNNN), `stoma_patientid`, `stoma_category`, `stoma_status`,
   `stoma_level`, `stoma_priority`, `stoma_openedon`, `stoma_resolvedon`,
   `stoma_nextaction`, `stoma_nextowner`, `stoma_reassesson`, `stoma_answers` (JSON),
-  `stoma_checklist` (JSON).
+  `stoma_checklist` (JSON), `stoma_flags` (JSON), `stoma_stomanurse`,
+  `stoma_commcarenurse`, `stoma_dueon`.
 - **stoma_episodeevent**: `stoma_episodeeventid`, `stoma_communicationepisodeid`,
   `stoma_type`, `stoma_channel` (shared/internal), `stoma_on`, `stoma_byname`,
   `stoma_relayedbyname`, `stoma_via`, `stoma_text`, `stoma_from`, `stoma_to`,
@@ -35,7 +36,9 @@ Columns by table:
 
 Notes for the Power Platform team:
 - Internal-channel events (`stoma_channel = internal`) must be hidden from
-  CommCare security roles in Dataverse.
+  CommCare security roles in Dataverse: put them in their own table that
+  CommCare roles cannot read (see `docs/connect/commcare-power-app.md` §6).
+- The CommCare Power App is specified in `docs/connect/commcare-power-app.md`.
 - Photographs travel inside the episode record in Supabase; in Dataverse they
   should become file/image columns on a `stoma_episodephoto` table (not yet in the
   export, to keep the file small) — agree before the move.
