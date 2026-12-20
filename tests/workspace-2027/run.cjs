@@ -1191,15 +1191,15 @@ function startServer(){
     cells.forEach(c=>{eq([c.notes,c.space,c.lines],[1,1,0],'one Notes label, a blank space, no writing lines');
       assert(/Notes/.test(c.text)&&!/Due month|Appliance changes|Seen|DNTU/.test(c.text),'Notes and the tick boxes only');});
     // Every booked patient: one row of three empty square boxes, each label on
-    // one line beside its box, above Notes.
+    // one line beside its box, along the bottom under Notes and its blank space.
     const ticks=await pop.$$eval('.pp',pps=>pps.map(pp=>{const row=pp.querySelectorAll('.tks'),items=[...pp.querySelectorAll('.tk')],nt=pp.querySelector('.nt');
       return {rows:row.length,labels:items.map(t=>t.textContent.trim()),
         boxes:items.map(t=>{const i=t.querySelector('i'),b=i.getBoundingClientRect();return {w:b.width,h:b.height,line:t.getBoundingClientRect().height,border:parseFloat(getComputedStyle(i).borderTopWidth),empty:i.textContent===''};}),
-        aboveNotes:!!(row[0]&&nt&&(row[0].compareDocumentPosition(nt)&Node.DOCUMENT_POSITION_FOLLOWING))};}));
+        atBottom:!!(row[0]&&nt&&pp.lastElementChild===row[0]&&(nt.compareDocumentPosition(row[0])&Node.DOCUMENT_POSITION_FOLLOWING))};}));
     assert(ticks.length>=1,'booked patients printed');
     ticks.forEach(t=>{eq(t.rows,1,'one tick-box row');eq(t.labels,['CPAS','Grey file','Appt book'],'the three tick boxes');
       assert(t.boxes.every(b=>b.w>=8&&Math.abs(b.w-b.h)<0.5&&b.border>0&&b.empty&&b.line<b.h*1.6),'empty square boxes, label beside each: '+JSON.stringify(t.boxes));
-      assert(t.aboveNotes,'the tick boxes come before Notes');});
+      assert(t.atBottom,'the tick boxes sit at the bottom, under Notes');});
     eq(await pop.locator('td.free .tk').count(),0,'empty slots have no tick boxes');
     eq(await pop.locator('.tk').count(),3*(await pop.locator('.pp').count()+await pop.locator('td .k').count()),'tick boxes for booked patients only');
     eq(await pop.locator('td.free .nt').count(),0,'empty slots have no Notes');
