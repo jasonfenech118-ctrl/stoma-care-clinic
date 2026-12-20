@@ -10,7 +10,7 @@
    │  change, and bump the "Updated" date in MANUAL_META. See CLAUDE.md.  │
    └─────────────────────────────────────────────────────────────────────┘
    =========================================================================== */
-const MANUAL_META={updated:'20 December 2026 — In the Stoma Care Connect demo’s CommCare view, Jason can type a real ID card number to bring that patient up from the Stoma Roster and try opening a ticket. Nothing about real patients is saved: a reload clears them.'};
+const MANUAL_META={updated:'20 December 2026 — In Stoma Roster 2027, 💬 CommCare communication now opens Stoma Care Connect inside the page instead of a new tab. Connect’s Live mode no longer shows the “Live records” wording.'};
 
 /* ---- small picture helpers (crisp, printable, in-HTML) ------------------- */
 const MAN_TABS=[
@@ -170,7 +170,7 @@ const MANUAL_SECTIONS=[
       `<b>Records: Demo / Live</b> (top bar) switches between the fictional demo and live records. In Live you act as yourself, every entry is saved with its version, and if a colleague changed the same record first you are told and the latest copy loads — nothing is overwritten.`,
       `<b>📞 Record for CommCare</b> (Live, Stoma Care nurses): when a CommCare nurse phones or emails, enter their name, service and how they contacted you; until you press <b>Stop</b>, each entry names them and you, with exactly the permissions and screens their service has (start with <b>＋ Open a ticket</b> and the ID card number they read out).`,
       `<b>Members &amp; rollout</b> (Live, Jason only): add a member by their Stoma Roster sign-in email, mark them <b>Pilot</b> or remove them, and choose who may use live records — <b>Only me</b>, <b>Pilot</b> or <b>All members</b>. <b>Download Dataverse export</b> saves every live record with the same IDs and <code>stoma_</code> names for the Power Platform move (logged).`,
-      `<b>💬 CommCare communication</b> (Live accounts) in the classic top bar and the <b>Stoma Roster 2027 left sidebar</b> opens the Connect ticket list in a <b>new tab</b>; its red count is how many tickets need review. On a patient profile it shows that patient’s tickets under <b>Needs review</b>, <b>Pending</b> and <b>Closed</b>, each opening in a new tab, and <b>🪪 Patient profile</b> in Connect goes back to the profile.`,
+      `<b>💬 CommCare communication</b> (Live accounts) opens the Connect ticket list: in the classic top bar it opens a <b>new tab</b>; in the <b>Stoma Roster 2027 left sidebar</b> it opens <b>inside the 2027 page</b> (use the sidebar or Back to leave). Its red count is how many tickets need review. On a patient profile it shows that patient’s tickets under <b>Needs review</b>, <b>Pending</b> and <b>Closed</b> (a new tab in the classic version, inside the page in 2027), and <b>🪪 Patient profile</b> in Connect goes back to the profile.`,
       `<b>Test script</b> (Demo): work through the 16 clinical scenarios (<b>Switch to this view</b> picks Stoma Care Team or CommCare), mark each Pass / Fail with a comment, then <b>Copy results</b> or <b>Download results (CSV)</b>. Results survive a demo reset.`
     ])}
     ${manNote('tip','📱','<b>CommCare nurses will use a Microsoft Power App</b> (decided 20 December 2026): the same plain-words form on Dataverse, with the same urgent boxes and guided photographs. Until it is live, record their calls with 📞 Record for CommCare.')}

@@ -108,16 +108,34 @@ const ep=(n,status,pid,by)=>({id:'40000000-0000-4000-8000-00000000000'+n,ref:'CO
       await page.waitForSelector('#v2-connect',{state:'visible',timeout:20000});
       assert.equal(await page.$eval('#v2-connect',b=>!!b.closest('#v2-nav')),true,'in the left navigation');n++;
       await page.waitForFunction(()=>document.getElementById('v2-connect-count').textContent==='2'&&!document.getElementById('v2-connect-count').hidden);n++;
-      assert.match(await page.textContent('#v2-connect'),/CommCare communication \(opens in a new tab\)/,'says it opens a new tab');
-      const [pop]=await Promise.all([ctx.waitForEvent('page'),page.click('#v2-connect')]);
-      assert.match(pop.url(),/prototypes\/stoma-care-connect\.html#tickets$/);await pop.close();
-      assert.equal(await page.locator('#connect-hub[open]').count(),0,'2027: no popup, a new tab');n++;
+      // 2027 opens Connect inside its own page (the connect route), not in a new tab.
+      assert.doesNotMatch(await page.textContent('#v2-connect'),/new tab/,'no new-tab wording');
+      let tabs=0;ctx.on('page',()=>tabs++);
+      await page.click('#v2-connect');
+      await page.waitForSelector('#workspace iframe.v2-embed-frame[src*="stoma-care-connect.html?embed=1#tickets"]',{timeout:10000});n++;
+      assert.match(page.url(),/#connect$/);assert.equal(await page.textContent('#v2-h1'),'CommCare communication');
+      assert.equal(await page.getAttribute('#v2-connect','aria-current'),'page','the sidebar marks it as the current page');n++;
+      assert.equal(await page.locator('#connect-hub[open]').count(),0,'2027: no popup');n++;
+      {const cf=page.frames().find(f=>/stoma-care-connect\.html/.test(f.url()));
+        await cf.waitForFunction(()=>document.documentElement.classList.contains('cx-embed'),null,{timeout:10000});
+        assert.equal(await cf.evaluate(()=>getComputedStyle(document.getElementById('cx-back')).display),'none','embedded: no ← Stoma Roster link');n++;}
       // The live alert is styled here too (fixed in the corner) and its Profile opens the 2027 patient page.
       await page.evaluate(e=>{window.__DB.connect_episodes.push(e);return ConnectHub.refresh();},ep(6,'submitted','ph01'));
       await page.waitForSelector('.connect-alert');assert.match(await page.textContent('.connect-alert'),/COM-2027-000006/);n++;
       assert.deepEqual(await page.evaluate(()=>{const b=document.getElementById('connect-alerts');return [getComputedStyle(b).position,getComputedStyle(b.querySelector('.connect-alert')).borderLeftWidth];}),['fixed','5px'],'2027: the alert is styled');n++;
-      const [aop]=await Promise.all([ctx.waitForEvent('page'),page.locator('.connect-alert .ca-open').first().click()]);
-      assert.match(aop.url(),/prototypes\/stoma-care-connect\.html#ep=40000000-0000-4000-8000-000000000006/);await aop.close();n++;
+      assert.doesNotMatch(await page.textContent('.connect-alert .ca-open'),/↗/);
+      await page.locator('.connect-alert .ca-open').first().click();
+      await page.waitForSelector('#workspace iframe.v2-embed-frame[src$="#ep=40000000-0000-4000-8000-000000000006"]',{timeout:10000});
+      assert.match(page.url(),/#connect=ep%3D40000000-0000-4000-8000-000000000006$/);n++;
+      // Back returns to the ticket list.
+      await page.goBack();await page.waitForSelector('#workspace iframe.v2-embed-frame[src$="#tickets"]',{timeout:10000});n++;
+      // A message from a frame that is not ours is ignored; one from our frame opens the patient.
+      await page.evaluate(()=>window.postMessage({type:'connect-patient',pid:'ph01'},location.origin));await page.waitForTimeout(300);
+      assert.match(await page.textContent('#v2-h1'),/CommCare communication/,'not from our frame: ignored');n++;
+      const fr=page.frames().find(f=>/stoma-care-connect\.html/.test(f.url()));
+      await fr.evaluate(()=>parent.postMessage({type:'connect-patient',pid:'ph01'},location.origin));
+      await page.waitForFunction(()=>/Test Hubone/.test(document.querySelector('.v2-main').textContent),null,{timeout:10000});n++;
+      assert.equal(tabs,0,'2027 never opened a new tab');n++;
       await page.evaluate(e=>{window.__DB.connect_episodes.push(e);return ConnectHub.refresh();},ep(7,'escalated','ph02'));
       await page.locator('.connect-alert',{hasText:'COM-2027-000007'}).locator('.ca-pt').click();
       await page.waitForFunction(()=>/Test Hubtwo/.test(document.querySelector('.v2-main').textContent),null,{timeout:10000});n++;

@@ -304,3 +304,6 @@ fieldset{border:1px solid var(--cx-line);border-radius:.8rem;padding:.6rem .8rem
   .cx-note-red{background:#4a1512;color:#ffd6d0;border-color:#8a2c22}
   .cx-toast{color:#fff}
 }
+
+/* Embedded in Stoma Roster 2027: the page's own sidebar is the way back. */
+.cx-embed #cx-back{display:none}

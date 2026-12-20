@@ -49,7 +49,8 @@ const ME={[JASON.id]:{role:'stoma_admin',is_owner:true,display_name:'Test Jason'
     assert.equal(await page.isVisible('#cx-mode-wrap'),true,'records switch shown');
     assert.equal(await page.inputValue('#cx-mode'),'demo');n++;
     await page.selectOption('#cx-mode','live');
-    await page.waitForFunction(()=>/Live records/.test(document.getElementById('cx-banner').textContent));
+    await page.waitForFunction(()=>!!document.querySelector('#cx-strip.is-live'));
+    assert.equal(await page.evaluate(()=>{const b=document.getElementById('cx-banner');return !b||b.hidden||!b.textContent.trim();}),true,'the Live strip carries no wording');n++;
     assert.equal(await page.isVisible('#cx-user-wrap'),false,'no role simulation in live');
     const navTxt=await page.textContent('#cx-nav');assert.doesNotMatch(navTxt,/Test script/);assert.match(navTxt,/Members & rollout/);n++;
 
@@ -150,7 +151,7 @@ const ME={[JASON.id]:{role:'stoma_admin',is_owner:true,display_name:'Test Jason'
 
     // 9. A pilot nurse: straight into Live, no Members & rollout, no demo role switch.
     {const {page,ctx,errors}=await open(NURSE);
-      await page.waitForFunction(()=>/Live records/.test((document.getElementById('cx-banner')||{}).textContent||''),null,{timeout:10000});
+      await page.waitForFunction(()=>!!document.querySelector('#cx-strip.is-live'),null,{timeout:10000});
       assert.doesNotMatch(await page.textContent('#cx-nav'),/Members/);
       assert.equal(await page.isVisible('#cx-user-wrap'),false);assert.equal(await page.isVisible('#cx-relay'),true);
       assert.deepEqual(errors,[]);n++;await ctx.close();}
@@ -183,7 +184,7 @@ const ME={[JASON.id]:{role:'stoma_admin',is_owner:true,display_name:'Test Jason'
       assert.deepEqual(errors,[]);n++;await ctx.close();}
     // 12. The Stoma Roster's 💬 CommCare communication button (#tickets) opens the live ticket list, even for Jason (demo by default).
     {const {page,ctx,errors}=await open(JASON,'demo','#tickets');
-      await page.waitForFunction(()=>/Live records/.test((document.getElementById('cx-banner')||{}).textContent||'')&&/^Tickets/.test(document.querySelector('#cx-main h1')?.textContent||''),null,{timeout:10000});
+      await page.waitForFunction(()=>!!document.querySelector('#cx-strip.is-live')&&/^Tickets/.test(document.querySelector('#cx-main h1')?.textContent||''),null,{timeout:10000});
       assert.equal(await page.inputValue('#cx-mode'),'live');
       assert.equal(await page.getAttribute('#cx-nav [data-go="eps"]','aria-current'),'page','the Tickets tab is current');
       assert.deepEqual(errors,[]);n++;await ctx.close();}

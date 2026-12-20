@@ -42,17 +42,27 @@
   // From the Stoma Roster's 💬 CommCare communication button: #tickets opens the live ticket list.
   let pendingList=/^#tickets$/i.test(location.hash||'');
   // Live: a link back to the patient profile in the Stoma Roster (same patient id).
-  const profileLink=id=>MODE==='live'&&id?' <a class="cx-btn cx-btn-sm cx-profile" href="../index.html?stay=1#patient='+encodeURIComponent(id)+'" target="_blank" rel="noopener">🪪 Patient profile</a>':'';
+  // Embedded in Stoma Roster 2027 (?embed=1 inside a same-origin frame): no back link,
+  // and the patient profile opens in the 2027 page itself (a message to the parent).
+  const EMBED=(()=>{try{return /[?&]embed=1(&|$)/.test(location.search)&&window.parent!==window&&window.parent.location.origin===location.origin;}catch(e){return false;}})();
+  if(EMBED)document.documentElement.classList.add('cx-embed');
+  const profileLink=id=>MODE==='live'&&id?(EMBED
+    ?' <button type="button" class="cx-btn cx-btn-sm cx-profile" data-profile="'+esc(id)+'">🪪 Patient profile</button>'
+    :' <a class="cx-btn cx-btn-sm cx-profile" href="../index.html?stay=1#patient='+encodeURIComponent(id)+'" target="_blank" rel="noopener">🪪 Patient profile</a>'):'';
+  document.addEventListener('click',e=>{
+    const b=e.target.closest&&e.target.closest('[data-profile]');if(!b||!EMBED)return;
+    e.preventDefault();window.parent.postMessage({type:'connect-patient',pid:b.dataset.profile},location.origin);
+  });
 
   /* ── access ─────────────────────────────────────────────────────────── */
   function gate(title,text,link){
     $('cx-app').hidden=true;const g=$('cx-gate');g.hidden=false;
-    g.innerHTML='<h1 tabindex="-1">'+esc(title)+'</h1><p>'+esc(text)+'</p>'+(link?'<p><a class="cx-btn cx-btn-primary" href="../index.html?stay=1">'+esc(link)+'</a></p>':'');
+    g.innerHTML='<h1 tabindex="-1">'+esc(title)+'</h1><p>'+esc(text)+'</p>'+(link?'<p><a class="cx-btn cx-btn-primary" href="../index.html?stay=1"'+(EMBED?' target="_top"':'')+'>'+esc(link)+'</a></p>':'');
   }
   function lock(reason){
     S=null;account=null;$('cx-main').innerHTML='';$('cx-nav').innerHTML='';document.title='Stoma Roster';
     try{$('cx-dialog').open&&$('cx-dialog').close();}catch(e){}
-    if(reason==='not-authorised'){gate('Stoma Roster','Returning to Stoma Roster…','Continue');setTimeout(()=>location.replace('../index.html?stay=1'),1500);}
+    if(reason==='not-authorised'){gate('Stoma Roster',EMBED?'Stoma Care Connect is not available for this account.':'Returning to Stoma Roster…','Continue');if(!EMBED)setTimeout(()=>location.replace('../index.html?stay=1'),1500);}
     else if(reason==='unavailable')gate('Cannot load','The page could not load what it needs. Check the connection and reload.');
     else gate('You are signed out','Sign in to the Stoma Care Clinic to continue.','Go to the Stoma Roster sign-in');
   }
@@ -179,9 +189,10 @@
     $('cx-strip').className='cx-strip '+(relay?'is-relay':live?'is-live':hasReal()?'is-demo is-real':'is-demo');
     $('cx-banner').innerHTML=relay
       ?'<strong>Recording for '+esc(me.name)+'</strong> (CommCare '+esc(me.service)+', '+esc(String(C.VIA[me.via]||'').toLowerCase())+') — each entry names them and you.'
-      :live?'<strong>Live records</strong> · saved and audited. When CommCare phones or emails, use 📞 Record for CommCare (until their Power App is ready).'
+      :live?''
       :hasReal()?'<strong>Demo + real patient test</strong> · a real Stoma Roster patient is open in this tab only. Nothing about them is saved — reload, close the tab or reset the demo to clear them.'
       :'<strong>Demo</strong> · fictional records only — never enter real patient information.';
+    $('cx-banner').hidden=!$('cx-banner').innerHTML;
     $('cx-user-wrap').hidden=live;$('cx-reset').hidden=live;
   }
   /* Recording on behalf of a CommCare nurse (live, Stoma Care nurses only). */

@@ -31,7 +31,7 @@
     {id:'admin',label:'Administration',icon:'admin',keys:'account audit access preview switch settings'},
     {id:'library',label:'Stoma Library',icon:'book',keys:'library books reading chapters index reference textbook'},
     {id:'vision',label:'Stoma Vision',mobileLabel:'Stoma Vision',icon:'camera',keys:'stoma vision camera photo picture image upload practice'}];
-  const TITLES=Object.assign(Object.fromEntries(NAV.map(n=>[n.id,n.label])),{patient:'Patient',care:'Open complications'});
+  const TITLES=Object.assign(Object.fromEntries(NAV.map(n=>[n.id,n.label])),{patient:'Patient',care:'Open complications',connect:'CommCare communication'});
   const LEDE={overview:'',patients:'Every patient, their stomas and follow-up status.',appointments:'Clinic day, awaiting appointments, cancellations, sitings.',care:'Patients with a complication that is still open.',
     roster:'Shifts by month, week or day, with the same codes as the current roster.',inventory:'The weekly stores order catalogue and this week’s order.',analytics:'Defined metrics with filters and drill-down; predictive analytics inactive.',
     admin:'Account, preview and the administration pages of the current version.',
@@ -192,7 +192,7 @@
     history.replaceState(null,'',location.pathname+location.search);
     current=null;stack.length=0;
     show({id:'overview',params:{},key:keyOf('overview',{})},true);
-    if(m){const id=ALIAS[m[1]]||m[1];if(routes[id]&&id!=='overview')open(id,m[2]&&id==='patient'?{pid:decodeURIComponent(m[2])}:m[2]&&id==='page'?{tab:decodeURIComponent(m[2])}:(m[1]==='service'?{mode:'service'}:{}));}
+    if(m){const id=ALIAS[m[1]]||m[1];if(routes[id]&&id!=='overview')open(id,m[2]&&id==='patient'?{pid:decodeURIComponent(m[2])}:m[2]&&id==='page'?{tab:decodeURIComponent(m[2])}:m[2]&&id==='connect'?{at:decodeURIComponent(m[2])}:(m[1]==='service'?{mode:'service'}:{}));}
     refreshAlerts();
   }
 
@@ -250,6 +250,15 @@
     admin:()=>V2.admin(ctx),
     library:p=>window.WSLibrary?WSLibrary.view(ctx,p):{el:h('p',{class:'ws-alert'},'The library could not load.')},
     vision:()=>visionAllowed()&&window.WSLibrary?.visionView?WSLibrary.visionView(ctx):{el:h('p',{class:'ws-alert'},'Stoma Vision is not available for this account.')},
+    // 💬 CommCare communication: Stoma Care Connect inside this page (not a new tab).
+    connect:p=>{
+      const at=validConnectAt(p.at)?p.at:'tickets';
+      const box=h('div',{class:'v2-embed v2-connect-embed'},h('p',{class:'v2-lede'},'Opening Stoma Care Connect…'));
+      (connectReady||Promise.resolve(false)).then(ok=>box.replaceChildren(ok
+        ?h('iframe',{class:'v2-embed-frame',src:'stoma-care-connect.html?embed=1#'+at,title:'Stoma Care Connect',loading:'eager'})
+        :h('p',{class:'ws-alert',role:'alert'},'Stoma Care Connect is not available for this account.')));
+      return {el:box};
+    },
     page:p=>{
       const tab=validTab(p.tab)?p.tab:'';
       if(!tab)return {el:h('p',{class:'ws-alert',role:'alert'},'This page is not available.')};
@@ -269,7 +278,7 @@
     if(current&&current.key===key)return;
     if(current){stash();stack.push(current);if(stack.length>50)stack.shift();}
     const entry={id,params:params||{},key};
-    if(!fromPop)history.pushState({ws:id,params:entry.params},'','#'+id+(entry.params.pid?'='+encodeURIComponent(entry.params.pid):entry.params.tab&&id==='page'?'='+encodeURIComponent(entry.params.tab):''));
+    if(!fromPop)history.pushState({ws:id,params:entry.params},'','#'+id+(entry.params.pid?'='+encodeURIComponent(entry.params.pid):entry.params.tab&&id==='page'?'='+encodeURIComponent(entry.params.tab):id==='connect'&&entry.params.at?'='+encodeURIComponent(entry.params.at):''));
     show(entry);
   }
   // Handover is the current version's own Handover page (colour codes, editing).
@@ -339,13 +348,15 @@
   /* ---------- Classic navigation groups, shared by desktop and phone ---------- */
   function activeArea(){
     const id=current?.id,el=$('workspace');
+    if(id==='connect')return ['connect','connect'];
     if(id==='care')return ['handover','complications'];
     if(id==='appointments'&&current.params?.section)return ['appointments',current.params.section];
     if(id==='page')return [PAGE_AREA[current.params?.tab]||(String(current.params?.tab||'').startsWith('record:')?'patients':'today'),current.params?.tab||''];
     return [AREA_BY_ROUTE[id]||'today',DEFAULT_PAGE[id]||'overview'];
   }
   function markAreas(){
-    const [active,page]=activeArea(),area=AREAS.find(a=>a[0]===active);
+    const [active,page]=activeArea(),area=AREAS.find(a=>a[0]===active)||CONNECT_AREA;
+    const cb=$('v2-connect');if(cb){if(active==='connect')cb.setAttribute('aria-current','page');else cb.removeAttribute('aria-current');}
     if(active!==lastActiveArea){
       areaOpen=active==='today'?null:active;
       lastActiveArea=active;
@@ -412,20 +423,42 @@
     markAreas();
   }
   /* 💬 CommCare communication (Stoma Care Connect) — hidden until the database says
-     this account has Connect; assets/connect-hub.js fills the badge, raises live alerts
-     and opens Stoma Care Connect's ticket list in a new tab. */
+     this account has Connect; assets/connect-hub.js fills the badge and raises live
+     alerts. Connect opens inside this page (the connect route), not in a new tab —
+     and so do Connect links from the pages embedded here (they post a message). */
+  const CONNECT_AREA=['connect','CommCare communication','#c2185b','overview',[['connect','CommCare communication']]];
+  const validConnectAt=a=>/^(tickets|ep=[A-Za-z0-9_-]{1,80}|pt=[A-Za-z0-9_-]{1,80})$/.test(String(a||''));
+  let connectReady=null;
+  function openConnect(at){
+    at=String(at||'').replace(/^#/,'');
+    if(!validConnectAt(at))at='tickets';
+    closeOverlays();
+    const params=at==='tickets'?{}:{at},key=keyOf('connect',params);
+    if(current?.key===key)return $('v2-h1')?.focus({preventScroll:true});
+    open('connect',params);
+  }
   function connectNav(){
     const badge=h('span',{id:'v2-connect-count',class:'v2-badge',hidden:true,'aria-hidden':'true'});
     const button=h('button',{type:'button',id:'v2-connect',class:'v2-area-tab'},I('chat'),
-      h('span',{class:'v2-nav-label'},'CommCare communication',h('span',{class:'sr-only'},' (opens in a new tab)')),WSIcons.svg('external','v2-ext'),badge);
+      h('span',{class:'v2-nav-label'},'CommCare communication'),badge);
     return h('div',{class:'v2-area-group v2-connect-group',style:'--area-color:#c2185b',hidden:true},button);
   }
+  // Pages embedded here (Connect, and the classic pages' 💬 buttons) ask the 2027 page
+  // to open Connect or a patient file. Same origin and one of our own frames only.
+  window.addEventListener('message',e=>{
+    if(e.origin!==location.origin||!e.data||typeof e.data!=='object')return;
+    const fromOurFrame=[...document.querySelectorAll('#workspace iframe')].some(f=>f.contentWindow===e.source);
+    if(!fromOurFrame)return;
+    if(e.data.type==='connect-open'&&connectReady)connectReady.then(ok=>{if(ok)openConnect(e.data.at);});
+    else if(e.data.type==='connect-patient'&&/^[A-Za-z0-9_-]{1,80}$/.test(String(e.data.pid||''))){closeOverlays();open('patient',{pid:String(e.data.pid)});}
+  });
   function startConnect(u){
-    const btn=$('v2-connect');if(!btn||!window.ConnectHub)return;
+    const btn=$('v2-connect');if(!btn||!window.ConnectHub){connectReady=Promise.resolve(false);return;}
     const group=btn.closest('.v2-connect-group');
-    ConnectHub.init({db:SB,userId:u.id,button:btn,badge:$('v2-connect-count'),url:'stoma-care-connect.html',
+    connectReady=ConnectHub.init({db:SB,userId:u.id,button:btn,badge:$('v2-connect-count'),url:'stoma-care-connect.html',
+      open:hash=>{if(sideOpen)setSidebarOpen(false);openConnect(hash);},
       openPatient:id=>{closeOverlays();open('patient',{pid:String(id)});}})
-      .then(ok=>{if(group)group.hidden=!ok;}).catch(()=>{});
+      .then(ok=>{if(group)group.hidden=!ok;return !!ok;}).catch(()=>false);
   }
   function markNav(id){
     $('v2-bottom').querySelectorAll('[data-nav]').forEach(b=>{if(b.dataset.nav===id)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
