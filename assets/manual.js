@@ -10,7 +10,7 @@
    │  change, and bump the "Updated" date in MANUAL_META. See CLAUDE.md.  │
    └─────────────────────────────────────────────────────────────────────┘
    =========================================================================== */
-const MANUAL_META={updated:'19 December 2026 — 🗑 now deletes a booking even if it was cancelled once before (needs sql/allow-delete-booked-appointment.sql). In Search Patient & Rebook, the Latest: date opens the Daily Clinic on that day.'};
+const MANUAL_META={updated:'20 December 2026 — 🗑 deletes a booking even if it was cancelled once before (needs sql/allow-delete-booked-appointment.sql). In Search Patient & Rebook, the Latest: date opens the Daily Clinic on that day.'};
 
 /* ---- small picture helpers (crisp, printable, in-HTML) ------------------- */
 const MAN_TABS=[
