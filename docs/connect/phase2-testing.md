@@ -47,17 +47,18 @@ Open the prototype, press **Reset demo data**, then open **Test script**: it lis
 |---|---|---|---|---|
 | 1 | CommCare charge nurse (North) | Patients → search `0000103D` → Acknowledge receipt | Referral shows acknowledged with name and time | |
 | 2 | CommCare community nurse (North) | Search `0000104D` (a South patient) | Not found | |
-| 3 | CommCare charge nurse (North) | New referral → Anna Demo → Stoma bleeding → tick *Significant bleeding* → Save draft | Ticket opens as **Escalated**, RED banner, no other field required | |
-| 4 | CommCare community nurse (North) | New referral → Joseph Sample → Appliance leakage → Save | Refused: an open ticket already exists, with a link to it | |
+| 3 | CommCare charge nurse (North) | New referral → Anna Demo → tick *Bleeding* → under *Is it urgent?* tick *Heavy bleeding, or bleeding that does not stop* → Save draft | Ticket opens as **Escalated**, RED banner; no other question or photograph required | |
+| 4 | CommCare community nurse (North) | New referral → Joseph Sample → tick *Leaking* → Save draft | Refused: an open ticket already exists, with a link to it | |
 | 5 | CommCare community nurse (North) | Open Joseph's leakage ticket → Acknowledge → send *Intervention implemented* → Move to → Monitoring | Monitoring needs reason, next action, who, reassessment date | |
 | 6 | Stoma Care nurse A | Same ticket → try Resolved | Refused until a clinical outcome is recorded | |
 | 7 | Stoma Care nurse A | Send a *Clinical outcome* → Resolved | Ticket closed; the conversation shows every step in order | |
 | 8 | Stoma Care nurse A | Joseph Sample → Care plan → Compare with V1 | Removed lines in red, added lines in green | |
 | 9 | Stoma Care nurse A | George Mockup → Refer to CommCare (South) | Patient now visible to the South charge nurse | |
-| 10 | CommCare charge nurse (North) | Maria Testcase's draft (Patient education) → Edit the referral → fill → *Save and submit* | Submitted, or the list of what is still missing | |
+| 10 | CommCare charge nurse (North) | Maria Testcase's draft (Something else) → Edit the referral → answer the questions, choose the bag type, add the two photographs (test pictures only) → *Save and submit* | Submitted, or a clear list of what is still missing | |
 | 11 | Stoma Care nurse A | Send an **Internal** message on any ticket, then switch to a CommCare nurse | CommCare does not see it | |
 | 12 | Any CommCare nurse | Open a ticket → ＋ Add a photograph → upload a test picture (not a patient photograph) with *Taken* in the future | Refused | |
 | 13 | Auditor | Open any ticket | No buttons to change anything; Audit page shows every action | |
 | 14 | Any | Use a phone | Everything readable, nothing cut off | |
+| 15 | CommCare charge nurse (South) | New referral → Paul Example → tick *Sore skin* → choose Two-piece, then One-piece, and watch photograph 2 → *Save and submit* without photographs | Photograph 2 changes between the flange and the inspection window, each with a faint outline; the referral stays a draft and both photographs are listed as still missing | |
 
 Record any fault with: scenario number, role, what you pressed, what you expected, what happened.

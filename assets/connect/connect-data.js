@@ -17,15 +17,22 @@
     {id:'demo-aud',name:'Demo Auditor',role:'auditor'}
   ];
   const SERVICES=['North','Central','South'];
-  const PHOTO_COLOURS={nobag:'#c2185b',skin:'#7b1fa2',aperture:'#3949ab',underside:'#1e88e5',insitu:'#00897b',abdomen:'#5e35b1'};
-  /* A plain placeholder picture, clearly labelled as a demo image. */
+  const PHOTO_COLOURS={nobag:'#c2185b',skin:'#7b1fa2',aperture:'#3949ab',underside:'#1e88e5',insitu:'#00897b',abdomen:'#5e35b1',
+    window:'#ad1457',flange:'#283593',extra:'#546e7a'};
+  // The photograph guides (assets/connect/connect-guides.js), looked up when needed so the load order does not matter.
+  const guides=()=>(typeof self!=='undefined'&&self.ConnectGuides)||(typeof require==='function'?require('./connect-guides.js'):null);
+  /* A placeholder picture, clearly labelled as a demo image: the photograph's guide
+     drawn in white on a plain colour (never a real photograph). */
   function demoImage(cat,label){
-    const c=PHOTO_COLOURS[cat]||'#6a1b9a';
-    const svg='<svg xmlns="http://www.w3.org/2000/svg" width="320" height="240"><rect width="320" height="240" fill="'+c+'"/>'+
-      '<circle cx="160" cy="110" r="52" fill="#ffffff" fill-opacity=".25"/><circle cx="160" cy="110" r="26" fill="#ffffff" fill-opacity=".45"/>'+
-      '<text x="160" y="200" fill="#fff" font-family="sans-serif" font-size="16" text-anchor="middle">DEMO IMAGE · '+label+'</text></svg>';
+    const c=PHOTO_COLOURS[cat]||'#6a1b9a',G=guides();
+    const art=G&&G.has(cat)?'<g color="#ffffff" opacity=".9">'+G.svg(cat)+'</g>':
+      '<circle cx="160" cy="110" r="52" fill="#ffffff" fill-opacity=".25"/><circle cx="160" cy="110" r="26" fill="#ffffff" fill-opacity=".45"/>';
+    const svg='<svg xmlns="http://www.w3.org/2000/svg" width="320" height="270" viewBox="0 0 320 270"><style>text{font:600 13px sans-serif}</style>'+
+      '<rect width="320" height="270" fill="'+c+'"/>'+art+'<rect y="240" width="320" height="30" fill="#000" fill-opacity=".3"/>'+
+      '<text x="160" y="260" fill="#fff" text-anchor="middle">DEMO IMAGE · '+label+'</text></svg>';
     return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
   }
+  const SHORT={nobag:'bag off',window:'one-piece window',flange:'two-piece flange',skin:'skin close-up',abdomen:'from the side',underside:'back of the bag',extra:'other'};
   const plan=(appliance,skin,extra)=>({appliance,skin,changes:extra&&extra.changes||'Change every 2 days or sooner if leaking',
     accessories:extra&&extra.accessories||'Adhesive remover spray',review:extra&&extra.review||'Contact the Stoma Care Team if the skin breaks down'});
 
@@ -67,64 +74,68 @@
     const ind=(pid,by,lvl,t)=>C.recordIndependence(s,by,pid,Object.fromEntries(Object.keys(C.IND_TASKS).map((k,i)=>[k,lvl[i]||lvl[0]])),'',at(t));
     ind('dp1',ccn,['independent','independent','supervision','assistance','assistance','assistance','supervision','independent'],200);
     ind('dp2',chn,['independent','supervision','supervision','assistance','assistance','supervision','supervision','independent'],350);
-    const full=cat=>Object.fromEntries(C.CATEGORIES[cat].fields.map(k=>[k,C.FIELDS[k]==null?'':'Demo: '+C.FIELDS[k].toLowerCase()]));
-    const ticks=()=>Object.fromEntries(Object.keys(C.CHECKLIST).map(k=>[k,true]));
-    const photos=(ep,by,t)=>C.CATEGORIES[ep.category].photos.forEach(c=>C.addPhoto(s,by,ep,{category:c,takenAt:at(t+1),description:'Demo photograph',src:demoImage(c,C.PHOTO_TYPES[c])},at(t)));
+    // Referrals on the plain-words form (version 2): answers as a community nurse gives them.
+    const day=k=>{const d=new Date(now-k*D);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
+    const refer2=(by,pid,answers,t,flags)=>C.createEpisode(s,by,{form:2,patientId:pid,answers,flags:flags||{}},at(t));
+    // The two photographs every referral sends, plus any extra ones.
+    const photos=(ep,by,t,more)=>C.formPhotoSlots(ep).concat(more||[]).forEach(c=>C.addPhoto(s,by,ep,{category:c,takenAt:at(t+1),description:'Demo photograph',src:demoImage(c,SHORT[c]||c)},at(t)));
     const st=(ep,by,to,t,extra)=>C.setStatus(s,by,ep,to,Object.assign({reason:'Demo: '+C.STATUSES[to].label.toLowerCase(),nextAction:'Demo next action',nextOwner:C.isStoma(by)?'Stoma Care Team':'CommCare'},extra||{}),at(t));
     const ev=(ep,by,type,text,t,extra)=>C.addEvent(s,by,ep,type,Object.assign({text},extra||{}),at(t));
 
-    // 1. Leakage — advice issued, waiting for CommCare to acknowledge.
-    let e=C.createEpisode(s,ccn,{patientId:'dp2',category:'leakage',answers:{...full('leakage'),leaks:'Daily, mostly at night',aperture:'30'},checklist:ticks(),flags:{repeatLeak:true}},at(50));
-    photos(e,ccn,49);st(e,chn,'submitted',48);st(e,sn2,'under_review',46);
+    // 1. Leaking — advice issued, waiting for CommCare to acknowledge.
+    let e=refer2(ccn,'dp2',{problems:'leakage',noticed:day(5),trend:'worse',outputType:'loose',outputAmount:'same',outputTimes:'6',leakFreq:'daily',wear:'day',system:'two',
+      tried:'Changed the bag more often; added the seal ring',ask:'Advice on a better seal, mostly leaks at night'},50);
+    photos(e,ccn,49,['underside']);st(e,chn,'submitted',48);st(e,sn2,'under_review',46);
     ev(e,sn2,'message','Internal: likely needs convexity — check stock first.',45,{channel:'internal'});
     ev(e,sn2,'instruction','Change to the demo convex 2-piece, cut to 32 mm, add a seal ring. Review the seal at the next visit.',44,{confirmShare:true});
     st(e,sn2,'advice_issued',44,{reassessAt:now+24*H,nextAction:'Acknowledge and apply the new appliance',nextOwner:'CommCare North'});
-    // 2. Skin — submitted, not yet reviewed (past the response time).
-    e=C.createEpisode(s,ccn,{patientId:'dp1',category:'skin',answers:full('skin'),checklist:ticks(),flags:{earlySkin:true}},at(30));
-    photos(e,ccn,29);st(e,chn,'submitted',28);
-    // 3. Colour — RED, escalated at once.
-    e=C.createEpisode(s,chn,{patientId:'dp6',category:'colour',answers:{colour:'Dusky purple'},flags:{ischaemia:true}},at(2));
-    C.addPhoto(s,chn,e,{category:'nobag',takenAt:at(2),description:'Demo photograph',src:demoImage('nobag','Stoma')},at(2));
-    // 4. Output — resolved.
-    e=C.createEpisode(s,ccs,{patientId:'dp4',category:'output',answers:full('output'),checklist:ticks()},at(300));
-    st(e,chs,'submitted',299);st(e,sn,'under_review',297);
+    // 2. Sore skin — submitted, not yet reviewed (past the response time).
+    e=refer2(ccn,'dp1',{problems:'skin',noticed:day(3),trend:'same',outputType:'formed',leaking:'no',wear:'day',system:'one',tried:'Barrier film at each change'},30);
+    photos(e,ccn,29,['skin']);st(e,chn,'submitted',28);
+    // 3. Colour change — RED, escalated at once (photographs never hold it up).
+    e=refer2(chn,'dp6',{problems:'colour',colourNow:'purple',noticed:day(0)},2,{ischaemia:true});
+    C.addPhoto(s,chn,e,{category:'nobag',takenAt:at(2),description:'Demo photograph',src:demoImage('nobag',SHORT.nobag)},at(2));
+    // 4. Output change — resolved.
+    e=refer2(ccs,'dp4',{problems:'output',noticed:day(14),trend:'worse',outputType:'watery',outputAmount:'more',outputTimes:'10',leaking:'no',system:'one'},300);
+    photos(e,ccs,300);st(e,chs,'submitted',299);st(e,sn,'under_review',297);
     ev(e,sn,'instruction','Increase oral fluids with oral rehydration; record output for 48 h.',296,{confirmShare:true});
     st(e,sn,'advice_issued',296,{reassessAt:at(250)});
     ev(e,ccs,'acknowledged','',295);ev(e,ccs,'implemented','Fluids and output chart started at visit.',290);
     st(e,ccs,'monitoring',290,{reassessAt:at(240)});
     ev(e,ccs,'outcome','Output thickened to 900 ml/day; patient well.',240);
     st(e,sn,'resolved',239,{reason:'Outcome confirmed by CommCare'});
-    // 5. Retraction — awaiting information.
-    e=C.createEpisode(s,chs,{patientId:'dp5',category:'retraction',answers:full('retraction'),checklist:ticks()},at(80));
+    // 5. Size or shape change (looks sunk in) — awaiting information.
+    e=refer2(chs,'dp5',{problems:'shape',noticed:day(6),describe:'The stoma looks sunk in when she sits down',outputType:'formed',leaking:'yes',leakFreq:'weekly',wear:'days',system:'one'},80);
     photos(e,chs,79);st(e,chs,'submitted',78);
     st(e,sn,'awaiting_info',70,{nextAction:'Send a photograph of the abdomen lying and sitting',nextOwner:'CommCare South',reason:'Need contours to judge convexity'});
-    // 6. Hernia — monitoring.
-    e=C.createEpisode(s,ccn,{patientId:'dp2',category:'hernia',answers:full('hernia'),checklist:ticks()},at(200));
-    photos(e,ccn,199);st(e,chn,'submitted',198);st(e,sn,'under_review',196);
+    // 6. Bulge or swelling — monitoring.
+    e=refer2(ccn,'dp2',{problems:'bulge',noticed:day(12),trend:'same',outputType:'loose',leaking:'no',system:'two',ask:'Is a support garment needed?'},200);
+    photos(e,ccn,199,['abdomen']);st(e,chn,'submitted',198);st(e,sn,'under_review',196);
     ev(e,sn,'instruction','Measure for a support garment; avoid heavy lifting.',195,{confirmShare:true});
     st(e,sn,'advice_issued',195,{reassessAt:at(150)});
     ev(e,ccn,'acknowledged','',190);ev(e,ccn,'implemented','Measured and garment ordered.',170);
     st(e,ccn,'monitoring',170,{reassessAt:now-4*H,nextAction:'Check garment fit',nextOwner:'CommCare North'});
-    // 7. Education — draft.
-    C.createEpisode(s,ccn,{patientId:'dp3',category:'education',answers:{ask:'Daughter needs teaching on night drainage'}},at(1));
+    // 7. Something else — a draft for the charge nurse to complete (test scenario 10).
+    refer2(ccn,'dp3',{problems:'other',describe:'Her daughter needs teaching on night drainage',ask:'Teaching visit for the daughter'},1);
     return {users:USERS,services:SERVICES,state:s};
   }
   /* Clinical test script (Phase 2). Same scenarios as docs/connect/phase2-testing.md. */
   const TEST_SCRIPT=[
     {n:1,as:'demo-chn',steps:'Patients → search 0000103D → Acknowledge receipt.',expect:'The referral shows as acknowledged, with your name and the time.'},
     {n:2,as:'demo-ccn',steps:'Patients → search 0000104D (a South patient).',expect:'No patient found.'},
-    {n:3,as:'demo-chn',steps:'New referral → Anna Demo → Stoma bleeding → tick “Significant bleeding” → Save draft.',expect:'The ticket opens as Escalated with the RED banner; no other field was required.'},
-    {n:4,as:'demo-ccn',steps:'New referral → Joseph Sample → Appliance leakage → Save draft.',expect:'Refused: an open ticket already exists, with a link to open it.'},
+    {n:3,as:'demo-chn',steps:'New referral → Anna Demo → tick “Bleeding” → under “Is it urgent?” tick “Heavy bleeding, or bleeding that does not stop” → Save draft.',expect:'The ticket opens as Escalated with the RED banner; no other question or photograph was required.'},
+    {n:4,as:'demo-ccn',steps:'New referral → Joseph Sample → tick “Leaking” → Save draft.',expect:'Refused: an open ticket already exists, with a link to open it.'},
     {n:5,as:'demo-ccn',steps:'Open Joseph Sample’s leakage ticket → Acknowledge receipt → send “Intervention implemented” → Move to → Monitoring.',expect:'Monitoring asks for the reason, next action, who is responsible and a reassessment date.'},
     {n:6,as:'demo-sn1',steps:'Same ticket → Move to → Resolved.',expect:'Refused until a clinical outcome is recorded.'},
     {n:7,as:'demo-sn1',steps:'Send a “Clinical outcome” → Move to → Resolved.',expect:'The ticket closes; the conversation shows every step in order.'},
     {n:8,as:'demo-sn1',steps:'Patients → Joseph Sample → Care plan → Compare with V1.',expect:'Removed lines in red, added lines in green.'},
     {n:9,as:'demo-sn1',steps:'Patients → George Mockup → Refer to CommCare (South).',expect:'George is now visible to the South charge nurse.'},
-    {n:10,as:'demo-chn',steps:'Maria Testcase’s draft (Patient education) → Edit the referral → fill it → Save and submit.',expect:'Submitted, or a clear list of what is still missing.'},
+    {n:10,as:'demo-chn',steps:'Maria Testcase’s draft (Something else) → Edit the referral → answer the questions, choose the bag type and add the two photographs (test pictures only) → Save and submit.',expect:'Submitted, or a clear list of what is still missing.'},
     {n:11,as:'demo-sn1',steps:'Send an Internal message on any ticket, then switch to a CommCare nurse and open it.',expect:'CommCare does not see the internal message.'},
     {n:12,as:'demo-ccn',steps:'Open a ticket → ＋ Add a photograph → upload a test picture (never a patient photograph) with “Taken” set in the future.',expect:'Refused.'},
     {n:13,as:'demo-aud',steps:'Open any ticket, then the Audit page.',expect:'No buttons to change anything; the Audit page lists every action.'},
-    {n:14,as:'',steps:'Use the prototype on a phone.',expect:'Everything is readable and nothing is cut off.'}
+    {n:14,as:'',steps:'Use the prototype on a phone.',expect:'Everything is readable and nothing is cut off.'},
+    {n:15,as:'demo-chs',steps:'New referral → Paul Example → tick “Sore skin” → choose Two-piece, then One-piece, and watch photograph 2 → Save and submit without photographs.',expect:'Photograph 2 changes between the flange and the inspection window, each with a faint outline; the referral is kept as a draft and both photographs are listed as still missing.'}
   ];
   return {USERS,SERVICES,TEST_SCRIPT,build,demoImage};
 });

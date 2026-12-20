@@ -12,6 +12,8 @@
    - duplicate prevention (one open episode per patient per clinical problem);
    - the closed loop: advice issued ≠ acknowledged ≠ implemented ≠ outcome
      confirmed, and only a confirmed outcome can resolve an episode;
+   - the referral form: version 2 (plain words, two photographs every time) for
+     new tickets, the version 1 rules kept for older ones;
    - the proposed GREEN / AMBER / RED decision support (subject to governance);
    - care-plan versions with comparison and acknowledgement;
    - an append-only audit trail of every action.
@@ -83,16 +85,25 @@
     accessories:'Accessories currently used',tried:'Interventions already attempted',triedOutcome:'Outcome of previous interventions',
     ask:'Specific specialist assistance requested'
   };
-  const P={nobag:'Stoma without the appliance',skin:'Surrounding peristomal skin',aperture:'Cut flange aperture',
-    underside:'Underside of the removed flange',insitu:'Appliance in situ',abdomen:'Abdominal contours'};
+  /* Photograph types, in plain words (CommCare nurses read them too). window, flange
+     and extra came with the version 2 form; aperture and insitu stay for older tickets. */
+  const P={nobag:'Stoma with the bag off',skin:'Close-up of the skin around the stoma',aperture:'Cut flange aperture',
+    underside:'Back of the removed bag or flange',insitu:'Appliance in place',abdomen:'Tummy from the side (bulge or contours)',
+    window:'New one-piece bag on — cut hole seen through the window',flange:'New two-piece flange on (bag off) — cut hole around the stoma',
+    extra:'Other photograph'};
   const BASE=['identified','latest','trend','tried','triedOutcome','ask'];
   const APPL=['appliance','code','system','flange','aperture','changes','accessories'];
+  /* label = clinical name; plain + hint = the words on the version 2 form (only the
+     eight problems a community nurse can tick have them). fields / photos are the
+     version 1 rules, kept for tickets saved before the version 2 form. */
   const CATEGORIES={
-    leakage:{label:'Appliance leakage',fields:BASE.concat(APPL,['leaks','skin','output','measure']),photos:['nobag','skin','aperture','underside','insitu']},
-    skin:{label:'Peristomal skin deterioration',fields:BASE.concat(['duration','skin','pain','appliance','code','aperture','accessories']),photos:['nobag','skin','underside']},
-    colour:{label:'Stoma colour changes',fields:BASE.concat(['colour','appearance','pain','symptoms','observations']),photos:['nobag']},
-    bleeding:{label:'Stoma bleeding',fields:BASE.concat(['duration','appearance','observations','symptoms']),photos:['nobag']},
-    output:{label:'Stoma output concerns',fields:BASE.concat(['output','duration','symptoms','observations']),photos:[]},
+    leakage:{label:'Appliance leakage',plain:'Leaking',hint:'The bag leaks, or will not stay stuck on',fields:BASE.concat(APPL,['leaks','skin','output','measure']),photos:['nobag','skin','aperture','underside','insitu']},
+    skin:{label:'Peristomal skin deterioration',plain:'Sore skin',hint:'Red, broken, weepy or itchy skin around the stoma',fields:BASE.concat(['duration','skin','pain','appliance','code','aperture','accessories']),photos:['nobag','skin','underside']},
+    colour:{label:'Stoma colour changes',plain:'Colour change',hint:'The stoma looks darker, purple, black or very pale',fields:BASE.concat(['colour','appearance','pain','symptoms','observations']),photos:['nobag']},
+    bulge:{label:'Bulge or swelling around the stoma',plain:'Bulge or swelling',hint:'A lump or swelling around the stoma',fields:BASE.concat(['appearance','pain','symptoms','appliance','flange']),photos:['nobag','abdomen']},
+    shape:{label:'Change in stoma size or shape',plain:'Size or shape change',hint:'Longer, sunk in, bigger or smaller than before',fields:BASE.concat(['appearance','measure','appliance','flange','aperture']),photos:['nobag','abdomen']},
+    bleeding:{label:'Stoma bleeding',plain:'Bleeding',hint:'From the stoma or the skin around it',fields:BASE.concat(['duration','appearance','observations','symptoms']),photos:['nobag']},
+    output:{label:'Stoma output concerns',plain:'Output change',hint:'Much more or less than usual, watery, or nothing',fields:BASE.concat(['output','duration','symptoms','observations']),photos:[]},
     retraction:{label:'Retraction',fields:BASE.concat(['appearance','measure','appliance','flange','aperture','leaks']),photos:['nobag','abdomen']},
     prolapse:{label:'Prolapse',fields:BASE.concat(['appearance','colour','measure','pain','symptoms']),photos:['nobag','abdomen']},
     hernia:{label:'Parastomal hernia',fields:BASE.concat(['appearance','pain','symptoms','appliance','flange']),photos:['abdomen','insitu']},
@@ -102,7 +113,7 @@
     independence:{label:'Patient independence',fields:['latest','ask'],photos:[]},
     careplan:{label:'Care plan clarification',fields:['ask'],photos:[]},
     review:{label:'Appliance review',fields:BASE.concat(APPL),photos:['insitu']},
-    other:{label:'Other clinical concerns',fields:BASE.concat(['observations']),photos:[]}
+    other:{label:'Other clinical concerns',plain:'Something else',hint:'Describe it in your own words',fields:BASE.concat(['observations']),photos:[]}
   };
 
   /* ── Proposed decision support (subject to clinical governance) ─────── */
@@ -157,6 +168,155 @@
     const cat=CATEGORIES[category];if(!cat)return [];
     const have=new Set((photos||[]).map(p=>p.category));
     return cat.photos.filter(k=>!have.has(k)).map(k=>P[k]);
+  }
+
+  /* ── Referral form, version 2 (20 Dec 2026) ───────────────────────────
+     For community nurses who rarely see a stoma. They tick what they see in plain
+     words, answer a few short questions (when it started, the output, leaks and how
+     often, one-piece or two-piece bag) and always send two photographs: the stoma
+     with the bag off, and the newly fitted appliance showing the cut hole — through
+     the inspection window of a one-piece bag, or the two-piece flange on its own.
+     No checklist. A ticket saved before this keeps the version 1 rules above.
+     Stored as ep.form = 2; answers.problems lists every ticked problem. */
+  const FORM_PROBLEMS=['leakage','skin','colour','bulge','shape','bleeding','output','other'];
+  // Most serious first. It only decides which problem a ticket is filed under
+  // (lists, filters and the one-open-ticket-per-problem rule).
+  const PROBLEM_ORDER=['colour','bleeding','bulge','shape','output','skin','leakage','other'];
+  // When only an urgent box is ticked, the ticket is filed under the matching problem.
+  const RED_TO_PROBLEM={ischaemia:'colour',bleeding:'bleeding',obstruction:'output',dehydration:'output',prolapse:'shape',deterioration:'other'};
+  const PLAIN_RED={
+    ischaemia:'The stoma is black, or dark purple',
+    bleeding:'Heavy bleeding, or bleeding that does not stop',
+    obstruction:'Nothing is coming out, with tummy pain, swelling or vomiting',
+    dehydration:'Very watery output with dizziness, or passing very little urine',
+    prolapse:'The stoma has suddenly become much longer, swollen or dark',
+    deterioration:'The patient is unwell — fever, confusion, or getting worse quickly'
+  };
+  // The nurse ticks these; repeated leakage and sore skin follow from the answers.
+  const PLAIN_AMBER={seal:'It is hard to get the bag to stick',unclear:'I am not sure what the care plan says to do',
+    inconsistent:'Nurses are doing it in different ways',supervision:'I need someone to show me'};
+  /* label = the question; short = how it is named in the "still missing" list;
+     sum = its name in the referral summary other people read. */
+  const Q={
+    problems:{label:'What have you noticed?',short:'What you have noticed',sum:'What was noticed',type:'multi'},
+    noticed:{label:'When did you first notice it?',short:'When you first noticed it',sum:'First noticed',type:'date'},
+    trend:{label:'Since then, is it…',short:'Better, same or worse',sum:'Since then',type:'choice',optional:true,
+      options:{better:'Getting better',same:'About the same',worse:'Getting worse'}},
+    colourNow:{label:'What colour is the stoma now?',short:'The colour of the stoma now',sum:'Colour now',type:'choice',
+      options:{dark:'Dark red',purple:'Purple or dusky',black:'Black',pale:'Very pale',other:'Another colour'}},
+    bleedAmount:{label:'How much is it bleeding?',short:'How much it is bleeding',sum:'Bleeding',type:'choice',
+      options:{spots:'A few spots when cleaning',more:'More than spots, but it stops',heavy:'Heavy, or it does not stop'}},
+    describe:{label:'Describe it in your own words',short:'A description in your own words',sum:'Description',type:'text'},
+    outputType:{label:'What is coming out of the stoma?',short:'What is coming out of the stoma',sum:'Output',type:'choice',
+      options:{watery:'Watery, like water',loose:'Loose, like porridge',thick:'Thick, like toothpaste',formed:'Formed, soft stool',urine:'Urine (urostomy)',none:'Nothing'}},
+    outputAmount:{label:'Compared with usual, the amount is…',short:'The amount compared with usual',sum:'Amount',type:'choice',optional:true,
+      options:{more:'More than usual',same:'About the same',less:'Less than usual'}},
+    outputTimes:{label:'How many times a day is the bag emptied or changed?',short:'Times emptied or changed a day',sum:'Emptied or changed a day',type:'number',optional:true},
+    leaking:{label:'Has the bag leaked?',short:'Whether the bag has leaked',sum:'Leaks',type:'choice',options:{yes:'Yes',no:'No'}},
+    leakFreq:{label:'How often does it leak?',short:'How often it leaks',sum:'How often it leaks',type:'choice',
+      options:{every:'Every bag, each time',daily:'About once a day',weekly:'A few times a week',once:'It happened once'}},
+    wear:{label:'How long does a bag usually stay on?',short:'How long a bag stays on',sum:'A bag stays on',type:'choice',optional:true,
+      options:{hours:'Less than a day',day:'About a day',days:'2–3 days',long:'4 days or more'}},
+    system:{label:'Which kind of bag does the patient use?',short:'One-piece or two-piece bag',sum:'Bag',type:'choice',
+      options:{one:'One-piece',two:'Two-piece'}},
+    tried:{label:'What have you tried so far?',short:'What you have tried',sum:'Tried so far',type:'text',optional:true},
+    ask:{label:'What would you like from the Stoma Care Team?',short:'What you need from us',sum:'Asks for',type:'text',optional:true}
+  };
+  const FORM_ORDER=['problems','noticed','trend','colourNow','bleedAmount','describe','outputType','outputAmount','outputTimes','leaking','leakFreq','wear','system','tried','ask'];
+  const filled=v=>String(v==null?'':v).trim()!=='';
+  const dayKey=ms=>{const d=new Date(ms);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
+  /* Every ticked problem, most serious first. */
+  function problemsOf(d){
+    const a=(d&&d.answers)||{},list=String(a.problems||'').split(',').map(s=>s.trim());
+    if(!filled(a.problems)&&d&&d.category)list.push(d.category);
+    return PROBLEM_ORDER.filter(k=>list.includes(k));
+  }
+  const mainProblem=list=>PROBLEM_ORDER.find(k=>(list||[]).includes(k))||'';
+  /* What the nurse ticked → what the ticket stores: the main problem (or, with only
+     an urgent box ticked, the matching problem, so RED is never held up), answers
+     that no longer apply dropped, and the amber signs that follow from the answers
+     (proposed decision support, subject to governance). */
+  function prepareForm(input){
+    const src=(input&&input.answers)||{},a={},flags={},f=(input&&input.flags)||{};
+    Object.keys(src).forEach(k=>{if(filled(src[k]))a[k]=String(src[k]).trim();});
+    Object.keys(RED_FLAGS).concat(Object.keys(PLAIN_AMBER)).forEach(k=>{if(f[k])flags[k]=true;});
+    let probs=problemsOf({answers:a,category:input&&input.category});
+    if(!probs.length){const r=Object.keys(RED_FLAGS).find(k=>flags[k]);if(r)probs=[RED_TO_PROBLEM[r]];}
+    if(probs.length)a.problems=probs.join(',');else delete a.problems;
+    if(probs.includes('leakage'))a.leaking='yes';
+    if(a.leaking!=='yes')delete a.leakFreq;
+    if(!probs.includes('colour'))delete a.colourNow;
+    if(!probs.includes('bleeding'))delete a.bleedAmount;
+    if(a.leaking==='yes'&&a.leakFreq&&a.leakFreq!=='once')flags.repeatLeak=true;
+    if(probs.includes('skin'))flags.earlySkin=true;
+    return {category:mainProblem(probs),answers:a,flags};
+  }
+  /* What a version 2 referral still needs before it is submitted (never for RED). */
+  function formMissing(d,level,nowMs){
+    if(level==='red')return [];
+    const a=(d&&d.answers)||{},probs=problemsOf(d),out=[];
+    const ok=k=>{if(!filled(a[k]))return false;const v=String(a[k]).trim(),q=Q[k];
+      if(q.options)return Object.prototype.hasOwnProperty.call(q.options,v);
+      if(q.type==='date')return /^\d{4}-\d{2}-\d{2}$/.test(v);
+      return true;};
+    if(!probs.length)out.push(Q.problems.short);
+    if(!ok('noticed'))out.push(Q.noticed.short);
+    else if(nowMs&&String(a.noticed)>dayKey(nowMs))out.push(Q.noticed.short+' — the date cannot be in the future');
+    if(probs.includes('colour')&&!ok('colourNow'))out.push(Q.colourNow.short);
+    if(probs.includes('bleeding')&&!ok('bleedAmount'))out.push(Q.bleedAmount.short);
+    if(probs.includes('other')&&!ok('describe'))out.push(Q.describe.short);
+    if(!ok('outputType'))out.push(Q.outputType.short);
+    const leaking=a.leaking==='yes'||probs.includes('leakage');
+    if(!leaking&&!ok('leaking'))out.push(Q.leaking.short);
+    if(leaking&&!ok('leakFreq'))out.push(Q.leakFreq.short);
+    if(!ok('system'))out.push(Q.system.short);
+    return out;
+  }
+  /* The two photographs every version 2 referral sends. Until the bag type is
+     known the second one is just "the new bag on" ('fitted'). */
+  function formPhotoSlots(d){
+    const s=((d&&d.answers)||{}).system;
+    return ['nobag',s==='one'?'window':s==='two'?'flange':'fitted'];
+  }
+  const FITTED='New bag on, showing the cut hole (first say whether it is a one-piece or two-piece bag)';
+  function formMissingPhotos(d,photos,level){
+    if(level==='red')return [];
+    const have=new Set((photos||[]).map(p=>p.category));
+    return formPhotoSlots(d).filter(k=>k==='fitted'?!(have.has('window')||have.has('flange')):!have.has(k)).map(k=>k==='fitted'?FITTED:P[k]);
+  }
+  /* What a referral still needs before it can be submitted, by its form version. */
+  function referralGaps(ep,nowMs){
+    if(ep.form===2)return formMissing(ep,ep.level,nowMs).concat(formMissingPhotos(ep,ep.photos,ep.level).map(x=>'Photograph: '+x));
+    return missingFields(ep.category,ep.answers,ep.level).concat(missingPhotos(ep.category,ep.photos,ep.level).map(x=>'Photograph: '+x),
+      checklistProblems(ep.checklist,ep.level).map(x=>'Checklist: '+x));
+  }
+  /* "Complete referral" (Audit page): every required detail answered — and on the
+     version 2 form both photographs sent — judged as if the ticket were not RED. */
+  function formComplete(ep){
+    if(ep.form===2)return !formMissing(ep,'green').length&&!formMissingPhotos(ep,ep.photos,'green').length;
+    return missingFields(ep.category,ep.answers,'green').length===0;
+  }
+  const MONTHS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  /* An answer as words: option labels, dates as "18 Dec 2026", problems by their plain names. */
+  function answerText(k,v){
+    const s=String(v==null?'':v).trim(),q=Q[k];if(!s)return '';
+    if(k==='problems')return s.split(',').map(x=>(CATEGORIES[x.trim()]||{}).plain||x.trim()).join(', ');
+    if(q&&q.options)return q.options[s]||s;
+    if(q&&q.type==='date'){const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(s);return m?(+m[3])+' '+MONTHS[+m[2]-1]+' '+m[1]:s;}
+    return s;
+  }
+  /* The version 2 referral as [label, text] rows in form order; anything else that
+     was stored (for example from an older draft) follows, so nothing is hidden. */
+  function formSummary(ep){
+    const a=(ep&&ep.answers)||{},rows=[];
+    FORM_ORDER.forEach(k=>{const t=answerText(k,a[k]);if(t)rows.push([Q[k].sum,t]);});
+    Object.keys(a).filter(k=>!Q[k]&&filled(a[k])).forEach(k=>rows.push([F[k]||k,String(a[k]).trim()]));
+    return rows;
+  }
+  /* What a ticket is about, for lists and headings. */
+  function issueText(ep){
+    if(ep&&ep.form===2){const l=problemsOf(ep).map(k=>CATEGORIES[k].plain);if(l.length)return l.join(' · ');}
+    return ((CATEGORIES[ep&&ep.category]||{}).label)||'';
   }
 
   /* ── Response deadlines (PROPOSED — to be agreed with the service) ──── */
@@ -279,24 +439,27 @@
     const p=state.patients.find(x=>x.id===input.patientId);
     if(!canSeePatient(user,p))throw err('You do not have access to this patient.');
     if(!(ROLES[user.role]||{}).canAct)throw err('Read-only access.');
-    if(!CATEGORIES[input.category])throw err('Choose the clinical issue.');
-    const dup=openDuplicate(state,p.id,input.category);
+    // Version 2 (input.form === 2): the problems ticked decide the category.
+    const v2=input.form===2,f=v2?prepareForm(input):null,category=v2?f.category:input.category;
+    if(!CATEGORIES[category])throw err(v2?'Tick what you have noticed.':'Choose the clinical issue.');
+    const dup=openDuplicate(state,p.id,category);
     if(dup)throw Object.assign(err('An open ticket already exists for this problem: '+dup.ref+'. Continue that ticket instead.'),{duplicate:dup.ref});
-    const level=escalationLevel(input.flags);
-    const ep={id:uid('ep'),ref:nextEpisodeRef(state,nowMs),patientId:p.id,category:input.category,
+    const flags=v2?f.flags:{...(input.flags||{})},level=escalationLevel(flags);
+    const ep={id:uid('ep'),ref:nextEpisodeRef(state,nowMs),patientId:p.id,category,
       openedAt:nowMs,openedBy:user.id,openedByName:user.name,referringNurse:user.name,
       commcareOwner:isCommCare(user)?user.name:(input.commcareOwner||''),stomaOwner:isStoma(user)?user.name:'',
-      level,priority:LEVELS[level].priority,status:'draft',answers:{...(input.answers||{})},flags:{...(input.flags||{})},
-      checklist:{...(input.checklist||{})},photos:[],events:[],nextAction:'',nextOwner:'',reassessAt:null,
+      level,priority:LEVELS[level].priority,status:'draft',answers:v2?f.answers:{...(input.answers||{})},flags,
+      checklist:v2?{}:{...(input.checklist||{})},photos:[],events:[],nextAction:'',nextOwner:'',reassessAt:null,
       dueBy:null,outcome:'',resolvedAt:null};
-    ep.events.push({id:uid('ev'),type:'opened',at:nowMs,...stamp(user),channel:'shared',text:'Ticket opened — '+CATEGORIES[input.category].label+'.'});
+    if(v2)ep.form=2;
+    ep.events.push({id:uid('ev'),type:'opened',at:nowMs,...stamp(user),channel:'shared',text:'Ticket opened — '+issueText(ep)+'.'});
     state.episodes.push(ep);
-    audit(state,user,'episode.opened',ep.ref,input.category,nowMs);
+    audit(state,user,'episode.opened',ep.ref,category,nowMs);
     // RED: the urgent pathway is raised at once — never held up by the form.
     if(level==='red'){
       ep.events.push({id:uid('ev'),type:'urgent',at:nowMs,...stamp(user),channel:'shared',
         text:'RED flag: urgent medical escalation pathway started. Do not wait for this form, photographs or a reply.'});
-      setStatus(state,user,ep,'escalated',{reason:'RED flag at referral: '+redFlagText(input.flags),nextAction:'Urgent medical review; Stoma Care Team informed',
+      setStatus(state,user,ep,'escalated',{reason:'RED flag at referral: '+redFlagText(flags),nextAction:'Urgent medical review; Stoma Care Team informed',
         nextOwner:'Attending nurse / medical team'},nowMs,{skipRole:true});
     }
     return ep;
@@ -307,15 +470,27 @@
     if(ep.status!=='draft')throw err('Only a draft can be edited. Add to the ticket’s conversation instead.');
     const p=state.patients.find(x=>x.id===ep.patientId);
     if(!canSeePatient(user,p)||!(ROLES[user.role]||{}).canAct)throw err('You do not have access to this patient.');
-    if(input.category&&input.category!==ep.category){
-      if(!CATEGORIES[input.category])throw err('Choose the clinical issue.');
-      const dup=openDuplicate(state,ep.patientId,input.category,ep.id);
-      if(dup)throw Object.assign(err('An open ticket already exists for this problem: '+dup.ref+'.'),{duplicate:dup.ref});
-      ep.category=input.category;
+    if(input.form===2||ep.form===2){
+      // A draft edited on the version 2 form becomes a version 2 ticket (older answers are kept).
+      const f=prepareForm(input);
+      if(!CATEGORIES[f.category])throw err('Tick what you have noticed.');
+      if(f.category!==ep.category){
+        const dup=openDuplicate(state,ep.patientId,f.category,ep.id);
+        if(dup)throw Object.assign(err('An open ticket already exists for this problem: '+dup.ref+'.'),{duplicate:dup.ref});
+        ep.category=f.category;
+      }
+      ep.form=2;ep.answers=f.answers;ep.flags=f.flags;
+    }else{
+      if(input.category&&input.category!==ep.category){
+        if(!CATEGORIES[input.category])throw err('Choose the clinical issue.');
+        const dup=openDuplicate(state,ep.patientId,input.category,ep.id);
+        if(dup)throw Object.assign(err('An open ticket already exists for this problem: '+dup.ref+'.'),{duplicate:dup.ref});
+        ep.category=input.category;
+      }
+      if(input.answers)ep.answers={...input.answers};
+      if(input.flags)ep.flags={...input.flags};
+      if(input.checklist)ep.checklist={...input.checklist};
     }
-    if(input.answers)ep.answers={...input.answers};
-    if(input.flags)ep.flags={...input.flags};
-    if(input.checklist)ep.checklist={...input.checklist};
     ep.level=escalationLevel(ep.flags);ep.priority=LEVELS[ep.level].priority;
     audit(state,user,'episode.draft_updated',ep.ref,'',nowMs);
     if(ep.level==='red'){
@@ -338,8 +513,7 @@
     if(to!=='resolved'){need(i.nextAction,'State the next required action.');need(i.nextOwner,'Name who is responsible for the next action.');}
     if((to==='advice_issued'||to==='monitoring')&&!i.reassessAt)throw err('Set the expected reassessment date and time.');
     if(to==='submitted'&&ep.status==='draft'){
-      const probs=missingFields(ep.category,ep.answers,ep.level).concat(missingPhotos(ep.category,ep.photos,ep.level).map(x=>'Photograph: '+x),
-        checklistProblems(ep.checklist,ep.level).map(x=>'Checklist: '+x));
+      const probs=referralGaps(ep,nowMs);
       if(probs.length)throw Object.assign(err('The referral is incomplete:\n• '+probs.join('\n• ')),{missing:probs});
       ep.dueBy=addWorkingMinutes(nowMs,RESPONSE_MINUTES[ep.priority]||480);
     }
@@ -361,7 +535,12 @@
       if(oc<0||oc<lastIndex(ep.events,'implemented'))throw err('Confirm the clinical outcome after the intervention before resolving.');
       ep.resolvedAt=nowMs;ep.outcome=ep.events[oc].text;
     }
-    if(to==='reopened'){ep.resolvedAt=null;}
+    if(to==='reopened'){
+      // One open ticket per patient per problem: a newer open ticket is continued instead.
+      const dup=openDuplicate(state,ep.patientId,ep.category,ep.id);
+      if(dup)throw Object.assign(err('An open ticket already exists for this problem: '+dup.ref+'. Continue that ticket instead.'),{duplicate:dup.ref});
+      ep.resolvedAt=null;
+    }
     const from=ep.status;ep.status=to;
     ep.nextAction=to==='resolved'?'':i.nextAction;ep.nextOwner=to==='resolved'?'':i.nextOwner;
     ep.reassessAt=i.reassessAt||null;
@@ -586,7 +765,7 @@
     return (state.episodes||[]).map(e=>episodeView(user,e,state)).filter(Boolean).filter(e=>{
       const p=state.patients.find(x=>x.id===e.patientId)||{};
       if(q.status&&e.status!==q.status)return false;
-      if(q.category&&e.category!==q.category)return false;
+      if(q.category&&e.category!==q.category&&!(e.form===2&&problemsOf(e).includes(q.category)))return false;
       if(q.priority&&e.priority!==q.priority)return false;
       if(q.nurse&&![e.commcareOwner,e.stomaOwner,e.referringNurse].some(n=>String(n||'').toLowerCase().includes(String(q.nurse).toLowerCase())))return false;
       if(q.text){const t=String(q.text).toLowerCase().trim(),name=((p.firstName||'')+' '+(p.surname||'')).toLowerCase();
@@ -610,7 +789,7 @@
       const nurses=new Set(ep.events.filter(e=>e.channel==='shared').map(e=>e.by));
       return {ref:ep.ref,referralToAdvice:mins(submitted,advice),adviceToAck:mins(advice,ack),adviceToImpl:mins(advice,impl),
         photoToReferral:mins(firstPhoto,submitted),toResolution:mins(submitted,ep.resolvedAt),nurses:nurses.size,
-        reopened:ep.events.some(e=>e.type==='status'&&e.to==='reopened'),complete:missingFields(ep.category,ep.answers,'green').length===0};
+        reopened:ep.events.some(e=>e.type==='status'&&e.to==='reopened'),complete:formComplete(ep)};
     });
     return {episodes:rows.length,
       medianReferralToAdviceMin:med(rows.map(r=>r.referralToAdvice)),
@@ -627,5 +806,7 @@
     isStoma,isCommCare,isAuditor,mayTransition,allowedTransitions,escalationLevel,checklistProblems,missingFields,missingPhotos,
     addWorkingMinutes,nextEpisodeRef,canSeePatient,patientView,episodeView,eventVisible,searchById,referToCommCare,acknowledgeReferral,
     openDuplicate,createEpisode,updateDraft,setStatus,addEvent,addPhoto,photosOutdated,issueCarePlan,currentPlan,acknowledgeCarePlan,compareCarePlans,
-    recordIndependence,independenceScore,notifications,dashboard,attention,allocate,TURN,filterEpisodes,measures,audit};
+    recordIndependence,independenceScore,notifications,dashboard,attention,allocate,TURN,filterEpisodes,measures,audit,
+    FORM_PROBLEMS,PROBLEM_ORDER,PLAIN_RED,PLAIN_AMBER,FORM_QUESTIONS:Q,FORM_ORDER,problemsOf,mainProblem,prepareForm,formMissing,
+    formPhotoSlots,formMissingPhotos,referralGaps,formComplete,answerText,formSummary,issueText};
 });

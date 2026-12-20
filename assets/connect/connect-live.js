@@ -163,7 +163,7 @@
       stoma_careplan:[].concat(...state.patients.map(p=>(p.carePlans||[]).map(v=>({stoma_patientid:p.id,stoma_version:v.version,stoma_summary:v.summary,
         stoma_sections:JSON.stringify(v.sections),stoma_issuedby:v.byName,stoma_issuedon:iso(v.at),stoma_acknowledgements:JSON.stringify(v.acks||[])})))),
       stoma_communicationepisode:state.episodes.map(e=>({stoma_communicationepisodeid:e.id,stoma_reference:e.ref,stoma_patientid:e.patientId,
-        stoma_category:e.category,stoma_status:e.status,stoma_level:e.level,stoma_priority:e.priority,stoma_openedon:iso(e.openedAt),
+        stoma_category:e.category,stoma_form:e.form||1,stoma_status:e.status,stoma_level:e.level,stoma_priority:e.priority,stoma_openedon:iso(e.openedAt),
         stoma_resolvedon:iso(e.resolvedAt),stoma_nextaction:e.nextAction||null,stoma_nextowner:e.nextOwner||null,stoma_reassesson:iso(e.reassessAt),
         stoma_answers:JSON.stringify(e.answers||{}),stoma_checklist:JSON.stringify(e.checklist||{}),stoma_flags:JSON.stringify(e.flags||{}),
         stoma_stomanurse:e.stomaOwner||null,stoma_commcarenurse:e.commcareOwner||null,stoma_dueon:iso(e.dueBy)})),

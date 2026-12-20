@@ -22,7 +22,7 @@ that file differ, the file is right and this document must be corrected.
 - Dataverse security roles can limit each CommCare service to its own referred
   patients and keep internal Stoma Care entries out of reach. The current
   Supabase project cannot guarantee this: the Stoma Roster `patients` table is
-  readable by every signed-in account and by the anon key (see §9).
+  readable by every signed-in account and by the anon key (see §11).
 - Dataverse was already the planned home for Connect (Phase 3 spec: *Stoma
   Roster Sync* solution, `stoma_` prefix, Supabase UUIDs kept;
   `docs/connect/dataverse-mapping.md`).
@@ -73,58 +73,104 @@ and colour is used only for the level (red, amber, green) and status.
 
 ## 4. The one-page referral form
 
-One scrolling screen with numbered sections. This is the same order as
-**＋ New referral** in Connect.
+Written for community nurses who rarely see a stoma: plain words, a few short
+questions and two guided photographs. It is one scrolling screen, in the same
+order as **＋ New referral** in Connect. The rules are the plain-words form
+(version 2) in `connect-core.js`: `FORM_PROBLEMS`, `FORM_QUESTIONS`,
+`prepareForm`, `formMissing`, `formPhotoSlots` and `referralGaps`. A ticket made
+with it stores `form = 2`. Tickets saved before 20 December 2026 keep the
+earlier rules (15 categories, details per category and a nine-item checklist).
 
-1. **Patient and problem.**
-   - Patient: only patients referred to the nurse's service.
-   - Clinical issue: one of the 15 categories in `CATEGORIES`, such as Appliance
-     leakage, Peristomal skin deterioration, Stoma colour changes, Stoma
-     bleeding or Patient education.
-2. **Safety check.**
-   - **Red flags** (any one makes the level RED). Choosing one shows
-     straight away: *start the local urgent medical escalation now*. Saving then
-     opens the ticket as **Escalated**, priority urgent, with no other field
-     required:
-     - suspected ischaemia or necrosis;
-     - significant bleeding;
-     - suspected obstruction;
-     - severe dehydration;
-     - acute concerning prolapse;
-     - significant clinical deterioration.
-   - **Amber**: repeated leakage, early peristomal skin deterioration,
-     difficulty keeping a seal, uncertainty about care instructions,
-     inconsistent nursing interventions, needs additional clinical supervision.
-   - The proposed level is shown as decision support, subject to governance.
-3. **Details.** Only the fields the chosen issue needs (`CATEGORIES[x].fields`,
-   labels in `FIELDS`). For example, Appliance leakage asks for the appliance,
-   product code, one- or two-piece system, flat or convex flange, aperture,
-   change and leak frequency, accessories, skin, output and measurements, plus
-   the six common fields:
-   - when the problem was identified;
-   - the latest assessment;
-   - whether it is improving, stable or deteriorating;
-   - what was tried, and how that turned out;
-   - what is being asked of the specialist.
-4. **Photographs.** The views the issue needs (`CATEGORIES[x].photos`: stoma
-   without the appliance, surrounding skin, cut aperture, underside of the
-   removed flange, appliance in situ, abdominal contours). Each one records
-   what it shows, when it was taken and a description. A time in the future is
-   refused. Pictures go straight into Dataverse from the app's camera control,
-   never through the phone's gallery (§9).
-5. **Before referring.** The nine checklist items (`CHECKLIST`). Each is ticked,
-   or left unticked with the clinical reason it was not done.
-6. **Send.**
-   - The missing items are listed, folded.
+1. **Patient.** Only patients referred to the nurse's service. The bag on file
+   and any open ticket for the patient are shown.
+2. **Is it urgent?** Six boxes in plain words (`PLAIN_RED`):
+   - the stoma is black, or dark purple;
+   - heavy bleeding, or bleeding that does not stop;
+   - nothing is coming out, with tummy pain, swelling or vomiting;
+   - very watery output with dizziness, or passing very little urine;
+   - the stoma has suddenly become much longer, swollen or dark;
+   - the patient is unwell: fever, confusion, or getting worse quickly.
+
+   Any one makes the level RED. The form says at once to get urgent medical
+   help and not to wait for a reply. Saving opens the ticket as **Escalated**,
+   priority urgent, and nothing else is required. With only an urgent box
+   ticked, the ticket is filed under the matching problem (`RED_TO_PROBLEM`).
+3. **What have you noticed?** Tick all that apply. Each has a one-line hint:
+   Leaking, Sore skin, Colour change, Bulge or swelling, Size or shape change,
+   Bleeding, Output change, Something else. Then:
+   - Colour change asks what colour the stoma is now. Purple or dusky, or
+     black, ticks the first urgent box for the nurse.
+   - Bleeding asks how much. Heavy ticks the urgent bleeding box.
+   - The prototype lets the nurse untick a box ticked this way. Whether the
+     Power App allows that is for clinical governance to decide.
+   - Something else needs a description in the nurse's own words.
+   - When was it first noticed (a date, not in the future), and since then is
+     it getting better, about the same or worse (optional).
+4. **Output and leaks.**
+   - What is coming out: watery, loose, thick, formed, urine or nothing, each
+     with a plain comparison ("like porridge").
+   - The amount compared with usual, and how many times a day the bag is
+     emptied or changed (both optional).
+   - Has the bag leaked? (Not asked when Leaking is ticked.) If yes, how often:
+     every bag, about once a day, a few times a week, or once.
+   - How long a bag usually stays on (optional).
+5. **Which kind of bag?** One-piece or two-piece, each with a small drawing.
+   It decides the second photograph.
+6. **Photographs.** Two every time, each with a faint outline to copy:
+   1. the stoma with the bag off;
+   2. the newly fitted appliance showing the cut hole. For a one-piece bag,
+      through the inspection window. For a two-piece, the flange on its own,
+      before the bag is clipped on. Until the bag type is chosen, this slot
+      asks for it first.
+
+   More photographs are optional: the skin close up, the tummy from the side
+   (bulge), the back of the removed bag or flange, or anything else.
+   Each photograph records what it shows and when it was taken. A time in the
+   future is refused. Pictures go straight into Dataverse from the app's
+   camera, never through the phone's gallery (§11).
+
+   The outlines and tips are in `assets/connect/connect-guides.js` (SVG,
+   320 × 240). In the Power App, show the outline beside the camera button, or
+   over the live view as an image placed on top of the Camera control. Test
+   both on the nurses' phones and keep the one that gives sharp pictures.
+7. **Anything else?** (optional)
+   - What has been tried so far.
+   - What the nurse wants from the Stoma Care Team.
+   - Four plain boxes (`PLAIN_AMBER`): it is hard to get the bag to stick; I am
+     not sure what the care plan says to do; nurses are doing it in different
+     ways; I need someone to show me.
+8. **Send.**
+   - What is still missing is listed in plain words, folded.
    - **Save draft** is open to any CommCare nurse.
-   - **Save and submit** is for the charge nurse only. Submitting needs every
-     field, photograph and checklist item for that issue. RED is never held
-     back.
+   - **Save and submit** is for the charge nurse only. RED is never held back.
+   - The proposed level is shown as decision support, subject to governance.
+
+**Needed before submitting** (`formMissing` and `formMissingPhotos`):
+
+- at least one problem ticked;
+- when it was first noticed;
+- the colour now (Colour change), how much bleeding (Bleeding), a
+  description (Something else);
+- what is coming out of the stoma;
+- whether the bag has leaked, and how often if it has;
+- one-piece or two-piece;
+- both photographs.
+
+**Worked out, not asked** (`prepareForm`):
+
+- Amber: repeated leakage when the bag leaks more than once, and early skin
+  deterioration when Sore skin is ticked. Any `PLAIN_AMBER` box is also amber.
+- Answers that no longer apply are dropped on save, such as how often it
+  leaks once the answer is "No".
+- The ticket is filed under its most serious problem (`PROBLEM_ORDER`: colour,
+  bleeding, bulge, shape, output, skin, leakage, other). Every ticked problem
+  is kept in the answers.
 
 Rules the form must keep:
 
 - **One open ticket per patient per problem.** A second one is refused with a
-  link to the open ticket.
+  link to the open ticket. A closed ticket cannot be reopened while another
+  open ticket covers the same problem.
 - The **COM-YYYY-NNNNNN** reference comes from the server.
 - Response time starts at submission: urgent 60, soon 240 and routine 480
   working minutes, counting service hours only (Mon–Sat 07:30–15:30). These are
@@ -163,8 +209,9 @@ and choice values use the engine's keys (`draft`, `submitted` and so on).
 
 Add:
 
-- `stoma_episodephoto`: an image or file column, plus what it shows, when it
-  was taken, by whom, the ticket and the channel.
+- `stoma_episodephoto`: an image or file column, plus what it shows (the
+  `PHOTO_TYPES` keys, including `nobag`, `window` and `flange`), when it was
+  taken, by whom, the ticket and the channel.
 - **Internal entries in their own tables**: `stoma_internalnote` and
   `stoma_internalphoto`. CommCare roles get **no privilege at all** on them.
   Do not hide internal rows with a filter in the app: a filter can be bypassed
@@ -172,8 +219,9 @@ Add:
   read cannot leak.
 - On `stoma_communicationepisode`: `stoma_stomanurse` and
   `stoma_commcarenurse`, so the Power App can show who has the ticket;
-  `stoma_flags` for the safety check; and `stoma_dueon` for the response
-  deadline. These are already in the Connect export.
+  `stoma_flags` for the safety check; `stoma_dueon` for the response
+  deadline; and `stoma_form` (1 or 2), which says which referral rules apply.
+  These are already in the Connect export.
 
 ## 7. Security roles
 
@@ -201,6 +249,8 @@ it:
 - RED escalates at once;
 - one open ticket per patient and problem;
 - photographs cannot be dated in the future;
+- a referral is submitted only with what §4 lists as needed (never holding
+  back RED);
 - only the charge nurse submits;
 - a version number on each ticket. A save made from an out-of-date copy is
   refused and the app reloads the ticket. This is the same rule as
@@ -268,7 +318,8 @@ two before the build starts.
    waits for Jason's approval. No outside system connects to Supabase until
    this is resolved.
 6. **Clinical governance:** the red/amber/green decision support, the response
-   times and service hours, and the use of photographs.
+   times and service hours, the use of photographs, and whether a nurse may
+   untick an urgent box that the form ticked from their answers (§4).
 
 ## 12. Until the Power App is live
 
@@ -282,7 +333,7 @@ Care nurse, and the nurse acts with exactly that service's permissions.
    environment with fictional records only.
 2. Server-side rules (§8), passing the Connect unit tests.
 3. The one-page referral and ticket screens, for one service. Test them against
-   the 14 clinical scenarios in `docs/connect/phase2-testing.md`.
+   the 15 clinical scenarios in `docs/connect/phase2-testing.md`.
 4. Notifications.
 5. Sync, or the full move, as decided in §10.
 6. Pilot with one CommCare service, then extend service by service.

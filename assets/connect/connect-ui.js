@@ -9,7 +9,8 @@
    📞 Record for CommCare.
    Layout (Dec 2026): Today = one card per ticket that needs you (reasons as small
    tags, not one row per reason); Tickets = search + Needs review / Pending / Closed;
-   a ticket = next step, conversation and a side panel; New referral = one page. */
+   a ticket = next step, conversation and a side panel; New referral = one page in
+   plain words with two guided photographs (form version 2, 20 Dec 2026). */
 (()=>{
   'use strict';
   const C=window.ConnectCore,D=window.ConnectData,RV=window.RosterVersion;
@@ -54,7 +55,7 @@
     else gate('You are signed out','Sign in to the Stoma Care Clinic to continue.','Go to the Stoma Roster sign-in');
   }
   async function boot(){
-    if(!window.supabase||!C||!D||!RV)return lock('unavailable');
+    if(!window.supabase||!C||!D||!RV||!window.ConnectGuides)return lock('unavailable');
     SB=supabase.createClient(CONFIG.url,CONFIG.key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});
     let u;
     try{
@@ -244,10 +245,10 @@
   const fold=(title,items,open)=>'<details class="cx-fold"'+(open?' open':'')+'><summary>'+esc(title)+' '+count(items.length)+'</summary><ul class="cx-list">'+items.join('')+'</ul></details>';
   /* One card per ticket: who and what, its status, the next step and why it is here. */
   function itemHTML(x){
-    const e=x.ep,p=patient(e.patientId),cat=C.CATEGORIES[e.category],tags=x.tags.slice(0,3),more=x.tags.length-tags.length;
+    const e=x.ep,p=patient(e.patientId),tags=x.tags.slice(0,3),more=x.tags.length-tags.length;
     return '<li><button type="button" class="cx-ticket cx-lvl-'+e.level+'" data-ep="'+esc(e.id)+'">'+
       '<span class="cx-t-main"><b class="cx-ref">'+esc(e.ref)+'</b> '+pname(p)+'</span><span class="cx-t-status">'+chip(e.status)+'</span>'+
-      '<span class="cx-t-sub">'+esc(cat.label)+(e.nextAction?' · Next: '+esc(e.nextAction):'')+'</span>'+
+      '<span class="cx-t-sub">'+esc(C.issueText(e))+(e.nextAction?' · Next: '+esc(e.nextAction):'')+'</span>'+
       (tags.length?'<span class="cx-tags">'+tags.map(t=>'<span class="cx-tag cx-tag-'+esc(t.tone)+'" title="'+esc(t.text)+'">'+esc(t.label)+'</span>').join('')+(more?'<span class="cx-tag">+'+more+'</span>':'')+'</span>':'')+
       '</button></li>';
   }
@@ -264,7 +265,7 @@
     const p=patient(e.patientId);
     return '<li><button type="button" class="cx-ticket cx-ep cx-lvl-'+e.level+'" data-ep="'+esc(e.id)+'">'+
       '<span class="cx-t-main"><b class="cx-ref">'+esc(e.ref)+'</b> '+pname(p)+'</span><span class="cx-t-status">'+chip(e.status)+'</span>'+
-      '<span class="cx-t-sub">'+esc(C.CATEGORIES[e.category].label)+' · '+(e.status==='resolved'?'Closed '+fmtShort(e.resolvedAt):e.nextAction?'Next: '+esc(e.nextAction)+(e.nextOwner?' — '+esc(e.nextOwner):''):'Opened '+fmtShort(e.openedAt))+'</span>'+
+      '<span class="cx-t-sub">'+esc(C.issueText(e))+' · '+(e.status==='resolved'?'Closed '+fmtShort(e.resolvedAt):e.nextAction?'Next: '+esc(e.nextAction)+(e.nextOwner?' — '+esc(e.nextOwner):''):'Opened '+fmtShort(e.openedAt))+'</span>'+
       '<span class="cx-t-when">Updated '+fmtShort(lastActivity(e))+'</span></button></li>';
   }
   const GROUPS=[['all','All'],['review','Needs review'],['pending','Pending'],['closed','Closed']];
@@ -291,14 +292,14 @@
   function episodeView(id){
     const raw=S.episodes.find(e=>e.id===id),ep=raw&&C.episodeView(me,raw,S);
     if(!ep)return '<p>This ticket is not available to you.</p><button class="cx-btn" data-go2="eps">Back</button>';
-    const p=patient(ep.patientId),cat=C.CATEGORIES[ep.category],t=C.allowedTransitions(me,raw),nowMs=now();
+    const p=patient(ep.patientId),t=C.allowedTransitions(me,raw),nowMs=now();
     const ins=ep.events.map((e,i)=>[e,i]).filter(([e])=>e.type==='instruction').pop();
     const ackDone=ins&&ep.events.some((e,k)=>k>ins[1]&&e.type==='acknowledged');
     const act=canAct()&&C.canSeePatient(me,p);
     const canTake=act&&C.isStoma(me)&&ep.status!=='draft'&&ep.status!=='resolved'&&ep.stomaOwner!==me.name;
     let h='<p class="cx-crumb"><button type="button" class="cx-link" data-go2="eps">← Tickets</button></p>'+
       '<h1>'+esc(ep.ref)+' '+chip(ep.status)+' '+lvl(ep.level)+'</h1>'+
-      '<p class="cx-sub"><button type="button" class="cx-link" data-pt="'+esc(p.id)+'">'+pname(p)+'</button> · '+esc(cat.label)+profileLink(p.id)+'</p>';
+      '<p class="cx-sub"><button type="button" class="cx-link" data-pt="'+esc(p.id)+'">'+pname(p)+'</button> · '+esc(C.issueText(ep))+profileLink(p.id)+'</p>';
     if(ep.level==='red'&&ep.status!=='resolved')h+='<div class="cx-alert cx-alert-red" role="alert"><strong>RED — urgent pathway.</strong> Follow the local urgent medical escalation now; do not wait for this platform, photographs or a reply. <em>Decision support proposed for governance approval.</em></div>';
     if(C.photosOutdated(ep,nowMs))h+='<div class="cx-alert">Photographs are older than '+C.PHOTO_STALE_HOURS+' h — upload an updated assessment.</div>';
     // Next step: what happens now, by when, and the moves this account may make.
@@ -309,13 +310,19 @@
         ep.status==='draft'?'<b>Draft:</b> complete the referral; the charge nurse submits it.':'<b>Next:</b> specialist review')+'</p>'+
       (when?'<p class="cx-next-when">'+when+'</p>':'')+
       (act&&C.isCommCare(me)&&ins&&!ackDone?'<div class="cx-alert cx-alert-yellow">New specialist instructions are waiting. <button type="button" class="cx-btn cx-btn-primary" data-act="ack">Acknowledge receipt</button></div>':'')+
+      (raw.status==='draft'?draftGaps(raw,nowMs):'')+
       (raw.status==='draft'&&canAct()?'<p><button type="button" class="cx-btn" data-go2="refer" data-arg="'+esc(ep.id)+'">Edit the referral</button></p>':'')+
       (t.length||canTake?'<div class="cx-row cx-moves">'+(t.length?'<span class="cx-muted">Move to</span>'+t.map(s=>'<button type="button" class="cx-btn cx-btn-sm" data-status="'+s+'">'+chip(s)+'</button>').join(''):'')+
         (canTake?'<button type="button" class="cx-btn cx-btn-sm" data-act="take">'+(ep.stomaOwner?'Take over this ticket':'Take this ticket')+'</button>':'')+'</div>':'')+
       '</section>';
     h+='<div class="cx-cols"><div class="cx-col-main">'+conversation(ep,act,ins,ackDone)+'</div><aside class="cx-col-side" aria-label="Ticket details">'+
-      detailsCard(ep)+photosCard(ep,cat,nowMs)+referralCard(ep,raw)+'</aside></div>';
+      detailsCard(ep)+photosCard(ep,nowMs)+referralCard(ep,raw)+'</aside></div>';
     return h;
+  }
+  function draftGaps(raw,nowMs){
+    const g=C.referralGaps(raw,nowMs);
+    return g.length?'<details class="cx-missing" open><summary><b>'+g.length+' still missing</b> before it can be submitted</summary><ul>'+g.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul></details>':
+      '<p class="cx-ok">✓ Complete — ready for the charge nurse to submit.</p>';
   }
   function conversation(ep,act,ins,ackDone){
     let h='<section class="cx-card cx-convo" aria-labelledby="cx-convo-h"><h2 id="cx-convo-h">Conversation</h2><ol class="cx-timeline">'+
@@ -338,17 +345,30 @@
     fact('Opened',fmtShort(ep.openedAt)+' · '+esc(ep.openedByName))+fact('CommCare nurse',esc(ep.commcareOwner||'—'))+fact('Stoma Care nurse',esc(ep.stomaOwner||'Not allocated'))+
     fact('Priority',esc(cap(ep.priority)))+(ep.status==='submitted'&&ep.dueBy?fact('Response due',fmt(ep.dueBy)):'')+(ep.reassessAt?fact('Reassess by',fmt(ep.reassessAt)):'')+
     (ep.outcome?fact('Outcome',esc(ep.outcome)):'')+'</dl></section>';
-  function photosCard(ep,cat,nowMs){
-    const list=ep.photos.slice().sort((a,b)=>a.takenAt-b.takenAt),missing=ep.status!=='resolved'?C.missingPhotos(ep.category,ep.photos,ep.level):[];
+  /* Which photographs can be added to a ticket, most needed first. Version 2 tickets
+     offer the form's types; older tickets every type. */
+  function photoChoices(ep){
+    if(ep.form!==2)return Object.keys(C.PHOTO_TYPES);
+    const s=(ep.answers||{}).system,fitted=s==='one'?['window']:s==='two'?['flange']:['window','flange'];
+    return ['nobag'].concat(fitted,EXTRA_KINDS);
+  }
+  function photosCard(ep,nowMs){
+    const list=ep.photos.slice().sort((a,b)=>a.takenAt-b.takenAt),open=ep.status!=='resolved';
+    const missing=!open?[]:ep.form===2?C.formMissingPhotos(ep,ep.photos,ep.level):C.missingPhotos(ep.category,ep.photos,ep.level);
+    const choices=photoChoices(ep),haveSet=new Set(ep.photos.map(p=>p.category));
+    const first=ep.form===2?(choices.find(k=>(k==='nobag'||k==='window'||k==='flange')&&!haveSet.has(k)&&!(k!=='nobag'&&(haveSet.has('window')||haveSet.has('flange'))))||choices[0])
+      :(C.CATEGORIES[ep.category].photos[0]||'nobag');
     return '<section class="cx-card"><h2>Photographs '+count(list.length)+'</h2>'+
       (missing.length?'<p class="cx-muted">Still asked for: '+missing.map(esc).join(', ')+'.</p>':'')+
       (list.length?'<div class="cx-photos">'+list.map(ph=>
-        '<figure class="cx-photo'+(nowMs-ph.takenAt>C.PHOTO_STALE_HOURS*3600000&&ep.status!=='resolved'?' is-old':'')+'">'+(ph.src?'<img src="'+esc(ph.src)+'" alt="'+esc(C.PHOTO_TYPES[ph.category])+'">':'<div class="cx-nopic">Picture not kept</div>')+
+        '<figure class="cx-photo'+(nowMs-ph.takenAt>C.PHOTO_STALE_HOURS*3600000&&open?' is-old':'')+'">'+(ph.src?'<img src="'+esc(ph.src)+'" alt="'+esc(C.PHOTO_TYPES[ph.category])+'">':'<div class="cx-nopic">Picture not kept</div>')+
         '<figcaption><b>'+esc(C.PHOTO_TYPES[ph.category])+'</b><br>'+fmtShort(ph.takenAt)+' · '+esc(ph.byName)+(ph.channel==='internal'?' · <b>internal</b>':'')+(ph.description?'<br>'+esc(ph.description):'')+
         '<label class="cx-check"><input type="checkbox" data-compare="'+esc(ph.id)+'"> Compare</label></figcaption></figure>').join('')+'</div>'+
         (list.length>1?'<button type="button" class="cx-btn cx-btn-sm" data-act="compare">Compare the two ticked</button>':''):'<p class="cx-muted">No photographs yet.</p>')+
-      (canAct()?'<details class="cx-addphoto"><summary>＋ Add a photograph</summary><form data-form="photo" class="cx-form cx-form-1"><p class="cx-warn">Prototype: use test images only — never a real patient photograph.</p>'+
-        '<label>Picture<input type="file" name="file" accept="image/*"></label><label>Shows<select name="category">'+opt(C.PHOTO_TYPES,cat.photos[0]||'nobag')+'</select></label>'+
+      (canAct()?'<details class="cx-addphoto"'+(missing.length&&C.isCommCare(me)?' open':'')+'><summary>＋ Add a photograph</summary><form data-form="photo" class="cx-form cx-form-1"><p class="cx-warn">Prototype: use test images only — never a real patient photograph.</p>'+
+        '<label>Shows<select name="category">'+choices.map(k=>'<option value="'+k+'"'+(k===first?' selected':'')+'>'+esc(C.PHOTO_TYPES[k])+'</option>').join('')+'</select></label>'+
+        '<div class="cx-addmore"><div class="cx-guide cx-guide-mini" data-guide-mini>'+G.svg(first)+'</div><p class="cx-tip" data-tip-mini>'+esc(G.tip(first))+'</p></div>'+
+        '<label>Picture<input type="file" name="file" accept="image/*"></label>'+
         '<label>Taken<input type="datetime-local" name="takenAt" value="'+localInput(nowMs)+'" max="'+localInput(nowMs)+'"></label><label>Description<input name="description"></label>'+
         (C.isStoma(me)?'<label>Who can see it<select name="channel"><option value="shared">Shared with CommCare</option><option value="internal">Internal</option></select></label><label class="cx-check"><input type="checkbox" name="confirmShare"> I confirm a shared picture may go to CommCare</label>':'')+
         '<p class="cx-err" hidden></p><button class="cx-btn">Upload</button></form></details>':'')+'</section>';
@@ -358,8 +378,9 @@
     const flags=Object.keys(ep.flags||{}).filter(k=>ep.flags[k]).map(k=>C.RED_FLAGS[k]||C.AMBER_FLAGS[k]).filter(Boolean);
     const exc=Object.entries(ep.checklist||{}).filter(([,v])=>v&&typeof v==='object');
     const open=GROUP_OF(raw.status)==='review'||raw.status==='draft';
+    const rows=raw.form===2?C.formSummary(ep):ans.map(([k,v])=>[C.FIELDS[k]||k,String(v)]);
     return '<details class="cx-card cx-fold-card"'+(open?' open':'')+'><summary><h2>Referral</h2></summary>'+(flags.length?'<p><b>Flags:</b> '+flags.map(esc).join('; ')+'</p>':'')+
-      (ans.length?'<dl class="cx-facts cx-facts-1">'+ans.map(([k,v])=>fact(C.FIELDS[k]||k,esc(v))).join('')+'</dl>':'<p class="cx-muted">No details recorded.</p>')+
+      (rows.length?'<dl class="cx-facts cx-facts-1">'+rows.map(([k,v])=>fact(k,esc(v))).join('')+'</dl>':'<p class="cx-muted">No details recorded.</p>')+
       (exc.length?'<p><b>Checklist exceptions:</b></p><ul>'+exc.map(([k,v])=>'<li>'+esc(C.CHECKLIST[k])+' — '+esc(v.exception)+'</li>').join('')+'</ul>':'')+'</details>';
   }
   const EV_LABEL={opened:'Ticket opened',urgent:'Urgent pathway',status:'Status changed',message:'Message',instruction:'Specialist instructions',
@@ -443,81 +464,155 @@
   }
   const planHTML=cp=>'<dl class="cx-facts">'+Object.entries(cp.sections).map(([k,v])=>fact(cap(k),esc(v).replace(/\n/g,'<br>'))).join('')+'</dl>';
 
-  /* ── referral form: one page (the model for the CommCare Power App) ──── */
+  /* ── referral form: one page in plain words (the model for the CommCare Power App) ──
+     Version 2 (20 Dec 2026), for community nurses who rarely see a stoma: tick what
+     you see, a few short questions, and two photographs taken to match a faint
+     outline — the stoma with the bag off, and the new bag on showing the cut hole
+     (one-piece: through the inspection window; two-piece: the flange on its own). */
   let draft=null;
+  const G=window.ConnectGuides,Q=C.FORM_QUESTIONS;
+  const EXTRA_KINDS=['skin','abdomen','underside','extra'];
+  const todayInput=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
+  const clinical=m=>Object.assign(new Error(m),{clinical:true});
   function referView(arg){
     const editing=arg&&S.episodes.find(e=>e.id===arg&&e.status==='draft');
-    if(!draft||draft.for!==(arg||'new'))draft=editing?{for:arg,patientId:editing.patientId,category:editing.category,answers:{...editing.answers},flags:{...editing.flags},checklist:JSON.parse(JSON.stringify(editing.checklist||{})),photos:[]}:
-      {for:'new',patientId:view.pid||'',category:'',answers:{},flags:{},checklist:{},photos:[]};
-    const pts=S.patients.filter(p=>p.referral&&C.canSeePatient(me,p));
-    const cat=C.CATEGORIES[draft.category],level=C.escalationLevel(draft.flags),cc=C.isCommCare(me);
-    const missing=draft.category?C.missingFields(draft.category,draft.answers,level):[];
-    const have=editing?editing.photos.concat(draft.photos):draft.photos,missPh=draft.category?C.missingPhotos(draft.category,have,level):[];
-    const step=(n,t)=>'<h2><span class="cx-step" aria-hidden="true">'+n+'</span> '+t+'</h2>';
+    if(!draft||draft.for!==(arg||'new'))draft=editing
+      ?{for:arg,patientId:editing.patientId,answers:{...editing.answers,problems:editing.form===2?(editing.answers.problems||''):(C.FORM_PROBLEMS.includes(editing.category)?editing.category:'')},flags:{...editing.flags},photos:[]}
+      :{for:'new',patientId:view.pid||'',answers:{},flags:{},photos:[]};
+    const f=C.prepareForm(draft),a=draft.answers,level=C.escalationLevel(f.flags),cc=C.isCommCare(me);
+    const probs=C.problemsOf({answers:{problems:a.problems||''}}),leaking=f.answers.leaking==='yes';
+    const have=(editing?editing.photos:[]).concat(draft.photos);
+    const missing=C.formMissing({answers:f.answers},level,now()),missPh=C.formMissingPhotos({answers:f.answers},have,level);
+    const pts=S.patients.filter(p=>p.referral&&C.canSeePatient(me,p)),pt=patient(draft.patientId);
+    const step=(n,t,sub)=>'<h2><span class="cx-step" aria-hidden="true">'+n+'</span> <span>'+t+'</span></h2>'+(sub?'<p class="cx-muted cx-step-sub">'+sub+'</p>':'');
+    const opt2=k=>Q[k].optional?' <span class="cx-opt">optional</span>':'';
+    const radios=(k,note)=>'<fieldset class="cx-q"><legend>'+esc(Q[k].label)+opt2(k)+'</legend><div class="cx-choices">'+
+      Object.entries(Q[k].options).map(([v,l])=>'<label class="cx-choice"><input type="radio" name="ans-'+k+'" value="'+esc(v)+'"'+(a[k]===v?' checked':'')+'><span>'+esc(l)+'</span></label>').join('')+
+      '</div>'+(note||'')+'</fieldset>';
+    const note=(t,red)=>'<p class="cx-note'+(red?' cx-note-red':'')+'">'+t+'</p>';
     let h='<div class="cx-head"><h1>'+(editing?'Edit referral '+esc(editing.ref):'New referral')+'</h1>'+
-      (cc?'<p class="cx-muted">One page — the same form CommCare nurses will fill in the Power App.</p>':'')+'</div>'+
-      '<form data-form="refer" class="cx-refer">'+
-      '<section class="cx-card">'+step(1,'Patient and problem')+'<div class="cx-form">'+
-        '<label>Patient<select name="patientId"'+(editing?' disabled':'')+'><option value="">Choose…</option>'+pts.map(p=>'<option value="'+esc(p.id)+'"'+(p.id===draft.patientId?' selected':'')+'>'+esc(p.firstName+' '+p.surname+' · '+p.idCard)+'</option>').join('')+'</select></label>'+
-        '<label>Clinical issue<select name="category">'+opt(C.CATEGORIES,draft.category,'Choose…')+'</select></label></div></section>'+
-      '<section class="cx-card cx-safety">'+step(2,'Safety check')+
-        '<fieldset class="cx-flags cx-flags-red"><legend>Red flags — urgent</legend>'+Object.entries(C.RED_FLAGS).map(([k,l])=>'<label class="cx-check"><input type="checkbox" name="flag-'+k+'"'+(draft.flags[k]?' checked':'')+'> '+esc(l)+'</label>').join('')+'</fieldset>'+
-        (level==='red'?'<div class="cx-alert cx-alert-red" role="alert"><strong>Urgent:</strong> start the local urgent medical escalation now. Saving raises the ticket as Escalated straight away — no other field is required.</div>':'')+
-        '<fieldset class="cx-flags"><legend>Amber</legend>'+Object.entries(C.AMBER_FLAGS).map(([k,l])=>'<label class="cx-check"><input type="checkbox" name="flag-'+k+'"'+(draft.flags[k]?' checked':'')+'> '+esc(l)+'</label>').join('')+'</fieldset>'+
-        '<p>Proposed level: '+lvl(level)+' '+esc(C.LEVELS[level].label)+' <span class="cx-muted">(decision support — subject to governance approval)</span></p></section>';
-    if(cat){
-      h+='<section class="cx-card">'+step(3,esc(cat.label)+' — details')+'<div class="cx-grid">'+cat.fields.map(k=>
-          '<label>'+esc(C.FIELDS[k])+(/ask|tried|triedOutcome|observations|symptoms|skin|appearance/.test(k)?'<textarea name="ans-'+k+'" rows="2">'+esc(draft.answers[k]||'')+'</textarea>':'<input name="ans-'+k+'" value="'+esc(draft.answers[k]||'')+'">')+'</label>').join('')+'</div></section>';
-      h+='<section class="cx-card">'+step(4,'Photographs')+
-        (cat.photos.length?'<p class="cx-muted">Needed before submitting: '+cat.photos.map(k=>esc(C.PHOTO_TYPES[k])).join(', ')+'.</p>':'<p class="cx-muted">None needed for this problem.</p>')+
-        (draft.photos.length?'<ul class="cx-attached">'+draft.photos.map((ph,i)=>'<li><img src="'+esc(ph.src)+'" alt=""><span><b>'+esc(C.PHOTO_TYPES[ph.category])+'</b><br>'+fmtShort(ph.takenAt)+(ph.description?' · '+esc(ph.description):'')+'</span>'+
-          '<button type="button" class="cx-link" data-act="detach-photo" data-i="'+i+'">Remove</button></li>').join('')+'</ul>':'')+
-        (cc?'<div class="cx-form cx-attach"><p class="cx-warn cx-wide">Prototype: use test images only — never a real patient photograph.</p>'+
-          '<label>Picture<input type="file" name="ph-file" accept="image/*"></label><label>Shows<select name="ph-category">'+opt(C.PHOTO_TYPES,missPh.length?Object.keys(C.PHOTO_TYPES).find(k=>C.PHOTO_TYPES[k]===missPh[0]):cat.photos[0]||'nobag')+'</select></label>'+
-          '<label>Taken<input type="datetime-local" name="ph-takenAt" value="'+localInput(now())+'" max="'+localInput(now())+'"></label><label>Description<input name="ph-description"></label>'+
-          '<p class="cx-attach-err" role="alert" hidden></p><div><button type="button" class="cx-btn" data-act="attach-photo">Attach photograph</button></div></div>':
-          '<p class="cx-muted">Add photographs on the ticket after saving.</p>')+'</section>';
-      h+='<section class="cx-card">'+step(5,'Before referring')+'<div class="cx-checklist">'+Object.entries(C.CHECKLIST).map(([k,l])=>{const v=draft.checklist[k];
-          return '<div class="cx-checkrow"><label class="cx-check"><input type="checkbox" name="chk-'+k+'"'+(v===true?' checked':'')+'> '+esc(l)+'</label><input name="exc-'+k+'" placeholder="If not done: the clinical reason" value="'+esc(v&&v.exception||'')+'" aria-label="Reason if not done: '+esc(l)+'"></div>';}).join('')+'</div></section>';
+      '<p class="cx-muted">'+(cc?'One page in plain words — the same form CommCare nurses will fill in the Power App.':'One page in plain words — the form CommCare nurses fill in.')+'</p></div>'+
+      '<form data-form="refer" class="cx-refer" novalidate>';
+    // 1. Patient
+    h+='<section class="cx-card">'+step(1,'Patient')+'<div class="cx-form cx-form-1"><label>Patient<select name="patientId"'+(editing?' disabled':'')+'><option value="">Choose…</option>'+
+      pts.map(p=>'<option value="'+esc(p.id)+'"'+(p.id===draft.patientId?' selected':'')+'>'+esc(p.firstName+' '+p.surname+' · '+p.idCard)+'</option>').join('')+'</select></label></div>';
+    if(pt){
+      const open=visibleEps({}).filter(e=>e.patientId===pt.id&&e.status!=='resolved'&&e.id!==draft.for);
+      h+='<p class="cx-muted cx-small">'+((pt.stomas||[]).map(s=>esc(s.type)).join(', ')||'Stoma')+((pt.appliances||[]).length?' · Bag on file: '+pt.appliances.map(x=>esc(x.name)+' <span class="cx-id">'+esc(x.code)+'</span>').join(', '):'')+'</p>'+
+        (open.length?'<div class="cx-note">Open ticket'+(open.length===1?'':'s')+' for this patient: '+open.map(e=>'<button type="button" class="cx-link" data-ep="'+esc(e.id)+'">'+esc(e.ref)+' — '+esc(C.issueText(e))+'</button>').join(', ')+
+          '. If it is the same problem, add to that ticket instead.</div>':'');
     }
-    const left=missing.length+(level==='red'?0:missPh.length);
+    h+='</section>';
+    // 2. Urgent signs first: never held up by the rest of the form.
+    h+='<section class="cx-card cx-urgent">'+step(2,'Is it urgent?','Tick any that apply. If you tick one, get urgent medical help now — do not wait for a reply here.')+
+      '<div class="cx-checks">'+Object.entries(C.PLAIN_RED).map(([k,l])=>'<label class="cx-check"><input type="checkbox" name="flag-'+k+'"'+(draft.flags[k]?' checked':'')+'> '+esc(l)+'</label>').join('')+'</div>'+
+      (level==='red'?'<div class="cx-alert cx-alert-red" role="alert"><strong>Urgent:</strong> start the local urgent medical escalation now. Saving raises the ticket as Escalated straight away — nothing else on this form is required.</div>':'')+'</section>';
+    // 3. What the nurse sees, in plain words.
+    const colourUrgent=/^(purple|black)$/.test(a.colourNow||''),bleedUrgent=a.bleedAmount==='heavy';
+    h+='<section class="cx-card">'+step(3,'What have you noticed?','Tick all that apply.')+
+      '<fieldset class="cx-q cx-q-bare"><legend class="cx-sr">What have you noticed?</legend><div class="cx-probs">'+C.FORM_PROBLEMS.map(k=>{const c=C.CATEGORIES[k];
+        return '<label class="cx-prob"><input type="checkbox" name="prob-'+k+'"'+(probs.includes(k)?' checked':'')+'><span><b>'+esc(c.plain)+'</b><small>'+esc(c.hint)+'</small></span></label>';}).join('')+'</div></fieldset>'+
+      (probs.includes('colour')?radios('colourNow',colourUrgent?note('A purple or black stoma is an urgent sign'+(draft.flags.ischaemia?' — the urgent box above is ticked.':' — see “Is it urgent?” above.'),true):''):'')+
+      (probs.includes('bleeding')?radios('bleedAmount',bleedUrgent?note('Heavy bleeding is an urgent sign'+(draft.flags.bleeding?' — the urgent box above is ticked.':' — see “Is it urgent?” above.'),true):''):'')+
+      '<label class="cx-q cx-q-text"><span>'+(probs.includes('other')?esc(Q.describe.label):'Anything else you noticed? <span class="cx-opt">optional</span>')+'</span><textarea name="ans-describe" rows="2">'+esc(a.describe||'')+'</textarea></label>'+
+      '<label class="cx-q cx-q-text cx-q-short"><span>'+esc(Q.noticed.label)+'</span><input type="date" name="ans-noticed" value="'+esc(a.noticed||'')+'" max="'+todayInput()+'"></label>'+
+      radios('trend')+'</section>';
+    // 4. Output and leaks
+    h+='<section class="cx-card">'+step(4,'Output and leaks')+
+      radios('outputType',a.outputType==='none'?note('If there is also tummy pain, swelling or vomiting, tick the urgent box above.'):a.outputType==='watery'?note('If the patient is also dizzy or passing very little urine, tick the urgent box above.'):'')+
+      radios('outputAmount')+
+      '<label class="cx-q cx-q-text cx-q-short"><span>'+esc(Q.outputTimes.label)+opt2('outputTimes')+'</span><input type="number" name="ans-outputTimes" min="0" max="50" inputmode="numeric" value="'+esc(a.outputTimes||'')+'"></label>'+
+      (probs.includes('leakage')?'':radios('leaking'))+(leaking?radios('leakFreq'):'')+radios('wear')+'</section>';
+    // 5. Bag type, with drawings: it decides the second photograph.
+    h+='<section class="cx-card">'+step(5,'Which kind of bag does the patient use?','It decides how the second photograph is taken.')+
+      '<fieldset class="cx-q cx-q-bare"><legend class="cx-sr">'+esc(Q.system.label)+'</legend><div class="cx-bags">'+
+      [['one','One-piece','The bag and the sticky part are all one piece. It comes off in one go.'],['two','Two-piece','A flat ring (the flange) stays stuck on the skin; the bag clips or sticks onto it.']].map(([v,t,d])=>
+        '<label class="cx-bag"><input type="radio" name="ans-system" value="'+v+'"'+(a.system===v?' checked':'')+'><span class="cx-bag-pic">'+G.svg(v)+'</span><span class="cx-bag-txt"><b>'+t+'</b><small>'+esc(d)+'</small></span></label>').join('')+
+      '</div></fieldset></section>';
+    // 6. Photographs: two needed, each with a faint outline to copy; more if they help.
+    const slots=C.formPhotoSlots({answers:f.answers});
+    h+='<section class="cx-card">'+step(6,'Photographs','Two are needed every time. Take each one to match the faint outline.')+
+      '<p class="cx-warn">Prototype: use test images only — never a real patient photograph.</p>'+
+      '<ul class="cx-tips"><li>Good light, no flash glare.</li><li>Only the tummy — never the face.</li><li>Hold the phone straight on, close enough to fill the outline.</li></ul>'+
+      (cc?'':'<p class="cx-muted cx-small">Photographs added here are shared with CommCare.</p>')+
+      '<div class="cx-slots">'+slots.map((k,n)=>slotHTML(n+1,k,editing)).join('')+'</div>';
+    const extras=draft.photos.map((p,i)=>[p,i]).filter(([p])=>!slots.includes(p.category));
+    const xk=EXTRA_KINDS.includes(draft.extraKind)?draft.extraKind:'skin';
+    h+='<h3>More photographs <span class="cx-opt">optional</span></h3>'+
+      (extras.length?'<ul class="cx-attached">'+extras.map(([ph,i])=>'<li><img src="'+esc(ph.src)+'" alt="'+esc(C.PHOTO_TYPES[ph.category])+'"><span><b>'+esc(C.PHOTO_TYPES[ph.category])+'</b>'+
+        '<label>Taken<input type="datetime-local" name="ph-taken-'+i+'" value="'+localInput(ph.takenAt)+'" max="'+localInput(now())+'"></label>'+
+        '<label>Note<input name="ph-desc-'+i+'" value="'+esc(ph.description||'')+'"></label></span>'+
+        '<button type="button" class="cx-link" data-act="detach-photo" data-i="'+i+'">Remove</button></li>').join('')+'</ul>':'')+
+      '<div class="cx-addmore"><div class="cx-guide cx-guide-mini" data-guide-mini>'+G.svg(xk)+'</div><div class="cx-addmore-body">'+
+        '<label>What it shows<select name="ph-extra-kind">'+EXTRA_KINDS.map(k=>'<option value="'+k+'"'+(k===xk?' selected':'')+'>'+esc(C.PHOTO_TYPES[k])+'</option>').join('')+'</select></label>'+
+        '<p class="cx-tip" data-tip-mini>'+esc(G.tip(xk))+'</p>'+
+        '<label class="cx-btn cx-file">＋ Add this photograph<input type="file" accept="image/*" data-slot="+extra" class="cx-file-input"></label></div></div>'+
+      '<p class="cx-attach-err" role="alert" hidden></p></section>';
+    // 7. Anything else (optional)
+    h+='<section class="cx-card">'+step(7,'Anything else?','Optional.')+
+      '<label class="cx-q cx-q-text"><span>'+esc(Q.tried.label)+'</span><textarea name="ans-tried" rows="2">'+esc(a.tried||'')+'</textarea></label>'+
+      '<label class="cx-q cx-q-text"><span>'+esc(Q.ask.label)+'</span><textarea name="ans-ask" rows="2">'+esc(a.ask||'')+'</textarea></label>'+
+      '<fieldset class="cx-q"><legend>Also tick if:</legend><div class="cx-checks">'+Object.entries(C.PLAIN_AMBER).map(([k,l])=>'<label class="cx-check"><input type="checkbox" name="flag-'+k+'"'+(draft.flags[k]?' checked':'')+'> '+esc(l)+'</label>').join('')+'</div></fieldset></section>';
+    // Send
+    const left=missing.length+missPh.length;
     h+='<section class="cx-card cx-send">'+
-      (cat&&level!=='red'?(left?'<details class="cx-missing"><summary><b>'+left+' still missing</b> — you can save a draft and finish it later.</summary><ul>'+
+      (level!=='red'?(left?'<details class="cx-missing"><summary><b>'+left+' still missing</b> — you can save a draft and finish it later.</summary><ul>'+
         missing.concat(missPh.map(x=>'Photograph: '+x)).map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul></details>':'<p class="cx-ok">✓ Everything the referral needs is filled in.</p>'):'')+
+      '<p class="cx-small">Proposed level: '+lvl(level)+' '+esc(C.LEVELS[level].label)+' <span class="cx-muted">(decision support — subject to governance approval)</span></p>'+
       '<p class="cx-err" hidden></p><div class="cx-row"><button class="cx-btn cx-btn-primary" name="go" value="save">'+(editing?'Update draft':'Save draft')+'</button>'+
       (me.role==='cc_charge'?'<button class="cx-btn" name="go" value="submit">Save and submit to the Stoma Care Team</button>':cc?'<span class="cx-muted">Your charge nurse submits the referral.</span>':'')+'</div></section></form>';
     return h;
   }
-  function readDraft(form){
-    const fd=new FormData(form);
-    if(!form.querySelector('[name=patientId]').disabled)draft.patientId=fd.get('patientId')||'';
-    draft.category=fd.get('category')||'';
-    draft.flags={};Object.keys({...C.RED_FLAGS,...C.AMBER_FLAGS}).forEach(k=>{if(fd.get('flag-'+k))draft.flags[k]=true;});
-    const cat=C.CATEGORIES[draft.category];
-    if(cat){
-      cat.fields.forEach(k=>{const v=fd.get('ans-'+k);if(v!=null)draft.answers[k]=String(v);});
-      draft.checklist={};Object.keys(C.CHECKLIST).forEach(k=>{
-        if(fd.get('chk-'+k))draft.checklist[k]=true;else{const e=String(fd.get('exc-'+k)||'').trim();if(e)draft.checklist[k]={exception:e};}
-      });
-    }
+  /* One required photograph: the faint outline until a picture is added, then the
+     picture with its time (check it) and Change / Remove. */
+  function slotHTML(n,k,editing){
+    const title=k==='fitted'?'New bag on, showing the cut hole':C.PHOTO_TYPES[k];
+    if(k==='fitted')return '<div class="cx-slot is-wait"><div class="cx-guide">'+G.svg('fitted')+'</div><div class="cx-slot-body"><b>'+n+'. '+esc(title)+'</b><span class="cx-tip">'+esc(G.tip('fitted'))+'</span></div></div>';
+    const i=draft.photos.findIndex(p=>p.category===k),ph=i>=0?draft.photos[i]:null;
+    const prev=editing&&editing.photos.filter(p=>p.category===k).slice(-1)[0];
+    if(ph)return '<div class="cx-slot is-filled" data-slot-kind="'+k+'"><img src="'+esc(ph.src)+'" alt="'+esc(title)+'"><div class="cx-slot-body"><b>'+n+'. '+esc(title)+'</b>'+
+      '<label>Taken — check this is right<input type="datetime-local" name="ph-taken-'+i+'" value="'+localInput(ph.takenAt)+'" max="'+localInput(now())+'"></label>'+
+      '<div class="cx-row"><label class="cx-btn cx-btn-sm cx-file">Change<input type="file" accept="image/*" data-slot="'+k+'" class="cx-file-input"></label>'+
+      '<button type="button" class="cx-link" data-act="detach-photo" data-i="'+i+'">Remove</button></div></div></div>';
+    return '<label class="cx-slot is-empty" data-slot-kind="'+k+'"><span class="cx-guide">'+G.svg(k)+'</span><span class="cx-slot-body"><b>'+n+'. '+esc(title)+'</b>'+
+      '<span class="cx-tip">'+esc(G.tip(k))+'</span>'+(prev?'<span class="cx-muted cx-small">Already on the ticket ('+fmtShort(prev.takenAt)+'). Add one only if it has changed.</span>':'')+
+      '<span class="cx-btn cx-btn-primary cx-btn-sm cx-slot-add" aria-hidden="true">＋ Add photo</span></span>'+
+      '<input type="file" accept="image/*" data-slot="'+k+'" class="cx-file-input" aria-label="Add photo: '+esc(title)+'"></label>';
   }
-  /* A photograph picked on the referral page waits in the draft until it is saved. */
-  async function attachPhoto(form){
-    const errP=form.querySelector('.cx-attach-err'),fail=m=>{errP.hidden=false;errP.textContent=m;};
-    readDraft(form);
-    const file=form.querySelector('[name=ph-file]').files[0],takenAt=fromInput(form.querySelector('[name=ph-takenAt]').value);
-    if(!file)return fail('Choose a picture.');
-    if(!takenAt)return fail('Enter when the photograph was taken.');
-    if(takenAt>now()+60000)return fail('The photograph cannot be taken in the future.');
-    let src;try{src=await shrink(file);}catch(x){return fail(x.message);}
-    draft.photos.push({category:form.querySelector('[name=ph-category]').value,takenAt,description:String(form.querySelector('[name=ph-description]').value||'').trim(),src});
-    render();say('Photograph attached — it is saved with the referral.');
+  function readDraft(form){
+    const fd=new FormData(form),a=draft.answers,ps=form.querySelector('[name=patientId]');
+    if(ps&&!ps.disabled)draft.patientId=fd.get('patientId')||'';
+    a.problems=C.FORM_PROBLEMS.filter(k=>fd.get('prob-'+k)).join(',');
+    draft.flags={};Object.keys({...C.PLAIN_RED,...C.PLAIN_AMBER}).forEach(k=>{if(fd.get('flag-'+k))draft.flags[k]=true;});
+    C.FORM_ORDER.forEach(k=>{if(k==='problems')return;const v=fd.get('ans-'+k);if(v!=null)a[k]=String(v);});
+    draft.photos.forEach((p,i)=>{const t=fromInput(fd.get('ph-taken-'+i));if(t)p.takenAt=t;const d=fd.get('ph-desc-'+i);if(d!=null)p.description=String(d).trim();});
+    const xk=fd.get('ph-extra-kind');if(xk)draft.extraKind=xk;
+  }
+  /* A picture chosen for a slot (or as an extra) waits in the draft until it is saved.
+     Its time comes from the file when that is in the past; the nurse checks it. */
+  async function slotPhoto(input){
+    const form=input.form,errP=form.querySelector('.cx-attach-err');readDraft(form);
+    const file=input.files&&input.files[0];if(!file)return;
+    const extra=input.dataset.slot==='+extra',kind=extra?(EXTRA_KINDS.includes(draft.extraKind)?draft.extraKind:'skin'):input.dataset.slot;
+    let src;try{src=await shrink(file);}catch(x){errP.hidden=false;errP.textContent=x.message;return;}
+    const t=file.lastModified&&file.lastModified<=now()?file.lastModified:now();
+    const ph={category:kind,takenAt:t,description:'',src},i=extra?-1:draft.photos.findIndex(p=>p.category===kind);
+    if(i>=0)draft.photos[i]=ph;else draft.photos.push(ph);
+    render();
+    const el=$('cx-main').querySelector(extra?'.cx-attached li:last-child input':'[data-slot-kind="'+kind+'"] input[type=datetime-local]');
+    if(el)try{el.focus({preventScroll:true});}catch(x){}
+    say(C.PHOTO_TYPES[kind]+' added — check the time it was taken.');
+  }
+  // After a re-render, put the keyboard back where it was.
+  function refocus(t){
+    const el=$('cx-main').querySelector(t.type==='radio'?'[name="'+t.name+'"][value="'+t.value+'"]':'[name="'+t.name+'"]');
+    if(el)try{el.focus({preventScroll:true});}catch(x){}
   }
 
   /* ── audit ──────────────────────────────────────────────────────────── */
   function auditView(){
     const m=C.measures(S),mins=v=>v==null?'—':v<120?v+' min':(v/60).toFixed(1)+' h';
-    return '<div class="cx-head"><h1>Audit</h1></div><p class="cx-warn">Calculated from the recorded entries — these are not validated clinical statistics. Definitions: time from submission to the first specialist instruction; from that instruction to the recorded intervention; from submission to resolution; from the first photograph to submission.</p>'+
+    return '<div class="cx-head"><h1>Audit</h1></div><p class="cx-warn">Calculated from the recorded entries — these are not validated clinical statistics. Definitions: time from submission to the first specialist instruction; from that instruction to the recorded intervention; from submission to resolution; from the first photograph to submission. A complete referral has every required detail answered and, on the plain-words form, both photographs.</p>'+
       '<dl class="cx-stats">'+[['Tickets (excluding drafts)',m.episodes],['Median referral → advice',mins(m.medianReferralToAdviceMin)],['Median advice → implementation',mins(m.medianAdviceToImplementationMin)],
         ['Median to resolution',mins(m.medianToResolutionMin)],['Median photo → referral',mins(m.medianPhotoToReferralMin)],['Reopened',m.reopened],['Complete referrals',m.completeReferrals]].map(([l,v])=>'<div><dt>'+esc(l)+'</dt><dd>'+esc(v)+'</dd></div>').join('')+'</dl>'+
       '<h2>Audit trail</h2><div class="cx-scroll"><table class="cx-table"><thead><tr><th>When</th><th>Who</th><th>Role</th><th>Action</th><th>Record</th><th>Detail</th></tr></thead><tbody>'+
@@ -620,7 +715,6 @@
         if(ep.stomaOwner&&!confirm(ep.ref+' is with '+ep.stomaOwner+'. Take it over?'))return;
         C.allocate(S,me,ep,now());save();render();return say(ep.ref+' is now yours.');
       }
-      if(act==='attach-photo'){attachPhoto(b.closest('form'));return;}
       if(act==='detach-photo'){readDraft(b.closest('form'));draft.photos.splice(+b.dataset.i,1);render();return say('Photograph removed.');}
       if(act==='uat-as'){me=USERS.find(x=>x.id===b.dataset.id);$('cx-user').value=me.id;draft=null;save();render();return say('Now viewing as '+me.name+'.');}
       if(act==='uat-copy'){const t=uatText();(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>say('Results copied.'),()=>dialog('Copy the results','<textarea rows="12" readonly class="cx-wide">'+esc(t)+'</textarea>',null));return;}
@@ -658,8 +752,19 @@
     }catch(x){say(x.message);}
   }
   function onChange(e){
-    const f=e.target.form;
-    if(f&&f.dataset.form==='refer'&&/^(category|patientId|flag-)/.test(e.target.name)){readDraft(f);render();}
+    const t=e.target,f=t.form;if(!f)return;
+    const guide=k=>{const g=f.querySelector('[data-guide-mini]'),tp=f.querySelector('[data-tip-mini]');if(g)g.innerHTML=G.svg(k);if(tp)tp.textContent=G.tip(k);};
+    if(f.dataset.form==='photo'&&t.name==='category')return guide(t.value);
+    if(f.dataset.form!=='refer')return;
+    if(t.dataset.slot!=null){slotPhoto(t);return;}
+    if(t.name==='ph-extra-kind'){draft.extraKind=t.value;return guide(t.value);}
+    if(/^(patientId|prob-|flag-|ans-(leaking|system|colourNow|bleedAmount|outputType)$)/.test(t.name)){
+      readDraft(f);
+      // These answers are themselves urgent signs: tick the matching urgent box.
+      if(t.name==='ans-colourNow'&&/^(purple|black)$/.test(t.value))draft.flags.ischaemia=true;
+      if(t.name==='ans-bleedAmount'&&t.value==='heavy')draft.flags.bleeding=true;
+      render();refocus(t);
+    }
   }
   async function onSubmit(e){
     const f=e.target;if(!f.dataset||!f.dataset.form)return;e.preventDefault();
@@ -698,18 +803,21 @@
       if(kind==='refer'){
         readDraft(f);
         const goSubmit=e.submitter&&e.submitter.value==='submit';
-        if(!draft.patientId)throw Object.assign(new Error('Choose the patient.'),{clinical:true});
+        if(!draft.patientId)throw clinical('Choose the patient.');
+        if(draft.photos.some(p=>!p.takenAt||p.takenAt>now()+60000))throw clinical('A photograph’s “Taken” time is in the future — correct it, then save again.');
+        const input={form:2,patientId:draft.patientId,answers:draft.answers,flags:draft.flags};
         let ep;
-        if(draft.for!=='new'){ep=S.episodes.find(x=>x.id===draft.for);C.updateDraft(S,me,ep,draft,now());}
-        else ep=C.createEpisode(S,me,draft,now());
-        // Photographs attached on the form go onto the ticket before it is submitted.
+        if(draft.for!=='new'){ep=S.episodes.find(x=>x.id===draft.for);C.updateDraft(S,me,ep,input,now());}
+        else ep=C.createEpisode(S,me,input,now());
+        // Photographs picked on the form go onto the ticket before it is submitted
+        // (the form says they are shared with CommCare).
         const pics=draft.photos||[];draft=null;let lost=0;
-        pics.forEach(ph=>{try{C.addPhoto(S,me,ep,ph,now());}catch(x){lost++;}});
+        pics.forEach(ph=>{try{C.addPhoto(S,me,ep,{...ph,confirmShare:true},now());}catch(x){lost++;}});
         save();
         if(lost){go('ep',ep.id);return say(ep.ref+' saved — '+lost+' photograph'+(lost===1?'':'s')+' could not be added; add '+(lost===1?'it':'them')+' on the ticket.');}
         if(goSubmit&&ep.status==='draft'){
           try{C.setStatus(S,me,ep,'submitted',{reason:'Submitted by the charge nurse',nextAction:'Specialist review',nextOwner:'Stoma Care Team'},now());save();say(ep.ref+' submitted.');}
-          catch(x){save();go('ep',ep.id);return say('Saved as a draft — '+x.message.split('\n')[0]+' See the list on the referral.');}
+          catch(x){save();go('ep',ep.id);return say('Saved as a draft — it cannot be submitted yet. What is still missing is listed on the ticket.');}
         }else say(ep.ref+(ep.status==='escalated'?' raised as RED — escalated.':' saved.'));
         return go('ep',ep.id);
       }

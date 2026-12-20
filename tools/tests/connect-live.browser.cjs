@@ -78,7 +78,7 @@ const ME={[JASON.id]:{role:'stoma_admin',is_owner:true,display_name:'Test Jason'
     assert.match(await page.textContent('#cx-relay'),/For Test Charge Nurse \(CommCare North\)/);
     await page.click('#cx-nav [data-go="refer"]');
     await page.selectOption('[data-form=refer] [name=patientId]',PT);
-    await page.selectOption('[data-form=refer] [name=category]','education');
+    await page.check('[data-form=refer] [name=prob-other]');
     await page.click('[data-form=refer] button[value=save]');
     await page.waitForFunction(()=>window.__DB.connect_episodes.length===1);
     const ep=(await DB(page,'connect_episodes'))[0];

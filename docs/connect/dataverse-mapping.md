@@ -22,8 +22,8 @@ Columns by table:
   `stoma_sections` (JSON), `stoma_issuedby`, `stoma_issuedon`,
   `stoma_acknowledgements` (JSON).
 - **stoma_communicationepisode**: `stoma_communicationepisodeid`, `stoma_reference`
-  (COM-YYYY-NNNNNN), `stoma_patientid`, `stoma_category`, `stoma_status`,
-  `stoma_level`, `stoma_priority`, `stoma_openedon`, `stoma_resolvedon`,
+  (COM-YYYY-NNNNNN), `stoma_patientid`, `stoma_category`, `stoma_form`,
+  `stoma_status`, `stoma_level`, `stoma_priority`, `stoma_openedon`, `stoma_resolvedon`,
   `stoma_nextaction`, `stoma_nextowner`, `stoma_reassesson`, `stoma_answers` (JSON),
   `stoma_checklist` (JSON), `stoma_flags` (JSON), `stoma_stomanurse`,
   `stoma_commcarenurse`, `stoma_dueon`.
@@ -44,3 +44,11 @@ Notes for the Power Platform team:
   export, to keep the file small) — agree before the move.
 - Status values and transitions are defined in `assets/connect/connect-core.js`
   (`STATUSES`, `TRANSITIONS`); Dataverse choice values should use the same keys.
+- `stoma_form` says which referral rules apply: **2** for the plain-words form
+  (from 20 December 2026), **1** for earlier tickets. On form 2,
+  `stoma_answers` holds `problems` (every ticked problem, comma-separated, most
+  serious first) and the answers named in `FORM_QUESTIONS`; `stoma_category`
+  is the most serious problem; `stoma_checklist` is empty. Form 1 tickets keep
+  their category fields and checklist.
+- Photograph types (`PHOTO_TYPES`) now include `window` (one-piece bag on,
+  through the inspection window), `flange` (two-piece flange on) and `extra`.

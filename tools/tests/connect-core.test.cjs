@@ -321,3 +321,124 @@ test('ticket search matches the patient’s name as well as the COM number and I
   assert.equal(C.filterEpisodes(s,users.sn,{text:'COM-2027-000001'}).length,1);
   assert.equal(C.filterEpisodes(s,users.otherCharge,{text:'Fictional One'}).length,0,'still limited to what the account may see');
 });
+
+/* ── Referral form version 2: plain words for community nurses, two photographs every time ── */
+const v2=over=>Object.assign({problems:'leakage',noticed:'2027-01-03',outputType:'loose',leakFreq:'daily',system:'one'},over||{});
+
+test('form v2: the ticked problems decide the ticket, most serious first; questions follow what is ticked',()=>{
+  const f=C.prepareForm({answers:{problems:'skin,colour'}});
+  assert.equal(f.category,'colour','colour change outranks sore skin');
+  assert.equal(f.answers.problems,'colour,skin');
+  assert.equal(f.flags.earlySkin,true,'sore skin is an amber sign');
+  const empty=C.formMissing({answers:{}},'green',T0);
+  for(const x of ['What you have noticed','When you first noticed it','What is coming out of the stoma','Whether the bag has leaked','One-piece or two-piece bag'])
+    assert.ok(empty.includes(x),'asks: '+x);
+  const need=a=>C.formMissing({answers:a},'green',T0);
+  assert.ok(need({problems:'colour'}).includes('The colour of the stoma now'));
+  assert.ok(need({problems:'bleeding'}).includes('How much it is bleeding'));
+  assert.ok(need({problems:'other'}).includes('A description in your own words'));
+  assert.ok(!need({problems:'skin'}).includes('A description in your own words'),'a description is optional unless "Something else"');
+  const leak=need({problems:'leakage'});
+  assert.ok(leak.includes('How often it leaks')&&!leak.includes('Whether the bag has leaked'),'ticking Leaking answers "has it leaked"');
+  assert.ok(need({leaking:'yes'}).includes('How often it leaks'));
+  assert.ok(!need({leaking:'no'}).includes('How often it leaks'));
+  assert.deepEqual(need(v2()),[],'a full answer set');
+  assert.ok(need(v2({noticed:'2027-01-05'})).some(x=>/cannot be in the future/.test(x)),'future date refused');
+  assert.ok(need(v2({system:'three'})).includes('One-piece or two-piece bag'),'an unknown choice counts as missing');
+  assert.ok(need(v2({noticed:'yesterday'})).includes('When you first noticed it'),'a date must be a date');
+  assert.deepEqual(C.formMissing({answers:{}},'red',T0),[],'RED is never held back');
+});
+
+test('form v2: two photographs — the stoma with the bag off, and the new bag through the window (one-piece) or the flange (two-piece)',()=>{
+  const miss=(system,cats)=>C.formMissingPhotos({answers:{system}},cats.map(category=>({category})),'green');
+  assert.deepEqual(miss('one',[]),[C.PHOTO_TYPES.nobag,C.PHOTO_TYPES.window]);
+  assert.deepEqual(miss('two',[]),[C.PHOTO_TYPES.nobag,C.PHOTO_TYPES.flange]);
+  assert.deepEqual(miss('one',['nobag','window']),[]);
+  assert.deepEqual(miss('two',['nobag','window']),[C.PHOTO_TYPES.flange],'a window photo is not a flange photo');
+  const none=miss(undefined,[]);
+  assert.equal(none.length,2);assert.match(none[1],/one-piece or two-piece/,'asks for the bag type first');
+  assert.deepEqual(miss(undefined,['nobag','flange']),[],'either new-bag photo will do until the type is known');
+  assert.deepEqual(miss('two',['skin','underside','extra']),[C.PHOTO_TYPES.nobag,C.PHOTO_TYPES.flange],'extra photographs do not replace the two');
+  assert.deepEqual(C.formMissingPhotos({answers:{}},[],'red'),[]);
+  assert.deepEqual(C.formPhotoSlots({answers:{system:'two'}}),['nobag','flange']);
+});
+
+test('form v2: the charge nurse submits without a checklist once the answers and both photographs are in; RED goes straight through',()=>{
+  const s=referred();
+  const ep=C.createEpisode(s,users.ccn,{form:2,patientId:'p1',answers:v2({problems:'skin,leakage'})},T0);
+  assert.equal(ep.form,2);assert.equal(ep.category,'skin');assert.deepEqual(ep.checklist,{});
+  assert.match(ep.events[0].text,/Ticket opened — Sore skin · Leaking\./);
+  assert.throws(()=>C.setStatus(s,users.charge,ep,'submitted',{reason:'r',nextAction:'n',nextOwner:'o'},T0),
+    e=>e.missing.length===2&&e.missing.every(x=>/^Photograph: /.test(x)),'both photographs required');
+  C.addPhoto(s,users.ccn,ep,{category:'nobag',takenAt:T0-H},T0);
+  C.addPhoto(s,users.ccn,ep,{category:'window',takenAt:T0-H},T0);
+  C.setStatus(s,users.charge,ep,'submitted',{reason:'r',nextAction:'n',nextOwner:'o'},T0);
+  assert.equal(ep.status,'submitted');assert.ok(ep.dueBy>T0);
+  assert.equal(ep.level,'amber','repeated leakage and sore skin are amber');
+  // Only an urgent box ticked: filed under the matching problem and escalated at once.
+  const red=C.createEpisode(s,users.ccn,{form:2,patientId:'p1',answers:{},flags:{bleeding:true}},T0);
+  assert.equal(red.category,'bleeding');assert.equal(red.status,'escalated');assert.equal(red.level,'red');
+  assert.throws(()=>C.createEpisode(s,users.ccn,{form:2,patientId:'p1',answers:{}},T0),/Tick what you have noticed/);
+  // One open ticket per main problem still holds.
+  assert.throws(()=>C.createEpisode(s,users.ccn,{form:2,patientId:'p1',answers:{problems:'skin'}},T0),e=>e.duplicate===ep.ref);
+});
+
+test('form v2: amber follows the answers, answers that no longer apply are dropped, the summary reads in words',()=>{
+  assert.equal(C.prepareForm({answers:v2({leakFreq:'daily'})}).flags.repeatLeak,true);
+  assert.equal(C.prepareForm({answers:v2({leakFreq:'once'})}).flags.repeatLeak,undefined,'a single leak is not repeated leakage');
+  const g=C.prepareForm({answers:{problems:'output',leaking:'no',leakFreq:'daily',colourNow:'purple',bleedAmount:'heavy'},flags:{seal:true,repeatLeak:true,made_up:true}});
+  assert.equal(g.answers.leakFreq,undefined);assert.equal(g.answers.colourNow,undefined);assert.equal(g.answers.bleedAmount,undefined);
+  assert.deepEqual(g.flags,{seal:true},'only real flags; repeated leakage comes from the answers');
+  const s=referred();
+  const ep=C.createEpisode(s,users.charge,{form:2,patientId:'p1',answers:v2({problems:'colour,skin',colourNow:'dark',trend:'worse',leaking:'no',system:'two',latest:'kept from an older draft'})},T0);
+  const rows=C.formSummary(ep),get=l=>(rows.find(r=>r[0]===l)||[])[1];
+  assert.equal(get('What was noticed'),'Colour change, Sore skin');assert.equal(get('First noticed'),'3 Jan 2027');
+  assert.equal(get('Colour now'),'Dark red');assert.equal(get('Since then'),'Getting worse');assert.equal(get('Bag'),'Two-piece');
+  assert.equal(get('Leaks'),'No');assert.equal(get('Output'),'Loose, like porridge');
+  assert.deepEqual(rows[rows.length-1],[C.FIELDS.latest,'kept from an older draft'],'older answers are still shown');
+  assert.equal(C.issueText(ep),'Colour change · Sore skin');
+  assert.equal(C.filterEpisodes(s,users.sn,{category:'skin'}).length,1,'filter finds a ticket by any of its problems');
+  // A draft from the version 1 form becomes version 2 when edited on the new form.
+  const old=C.createEpisode(s,users.ccn,{patientId:'p1',category:'education',answers:{ask:'Teach the daughter'}},T0);
+  C.updateDraft(s,users.ccn,old,{form:2,answers:{...old.answers,problems:'other',describe:'Daughter needs teaching'}},T0);
+  assert.equal(old.form,2);assert.equal(old.category,'other');assert.equal(old.answers.ask,'Teach the daughter');
+  // "Complete referral" on the version 2 form needs both photographs.
+  C.addPhoto(s,users.charge,ep,{category:'nobag',takenAt:T0-H},T0);
+  C.setStatus(s,users.charge,old,'escalated',{reason:'r',nextAction:'n',nextOwner:'o'},T0);
+  C.addPhoto(s,users.charge,ep,{category:'flange',takenAt:T0-H},T0);
+  C.setStatus(s,users.charge,ep,'submitted',{reason:'r',nextAction:'n',nextOwner:'o'},T0);
+  const m=C.measures(s);
+  assert.equal(m.rows.find(r=>r.ref===ep.ref).complete,true);
+  assert.equal(m.rows.find(r=>r.ref===old.ref).complete,false,'no answers or photographs yet');
+});
+
+test('a closed ticket cannot be reopened while a newer open ticket covers the same problem',()=>{
+  const s=referred();
+  const a=C.createEpisode(s,users.ccn,{form:2,patientId:'p1',answers:v2({problems:'bulge',leaking:'no',leakFreq:undefined})},T0);
+  C.addPhoto(s,users.ccn,a,{category:'nobag',takenAt:T0-H},T0);C.addPhoto(s,users.ccn,a,{category:'window',takenAt:T0-H},T0);
+  const go=(u,to,extra)=>C.setStatus(s,u,a,to,Object.assign({reason:'r',nextAction:'n',nextOwner:'o',reassessAt:T0+48*H},extra||{}),T0);
+  go(users.charge,'submitted');go(users.sn,'under_review');
+  C.addEvent(s,users.sn,a,'instruction',{text:'Support garment',confirmShare:true},T0);go(users.sn,'advice_issued');
+  C.addEvent(s,users.ccn,a,'acknowledged',{},T0);C.addEvent(s,users.ccn,a,'implemented',{text:'Fitted'},T0);go(users.ccn,'monitoring');
+  C.addEvent(s,users.sn,a,'outcome',{text:'Settled'},T0);go(users.sn,'resolved');
+  const b=C.createEpisode(s,users.ccn,{form:2,patientId:'p1',answers:{problems:'bulge'}},T0+H);
+  assert.throws(()=>go(users.ccn,'reopened'),e=>e.duplicate===b.ref,'continue the open ticket instead');
+  assert.equal(a.status,'resolved');
+  C.setStatus(s,users.ccn,b,'escalated',{reason:'r',nextAction:'n',nextOwner:'o'},T0+H);
+  b.status='resolved';                       // once the newer one is closed, reopening works again
+  go(users.ccn,'reopened');assert.equal(a.status,'reopened');
+});
+
+test('the Dataverse export says which form each ticket used, keeps the ticked problems and leaves photographs out',()=>{
+  const L=require(path.join(__dirname,'../../assets/connect/connect-live.js'));
+  const s=referred();
+  const a=C.createEpisode(s,users.ccn,{form:2,patientId:'p1',answers:v2({problems:'skin,leakage'})},T0);
+  C.addPhoto(s,users.ccn,a,{category:'nobag',takenAt:T0-H,src:'data:image/png;base64,AAAA'},T0);
+  const b=C.createEpisode(s,users.ccn,{patientId:'p1',category:'education',answers:{ask:'Teach the daughter'}},T0);
+  const out=L.dataverseExport(s,[]),rows=out.stoma_communicationepisode;
+  const ra=rows.find(r=>r.stoma_reference===a.ref),rb=rows.find(r=>r.stoma_reference===b.ref);
+  assert.equal(ra.stoma_form,2);assert.equal(rb.stoma_form,1,'a ticket from before the plain-words form');
+  assert.equal(ra.stoma_category,'skin');
+  assert.equal(JSON.parse(ra.stoma_answers).problems,'skin,leakage');
+  assert.ok(!JSON.stringify(out).includes('data:image'),'photographs are not in the export file');
+});
