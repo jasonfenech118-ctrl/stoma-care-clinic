@@ -68,7 +68,7 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <script src="assets/account.js?v=2026.12.14-1054"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.11.21-834"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.20-1074"></script>
+<script src="assets/manual.js?v=2026.12.20-1075"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.10.10-504"/>
 <script src="assets/audit-restore.js?v=2026.10.10-504"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -78,7 +78,7 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <script defer src="assets/holistic-summary.js?v=2026.12.01-957"></script>
 <script defer src="assets/holistic-summary-next.js?v=2026.12.02-966"></script>
 <script defer src="assets/research-workspace.js?v=2026.12.02-966"></script>
-<script defer src="assets/connect-hub.js?v=2026.12.20-1074"></script>
+<script defer src="assets/connect-hub.js?v=2026.12.20-1075"></script>
 <script defer src="assets/poyc16.js?v=2026.11.28-926"></script>
 <script defer src="assets/patient-communications.js?v=2026.12.05-980"></script>
 <link rel="stylesheet" href="assets/patient-images.css?v=2026.11.26-891"/>
@@ -104,6 +104,7 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 .pd-rep-sec{margin:0 0 9px}.pd-rep-sec:last-child{margin-bottom:0}
 .pd-rep-h{font-size:10px;text-transform:uppercase;letter-spacing:.5px;font-weight:800;color:#64748b;margin-bottom:2px}
 .pd-rep-b{font-size:13.5px;line-height:1.55;color:#173f45}
+.pd-rep-sign{margin-top:6px;font-size:12px;font-style:italic;color:#475569}
 .psm-appliances{padding:4px 0}
 .ap-stoma{margin:0 0 14px}
 .ap-title{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:6px 0 8px;font-size:14px;color:#0f3d56}
@@ -4302,7 +4303,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.20-1074';
+const APP_BUILD='2026.12.20-1075';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -20901,8 +20902,14 @@ function apptReportSectionsHTML(a,isLatest,stopped){
   // Who saw the patient at this visit — the nurse who recorded the outcome,
   // else the nurse whose column they were booked under (only for an attended
   // visit; a booked / not-attended row has not been seen yet).
+  // The login signature of whoever recorded the outcome, shown as a proper name
+  // (an email login such as tracy.bartolo@… reads "Tracy Bartolo").
+  const signer=(a.outcome_recorded_by_name||a.outcome_recorded_by_email)
+    ?(attDisplayName({name:a.outcome_recorded_by_name,email:a.outcome_recorded_by_email})||String(a.outcome_recorded_by_name||a.outcome_recorded_by_email)):'';
+  const signedAt=Date.parse(String(a.outcome_recorded_at||''));
+  const signHTML=signer&&a.status==='attended'?`<div class="pd-rep-sign">Signed by: <strong>${esc(signer)}</strong>${isNaN(signedAt)?'':' · '+esc(new Date(signedAt).toLocaleString('en-GB',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}))}</div>`:'';
   const seenBy=a.status==='attended'
-    ?(a.outcome_recorded_by_name||a.staff?.full_name||a.bank_staff?.full_name||((!a.assigned_to&&!a.bank_staff_id)?'Common':''))
+    ?(signer||a.staff?.full_name||a.bank_staff?.full_name||((!a.assigned_to&&!a.bank_staff_id)?'Common':''))
     :'';
   // The patient's current follow-up owner (nurse caseload).
   const owner=(typeof normaliseFollowupOwner==='function'&&typeof clrState!=='undefined'&&clrState&&clrState.patient)
@@ -20910,7 +20917,7 @@ function apptReportSectionsHTML(a,isLatest,stopped){
   return sec('Outcome',esc(outcome))
     +sec('Seen by',seenBy?esc(seenBy):'')
     +sec('Nurse owner',owner?esc(owner):'')
-    +sec('Clinical review',review?fmt(review):'')
+    +sec('Clinical review',review?fmt(review)+signHTML:'')
     +sec('Appliance & accessories',applHTML)
     +sec('Follow-up',due?esc(due):'');
 }
