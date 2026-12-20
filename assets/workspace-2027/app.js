@@ -42,7 +42,7 @@
   // Same area names, colours, order and page labels as the Classic tab map.
   // Destinations without a 2027 workspace explicitly open Classic.
   const AREAS=[
-    ['today','Today','#6d28d9','overview', [['overview','Today','overview']]],
+    ['today','Today','#7c3aed','overview', [['overview','Today','overview']]],
     ['calendar','Clinic Calendar','#db2777','roster',[
       ['roster','Monthly Roster'],['overtime','Overtime & Time in Lieu'],['daily-attendance','Daily Attendance'],['attendance-records','Attendance Records'],['cod','Change of Duty']]],
     ['appointments','Appointments','#2563eb','appointments',[
@@ -50,22 +50,22 @@
       ['awaiting','Awaiting an appointment','appointments',{section:'awaiting'}],['cancelled','Cancelled appointments','appointments',{section:'cancelled'}]]],
     ['siting','Siting','#0891b2','care',[
       ['siting','Siting Session'],['siting-book','Book Siting Session'],['stomaperformed','Performed Stoma'],['nostoma','No Stomas Performed'],['siting-cancelled','Cancelled Stoma Appointments']]],
-    ['handover','Handover','#ea580c','care',[
+    ['handover','Handover','#f97316','care',[
       ['handover','Handover'],['postop','Postop Discharges'],['snapshots','Archived Handover'],
       ['complications','Open complications','care',{tab:'complications'}]]],
     ['ordering','Orders','#ca8a04','inventory',[
       ['ordering','Weekly MML'],['esrf','ESRF'],['printing-press','Printing Press']]],
     ['surgical-rotation','Surgical Rotation','#65a30d','care',[
       ['surgical-rotation','Surgical Rotation']]],
-    ['patients','Registry','#16a34a','patients',[
+    ['patients','Registry','#15803d','patients',[
       ['patients','Patient Registry'],['new-patients','New Patients'],['add-patient','Add Patient'],['update-register','Update Register'],
       ['duplicates','Needs Checking'],['fistulas','Fistulas & Bagging'],['operated-outside-mdh','Operated Outside MDH']]],
     ['audit','Audit & Reports','#dc2626','analytics',[
       ['data-analysis','Data Analysis'],['annual-report','Annual Report'],['registry-map','Map'],['dntu-policy','DNTU'],['audit-trail','Audit Trail'],
       ['analytics','Analytics','analytics']]],
-    ['library','Stoma Library','#0d9488','library',[
+    ['library','Stoma Library','#92400e','library',[
       ['library','All books','library']]],
-    ['vision','Stoma Vision','#0f766e','vision',[['vision','Camera','vision']]],
+    ['vision','Stoma Vision','#0d9488','vision',[['vision','Camera','vision']]],
     ['admin','Administration','#64748b','admin',[
       ['admin','Administration','admin'],['profile','My Profile'],['login-audit','App Access Audit']]]
   ];
@@ -426,7 +426,7 @@
      this account has Connect; assets/connect-hub.js fills the badge and raises live
      alerts. Connect opens inside this page (the connect route), not in a new tab —
      and so do Connect links from the pages embedded here (they post a message). */
-  const CONNECT_AREA=['connect','CommCare communication','#c2185b','overview',[['connect','CommCare communication']]];
+  const CONNECT_AREA=['connect','CommCare communication','#c026d3','overview',[['connect','CommCare communication']]];
   const validConnectAt=a=>/^(tickets|ep=[A-Za-z0-9_-]{1,80}|pt=[A-Za-z0-9_-]{1,80})$/.test(String(a||''));
   let connectReady=null;
   function openConnect(at){
@@ -441,7 +441,7 @@
     const badge=h('span',{id:'v2-connect-count',class:'v2-badge',hidden:true,'aria-hidden':'true'});
     const button=h('button',{type:'button',id:'v2-connect',class:'v2-area-tab'},I('chat'),
       h('span',{class:'v2-nav-label'},'CommCare communication'),badge);
-    return h('div',{class:'v2-area-group v2-connect-group',style:'--area-color:#c2185b',hidden:true},button);
+    return h('div',{class:'v2-area-group v2-connect-group',style:'--area-color:#c026d3',hidden:true},button);
   }
   // Pages embedded here (Connect, and the classic pages' 💬 buttons) ask the 2027 page
   // to open Connect or a patient file. Same origin and one of our own frames only.
