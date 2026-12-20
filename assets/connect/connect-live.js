@@ -1,0 +1,167 @@
+/* Stoma Care Connect — live storage (Phase 3).
+   Loads and saves Connect records in the connect_* tables made by
+   sql/connect-live.sql. The workflow rules stay in connect-core.js; this file only
+   maps rows to the engine's state and writes back what changed.
+   - Patient details (name, ID card, date of birth, stoma) are READ from the Stoma
+     Roster patients table and never written back from here.
+   - Connect's own details per patient (care plans, independence, referral, notes)
+     live in connect_patient_files; episodes in connect_episodes; every action is
+     appended to connect_audit.
+   - Each row carries a version; a save that lost a race is refused by the database
+     and reported as a conflict, so nobody overwrites a colleague's entry.
+   - UUIDs are generated here and kept, so the records can move to Dataverse later. */
+(function(root,factory){
+  const api=factory();
+  if(typeof module==='object'&&module.exports)module.exports=api;else root.ConnectLive=api;
+})(typeof self!=='undefined'?self:this,function(){
+  'use strict';
+  const FILE_KEYS=['service','carePlans','appliances','precautions','independence','referral','internalNotes'];
+  const PATIENT_COLS='id,first_name,surname,id_card,date_of_birth,stoma_type,surgery_date';
+  const clone=v=>JSON.parse(JSON.stringify(v));
+  const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+  const conflictError=()=>Object.assign(new Error('Someone else changed this record while you were working. Your last change was not saved — the page will reload the latest version.'),{conflict:true,clinical:true});
+
+  function basePatient(row,letterAt){
+    return {id:row.id,idCard:String(row.id_card||''),firstName:row.first_name||'',surname:row.surname||'',dob:row.date_of_birth||null,
+      stomas:row.stoma_type?[{code:'',type:row.stoma_type,formed:row.surgery_date||''}]:[],
+      dischargeLetter:letterAt?{approved:true,text:'A discharge letter is on file in the Stoma Roster ('+String(letterAt).slice(0,10)+'). Open it from the patient record there.'}:null,
+      service:'',carePlans:[],appliances:[],precautions:'',independence:[],referral:null,internalNotes:''};
+  }
+  const fileOf=p=>{const o={};FILE_KEYS.forEach(k=>{o[k]=p[k]===undefined?null:p[k];});return o;};
+  const episodeRecord=ep=>{const r=clone(ep);delete r._v;return r;};
+
+  function create(SB,opts){
+    const o=opts||{};
+    const uuid=o.uuid||(()=>globalThis.crypto.randomUUID());
+    let snap=null;               // what the database holds, as last loaded / saved
+    const fileVersion={};        // patient id → version of connect_patient_files (0 = none yet)
+
+    async function me(){
+      const {data,error}=await SB.rpc('connect_me');
+      if(error)return {error:/connect_me|function|schema cache|does not exist/i.test(error.message||'')?'not-installed':'unavailable',message:error.message};
+      return data||{};
+    }
+    async function lettersFor(ids){
+      const out={};if(!ids.length)return out;
+      const {data}=await SB.from('patient_discharge_letters').select('patient_id,created_at').in('patient_id',ids);
+      (data||[]).forEach(r=>{if(!out[r.patient_id]||r.created_at>out[r.patient_id])out[r.patient_id]=r.created_at;});
+      return out;
+    }
+    async function patientsFor(ids){
+      if(!ids.length)return [];
+      const [{data,error},letters]=await Promise.all([SB.from('patients').select(PATIENT_COLS).in('id',ids),lettersFor(ids)]);
+      if(error)throw new Error('Could not load patient details: '+error.message);
+      return (data||[]).map(r=>basePatient(r,letters[r.id]));
+    }
+    async function load(){
+      const [m,f,e,a]=await Promise.all([
+        SB.from('connect_members').select('user_id,display_name,role,pilot,active'),
+        SB.from('connect_patient_files').select('patient_id,record,version'),
+        SB.from('connect_episodes').select('id,ref,patient_id,status,record,version'),
+        SB.from('connect_audit').select('at,user_id,action,target,detail,entry').order('at',{ascending:true}).limit(5000)]);
+      const bad=[m,f,e,a].find(x=>x.error);if(bad)throw new Error('Could not load Stoma Care Connect: '+bad.error.message);
+      const files=f.data||[],eps=e.data||[];
+      const ids=[...new Set(files.map(x=>x.patient_id).concat(eps.map(x=>x.patient_id)))];
+      const pts=await patientsFor(ids);
+      files.forEach(x=>{fileVersion[x.patient_id]=x.version;const p=pts.find(y=>y.id===x.patient_id);if(p)Object.assign(p,x.record||{});});
+      const state={patients:pts,
+        episodes:eps.map(x=>Object.assign(x.record||{},{id:x.id,ref:x.ref,patientId:x.patient_id,status:x.status,_v:x.version})),
+        audit:(a.data||[]).map(x=>Object.assign({},x.entry||{},{at:Date.parse(x.at)||x.entry&&x.entry.at,by:x.user_id,action:x.action,target:x.target,detail:x.detail||''}))};
+      const users=(m.data||[]).map(x=>({id:x.user_id,name:x.display_name,role:x.role,pilot:!!x.pilot,active:!!x.active}));
+      snap=clone(state);
+      return {state,users};
+    }
+    /* Stoma Care side only: find a Roster patient by ID card and add them to the
+       working set (nothing is saved until a Connect entry is made). */
+    async function findPatients(state,idCard){
+      const q=String(idCard||'').replace(/[\s%,()]/g,'').toUpperCase();
+      if(q.length<3)return [];
+      const {data,error}=await SB.from('patients').select(PATIENT_COLS).ilike('id_card','%'+q+'%').limit(20);
+      if(error)throw new Error('Could not search patients: '+error.message);
+      const rows=data||[],letters=await lettersFor(rows.map(r=>r.id));
+      rows.forEach(r=>{if(!state.patients.some(p=>p.id===r.id)){const p=basePatient(r,letters[r.id]);state.patients.push(p);snap.patients.push(clone(p));}});
+      return rows.map(r=>r.id);
+    }
+    /* Write what changed since the last load / save. Order: patient files, then
+       episodes, then the audit entries describing them. */
+    async function save(state){
+      if(!snap)throw new Error('Not loaded.');
+      const was=Object.fromEntries(snap.patients.map(p=>[p.id,fileOf(p)]));
+      for(const p of state.patients){
+        const now=fileOf(p);if(same(now,was[p.id]||fileOf(basePatient({id:p.id}))))continue;
+        const v=fileVersion[p.id]||0;
+        if(!v){
+          const {error}=await SB.from('connect_patient_files').insert({patient_id:p.id,record:now,version:1});
+          if(error){if(/duplicate|unique|23505/i.test(error.message||''))throw conflictError();throw new Error('Could not save: '+error.message);}
+          fileVersion[p.id]=1;
+        }else{
+          const {data,error}=await SB.from('connect_patient_files').update({record:now,version:v+1}).eq('patient_id',p.id).eq('version',v).select('patient_id');
+          if(error){if(/connect_conflict/.test(error.message||''))throw conflictError();throw new Error('Could not save: '+error.message);}
+          if(!data||!data.length)throw conflictError();
+          fileVersion[p.id]=v+1;
+        }
+      }
+      const old=Object.fromEntries(snap.episodes.map(x=>[x.id,x]));
+      for(const ep of state.episodes){
+        const prev=old[ep.id];
+        if(!prev){
+          const {error}=await SB.from('connect_episodes').insert({id:ep.id,ref:ep.ref,patient_id:ep.patientId,category:ep.category,status:ep.status,record:episodeRecord(ep),version:1});
+          if(error){if(/duplicate|unique|23505/i.test(error.message||''))throw conflictError();throw new Error('Could not save: '+error.message);}
+          ep._v=1;
+        }else if(!same(episodeRecord(ep),episodeRecord(prev))){
+          const v=prev._v;
+          const {data,error}=await SB.from('connect_episodes').update({category:ep.category,status:ep.status,record:episodeRecord(ep),version:v+1}).eq('id',ep.id).eq('version',v).select('id');
+          if(error){if(/connect_conflict/.test(error.message||''))throw conflictError();throw new Error('Could not save: '+error.message);}
+          if(!data||!data.length)throw conflictError();
+          ep._v=v+1;
+        }
+      }
+      const fresh=state.audit.slice(snap.audit.length);
+      if(fresh.length){
+        const {error}=await SB.from('connect_audit').insert(fresh.map(x=>({action:x.action,target:x.target==null?null:String(x.target),detail:x.detail==null?null:String(x.detail),entry:x})));
+        if(error)throw new Error('Saved, but the audit entry could not be written: '+error.message);
+      }
+      snap=clone(state);
+      return true;
+    }
+    /* Jason only (the database enforces it). */
+    async function setRollout(value){
+      const {error}=await SB.from('connect_settings').update({rollout:value}).eq('id',1);
+      if(error)throw new Error('Could not change the rollout: '+error.message);
+    }
+    async function addMember(email,name,role,pilot){
+      const {error}=await SB.rpc('connect_add_member',{p_email:email,p_name:name,p_role:role,p_pilot:!!pilot});
+      if(error)throw new Error(error.message);
+    }
+    async function updateMember(userId,patch){
+      const {error}=await SB.from('connect_members').update(patch).eq('user_id',userId);
+      if(error)throw new Error('Could not update the member: '+error.message);
+    }
+    return {me,load,save,findPatients,setRollout,addMember,updateMember,newId:()=>uuid(),_snap:()=>snap};
+  }
+
+  /* Dataverse-ready export: the same UUIDs, Dataverse-style stoma_ column names.
+     Mapping documented in docs/connect/dataverse-mapping.md. */
+  function dataverseExport(state,users){
+    const iso=ms=>ms?new Date(ms).toISOString():null;
+    return {
+      format:'stoma-connect-dataverse-v1',exportedAt:new Date().toISOString(),
+      stoma_connectpatient:state.patients.filter(p=>FILE_KEYS.some(k=>{const v=p[k];return Array.isArray(v)?v.length:!!v;})).map(p=>({
+        stoma_patientid:p.id,stoma_idcard:p.idCard,stoma_service:p.service||null,stoma_precautions:p.precautions||null,
+        stoma_referral:p.referral?JSON.stringify(p.referral):null,stoma_independence:JSON.stringify(p.independence||[]),
+        stoma_appliances:JSON.stringify(p.appliances||[])})),
+      stoma_careplan:[].concat(...state.patients.map(p=>(p.carePlans||[]).map(v=>({stoma_patientid:p.id,stoma_version:v.version,stoma_summary:v.summary,
+        stoma_sections:JSON.stringify(v.sections),stoma_issuedby:v.byName,stoma_issuedon:iso(v.at),stoma_acknowledgements:JSON.stringify(v.acks||[])})))),
+      stoma_communicationepisode:state.episodes.map(e=>({stoma_communicationepisodeid:e.id,stoma_reference:e.ref,stoma_patientid:e.patientId,
+        stoma_category:e.category,stoma_status:e.status,stoma_level:e.level,stoma_priority:e.priority,stoma_openedon:iso(e.openedAt),
+        stoma_resolvedon:iso(e.resolvedAt),stoma_nextaction:e.nextAction||null,stoma_nextowner:e.nextOwner||null,stoma_reassesson:iso(e.reassessAt),
+        stoma_answers:JSON.stringify(e.answers||{}),stoma_checklist:JSON.stringify(e.checklist||{})})),
+      stoma_episodeevent:[].concat(...state.episodes.map(e=>(e.events||[]).map(v=>({stoma_episodeeventid:v.id,stoma_communicationepisodeid:e.id,
+        stoma_type:v.type,stoma_channel:v.channel,stoma_on:iso(v.at),stoma_byname:v.byName,stoma_relayedbyname:v.relayedByName||null,stoma_via:v.via||null,
+        stoma_text:v.text||null,stoma_from:v.from||null,stoma_to:v.to||null,stoma_reason:v.reason||null})))),
+      stoma_auditentry:state.audit.map(a=>({stoma_on:iso(a.at),stoma_userid:a.by,stoma_action:a.action,stoma_target:a.target==null?null:String(a.target),stoma_detail:a.detail||null})),
+      stoma_member:(users||[]).map(u=>({stoma_userid:u.id,stoma_name:u.name,stoma_role:u.role}))
+    };
+  }
+  return {create,dataverseExport,basePatient,FILE_KEYS};
+});

@@ -1,7 +1,8 @@
-/* Stoma Care Connect — prototype interface (Phase 1).
-   Opens only for Jason's verified account (server-checked user id, never the
-   displayed name). Runs on fictional records held in this browser; it never
-   reads or writes the Stoma Roster tables. */
+/* Stoma Care Connect — interface.
+   Demo: fictional records in this browser, any role can be simulated (Jason).
+   Live (Phase 3+): records in the connect_* tables (sql/connect-live.sql). Opens for
+   Jason's verified account, and for members only while the database rollout switch
+   allows — checked by the server, never by the displayed name. */
 (()=>{
   'use strict';
   const C=window.ConnectCore,D=window.ConnectData,RV=window.RosterVersion;
@@ -14,6 +15,8 @@
   const localInput=ms=>{const d=new Date(ms-new Date(ms).getTimezoneOffset()*60000);return d.toISOString().slice(0,16);};
   const fromInput=v=>v?new Date(v).getTime():null;
   let SB=null,account=null,KEY='',S=null,USERS=[],me=null,view={name:'dash'},filters={},compareSel=[];
+  // Live records (Phase 3): MODE is 'demo' (fictional, this browser) or 'live' (connect_* tables).
+  let MODE='demo',LIVE=null,LIVEME=null,BASE_ME=null,liveQ=Promise.resolve(),bannerDemo='';
 
   /* ── access ─────────────────────────────────────────────────────────── */
   function gate(title,text,link){
@@ -36,12 +39,17 @@
       const r=await SB.auth.getUser();if(r.error||!r.data||!r.data.user)return lock('signed-out');
       u=r.data.user;
     }catch(e){return lock('unavailable');}
-    if(!RV.isOwner(u))return lock('not-authorised');
+    // Jason always; anyone else only as an active Connect member while the rollout
+    // switch allows it (checked by the database, never by the displayed name).
+    LIVE=window.ConnectLive?window.ConnectLive.create(SB):null;
+    try{LIVEME=LIVE?await LIVE.me():null;}catch(e){LIVEME={error:'unavailable'};}
+    const liveRole=LIVEME&&!LIVEME.error&&LIVEME.role;
+    if(!RV.isOwner(u)&&!liveRole)return lock('not-authorised');
     start(u);
     SB.auth.onAuthStateChange((ev,s)=>{
       if(ev==='INITIAL_SESSION')return;
       if(ev==='SIGNED_OUT'||!s||!s.user)return lock('signed-out');
-      if(!RV.isOwner(s.user))return lock('not-authorised');
+      if(s.user.id!==account.id||(!RV.isOwner(s.user)&&!liveRole))return lock('not-authorised');
     });
   }
 
@@ -51,6 +59,7 @@
     return D.build(now());
   }
   function save(){
+    if(MODE==='live')return saveLive();
     const data={users:USERS,services:D.SERVICES,state:S,me:me&&me.id};
     try{localStorage.setItem(KEY,JSON.stringify(data));return;}catch(e){}
     // Browser storage full: keep the records, drop uploaded pictures (demo images stay).
@@ -61,19 +70,78 @@
     }catch(e){say('Could not save the demo data in this browser.');}
   }
   function start(u){
-    account=u;KEY='scc-proto-v1:'+u.id;
-    const d=load();S=d.state;USERS=d.users;me=USERS.find(x=>x.id===d.me)||USERS[1];
-    document.title='Stoma Care Connect · prototype';
+    account=u;KEY='scc-proto-v1:'+u.id;bannerDemo=$('cx-banner').innerHTML;
     $('cx-gate').hidden=true;$('cx-app').hidden=false;
-    $('cx-user').innerHTML=USERS.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.name)+' — '+esc(C.ROLES[x.role].label)+'</option>').join('');
-    $('cx-user').value=me.id;
-    $('cx-user').onchange=()=>{me=USERS.find(x=>x.id===$('cx-user').value);save();go('dash');say('Now viewing as '+me.name+'.');};
-    $('cx-reset').onclick=()=>{if(!confirm('Reset all demo records to the starting set?'))return;try{localStorage.removeItem(KEY);}catch(e){}const d=D.build(now());S=d.state;USERS=d.users;save();go('dash');say('Demo data reset.');};
-    $('cx-bell').onclick=showNotifications;
+    const liveOK=!!(LIVEME&&!LIVEME.error&&LIVEME.role);
+    $('cx-mode-wrap').hidden=!liveOK;
+    $('cx-mode').onchange=()=>enterMode($('cx-mode').value);
+    $('cx-relay').onclick=relayClick;
+    let want='demo';try{want=localStorage.getItem('scc-mode:'+u.id)||'';}catch(e){}
+    if(!want)want=RV.isOwner(u)?'demo':'live';
+    if(!liveOK)want='demo';
+    wireDemo();
     $('cx-main').addEventListener('click',onClick);
     $('cx-main').addEventListener('submit',onSubmit);
     $('cx-main').addEventListener('change',onChange);
-    go('dash');
+    $('cx-bell').onclick=showNotifications;
+    enterMode(want);
+  }
+  async function enterMode(mode){
+    MODE=mode;$('cx-mode').value=mode;try{localStorage.setItem('scc-mode:'+account.id,mode);}catch(e){}
+    const live=mode==='live';
+    $('cx-user-wrap').hidden=live;$('cx-relay').hidden=true;view={name:'dash'};filters={};
+    if(!live){
+      C.setIdFactory(null);$('cx-banner').innerHTML=bannerDemo;$('cx-banner').className='cx-demo';
+      $('cx-reset').onclick=resetDemo;
+      const d=load();S=d.state;USERS=d.users;me=USERS.find(x=>x.id===d.me)||USERS[1];
+      document.title='Stoma Care Connect · prototype';
+      $('cx-user').innerHTML=USERS.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.name)+' — '+esc(C.ROLES[x.role].label)+'</option>').join('');
+      $('cx-user').value=me.id;
+      return go('dash');
+    }
+    C.setIdFactory(()=>LIVE.newId());
+    S=null;$('cx-main').innerHTML='<p>Loading live records…</p>';$('cx-nav').innerHTML='';
+    $('cx-banner').className='cx-demo cx-live';
+    $('cx-banner').innerHTML='<strong>Live records.</strong> Entries are saved for the Stoma Care Team and kept in the audit trail. CommCare nurses do not sign in here yet — use <b>📞 Record for CommCare</b> to log what they report.';
+    try{
+      const r=await LIVE.load();S=r.state;USERS=r.users;
+      BASE_ME={id:account.id,name:LIVEME.display_name||'Stoma Care nurse',role:LIVEME.role};me=BASE_ME;
+      document.title='Stoma Care Connect';
+      relayBar();go('dash');
+    }catch(x){
+      S=null;$('cx-main').innerHTML='<p class="cx-err">'+esc(x.message)+'</p>';
+      if(RV.isOwner(account)){say('Live records could not load — showing the demo.');enterMode('demo');}
+    }
+  }
+  function wireDemo(){
+    $('cx-user').onchange=()=>{me=USERS.find(x=>x.id===$('cx-user').value);save();go('dash');say('Now viewing as '+me.name+'.');};
+  }
+  function resetDemo(){if(!confirm('Reset all demo records to the starting set?'))return;try{localStorage.removeItem(KEY);}catch(e){}const d=D.build(now());S=d.state;USERS=d.users;save();go('dash');say('Demo data reset.');}
+  /* Live: saves run one after another; a refused save reloads the latest records. */
+  function saveLive(){
+    const st=S;
+    liveQ=liveQ.then(()=>LIVE.save(st)).then(()=>{},async x=>{
+      alert(x.message||String(x));
+      try{const r=await LIVE.load();S=r.state;USERS=r.users;render();}catch(e){say('Could not reload: '+e.message);}
+    });
+    return liveQ;
+  }
+  /* Recording on behalf of a CommCare nurse (live, Stoma Care nurses only). */
+  function relayBar(){
+    const b=$('cx-relay'),can=MODE==='live'&&BASE_ME&&C.isStoma(BASE_ME)&&C.ROLES[BASE_ME.role].canAct;
+    b.hidden=!can;if(!can)return;
+    b.textContent=me.relayedBy?'📞 For '+me.name+' (CommCare '+me.service+') · Stop':'📞 Record for CommCare';
+    b.classList.toggle('cx-btn-primary',!!me.relayedBy);
+  }
+  function relayClick(){
+    if(me.relayedBy){me=BASE_ME;relayBar();go('dash');return say('Back to recording as yourself.');}
+    dialog('Record for CommCare',
+      '<p class="cx-muted">Use this when a CommCare nurse phones or emails you. Each entry names them and you, and you can act only as their service could.</p>'+
+      '<label>CommCare nurse’s name<input name="name" required maxlength="120"></label>'+
+      '<label>CommCare service<select name="service">'+D.SERVICES.map(x=>'<option>'+esc(x)+'</option>').join('')+'</select></label>'+
+      '<label class="cx-check"><input type="checkbox" name="charge"> They are the charge nurse</label>'+
+      '<label>How they contacted you<select name="via">'+opt(C.VIA,'phone')+'</select></label>',
+      fd=>{me=C.relayAs(BASE_ME,{name:fd.get('name'),service:fd.get('service'),charge:!!fd.get('charge'),via:fd.get('via')});relayBar();view={name:'dash'};say('Recording for '+me.name+'.');},'Start');
   }
   const say=t=>{$('cx-status').textContent=t;const n=$('cx-toast')||document.body.appendChild(Object.assign(document.createElement('div'),{id:'cx-toast',className:'cx-toast'}));n.textContent=t;n.classList.add('on');clearTimeout(say.t);say.t=setTimeout(()=>n.classList.remove('on'),3500);};
 
@@ -91,7 +159,8 @@
     const items=[['dash','Dashboard'],['eps','Episodes'],['pts','Patients']];
     if(canAct())items.push(['refer','＋ New referral']);
     if(C.isStoma(me)||C.isAuditor(me))items.push(['audit','Audit']);
-    items.push(['uat','🧪 Test script']);
+    if(MODE==='demo')items.push(['uat','🧪 Test script']);
+    if(MODE==='live'&&LIVEME&&LIVEME.is_owner)items.push(['admin','Members & rollout']);
     $('cx-nav').innerHTML=items.map(([k,l])=>'<button type="button" data-go="'+k+'"'+(view.name===k||(view.name==='ep'&&k==='eps')||(view.name==='pt'&&k==='pts')?' aria-current="page"':'')+'>'+esc(l)+'</button>').join('');
     $('cx-nav').onclick=e=>{const b=e.target.closest('[data-go]');if(b)go(b.dataset.go);};
     const n=C.notifications(S,me,now()).length;$('cx-bell-n').hidden=!n;$('cx-bell-n').textContent=n;
@@ -100,7 +169,7 @@
     if(!S)return;nav();
     const v=view.name,m=$('cx-main');
     m.innerHTML=v==='eps'?episodesView():v==='ep'?episodeView(view.arg):v==='pts'?patientsView():v==='pt'?patientView(view.arg):
-      v==='refer'?referView(view.arg):v==='audit'?auditView():v==='uat'?uatView():dashView();
+      v==='refer'?referView(view.arg):v==='audit'?auditView():v==='uat'&&MODE==='demo'?uatView():v==='admin'?adminView():dashView();
   }
 
   /* ── dashboard ──────────────────────────────────────────────────────── */
@@ -355,6 +424,27 @@
       return [t.n,who?who.name:'Any',t.steps,t.expect,RESULT[r.result||'skip'],r.comment||'',r.at?new Date(r.at).toISOString():'',u.tester].map(q).join(',');})).join('\r\n');
   }
 
+  /* ── members & rollout (live, Jason only; the database enforces it too) ── */
+  function adminView(){
+    if(MODE!=='live'||!LIVEME||!LIVEME.is_owner)return '<p>Not available.</p>';
+    const R={owner:['Only me','Nobody else can open live records.'],pilot:['Pilot','Members ticked “Pilot” can use live records.'],all:['All members','Every active member can use live records.']};
+    return '<h1>Members &amp; rollout</h1>'+
+      '<section class="cx-card"><h2>Who can use live records</h2><form data-form="rollout" class="cx-form">'+Object.entries(R).map(([k,[l,d]])=>
+        '<label class="cx-check cx-wide"><input type="radio" name="rollout" value="'+k+'"'+(LIVEME.rollout===k?' checked':'')+'> <b>'+esc(l)+'</b> — '+esc(d)+'</label>').join('')+
+      '<button class="cx-btn cx-btn-primary">Save rollout</button></form>'+
+      '<p class="cx-muted">CommCare nurses cannot be members here: the Stoma Roster patient list is open to every signed-in account, so they join only after the move to Dataverse (or after that list is restricted).</p></section>'+
+      '<section class="cx-card"><h2>Members</h2><table class="cx-table"><thead><tr><th>Name</th><th>Role</th><th>Pilot</th><th>Active</th></tr></thead><tbody>'+
+      USERS.map(u=>'<tr><td>'+esc(u.name)+(u.id===account.id?' (you)':'')+'</td><td>'+esc((C.ROLES[u.role]||{}).label||u.role)+'</td>'+
+        '<td>'+(u.id===account.id?'—':'<button type="button" class="cx-btn" data-act="mem-pilot" data-id="'+esc(u.id)+'">'+(u.pilot?'✓ Pilot':'Not pilot')+'</button>')+'</td>'+
+        '<td>'+(u.id===account.id?'—':'<button type="button" class="cx-btn" data-act="mem-active" data-id="'+esc(u.id)+'">'+(u.active?'Active':'Removed')+'</button>')+'</td></tr>').join('')+'</tbody></table>'+
+      '<details><summary>Add or update a member</summary><form data-form="member" class="cx-form">'+
+      '<label>Stoma Roster sign-in email<input name="email" type="email" required autocomplete="off"></label><label>Name shown in Connect<input name="name" required maxlength="120"></label>'+
+      '<label>Role<select name="role"><option value="stoma_nurse">Stoma Care Specialist Nurse</option><option value="stoma_admin">Stoma Care Administrator</option><option value="auditor">Read-only auditor</option></select></label>'+
+      '<label class="cx-check"><input type="checkbox" name="pilot" checked> Pilot</label><p class="cx-err" hidden></p><button class="cx-btn cx-btn-primary">Save member</button></form></details></section>'+
+      '<section class="cx-card"><h2>Move to Dataverse</h2><p>Downloads every live Connect record with the same IDs and <code>stoma_</code> column names, for the Power Platform team. The download is logged.</p>'+
+      '<button type="button" class="cx-btn" data-act="dv-export">Download Dataverse export</button></section>';
+  }
+
   /* ── dialogs ────────────────────────────────────────────────────────── */
   function dialog(title,body,onOk,okLabel){
     const d=$('cx-dialog');
@@ -400,6 +490,19 @@
       if(act==='uat-csv'){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([uatCSV()],{type:'text/csv'}));a.download='connect-test-results.csv';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},0);return say('Results downloaded.');}
       if(act==='uat-clear'){if(!confirm('Clear all recorded test results?'))return;try{localStorage.removeItem(UAT_KEY());}catch(e){}render();return say('Test results cleared.');}
       if(act==='clear-id'){filters.idq='';return render();}
+      if(act==='mem-pilot'||act==='mem-active'){
+        const u=USERS.find(x=>x.id===b.dataset.id);if(!u)return;
+        const patch=act==='mem-pilot'?{pilot:!u.pilot}:{active:!u.active};
+        LIVE.updateMember(u.id,patch).then(async()=>{C.audit(S,me,'member.changed','connect',u.name+' '+JSON.stringify(patch),now());await save();const r=await LIVE.load();S=r.state;USERS=r.users;render();say('Member updated.');},x=>say(x.message));
+        return;
+      }
+      if(act==='dv-export'){
+        if(!confirm('Download every live Connect record (patient identifiers included) as a file for the Dataverse move? Keep the file on a work device only.'))return;
+        const data=window.ConnectLive.dataverseExport(S,USERS);
+        C.audit(S,me,'export.dataverse','connect',data.stoma_communicationepisode.length+' episodes',now());save();
+        const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,1)],{type:'application/json'}));a.download='stoma-connect-dataverse.json';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},0);
+        return say('Export downloaded.');
+      }
       if(act==='ack'){const ep=S.episodes.find(x=>x.id===view.arg);C.addEvent(S,me,ep,'acknowledged',{},now());save();render();return say('Instructions acknowledged.');}
       if(act==='ack-ref'){C.acknowledgeReferral(S,me,b.dataset.id,now());save();render();return say('Referral acknowledged.');}
       if(act==='ack-plan'){C.acknowledgeCarePlan(S,me,b.dataset.id,+b.dataset.v,now());save();render();return say('Care plan acknowledged.');}
@@ -429,7 +532,20 @@
       if(kind==='uat-tester'){const u=uatLoad();u.tester=String(fd.get('tester')||'').trim();uatSave(u);render();return say('Tester saved.');}
       if(kind==='uat'){const u=uatLoad(),n=f.dataset.n;u.results[n]={result:fd.get('result')||'skip',comment:String(fd.get('comment')||'').trim(),at:now()};uatSave(u);render();
         const el=document.querySelector('[data-uat="'+n+'"]');if(el)el.scrollIntoView({block:'nearest'});return say('Scenario '+n+' saved.');}
-      if(kind==='idsearch'){filters.idq=String(fd.get('idq')||'').trim();return render();}
+      if(kind==='idsearch'){filters.idq=String(fd.get('idq')||'').trim();
+        if(MODE==='live'&&C.isStoma(me)&&filters.idq)await LIVE.findPatients(S,filters.idq);
+        return render();}
+      if(kind==='rollout'){
+        const v=fd.get('rollout');if(v===LIVEME.rollout)return;
+        const msg={owner:'Only you will be able to open live Connect records.',pilot:'Members marked “Pilot” will be able to open and change live Connect records.',all:'EVERY active member will be able to open and change live Connect records.'}[v];
+        if(!confirm(msg+'\n\nChange the rollout?'))return render();
+        await LIVE.setRollout(v);LIVEME.rollout=v;C.audit(S,me,'rollout.changed','connect',v,now());save();render();return say('Rollout set to '+v+'.');
+      }
+      if(kind==='member'){
+        await LIVE.addMember(String(fd.get('email')||'').trim(),String(fd.get('name')||'').trim(),fd.get('role'),!!fd.get('pilot'));
+        C.audit(S,me,'member.added','connect',String(fd.get('name')||'').trim()+' · '+fd.get('role'),now());save();
+        const r=await LIVE.load();S=r.state;USERS=r.users;render();return say('Member saved.');
+      }
       if(kind==='entry'){
         const ep=S.episodes.find(x=>x.id===view.arg);
         C.addEvent(S,me,ep,fd.get('type'),{text:fd.get('text'),channel:fd.get('channel')||'shared',confirmShare:!!fd.get('confirmShare')},now());

@@ -6,25 +6,30 @@
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
 <title>Stoma Roster</title>
-<link rel="stylesheet" href="../assets/connect/connect.css?v=3">
+<link rel="stylesheet" href="../assets/connect/connect.css?v=4">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.3"></script>
 <script src="../assets/roster-version.js?v=2027.4.1"></script>
-<script src="../assets/connect/connect-core.js?v=1"></script>
+<script src="../assets/connect/connect-core.js?v=2"></script>
 <script src="../assets/connect/connect-data.js?v=2"></script>
-<script src="../assets/connect/connect-ui.js?v=2" defer></script>
+<script src="../assets/connect/connect-live.js?v=1"></script>
+<script src="../assets/connect/connect-ui.js?v=3" defer></script>
 </head>
 <body>
 <section id="cx-gate" class="cx-gate" role="status" aria-live="polite"><p>Checking your sign-in…</p></section>
 <div id="cx-app" hidden>
   <header class="cx-top">
     <div class="cx-brand"><strong>Stoma Care Connect</strong><small>Community referral platform · prototype</small></div>
-    <label class="cx-role">Viewing as
+    <label class="cx-role" id="cx-mode-wrap" hidden>Records
+      <select id="cx-mode" aria-label="Which records"><option value="demo">Demo (fictional)</option><option value="live">Live</option></select>
+    </label>
+    <label class="cx-role" id="cx-user-wrap">Viewing as
       <select id="cx-user" aria-label="Simulated user"></select>
     </label>
+    <button type="button" id="cx-relay" class="cx-btn" hidden>📞 Record for CommCare</button>
     <button type="button" id="cx-bell" class="cx-btn" aria-label="Notifications">🔔 <span id="cx-bell-n" class="cx-badge" hidden></span></button>
     <a class="cx-btn" href="../index.html?stay=1">← Stoma Roster</a>
   </header>
-  <p class="cx-demo" role="note"><strong>Prototype · fictional records only.</strong> Nothing here reads or changes the Stoma Roster. Do not enter or upload real patient information.
+  <p class="cx-demo" id="cx-banner" role="note"><strong>Prototype · fictional records only.</strong> Nothing here reads or changes the Stoma Roster. Do not enter or upload real patient information.
     <button type="button" id="cx-reset" class="cx-link">Reset demo data</button></p>
   <nav id="cx-nav" class="cx-nav" aria-label="Stoma Care Connect"></nav>
   <main id="cx-main" tabindex="-1"></main>

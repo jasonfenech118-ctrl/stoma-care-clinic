@@ -1,0 +1,82 @@
+# Stoma Care Connect — Phases 3 to 5
+
+What is built, what it can and cannot do yet, and the steps to go live.
+Status: **built and tested in code; not yet run against the live database.**
+Nothing here has been clinically validated or signed off.
+
+## Phase 3 — live records (interim storage on Supabase)
+
+The spec places Phase 3 in Microsoft Dataverse (existing *Stoma Roster Sync*
+solution, `stoma_` prefix, Supabase UUIDs kept). Dataverse, Power Apps and the
+government Microsoft accounts cannot be reached from this development setup, so
+Phase 3 is built in two parts:
+
+1. **Live storage now, on Supabase** (`sql/connect-live.sql`):
+   - new tables only: `connect_members`, `connect_settings`,
+     `connect_patient_files`, `connect_episodes`, `connect_audit`;
+   - row-level security: nobody without Connect access reads a row; the
+     auditor reads only; only Stoma Care nurses/administrators write;
+   - every episode and patient file carries a `version`; a save made from an
+     out-of-date copy is refused (`connect_conflict`) and the page reloads;
+   - the audit trail is append-only (no update or delete, even for the owner),
+     and the database stamps who and when;
+   - patient identity (name, ID card, date of birth, stoma) is **read** from the
+     Stoma Roster `patients` table and never written from Connect;
+   - all ids are UUIDs and are kept for the Dataverse move.
+2. **Dataverse-ready export** (Members & rollout → *Download Dataverse export*):
+   the same records with `stoma_` names and the same UUIDs. Mapping:
+   `docs/connect/dataverse-mapping.md`. The download is logged.
+
+### Why CommCare nurses cannot sign in yet
+The Stoma Roster `patients` table is readable by every signed-in account (and
+by the public anon key; see `sql/tighten-nurse-access-policies.sql`). A CommCare
+account in this Supabase project could therefore read every patient, which
+breaks the spec's CommCare visibility rules. The database refuses CommCare
+roles in `connect_members`.
+
+Until CommCare is in Dataverse (or the `patients` table is restricted), a Stoma
+Care nurse uses **📞 Record for CommCare**: they name the CommCare nurse, the
+service and how contact was made, and then act with exactly that service's
+permissions. Every entry names both people; the audit keeps the signed-in
+account.
+
+## Phase 4 — pilot
+- Jason adds members by their Stoma Roster sign-in email (database function
+  `connect_add_member`, owner only) and ticks **Pilot**.
+- The rollout switch (`connect_settings.rollout`) starts as **owner** — only
+  Jason. Setting it to **pilot** opens live records to pilot members only. Only
+  Jason can change it (database policy), and the page asks before each change.
+- The 🤝 button in the Stoma Roster top bar appears only for accounts the
+  database lets in.
+
+## Phase 5 — rollout
+- Rollout **all**: every active member. Removing a member, or switching back
+  to **owner**, closes access at once.
+- CommCare direct access is Phase 5 only after the Dataverse move (or after the
+  `patients` table is restricted) — **blocked** until then.
+
+## Go-live checklist (each needs Jason's explicit decision)
+1. Run `sql/connect-live.sql` in Supabase. The rollout stays **owner**.
+2. Jason tries Live with one synthetic or consenting test case, then reviews
+   the Audit page.
+3. Phase 2 sign-off: the 14 scenarios pass (🧪 Test script, Demo).
+4. Governance: approve the GREEN/AMBER/RED decision support, the service hours
+   used for response times, and the use of photographs in Connect.
+5. Data protection: confirm the export file handling and retention.
+6. Add pilot members, tick Pilot, set rollout **pilot**.
+7. After the pilot review, set rollout **all**.
+8. Dataverse: Power Platform team imports the export using the mapping, then
+   CommCare accounts are created there.
+
+Predictive analytics and AI are not part of Connect and stay off.
+
+## Tests
+- `tools/tests/connect-live-sql.test.cjs` — the SQL in PGlite with real
+  row-level security: owner-only start, pilot/all, auditor read-only, CommCare
+  role refused, version lock, append-only audit, idempotent re-run.
+- `tools/tests/connect-live.browser.cjs` — the page in Live against the stub:
+  gate, search by ID card, care plan, referral, Record for CommCare with UUIDs,
+  conflict reload, rollout, add member, Dataverse export, axe light/dark, demo
+  unaffected, pilot nurse view.
+- `tools/tests/connect-core.test.cjs` — relay and UUID tests added; all Phase 2
+  tests (permission matrix, simulations) unchanged and passing.

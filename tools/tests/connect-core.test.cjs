@@ -207,3 +207,32 @@ test('dashboard, filters and measures come from recorded events only',()=>{
   assert.equal(m.episodes,1);assert.equal(m.medianReferralToAdviceMin,120);assert.equal(m.medianToResolutionMin,null);
   assert.ok(C.notifications(s,users.sn,T0+200*H).some(n=>n.kind==='photos'));
 });
+
+test('relay: a Stoma Care nurse records on behalf of a named CommCare nurse',()=>{
+  const C=require('../../assets/connect/connect-core.js'),D=require('../../assets/connect/connect-data.js');
+  const {state:s,users}=D.build(Date.UTC(2027,0,11,9));const U=Object.fromEntries(users.map(u=>[u.id,u]));
+  const sn=U['demo-sn1'],t=Date.UTC(2027,0,11,10);
+  assert.throws(()=>C.relayAs(U['demo-ccn'],{name:'X',service:'North',via:'phone'}),/Only a Stoma Care nurse/);
+  assert.throws(()=>C.relayAs(U['demo-aud'],{name:'X',service:'North',via:'phone'}),/Only a Stoma Care nurse/);
+  assert.throws(()=>C.relayAs(sn,{name:'',service:'North',via:'phone'}),/Name the CommCare nurse/);
+  assert.throws(()=>C.relayAs(sn,{name:'Test CC',service:'North',via:'fax'}),/how CommCare contacted/);
+  const rc=C.relayAs(sn,{name:'Test Charge',service:'North',via:'phone',charge:true});
+  assert.equal(rc.role,'cc_charge');
+  // Same service rules as the CommCare nurse: South patient stays hidden.
+  assert.equal(C.searchById(rc,s,'0000104D').length,0);
+  const ep=C.createEpisode(s,rc,{patientId:'dp1',category:'prolapse',answers:{},checklist:{}},t);
+  const opened=ep.events[0];
+  assert.deepEqual([opened.byName,opened.relayedByName,opened.via],['Test Charge',sn.name,'phone']);
+  const a=s.audit[s.audit.length-1];assert.equal(a.by,sn.id,'audit keeps the signed-in account');assert.equal(a.relayedByName,sn.name);
+  // A relayed CommCare nurse cannot write internal notes.
+  assert.throws(()=>C.addEvent(s,rc,ep,'message',{text:'x',channel:'internal'},t),/Only the Stoma Care Team/);
+});
+test('setIdFactory gives live records real UUIDs and can be cleared',()=>{
+  const C=require('../../assets/connect/connect-core.js'),D=require('../../assets/connect/connect-data.js');
+  const {state:s,users}=D.build(Date.UTC(2027,0,11,9));const sn=users.find(u=>u.id==='demo-sn1');
+  C.setIdFactory(()=>require('node:crypto').randomUUID());
+  try{const ep=C.createEpisode(s,sn,{patientId:'dp7',category:'education',answers:{}},Date.UTC(2027,0,11,10));
+    assert.match(ep.id,/^[0-9a-f-]{36}$/);assert.match(ep.events[0].id,/^[0-9a-f-]{36}$/);}
+  finally{C.setIdFactory(null);}
+  const ep2=C.createEpisode(s,sn,{patientId:'dp6',category:'education',answers:{}},Date.UTC(2027,0,11,11));assert.match(ep2.id,/^ep-/);
+});

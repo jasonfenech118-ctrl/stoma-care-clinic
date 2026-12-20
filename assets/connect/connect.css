@@ -6,6 +6,7 @@
 *{box-sizing:border-box}
 body{margin:0;font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--cx-bg);color:var(--cx-ink)}
 :focus-visible{outline:3px solid var(--cx-focus);outline-offset:2px}
+[hidden]{display:none!important}
 h1{font-size:1.45rem;margin:.4rem 0 .6rem;display:flex;flex-wrap:wrap;gap:.4rem;align-items:center}
 h1 small{font-size:.85rem;font-weight:500;color:var(--cx-muted)}
 h2{font-size:1.1rem;margin:0 0 .5rem}h3{font-size:.95rem;margin:.6rem 0 .3rem}
@@ -21,6 +22,8 @@ h2{font-size:1.1rem;margin:0 0 .5rem}h3{font-size:.95rem;margin:.6rem 0 .3rem}
 .cx-nav button{border:0;background:none;padding:.5rem .8rem;border-radius:999px;font:inherit;color:var(--cx-ink);cursor:pointer;white-space:nowrap}
 .cx-nav button[aria-current]{background:var(--cx-purple);color:#fff}
 @media (prefers-color-scheme:dark){.cx-nav button[aria-current]{color:#150d22}.cx-demo{background:#3a2c0a;color:#ffe7a8;border-color:#5a4610}}
+.cx-demo.cx-live{background:#e3f4e8;color:#0f3d1f;border-color:#9fd3b0}
+@media (prefers-color-scheme:dark){.cx-demo.cx-live{background:#0f2e1a;color:#c9f0d5;border-color:#245a36}}
 main{max-width:72rem;margin:0 auto;padding:1rem;outline:none}
 main:focus-visible{outline:none}
 .cx-btn{display:inline-flex;align-items:center;gap:.3rem;border:1px solid var(--cx-line);background:var(--cx-card);color:var(--cx-ink);border-radius:.6rem;padding:.45rem .8rem;font:inherit;cursor:pointer;text-decoration:none;min-height:2.5rem}

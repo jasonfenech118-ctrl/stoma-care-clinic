@@ -182,13 +182,34 @@
     const n=(state.episodes||[]).filter(e=>String(e.ref).startsWith('COM-'+y+'-')).length+1;
     return 'COM-'+y+'-'+String(n).padStart(6,'0');
   }
-  let seq=0;
-  const uid=p=>(p||'x')+'-'+Date.now().toString(36)+'-'+(++seq).toString(36)+Math.random().toString(36).slice(2,6);
+  let seq=0,idFactory=null;
+  /* Live storage needs real UUIDs (they are kept when the records later move to
+     Dataverse); the demo keeps short readable ids. */
+  function setIdFactory(fn){idFactory=typeof fn==='function'?fn:null;}
+  const uid=p=>idFactory?idFactory(p):(p||'x')+'-'+Date.now().toString(36)+'-'+(++seq).toString(36)+Math.random().toString(36).slice(2,6);
+  /* Who an entry is recorded as. When a Stoma Care nurse records what a CommCare
+     nurse reported (phone / email), the entry names the CommCare nurse AND the
+     Stoma Care nurse who logged it. */
+  const stamp=u=>Object.assign({by:u.id,byName:u.name},u.relayedBy?{relayedBy:u.relayedBy,relayedByName:u.relayedByName,via:u.via}:{});
+  /* A Stoma Care nurse records on behalf of a named CommCare nurse. The result acts
+     with that CommCare nurse's permissions (same service rules); the audit keeps the
+     real signed-in account. */
+  const VIA={phone:'Phone',email:'Email',in_person:'In person'};
+  function relayAs(user,reporter){
+    if(!isStoma(user)||!(ROLES[user.role]||{}).canAct)throw err('Only a Stoma Care nurse can record on behalf of CommCare.');
+    const r=reporter||{};
+    need(r.name,'Name the CommCare nurse who reported this.');
+    if(String(r.name).trim().length>120)throw err('Keep the name to 120 characters or fewer.');
+    need(r.service,'Choose the CommCare service.');
+    if(!VIA[r.via])throw err('Choose how CommCare contacted you.');
+    return {id:user.id,name:String(r.name).trim(),role:r.charge?'cc_charge':'cc_nurse',service:r.service,
+      relayedBy:user.id,relayedByName:user.name,via:r.via};
+  }
 
   /* ── Audit ─────────────────────────────────────────────────────────── */
   function audit(state,user,action,target,detail,nowMs){
     state.audit=state.audit||[];
-    state.audit.push({at:nowMs,by:user&&user.id,byName:user&&user.name,role:user&&user.role,action,target,detail:detail||''});
+    state.audit.push(Object.assign({at:nowMs,by:user&&user.id,byName:user&&user.name,role:user&&user.role,action,target,detail:detail||''},user&&user.relayedBy?{relayedByName:user.relayedByName,via:user.via}:{}));
   }
   const err=m=>{const e=new Error(m);e.clinical=true;return e;};
   const need=(v,m)=>{if(!String(v==null?'':v).trim())throw err(m);};
@@ -268,12 +289,12 @@
       level,priority:LEVELS[level].priority,status:'draft',answers:{...(input.answers||{})},flags:{...(input.flags||{})},
       checklist:{...(input.checklist||{})},photos:[],events:[],nextAction:'',nextOwner:'',reassessAt:null,
       dueBy:null,outcome:'',resolvedAt:null};
-    ep.events.push({id:uid('ev'),type:'opened',at:nowMs,by:user.id,byName:user.name,channel:'shared',text:'Episode opened — '+CATEGORIES[input.category].label+'.'});
+    ep.events.push({id:uid('ev'),type:'opened',at:nowMs,...stamp(user),channel:'shared',text:'Episode opened — '+CATEGORIES[input.category].label+'.'});
     state.episodes.push(ep);
     audit(state,user,'episode.opened',ep.ref,input.category,nowMs);
     // RED: the urgent pathway is raised at once — never held up by the form.
     if(level==='red'){
-      ep.events.push({id:uid('ev'),type:'urgent',at:nowMs,by:user.id,byName:user.name,channel:'shared',
+      ep.events.push({id:uid('ev'),type:'urgent',at:nowMs,...stamp(user),channel:'shared',
         text:'RED flag: urgent medical escalation pathway started. Do not wait for this form, photographs or a reply.'});
       setStatus(state,user,ep,'escalated',{reason:'RED flag at referral: '+redFlagText(input.flags),nextAction:'Urgent medical review; Stoma Care Team informed',
         nextOwner:'Attending nurse / medical team'},nowMs,{skipRole:true});
@@ -298,7 +319,7 @@
     ep.level=escalationLevel(ep.flags);ep.priority=LEVELS[ep.level].priority;
     audit(state,user,'episode.draft_updated',ep.ref,'',nowMs);
     if(ep.level==='red'){
-      ep.events.push({id:uid('ev'),type:'urgent',at:nowMs,by:user.id,byName:user.name,channel:'shared',
+      ep.events.push({id:uid('ev'),type:'urgent',at:nowMs,...stamp(user),channel:'shared',
         text:'RED flag: urgent medical escalation pathway started. Do not wait for this form, photographs or a reply.'});
       setStatus(state,user,ep,'escalated',{reason:'RED flag: '+redFlagText(ep.flags),nextAction:'Urgent medical review; Stoma Care Team informed',
         nextOwner:'Attending nurse / medical team'},nowMs,{skipRole:true});
@@ -345,7 +366,7 @@
     ep.nextAction=to==='resolved'?'':i.nextAction;ep.nextOwner=to==='resolved'?'':i.nextOwner;
     ep.reassessAt=i.reassessAt||null;
     if(isStoma(user)&&!ep.stomaOwner)ep.stomaOwner=user.name;
-    ep.events.push({id:uid('ev'),type:'status',at:nowMs,by:user.id,byName:user.name,channel:'shared',from,to,
+    ep.events.push({id:uid('ev'),type:'status',at:nowMs,...stamp(user),channel:'shared',from,to,
       reason:i.reason,nextAction:ep.nextAction,nextOwner:ep.nextOwner,reassessAt:ep.reassessAt});
     audit(state,user,'episode.status',ep.ref,from+'→'+to,nowMs);
     return ep;
@@ -357,7 +378,7 @@
     const d=data||{};
     const channel=d.channel==='internal'?'internal':'shared';
     if(channel==='internal'&&!isStoma(user))throw err('Only the Stoma Care Team can write internal notes.');
-    const ev={id:uid('ev'),type,at:nowMs,by:user.id,byName:user.name,channel,text:String(d.text||'').trim()};
+    const ev={id:uid('ev'),type,at:nowMs,...stamp(user),channel,text:String(d.text||'').trim()};
     switch(type){
       case 'message':need(ev.text,'Write the message.');break;
       case 'instruction':
@@ -395,9 +416,9 @@
     const channel=photo.channel==='internal'&&isStoma(user)?'internal':'shared';
     if(channel==='shared'&&isStoma(user)&&!photo.confirmShare)throw err('Confirm that this photograph is to be shared with CommCare.');
     const ph={id:uid('ph'),patientRef:p.idCard,episodeRef:ep.ref,category:photo.category,takenAt:photo.takenAt,uploadedAt:nowMs,
-      by:user.id,byName:user.name,description:String(photo.description||'').trim(),src:photo.src||'',channel};
+      ...stamp(user),description:String(photo.description||'').trim(),src:photo.src||'',channel};
     ep.photos.push(ph);
-    ep.events.push({id:uid('ev'),type:'photo',at:nowMs,by:user.id,byName:user.name,channel,photoId:ph.id,text:'Photograph uploaded — '+P[ph.category]+'.'});
+    ep.events.push({id:uid('ev'),type:'photo',at:nowMs,...stamp(user),channel,photoId:ph.id,text:'Photograph uploaded — '+P[ph.category]+'.'});
     audit(state,user,'episode.photo',ep.ref,ph.category,nowMs);
     return ph;
   }
@@ -416,7 +437,7 @@
     const secs=plan.sections||{};
     if(!Object.values(secs).some(v=>String(v||'').trim()))throw err('The care plan is empty.');
     p.carePlans=p.carePlans||[];
-    const v={version:p.carePlans.length+1,summary:plan.summary,sections:{...secs},by:user.id,byName:user.name,at:nowMs,acks:[],implemented:[]};
+    const v={version:p.carePlans.length+1,summary:plan.summary,sections:{...secs},...stamp(user),at:nowMs,acks:[],implemented:[]};
     p.carePlans.push(v);
     audit(state,user,'careplan.issued',p.id,'V'+v.version,nowMs);
     return v;
@@ -428,7 +449,7 @@
     const v=(p.carePlans||[]).find(x=>x.version===version);if(!v)throw err('No such version.');
     if(v!==currentPlan(p))throw err('Only the current care plan can be acknowledged.');
     if(v.acks.some(a=>a.by===user.id))throw err('You have already acknowledged this version.');
-    v.acks.push({by:user.id,byName:user.name,at:nowMs});
+    v.acks.push({...stamp(user),at:nowMs});
     audit(state,user,'careplan.acknowledged',p.id,'V'+version,nowMs);
   }
   /* Line-level comparison of two versions, per section. */
@@ -454,7 +475,7 @@
     const missing=Object.keys(IND_TASKS).filter(k=>!IND_LEVELS[(scores||{})[k]]);
     if(missing.length)throw err('Assess every task: '+missing.map(k=>IND_TASKS[k]).join(', ')+'.');
     p.independence=p.independence||[];
-    const rec={at:nowMs,by:user.id,byName:user.name,scores:{...scores},barriers:String(barriers||'').trim()};
+    const rec={at:nowMs,...stamp(user),scores:{...scores},barriers:String(barriers||'').trim()};
     p.independence.push(rec);
     audit(state,user,'independence.recorded',p.id,'',nowMs);
     return rec;
@@ -552,7 +573,7 @@
   }
 
   return {ROLES,STATUSES,TRANSITIONS,CATEGORIES,FIELDS:F,PHOTO_TYPES:P,RED_FLAGS,AMBER_FLAGS,LEVELS,CHECKLIST,SERVICE_HOURS,RESPONSE_MINUTES,
-    IND_TASKS,IND_LEVELS,PHOTO_STALE_HOURS,
+    IND_TASKS,IND_LEVELS,PHOTO_STALE_HOURS,VIA,setIdFactory,relayAs,
     isStoma,isCommCare,isAuditor,mayTransition,allowedTransitions,escalationLevel,checklistProblems,missingFields,missingPhotos,
     addWorkingMinutes,nextEpisodeRef,canSeePatient,patientView,episodeView,eventVisible,searchById,referToCommCare,acknowledgeReferral,
     openDuplicate,createEpisode,updateDraft,setStatus,addEvent,addPhoto,photosOutdated,issueCarePlan,currentPlan,acknowledgeCarePlan,compareCarePlans,

@@ -1,0 +1,43 @@
+# Stoma Care Connect → Dataverse mapping
+
+Export: Members & rollout → *Download Dataverse export* (`stoma-connect-dataverse.json`,
+format `stoma-connect-dataverse-v1`). UUIDs from Supabase are kept as the Dataverse
+primary keys. Long structured values are JSON text columns (multiline text).
+
+| Export table | Dataverse table (proposed) | Key | Source |
+|---|---|---|---|
+| `stoma_connectpatient` | `stoma_connectpatient` | `stoma_patientid` (= Stoma Roster `patients.id`) | `connect_patient_files` |
+| `stoma_careplan` | `stoma_careplan` | `stoma_patientid` + `stoma_version` | patient file `carePlans` |
+| `stoma_communicationepisode` | `stoma_communicationepisode` | `stoma_communicationepisodeid` | `connect_episodes` |
+| `stoma_episodeevent` | `stoma_episodeevent` | `stoma_episodeeventid` → episode | episode `events` |
+| `stoma_auditentry` | `stoma_auditentry` | (new id) | `connect_audit` |
+| `stoma_member` | (map to Entra ID users) | `stoma_userid` | `connect_members` |
+
+Columns by table:
+
+- **stoma_connectpatient**: `stoma_patientid`, `stoma_idcard`, `stoma_service`,
+  `stoma_precautions`, `stoma_referral` (JSON), `stoma_independence` (JSON),
+  `stoma_appliances` (JSON).
+- **stoma_careplan**: `stoma_patientid`, `stoma_version`, `stoma_summary`,
+  `stoma_sections` (JSON), `stoma_issuedby`, `stoma_issuedon`,
+  `stoma_acknowledgements` (JSON).
+- **stoma_communicationepisode**: `stoma_communicationepisodeid`, `stoma_reference`
+  (COM-YYYY-NNNNNN), `stoma_patientid`, `stoma_category`, `stoma_status`,
+  `stoma_level`, `stoma_priority`, `stoma_openedon`, `stoma_resolvedon`,
+  `stoma_nextaction`, `stoma_nextowner`, `stoma_reassesson`, `stoma_answers` (JSON),
+  `stoma_checklist` (JSON).
+- **stoma_episodeevent**: `stoma_episodeeventid`, `stoma_communicationepisodeid`,
+  `stoma_type`, `stoma_channel` (shared/internal), `stoma_on`, `stoma_byname`,
+  `stoma_relayedbyname`, `stoma_via`, `stoma_text`, `stoma_from`, `stoma_to`,
+  `stoma_reason`.
+- **stoma_auditentry**: `stoma_on`, `stoma_userid`, `stoma_action`, `stoma_target`,
+  `stoma_detail`.
+
+Notes for the Power Platform team:
+- Internal-channel events (`stoma_channel = internal`) must be hidden from
+  CommCare security roles in Dataverse.
+- Photographs travel inside the episode record in Supabase; in Dataverse they
+  should become file/image columns on a `stoma_episodephoto` table (not yet in the
+  export, to keep the file small) — agree before the move.
+- Status values and transitions are defined in `assets/connect/connect-core.js`
+  (`STATUSES`, `TRANSITIONS`); Dataverse choice values should use the same keys.
