@@ -76,8 +76,15 @@ const ME={[JASON.id]:{role:'stoma_admin',is_owner:true,display_name:'Test Jason'
     await page.fill('#cx-dialog [name=name]','Test Charge Nurse');await page.selectOption('#cx-dialog [name=service]','North');
     await page.check('#cx-dialog [name=charge]');await page.click('#cx-dialog button[type=submit]');
     assert.match(await page.textContent('#cx-relay'),/For Test Charge Nurse \(CommCare North\)/);
-    await page.click('#cx-nav [data-go="refer"]');
-    await page.selectOption('[data-form=refer] [name=patientId]',PT);
+    // Recording for CommCare shows what CommCare sees: ＋ Open a ticket finds the patient by the ID card read out on the phone.
+    assert.equal(await page.locator('#cx-nav [data-go="refer"]').count(),0,'no patient list to pick from');
+    await page.click('#cx-nav [data-go="open"]');
+    await page.fill('#cx-find-q','9000 701l');await page.waitForSelector('.cx-found-card');
+    const found=await page.textContent('.cx-found-card');
+    assert.match(found,/Testa Liveone/);assert.match(found,/End colostomy/);assert.match(found,/North · referral not yet acknowledged/);
+    assert.match(found,/Are you sure you want to open a ticket for Testa Liveone\?/);
+    await page.click('[data-act=open-yes]');await page.waitForSelector('.cx-chosen');
+    assert.equal(await page.locator('[data-form=refer] [name=patientId]').count(),0,'the patient is fixed by the search');
     await page.check('[data-form=refer] [name=prob-other]');
     await page.click('[data-form=refer] button[value=save]');
     await page.waitForFunction(()=>window.__DB.connect_episodes.length===1);

@@ -9,8 +9,8 @@ rules, the red/amber/green decision support and the response times are
 proposals. None of them is clinically validated or signed off.
 
 The working model is the CommCare view of Stoma Care Connect. Open the demo,
-choose a CommCare charge or community nurse in **Viewing as**, and every screen
-below can be tried with fictional records. The rules come from
+choose **CommCare** in **Viewing as** (it acts as the CommCare North charge
+nurse), and every screen below can be tried with fictional records. The rules come from
 `assets/connect/connect-core.js`, which is unit-tested. Where this document and
 that file differ, the file is right and this document must be corrected.
 
@@ -46,17 +46,36 @@ that file differ, the file is right and this document must be corrected.
 The Power App follows the calm Connect layout. Each screen has one list or form,
 and colour is used only for the level (red, amber, green) and status.
 
-1. **Today** — one card per ticket that needs this nurse. The coloured edge
-   shows the level, and short tags say why (Urgent, Not acknowledged,
-   Information requested, Reassessment overdue, Draft — not yet submitted).
-   Under it, folded: tickets waiting on the Stoma Care Team, Monitoring, and
-   patients whose referral or care plan is still to acknowledge. The order is
-   the engine's `attention()`: RED first, then the most serious reason, the
-   earliest deadline, then the latest activity.
-2. **Tickets** — search by name, ID card or COM number. Then choose **All**,
-   **Needs review** (Submitted, Escalated, Reopened), **Pending** (every other
-   open status) or **Closed** (Resolved).
-3. **Ticket** — reference, status, level and patient.
+1. **Home** — two large buttons side by side in the middle of the screen:
+   **Open a ticket** and **Opened tickets** (with how many are still open).
+   Under them, one button says how many things need this nurse and opens that
+   list: one card per ticket, the coloured edge showing the level and short
+   tags saying why (Urgent, Not acknowledged, Information requested,
+   Reassessment overdue, Draft — not yet submitted). The order is the engine's
+   `attention()`: RED first, then the most serious reason, the earliest
+   deadline, then the latest activity.
+2. **Open a ticket** — one box for the patient's ID card number, with the
+   cursor already in it. Spaces and small letters are ignored.
+   - As soon as the whole number matches a patient referred to this nurse's
+     service, the details appear by themselves: name, ID card, date of birth,
+     stoma, bag on file with product code, the CommCare service and whether
+     the referral is acknowledged, the current care plan, and any ticket
+     already open (with a reminder to add to it if it is the same problem).
+   - Then: **Are you sure you want to open a ticket for <name>?** **Yes** opens
+     the referral form (§4) for that patient. **No** opens nothing, clears the
+     box and puts the cursor back for another number.
+   - Exact match only, so the box cannot be used to browse patients. The
+     lookup runs on the server and returns only patients referred to the
+     nurse's service (§7, §8).
+   - When nothing matches, the answer is the same whatever the reason (never
+     referred, referred to another service, or a mistyped number): "not on
+     your list", check the number against the ID card, and if it is right,
+     phone the Stoma Care Team. It never says that the patient is unknown to
+     the Stoma Care Team.
+3. **Opened tickets** — the service's tickets. Search by name, ID card or COM
+   number, then choose **All**, **Needs review** (Submitted, Escalated,
+   Reopened), **Pending** (every other open status) or **Closed** (Resolved).
+4. **Ticket** — reference, status, level and patient.
    - **Next box**: the next action, who is responsible, and the due or
      reassess-by time, marked overdue when passed.
    - **Acknowledge receipt**: shown when instructions are waiting.
@@ -65,24 +84,27 @@ and colour is used only for the level (red, amber, green) and status.
      status changes as lines between. Shared entries only.
    - **Message box**: entry types allowed for the role and the ticket's state.
    - **Photographs**: add one with the camera, or tick two to compare.
-4. **Patient** — the patient's tickets, then the current care plan (acknowledge
+5. **Patient** — the patient's tickets, then the current care plan (acknowledge
    it), the referral (acknowledge it), stoma and appliances with product codes,
    precautions, independence (record an assessment) and the approved discharge
-   letter.
-5. **New referral** — the one-page form (§4).
+   letter. **＋ Open a ticket for this patient** goes to the same question as
+   screen 2, with the ID card filled in.
+6. **Referral form** — the one-page form (§4). It is reached only through
+   **Yes** on screen 2, so the patient is always confirmed first.
 
 ## 4. The one-page referral form
 
 Written for community nurses who rarely see a stoma: plain words, a few short
 questions and two guided photographs. It is one scrolling screen, in the same
-order as **＋ New referral** in Connect. The rules are the plain-words form
+order as the referral form in Connect. The rules are the plain-words form
 (version 2) in `connect-core.js`: `FORM_PROBLEMS`, `FORM_QUESTIONS`,
 `prepareForm`, `formMissing`, `formPhotoSlots` and `referralGaps`. A ticket made
 with it stores `form = 2`. Tickets saved before 20 December 2026 keep the
 earlier rules (15 categories, details per category and a nine-item checklist).
 
-1. **Patient.** Only patients referred to the nurse's service. The bag on file
-   and any open ticket for the patient are shown.
+1. **Patient.** Already chosen and confirmed on **Open a ticket** (§3), so the
+   form shows the name and ID card, the bag on file and any open ticket.
+   **Change patient** goes back to the ID card search.
 2. **Is it urgent?** Six boxes in plain words (`PLAIN_RED`):
    - the stoma is black, or dark purple;
    - heavy bleeding, or bleeding that does not stop;
@@ -244,6 +266,9 @@ A canvas app's own checks can be bypassed. These rules need a synchronous
 Dataverse plug-in or low-code plug-in, so a bad write is refused whatever sends
 it:
 
+- the ID card lookup on **Open a ticket** returns a patient only on an exact
+  match and only when the patient is referred to the nurse's own service, with
+  the same "not on your list" answer otherwise;
 - allowed status moves and the fields each move needs;
 - the closed loop (instructions ≠ acknowledged ≠ implemented ≠ outcome);
 - RED escalates at once;
@@ -333,7 +358,7 @@ Care nurse, and the nurse acts with exactly that service's permissions.
    environment with fictional records only.
 2. Server-side rules (§8), passing the Connect unit tests.
 3. The one-page referral and ticket screens, for one service. Test them against
-   the 15 clinical scenarios in `docs/connect/phase2-testing.md`.
+   the 16 clinical scenarios in `docs/connect/phase2-testing.md`.
 4. Notifications.
 5. Sync, or the full move, as decided in §10.
 6. Pilot with one CommCare service, then extend service by service.

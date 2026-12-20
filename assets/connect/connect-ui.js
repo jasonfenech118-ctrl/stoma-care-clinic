@@ -111,6 +111,7 @@
     $('cx-main').addEventListener('click',onClick);
     $('cx-main').addEventListener('submit',onSubmit);
     $('cx-main').addEventListener('change',onChange);
+    $('cx-main').addEventListener('input',onInput);
     $('cx-bell').onclick=showNotifications;
     enterMode(want);
   }
@@ -120,9 +121,9 @@
     $('cx-relay').hidden=true;view={name:'dash'};filters={};draft=null;
     if(!live){
       C.setIdFactory(null);
-      const d=load();S=d.state;USERS=d.users;me=USERS.find(x=>x.id===d.me)||USERS[1];
+      const d=load();S=d.state;USERS=d.users;me=viewUser(d.me);
       document.title='Stoma Care Connect · prototype';
-      $('cx-user').innerHTML=USERS.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.name)+' — '+esc(C.ROLES[x.role].label)+'</option>').join('');
+      $('cx-user').innerHTML=D.VIEWS.map(v=>'<option value="'+esc(v.id)+'">'+esc(v.label)+'</option>').join('');
       $('cx-user').value=me.id;
       return go('dash');
     }
@@ -144,8 +145,14 @@
       if(RV.isOwner(account)){say('Live records could not load — showing the demo.');enterMode('demo');}
     }
   }
+  /* Demo: two views, the Stoma Care Team and CommCare. Someone saved under one of the
+     older demo users (before 20 Dec 2026) is moved to the view for their side. */
+  const viewFor=id=>{const u=USERS.find(x=>x.id===id);return D.VIEWS.find(v=>v.id===id)||D.VIEWS.find(v=>v.side===(u&&C.isCommCare(u)?'commcare':'stoma'));};
+  const viewUser=id=>USERS.find(x=>x.id===viewFor(id).id)||USERS[1];
+  const viewLabel=u=>(D.VIEWS.find(v=>v.id===(u&&u.id))||{}).label||(u?u.name:'');
+  function useView(id){me=viewUser(id);$('cx-user').value=me.id;draft=null;finder=null;save();}
   function wireDemo(){
-    $('cx-user').onchange=()=>{me=USERS.find(x=>x.id===$('cx-user').value);draft=null;save();go('dash');say('Now viewing as '+me.name+'.');};
+    $('cx-user').onchange=()=>{useView($('cx-user').value);go('dash');say('Now viewing as '+viewLabel(me)+'.');};
   }
   function resetDemo(){if(!confirm('Reset all demo records to the starting set?'))return;try{localStorage.removeItem(KEY);}catch(e){}const d=D.build(now());S=d.state;USERS=d.users;draft=null;save();go('dash');say('Demo data reset.');}
   /* Live: saves run one after another; a refused save reloads the latest records. */
@@ -208,28 +215,47 @@
 
   function go(name,arg){view={name,arg};compareSel=[];render();try{$('cx-main').focus({preventScroll:true});window.scrollTo(0,0);}catch(e){}}
   function nav(){
-    const main=[['dash','Today'],['eps','Tickets'],['pts','Patients']],extra=[];
+    const cc=C.isCommCare(me);
+    const main=cc?[['dash','Home'],['eps','Opened tickets'],['pts','Patients']]:[['dash','Today'],['eps','Tickets'],['pts','Patients']],extra=[];
     if(C.isStoma(me)||C.isAuditor(me))extra.push(['audit','Audit']);
     if(MODE==='demo')extra.push(['uat','Test script']);
     if(MODE==='live'&&LIVEME&&LIVEME.is_owner)extra.push(['admin','Members & rollout']);
     const cur=k=>view.name===k||(view.name==='ep'&&k==='eps')||(view.name==='pt'&&k==='pts');
     const btn=([k,l],cls)=>'<button type="button" data-go="'+k+'" class="'+cls+'"'+(cur(k)?' aria-current="page"':'')+'>'+esc(l)+'</button>';
     $('cx-nav').innerHTML='<div class="cx-nav-main">'+main.map(x=>btn(x,'cx-tab')).join('')+'</div><div class="cx-nav-side">'+
-      extra.map(x=>btn(x,'cx-tab cx-tab-quiet')).join('')+(canAct()?btn(['refer','＋ New referral'],'cx-btn cx-btn-primary cx-btn-sm cx-new'):'')+'</div>';
-    $('cx-nav').onclick=e=>{const b=e.target.closest('[data-go]');if(b){if(b.dataset.go==='refer')draft=null;go(b.dataset.go);}};
+      extra.map(x=>btn(x,'cx-tab cx-tab-quiet')).join('')+(canAct()?btn(cc?['open','＋ Open a ticket']:['refer','＋ New referral'],'cx-btn cx-btn-primary cx-btn-sm cx-new'):'')+'</div>';
+    $('cx-nav').onclick=e=>{const b=e.target.closest('[data-go]');if(b){if(b.dataset.go==='refer')draft=null;if(b.dataset.go==='open')finder=null;go(b.dataset.go);}};
     const a=C.attention(S,me,now()),n=a.mine.length+a.patientsToAct.length;
     $('cx-bell-n').hidden=!n;$('cx-bell-n').textContent=n;
     $('cx-bell').setAttribute('aria-label',n?'Needs you: '+n:'Needs you: nothing waiting');
   }
   function render(){
-    if(!S)return;nav();strip();
+    if(!S)return;
+    // CommCare opens a ticket from the ID card search, so the form always has its patient.
+    if(view.name==='refer'&&C.isCommCare(me)&&!view.arg&&!view.pid&&!(draft&&draft.for==='new'&&draft.patientId)){view={name:'open'};finder=null;}
+    nav();strip();
     const v=view.name,m=$('cx-main');
     m.innerHTML=v==='eps'?episodesView():v==='ep'?episodeView(view.arg):v==='pts'?patientsView():v==='pt'?patientView(view.arg):
-      v==='refer'?referView(view.arg):v==='audit'?auditView():v==='uat'&&MODE==='demo'?uatView():v==='admin'?adminView():dashView();
+      v==='refer'?referView(view.arg):v==='open'?openView():v==='audit'?auditView():v==='uat'&&MODE==='demo'?uatView():v==='admin'?adminView():dashView();
   }
 
   /* ── Today ──────────────────────────────────────────────────────────── */
+  /* CommCare's home: two big buttons in the middle — open a ticket, or see the opened ones. */
+  function homeView(){
+    const a=C.attention(S,me,now()),mine=a.mine.length+a.patientsToAct.length;
+    const open=visibleEps({}).filter(e=>e.status!=='resolved').length;
+    return '<div class="cx-today cx-home"><div class="cx-head"><h1>Home</h1><p class="cx-muted">CommCare'+(me.service?' '+esc(me.service):'')+' · '+esc(C.ROLES[me.role].label)+'</p></div>'+
+      '<div class="cx-home-actions">'+
+        (canAct()?'<button type="button" class="cx-home-btn cx-home-open" data-act="open-ticket"><span class="cx-home-ico" aria-hidden="true">＋</span>'+
+          '<span class="cx-home-txt"><b>Open a ticket</b><small>Find the patient by ID card</small></span></button>':'')+
+        '<button type="button" class="cx-home-btn cx-home-list" data-go2="eps"><span class="cx-home-ico" aria-hidden="true">📂</span>'+
+          '<span class="cx-home-txt"><b>Opened tickets</b><small>'+(open?open+' still open':'None open')+'</small></span></button>'+
+      '</div>'+
+      (mine?'<p class="cx-home-need"><button type="button" class="cx-btn cx-btn-sm" data-act="needs">🔔 '+mine+' thing'+(mine===1?'':'s')+' need'+(mine===1?'s':'')+' you</button></p>'
+        :'<p class="cx-home-need cx-muted">✓ Nothing needs you right now.</p>')+'</div>';
+  }
   function dashView(){
+    if(C.isCommCare(me))return homeView();
     const a=C.attention(S,me,now()),cc=C.isCommCare(me),other=cc?'the Stoma Care Team':'CommCare';
     const mine=a.mine.length+a.patientsToAct.length,overdue=a.mine.concat(a.waiting,a.monitoring).filter(x=>x.overdue).length;
     const role=esc(C.ROLES[me.role].label)+(me.service?' · '+esc(me.service):'');
@@ -279,7 +305,7 @@
     const list=base.filter(e=>g==='all'||GROUP_OF(e.status)===g)
       .sort((a,b)=>(rank[GROUP_OF(a.status)]-rank[GROUP_OF(b.status)])||((a.level==='red'?0:1)-(b.level==='red'?0:1))||(lastActivity(b)-lastActivity(a)));
     const more=['status','category','priority','nurse'].filter(k=>f[k]).length,any=more||f.text;
-    return '<div class="cx-head"><h1>Tickets</h1></div>'+
+    return '<div class="cx-head"><h1>'+(C.isCommCare(me)?'Opened tickets':'Tickets')+'</h1></div>'+
       '<form class="cx-search" data-form="filters" role="search"><label class="cx-sr" for="cx-q">Search tickets</label>'+
         '<input id="cx-q" type="search" name="text" value="'+esc(f.text||'')+'" placeholder="Name, ID card or COM number" autocomplete="off">'+
         '<button class="cx-btn">Search</button>'+(any?'<button type="button" class="cx-link" data-act="clear-filters">Clear</button>':'')+
@@ -300,7 +326,7 @@
     const ackDone=ins&&ep.events.some((e,k)=>k>ins[1]&&e.type==='acknowledged');
     const act=canAct()&&C.canSeePatient(me,p);
     const canTake=act&&C.isStoma(me)&&ep.status!=='draft'&&ep.status!=='resolved'&&ep.stomaOwner!==me.name;
-    let h='<p class="cx-crumb"><button type="button" class="cx-link" data-go2="eps">← Tickets</button></p>'+
+    let h='<p class="cx-crumb"><button type="button" class="cx-link" data-go2="eps">← '+(C.isCommCare(me)?'Opened tickets':'Tickets')+'</button></p>'+
       '<h1>'+esc(ep.ref)+' '+chip(ep.status)+' '+lvl(ep.level)+'</h1>'+
       '<p class="cx-sub"><button type="button" class="cx-link" data-pt="'+esc(p.id)+'">'+pname(p)+'</button> · '+esc(C.issueText(ep))+profileLink(p.id)+'</p>';
     if(ep.level==='red'&&ep.status!=='resolved')h+='<div class="cx-alert cx-alert-red" role="alert"><strong>RED — urgent pathway.</strong> Follow the local urgent medical escalation now; do not wait for this platform, photographs or a reply. <em>Decision support proposed for governance approval.</em></div>';
@@ -417,7 +443,8 @@
       '<p class="cx-sub">Born '+fmtDay(p.dob)+' · '+(p.referral?'CommCare '+esc(p.service):'Not referred to CommCare')+profileLink(p.id)+'</p>';
     // tickets first: this is a communication page
     h+='<section class="cx-card"><div class="cx-card-h"><h2>Tickets '+count(eps.length)+'</h2>'+
-      (canAct()&&p.referral?'<button type="button" class="cx-btn cx-btn-sm" data-go2="refer" data-pid="'+esc(p.id)+'">＋ New referral for this patient</button>':'')+'</div>'+
+      (canAct()&&p.referral?(C.isCommCare(me)?'<button type="button" class="cx-btn cx-btn-sm" data-act="open-for" data-id="'+esc(p.idCard)+'">＋ Open a ticket for this patient</button>'
+        :'<button type="button" class="cx-btn cx-btn-sm" data-go2="refer" data-pid="'+esc(p.id)+'">＋ New referral for this patient</button>'):'')+'</div>'+
       (eps.length?'<ul class="cx-list">'+eps.map(ticketRow).join('')+'</ul>':'<p class="cx-muted">No tickets yet.</p>')+'</section>';
     // care plan
     h+='<section class="cx-card"><h2>Care plan</h2>';
@@ -473,6 +500,46 @@
      outline — the stoma with the bag off, and the new bag on showing the cut hole
      (one-piece: through the inspection window; two-piece: the flange on its own). */
   let draft=null;
+  /* ── open a ticket (CommCare): ID card → the patient's details → “Are you sure?” ──
+     CommCare sees only patients referred to their own service, so a number that is not
+     on their list gets the same answer whether or not the Stoma Care Team knows the
+     patient — and the page never says the patient was never seen. */
+  let finder=null;   // {q, tried}
+  const idKey=v=>String(v||'').replace(/\s+/g,'').toUpperCase();
+  function openView(){
+    if(!finder)finder={q:'',tried:false};
+    return '<div class="cx-open"><p class="cx-crumb"><button type="button" class="cx-link" data-go2="dash">← Home</button></p>'+
+      '<div class="cx-head"><h1>Open a ticket</h1><p class="cx-muted">Type the patient’s ID card number — their details appear by themselves.</p></div>'+
+      '<form data-form="find-pt" class="cx-card cx-find" role="search" autocomplete="off"><label for="cx-find-q">ID card number</label>'+
+        '<div class="cx-find-row"><input id="cx-find-q" name="q" value="'+esc(finder.q)+'" placeholder="e.g. 0000101D" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="cx-found">'+
+        '<button class="cx-btn">Search</button></div></form>'+
+      '<div id="cx-found" class="cx-found" aria-live="polite">'+foundHTML()+'</div></div>';
+  }
+  function foundHTML(){
+    const q=idKey(finder&&finder.q);if(!q)return '';
+    const p=C.searchById(me,S,q).find(x=>idKey(x.idCard)===q);
+    // Say “not found” only once the number looks complete (digits then a letter) or Search was pressed.
+    if(!p)return finder.tried||/^\d{3,}[A-Z]$/.test(q)?'<section class="cx-card cx-notfound"><h2>Not on your list</h2>'+
+      '<p>No patient with ID card <b>'+esc(q)+'</b> is on the CommCare'+(me.service?' '+esc(me.service):'')+' list.</p>'+
+      '<p>Check the number against the patient’s ID card. If it is right, phone the Stoma Care Team — the patient may not have been referred to your service yet.</p></section>':'';
+    const cp=C.currentPlan(p),open=visibleEps({}).filter(e=>e.patientId===p.id&&e.status!=='resolved');
+    return '<section class="cx-card cx-found-card" aria-labelledby="cx-found-h"><h2 id="cx-found-h">'+pname(p)+'</h2><dl class="cx-facts">'+
+        fact('Born',fmtDay(p.dob))+
+        fact('Stoma',(p.stomas||[]).map(x=>esc(x.type)).join(', ')||'—')+
+        fact('Bag on file',(p.appliances||[]).map(x=>esc(x.name)+' <span class="cx-id">'+esc(x.code)+'</span>').join('<br>')||'—')+
+        fact('CommCare',esc(p.service||'—')+(p.referral?(p.referral.ackAt?' · referral acknowledged':' · referral not yet acknowledged'):''))+
+        fact('Care plan',cp?'V'+cp.version+' — '+esc(cp.summary):'None yet')+'</dl>'+
+      (open.length?'<div class="cx-note">Already open for this patient: '+open.map(e=>'<button type="button" class="cx-link" data-ep="'+esc(e.id)+'">'+esc(e.ref)+' — '+esc(C.issueText(e))+'</button> ('+esc(C.STATUSES[e.status].label)+')').join(', ')+
+        '. If it is the same problem, add to that ticket instead.</div>':'')+
+      '<div class="cx-confirm"><p><b>Are you sure you want to open a ticket for '+esc(p.firstName+' '+p.surname)+'?</b></p><div class="cx-row">'+
+        '<button type="button" class="cx-btn cx-btn-primary" data-act="open-yes" data-pid="'+esc(p.id)+'">Yes, open a ticket</button>'+
+        '<button type="button" class="cx-btn" data-act="open-no">No</button></div></div></section>';
+  }
+  function onInput(e){
+    if(e.target.id!=='cx-find-q'||!finder)return;
+    finder.q=e.target.value;finder.tried=false;
+    const box=$('cx-found');if(box)box.innerHTML=foundHTML();
+  }
   const G=window.ConnectGuides,Q=C.FORM_QUESTIONS;
   const EXTRA_KINDS=['skin','abdomen','underside','extra'];
   const todayInput=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
@@ -497,8 +564,10 @@
       '<p class="cx-muted">'+(cc?'One page in plain words — the same form CommCare nurses will fill in the Power App.':'One page in plain words — the form CommCare nurses fill in.')+'</p></div>'+
       '<form data-form="refer" class="cx-refer" novalidate>';
     // 1. Patient
-    h+='<section class="cx-card">'+step(1,'Patient')+'<div class="cx-form cx-form-1"><label>Patient<select name="patientId"'+(editing?' disabled':'')+'><option value="">Choose…</option>'+
-      pts.map(p=>'<option value="'+esc(p.id)+'"'+(p.id===draft.patientId?' selected':'')+'>'+esc(p.firstName+' '+p.surname+' · '+p.idCard)+'</option>').join('')+'</select></label></div>';
+    h+='<section class="cx-card">'+step(1,'Patient')+(cc&&pt
+      ?'<p class="cx-chosen"><b>'+esc(pt.firstName+' '+pt.surname)+'</b> <span class="cx-id">'+esc(pt.idCard)+'</span>'+(editing?'':' <button type="button" class="cx-link" data-act="open-ticket">Change patient</button>')+'</p>'
+      :'<div class="cx-form cx-form-1"><label>Patient<select name="patientId"'+(editing?' disabled':'')+'><option value="">Choose…</option>'+
+      pts.map(p=>'<option value="'+esc(p.id)+'"'+(p.id===draft.patientId?' selected':'')+'>'+esc(p.firstName+' '+p.surname+' · '+p.idCard)+'</option>').join('')+'</select></label></div>');
     if(pt){
       const open=visibleEps({}).filter(e=>e.patientId===pt.id&&e.status!=='resolved'&&e.id!==draft.for);
       h+='<p class="cx-muted cx-small">'+((pt.stomas||[]).map(s=>esc(s.type)).join(', ')||'Stoma')+((pt.appliances||[]).length?' · Bag on file: '+pt.appliances.map(x=>esc(x.name)+' <span class="cx-id">'+esc(x.code)+'</span>').join(', '):'')+'</p>'+
@@ -631,12 +700,12 @@
   function uatCounts(u){const c={pass:0,fail:0,skip:0};D.TEST_SCRIPT.forEach(t=>c[(u.results[t.n]||{}).result||'skip']++);return c;}
   function uatView(){
     const u=uatLoad(),c=uatCounts(u);
-    return '<div class="cx-head"><h1>Clinical test script</h1></div><p class="cx-muted">Press <b>Reset demo data</b> before starting. Work through each scenario as the role shown and record what happened — comments on wording and layout help too. Results stay in this browser until you clear them.</p>'+
+    return '<div class="cx-head"><h1>Clinical test script</h1></div><p class="cx-muted">Press <b>Reset demo data</b> before starting. Work through each scenario in the view shown — <b>Stoma Care Team</b> or <b>CommCare</b> — and record what happened; comments on wording and layout help too. Results stay in this browser until you clear them.</p>'+
       '<form data-form="uat-tester" class="cx-search"><label>Tester <input name="tester" value="'+esc(u.tester)+'" autocomplete="off"></label><button class="cx-btn">Save name</button></form>'+
       '<p class="cx-uat-sum" aria-live="polite"><span class="cx-st cx-st-green">Pass '+c.pass+'</span> <span class="cx-st cx-st-red">Fail '+c.fail+'</span> <span class="cx-st cx-st-grey">Not tried '+c.skip+'</span></p>'+
       '<ol class="cx-uat">'+D.TEST_SCRIPT.map(t=>{const r=u.results[t.n]||{},who=USERS.find(x=>x.id===t.as);
         return '<li class="cx-card cx-uat-item'+(r.result?' is-'+r.result:'')+'" data-uat="'+t.n+'"><h2>Scenario '+t.n+'</h2>'+
-          '<p><b>Act as:</b> '+(who?esc(who.name)+(me.id===who.id?' <span class="cx-ok">(current)</span>':' <button type="button" class="cx-btn cx-btn-sm" data-act="uat-as" data-id="'+esc(who.id)+'">Switch to this role</button>'):'any role')+'</p>'+
+          '<p><b>View:</b> '+(who?esc(viewLabel(who))+(me.id===who.id?' <span class="cx-ok">(current)</span>':' <button type="button" class="cx-btn cx-btn-sm" data-act="uat-as" data-id="'+esc(who.id)+'">Switch to this view</button>'):'either view')+'</p>'+
           '<p><b>Steps:</b> '+esc(t.steps)+'</p><p><b>Expected:</b> '+esc(t.expect)+'</p>'+
           '<form data-form="uat" data-n="'+t.n+'" class="cx-form"><fieldset class="cx-wide cx-row"><legend>Result</legend>'+Object.entries(RESULT).map(([k,l])=>
             '<label class="cx-check"><input type="radio" name="result" value="'+k+'"'+((r.result||'skip')===k?' checked':'')+'> '+l+'</label>').join('')+'</fieldset>'+
@@ -651,8 +720,8 @@
   }
   function uatCSV(){
     const u=uatLoad(),q=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';
-    return ['Scenario,Role,Steps,Expected,Result,Comment,Saved,Tester'].concat(D.TEST_SCRIPT.map(t=>{const r=u.results[t.n]||{},who=USERS.find(x=>x.id===t.as);
-      return [t.n,who?who.name:'Any',t.steps,t.expect,RESULT[r.result||'skip'],r.comment||'',r.at?new Date(r.at).toISOString():'',u.tester].map(q).join(',');})).join('\r\n');
+    return ['Scenario,View,Steps,Expected,Result,Comment,Saved,Tester'].concat(D.TEST_SCRIPT.map(t=>{const r=u.results[t.n]||{},who=USERS.find(x=>x.id===t.as);
+      return [t.n,who?viewLabel(who):'Either',t.steps,t.expect,RESULT[r.result||'skip'],r.comment||'',r.at?new Date(r.at).toISOString():'',u.tester].map(q).join(',');})).join('\r\n');
   }
 
   /* ── members & rollout (live, Jason only; the database enforces it too) ── */
@@ -719,7 +788,11 @@
         C.allocate(S,me,ep,now());save();render();return say(ep.ref+' is now yours.');
       }
       if(act==='detach-photo'){readDraft(b.closest('form'));draft.photos.splice(+b.dataset.i,1);render();return say('Photograph removed.');}
-      if(act==='uat-as'){me=USERS.find(x=>x.id===b.dataset.id);$('cx-user').value=me.id;draft=null;save();render();return say('Now viewing as '+me.name+'.');}
+      if(act==='uat-as'){useView(b.dataset.id);render();return say('Now viewing as '+viewLabel(me)+'.');}
+      if(act==='open-ticket'||act==='open-for'){finder={q:act==='open-for'?b.dataset.id:'',tried:act==='open-for'};go('open');if(act==='open-ticket')try{$('cx-find-q').focus();}catch(x){}return;}
+      if(act==='open-yes'){draft=null;finder=null;view={name:'refer',pid:b.dataset.pid};render();try{window.scrollTo(0,0);$('cx-main').focus({preventScroll:true});}catch(x){}return;}
+      if(act==='open-no'){finder={q:'',tried:false};render();try{$('cx-find-q').focus();}catch(x){}return say('No ticket opened.');}
+      if(act==='needs')return showNotifications();
       if(act==='uat-copy'){const t=uatText();(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>say('Results copied.'),()=>dialog('Copy the results','<textarea rows="12" readonly class="cx-wide">'+esc(t)+'</textarea>',null));return;}
       if(act==='uat-csv'){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([uatCSV()],{type:'text/csv'}));a.download='connect-test-results.csv';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},0);return say('Results downloaded.');}
       if(act==='uat-clear'){if(!confirm('Clear all recorded test results?'))return;try{localStorage.removeItem(UAT_KEY());}catch(e){}render();return say('Test results cleared.');}
@@ -777,6 +850,7 @@
       if(kind==='uat-tester'){const u=uatLoad();u.tester=String(fd.get('tester')||'').trim();uatSave(u);render();return say('Tester saved.');}
       if(kind==='uat'){const u=uatLoad(),n=f.dataset.n;u.results[n]={result:fd.get('result')||'skip',comment:String(fd.get('comment')||'').trim(),at:now()};uatSave(u);render();
         const el=document.querySelector('[data-uat="'+n+'"]');if(el)el.scrollIntoView({block:'nearest'});return say('Scenario '+n+' saved.');}
+      if(kind==='find-pt'){finder={q:String(fd.get('q')||''),tried:true};const box=$('cx-found');if(box)box.innerHTML=foundHTML();return;}
       if(kind==='idsearch'){filters.idq=String(fd.get('idq')||'').trim();
         if(MODE==='live'&&C.isStoma(me)&&filters.idq)await LIVE.findPatients(S,filters.idq);
         return render();}
@@ -848,6 +922,9 @@
       img.src=url;
     });
   }
-  window.ConnectUI={_state:()=>({S,me,view}),_uatText:()=>uatText(),_uatCSV:()=>uatCSV(),_reset:()=>{try{localStorage.removeItem(KEY);}catch(e){}}};
+  window.ConnectUI={_state:()=>({S,me,view}),_uatText:()=>uatText(),_uatCSV:()=>uatCSV(),_reset:()=>{try{localStorage.removeItem(KEY);}catch(e){}},
+    // Tests only, demo only: act as a demo user the view picker no longer offers (community
+    // nurse, South, auditor) — the same screens Live reaches through 📞 Record for CommCare.
+    _as:id=>{const u=MODE==='demo'&&USERS.find(x=>x.id===id);if(!u)return false;me=u;draft=null;finder=null;go('dash');return true;}};
   boot();
 })();

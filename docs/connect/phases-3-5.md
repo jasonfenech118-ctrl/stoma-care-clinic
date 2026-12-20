@@ -68,7 +68,7 @@ people; the audit keeps the signed-in account.
 1. Run `sql/connect-live.sql` in Supabase. The rollout stays **owner**.
 2. Jason tries Live with one synthetic or consenting test case, then reviews
    the Audit page.
-3. Phase 2 sign-off: the 15 scenarios pass (Test script, Demo).
+3. Phase 2 sign-off: the 16 scenarios pass (Test script, Demo).
 4. Governance: approve the GREEN/AMBER/RED decision support, the service hours
    used for response times, and the use of photographs in Connect.
 5. Data protection: confirm the export file handling and retention.

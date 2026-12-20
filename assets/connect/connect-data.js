@@ -16,6 +16,11 @@
     {id:'demo-ccs',name:'Demo Community Nurse (South)',role:'cc_nurse',service:'South'},
     {id:'demo-aud',name:'Demo Auditor',role:'auditor'}
   ];
+  // The demo offers two views (20 Dec 2026): the Stoma Care Team and CommCare (North,
+  // acting as the charge nurse, who can submit). The other demo users stay because the
+  // demo records name them; the engine's unit tests cover the other roles (community
+  // nurse, other services, auditor).
+  const VIEWS=[{id:'demo-sn1',label:'Stoma Care Team',side:'stoma'},{id:'demo-chn',label:'CommCare',side:'commcare'}];
   const SERVICES=['North','Central','South'];
   const PHOTO_COLOURS={nobag:'#c2185b',skin:'#7b1fa2',aperture:'#3949ab',underside:'#1e88e5',insitu:'#00897b',abdomen:'#5e35b1',
     window:'#ad1457',flange:'#283593',extra:'#546e7a'};
@@ -122,20 +127,21 @@
   /* Clinical test script (Phase 2). Same scenarios as docs/connect/phase2-testing.md. */
   const TEST_SCRIPT=[
     {n:1,as:'demo-chn',steps:'Patients → search 0000103D → Acknowledge receipt.',expect:'The referral shows as acknowledged, with your name and the time.'},
-    {n:2,as:'demo-ccn',steps:'Patients → search 0000104D (a South patient).',expect:'No patient found.'},
-    {n:3,as:'demo-chn',steps:'New referral → Anna Demo → tick “Bleeding” → under “Is it urgent?” tick “Heavy bleeding, or bleeding that does not stop” → Save draft.',expect:'The ticket opens as Escalated with the RED banner; no other question or photograph was required.'},
-    {n:4,as:'demo-ccn',steps:'New referral → Joseph Sample → tick “Leaking” → Save draft.',expect:'Refused: an open ticket already exists, with a link to open it.'},
-    {n:5,as:'demo-ccn',steps:'Open Joseph Sample’s leakage ticket → Acknowledge receipt → send “Intervention implemented” → Move to → Monitoring.',expect:'Monitoring asks for the reason, next action, who is responsible and a reassessment date.'},
+    {n:2,as:'demo-chn',steps:'Home → ＋ Open a ticket → type 0000104D (a South patient).',expect:'No details appear; the page says the number is not on your CommCare North list and to check it against the ID card.'},
+    {n:3,as:'demo-chn',steps:'Home → ＋ Open a ticket → type 0000101D → Yes, open a ticket → tick “Bleeding” → under “Is it urgent?” tick “Heavy bleeding, or bleeding that does not stop” → Save draft.',expect:'Anna Demo’s details appear as soon as the number is typed; the ticket opens as Escalated with the RED banner; no other question or photograph was required.'},
+    {n:4,as:'demo-chn',steps:'＋ Open a ticket → 0000102D → Yes, open a ticket → tick “Leaking” → Save draft.',expect:'Before you answer Yes, the details list Joseph Sample’s open leakage ticket; saving is refused, with a link to open that ticket.'},
+    {n:5,as:'demo-chn',steps:'Home → 📂 Opened tickets → Joseph Sample’s leakage ticket → Acknowledge receipt → send “Intervention implemented” → Move to → Monitoring.',expect:'Monitoring asks for the reason, next action, who is responsible and a reassessment date.'},
     {n:6,as:'demo-sn1',steps:'Same ticket → Move to → Resolved.',expect:'Refused until a clinical outcome is recorded.'},
     {n:7,as:'demo-sn1',steps:'Send a “Clinical outcome” → Move to → Resolved.',expect:'The ticket closes; the conversation shows every step in order.'},
     {n:8,as:'demo-sn1',steps:'Patients → Joseph Sample → Care plan → Compare with V1.',expect:'Removed lines in red, added lines in green.'},
-    {n:9,as:'demo-sn1',steps:'Patients → George Mockup → Refer to CommCare (South).',expect:'George is now visible to the South charge nurse.'},
-    {n:10,as:'demo-chn',steps:'Maria Testcase’s draft (Something else) → Edit the referral → answer the questions, choose the bag type and add the two photographs (test pictures only) → Save and submit.',expect:'Submitted, or a clear list of what is still missing.'},
-    {n:11,as:'demo-sn1',steps:'Send an Internal message on any ticket, then switch to a CommCare nurse and open it.',expect:'CommCare does not see the internal message.'},
-    {n:12,as:'demo-ccn',steps:'Open a ticket → ＋ Add a photograph → upload a test picture (never a patient photograph) with “Taken” set in the future.',expect:'Refused.'},
-    {n:13,as:'demo-aud',steps:'Open any ticket, then the Audit page.',expect:'No buttons to change anything; the Audit page lists every action.'},
+    {n:9,as:'demo-sn1',steps:'Patients → George Mockup → Refer to CommCare (North), then switch to CommCare → ＋ Open a ticket → 0000107D.',expect:'George’s details now appear for CommCare.'},
+    {n:10,as:'demo-chn',steps:'📂 Opened tickets → Maria Testcase’s draft (Something else) → Edit the referral → answer the questions, choose the bag type and add the two photographs (test pictures only) → Save and submit.',expect:'Submitted, or a clear list of what is still missing.'},
+    {n:11,as:'demo-sn1',steps:'Send an Internal message on any ticket, then switch to CommCare and open the same ticket.',expect:'CommCare does not see the internal message.'},
+    {n:12,as:'demo-chn',steps:'📂 Opened tickets → any ticket → ＋ Add a photograph → upload a test picture (never a patient photograph) with “Taken” set in the future.',expect:'Refused.'},
+    {n:13,as:'demo-sn1',steps:'Open any ticket, then the Audit page.',expect:'The Audit page lists every action, with who did it, their role and when.'},
     {n:14,as:'',steps:'Use the prototype on a phone.',expect:'Everything is readable and nothing is cut off.'},
-    {n:15,as:'demo-chs',steps:'New referral → Paul Example → tick “Sore skin” → choose Two-piece, then One-piece, and watch photograph 2 → Save and submit without photographs.',expect:'Photograph 2 changes between the flange and the inspection window, each with a faint outline; the referral is kept as a draft and both photographs are listed as still missing.'}
+    {n:15,as:'demo-chn',steps:'＋ Open a ticket → 0000106D (Carmel Fictive) → Yes, open a ticket → tick “Sore skin” → choose Two-piece, then One-piece, and watch photograph 2 → Save and submit without photographs.',expect:'Photograph 2 changes between the flange and the inspection window, each with a faint outline; the referral is kept as a draft and both photographs are listed as still missing.'},
+    {n:16,as:'demo-chn',steps:'＋ Open a ticket → 0000106D → No.',expect:'Nothing is opened; the search box is empty and ready for another number.'}
   ];
-  return {USERS,SERVICES,TEST_SCRIPT,build,demoImage};
+  return {USERS,VIEWS,SERVICES,TEST_SCRIPT,build,demoImage};
 });

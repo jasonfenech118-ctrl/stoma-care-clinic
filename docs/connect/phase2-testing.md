@@ -40,25 +40,28 @@ Run: `node --test tools/tests/connect-*.test.cjs` and `node tests/workspace-2027
 
 ## 3. Clinical test script (fictional patients only)
 
-Open the prototype, press **Reset demo data**, then open **Test script**: it lists these scenarios, switches to the right role with one press, and records the results (Copy results / Download results (CSV)). Mark
+Open the prototype, press **Reset demo data**, then open **Test script**: it lists these scenarios, switches to the right view with one press, and records the results (Copy results / Download results (CSV)). The demo has two views (20 December 2026): **Stoma Care Team** (Demo Stoma Nurse A) and **CommCare** (the CommCare North charge nurse). Mark
 **Pass / Fail** and write what was confusing — wording and layout comments are as useful as faults.
 
-| # | Act as | Steps | Expected | Pass / Fail · comment |
+| # | View | Steps | Expected | Pass / Fail · comment |
 |---|---|---|---|---|
-| 1 | CommCare charge nurse (North) | Patients → search `0000103D` → Acknowledge receipt | Referral shows acknowledged with name and time | |
-| 2 | CommCare community nurse (North) | Search `0000104D` (a South patient) | Not found | |
-| 3 | CommCare charge nurse (North) | New referral → Anna Demo → tick *Bleeding* → under *Is it urgent?* tick *Heavy bleeding, or bleeding that does not stop* → Save draft | Ticket opens as **Escalated**, RED banner; no other question or photograph required | |
-| 4 | CommCare community nurse (North) | New referral → Joseph Sample → tick *Leaking* → Save draft | Refused: an open ticket already exists, with a link to it | |
-| 5 | CommCare community nurse (North) | Open Joseph's leakage ticket → Acknowledge → send *Intervention implemented* → Move to → Monitoring | Monitoring needs reason, next action, who, reassessment date | |
-| 6 | Stoma Care nurse A | Same ticket → try Resolved | Refused until a clinical outcome is recorded | |
-| 7 | Stoma Care nurse A | Send a *Clinical outcome* → Resolved | Ticket closed; the conversation shows every step in order | |
-| 8 | Stoma Care nurse A | Joseph Sample → Care plan → Compare with V1 | Removed lines in red, added lines in green | |
-| 9 | Stoma Care nurse A | George Mockup → Refer to CommCare (South) | Patient now visible to the South charge nurse | |
-| 10 | CommCare charge nurse (North) | Maria Testcase's draft (Something else) → Edit the referral → answer the questions, choose the bag type, add the two photographs (test pictures only) → *Save and submit* | Submitted, or a clear list of what is still missing | |
-| 11 | Stoma Care nurse A | Send an **Internal** message on any ticket, then switch to a CommCare nurse | CommCare does not see it | |
-| 12 | Any CommCare nurse | Open a ticket → ＋ Add a photograph → upload a test picture (not a patient photograph) with *Taken* in the future | Refused | |
-| 13 | Auditor | Open any ticket | No buttons to change anything; Audit page shows every action | |
-| 14 | Any | Use a phone | Everything readable, nothing cut off | |
-| 15 | CommCare charge nurse (South) | New referral → Paul Example → tick *Sore skin* → choose Two-piece, then One-piece, and watch photograph 2 → *Save and submit* without photographs | Photograph 2 changes between the flange and the inspection window, each with a faint outline; the referral stays a draft and both photographs are listed as still missing | |
+| 1 | CommCare | Patients → search `0000103D` → Acknowledge receipt | The referral shows as acknowledged, with your name and the time | |
+| 2 | CommCare | Home → ＋ Open a ticket → type `0000104D` (a South patient) | No details appear; the page says the number is not on your CommCare North list and to check it against the ID card | |
+| 3 | CommCare | Home → ＋ Open a ticket → type `0000101D` → *Yes, open a ticket* → tick *Bleeding* → under *Is it urgent?* tick *Heavy bleeding, or bleeding that does not stop* → Save draft | Anna Demo's details appear as soon as the number is typed; the ticket opens as **Escalated** with the RED banner; no other question or photograph was required | |
+| 4 | CommCare | ＋ Open a ticket → `0000102D` → *Yes, open a ticket* → tick *Leaking* → Save draft | Before you answer Yes, the details list Joseph Sample's open leakage ticket; saving is refused, with a link to open that ticket | |
+| 5 | CommCare | Home → 📂 Opened tickets → Joseph Sample's leakage ticket → Acknowledge receipt → send *Intervention implemented* → Move to → Monitoring | Monitoring asks for the reason, next action, who is responsible and a reassessment date | |
+| 6 | Stoma Care Team | Same ticket → Move to → Resolved | Refused until a clinical outcome is recorded | |
+| 7 | Stoma Care Team | Send a *Clinical outcome* → Move to → Resolved | The ticket closes; the conversation shows every step in order | |
+| 8 | Stoma Care Team | Patients → Joseph Sample → Care plan → Compare with V1 | Removed lines in red, added lines in green | |
+| 9 | Stoma Care Team | Patients → George Mockup → Refer to CommCare (North), then switch to CommCare → ＋ Open a ticket → `0000107D` | George's details now appear for CommCare | |
+| 10 | CommCare | 📂 Opened tickets → Maria Testcase's draft (Something else) → Edit the referral → answer the questions, choose the bag type and add the two photographs (test pictures only) → *Save and submit* | Submitted, or a clear list of what is still missing | |
+| 11 | Stoma Care Team | Send an **Internal** message on any ticket, then switch to CommCare and open the same ticket | CommCare does not see the internal message | |
+| 12 | CommCare | 📂 Opened tickets → any ticket → ＋ Add a photograph → upload a test picture (never a patient photograph) with *Taken* set in the future | Refused | |
+| 13 | Stoma Care Team | Open any ticket, then the Audit page | The Audit page lists every action, with who did it, their role and when | |
+| 14 | Either | Use the prototype on a phone | Everything is readable and nothing is cut off | |
+| 15 | CommCare | ＋ Open a ticket → `0000106D` (Carmel Fictive) → *Yes, open a ticket* → tick *Sore skin* → choose Two-piece, then One-piece, and watch photograph 2 → *Save and submit* without photographs | Photograph 2 changes between the flange and the inspection window, each with a faint outline; the referral is kept as a draft and both photographs are listed as still missing | |
+| 16 | CommCare | ＋ Open a ticket → `0000106D` → No | Nothing is opened; the search box is empty and ready for another number | |
 
-Record any fault with: scenario number, role, what you pressed, what you expected, what happened.
+The other roles the engine knows (CommCare community nurses, CommCare South, the auditor) are no longer offered in the demo picker. Their rules are still covered by the unit tests in `tools/tests/connect-core.test.cjs` and by the browser suite, which reaches them through a demo-only test hook.
+
+Record any fault with: scenario number, view, what you pressed, what you expected, what happened.
