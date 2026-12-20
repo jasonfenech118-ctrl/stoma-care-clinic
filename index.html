@@ -68,7 +68,7 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <script src="assets/account.js?v=2026.12.14-1054"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.11.21-834"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.20-1076"></script>
+<script src="assets/manual.js?v=2026.12.20-1077"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.10.10-504"/>
 <script src="assets/audit-restore.js?v=2026.10.10-504"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -4303,7 +4303,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.20-1076';
+const APP_BUILD='2026.12.20-1077';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -5945,6 +5945,9 @@ function printDailyClinic(){
     return d.sitingHost[k]||d.sitingCover.has(k)||appointmentsForSlotAndColumn(d.appts,slot,n).some(x=>x.status!=='cancelled');});
   let printSlots=SLOTS.filter(slotUsed);
   if(!printSlots.length)printSlots=SLOTS;   // nobody booked: show the empty day
+  // Empty boxes ticked by hand once each patient is done in CPAS, their grey
+  // file and the appointment book. Only booked patients get them.
+  const ticks='<div class="tks">'+['CPAS','Grey file','Appt book'].map(t=>'<span class="tk">'+t+'<i></i></span>').join('')+'</div>';
   let rows='';
   printSlots.forEach(slot=>{
     rows+='<tr><th class="t">'+htmlSafe(slot)+'</th>';
@@ -5953,19 +5956,19 @@ function printDailyClinic(){
       if(d.sitingHost[String(n.id)+'|'+slot]){
         const ss=d.sitingHost[String(n.id)+'|'+slot];const nm=((ss.first_name||'')+' '+(ss.surname||'')).trim();
         const state=ss.status==='did_not_attend'?'DNTU':ss.status==='seen'?'Seen':'';
-        rows+='<td rowspan="2"><div class="k">Siting · '+htmlSafe(sitingSlotLabel(ss.session_slot))+'</div><b>'+htmlSafe(nm||'—')+'</b><div>'+htmlSafe(ss.id_card||'')+'</div>'+(ss.consultant?'<div>'+htmlSafe(ss.consultant)+'</div>':'')+(state?'<div class="s">'+state+'</div>':'')+'</td>';
+        rows+='<td rowspan="2"><div class="k">Siting · '+htmlSafe(sitingSlotLabel(ss.session_slot))+'</div><b>'+htmlSafe(nm||'—')+'</b><div>'+htmlSafe(ss.id_card||'')+'</div>'+(ss.consultant?'<div>'+htmlSafe(ss.consultant)+'</div>':'')+(state?'<div class="s">'+state+'</div>':'')+ticks+'</td>';
         return;
       }
       // Every patient in the slot is printed — a shared slot (e.g. the Common
       // list) can hold more than one booking.
       const list=appointmentsForSlotAndColumn(d.appts,slot,n).filter(x=>x.status!=='cancelled');
       if(!list.length){rows+='<td class="free"></td>';return;}
-      // A small blank space under "Notes" to write in by hand (no lines). Print
-      // sheet only — nothing written here is saved.
+      // The tick boxes, then a small blank space under "Notes" to write in by
+      // hand (no lines). Print sheet only — nothing written here is saved.
       rows+='<td class="pt">'+list.map(a=>{
         const p=a.patients||{};const nm=((p.first_name||'')+' '+(p.surname||'')).trim();
         return '<div class="pp"><b>'+htmlSafe(nm||'—')+'</b>'+(p.id_card?'<div>ID '+htmlSafe(p.id_card)+'</div>':'')+(p.phone_number?'<div class="ph">☎&nbsp;'+htmlSafe(p.phone_number)+'</div>':'')
-          +'<div class="nt">Notes</div><div class="sp"></div></div>';
+          +ticks+'<div class="nt">Notes</div><div class="sp"></div></div>';
       }).join('')+'</td>';
     });
     rows+='</tr>';
@@ -5986,6 +5989,9 @@ function printDailyClinic(){
     +'thead th{background:#e8edf3;font-size:1.05em}th.t{background:#f3f5f8;white-space:nowrap;overflow-wrap:normal}.pp+.pp{border-top:0.5pt dashed #888;margin-top:.3em;padding-top:.3em}td b{font-size:1.05em}.k{font-size:.89em;font-weight:700}.s{font-size:.89em;font-weight:700;margin-top:.15em}'
     +'tr{page-break-inside:avoid}thead{display:table-header-group}'
     +'.ph{white-space:nowrap}.nt{margin-top:.4em;font-size:.89em;color:#333}.sp{height:2.2em}'
+    // Each label stays beside its box; a narrow column wraps between the three.
+    +'.tks{display:flex;flex-wrap:wrap;gap:.2em .9em;margin-top:.4em;font-size:.89em}.tk{display:inline-flex;align-items:center;gap:.3em;white-space:nowrap}'
+    +'.tk i{display:inline-block;width:1.4em;height:1.4em;border:1pt solid #000;box-sizing:border-box;flex:none}'
     +'table.wide .sp{height:2.6em}'
     +'@media print{.bar{display:none}body{padding:0}}</style></head><body>'
     +'<div class="bar"><button onclick="window.print()">🖨 Print / Save as PDF</button></div>'

@@ -1178,18 +1178,30 @@ function startServer(){
     eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'no page errors');await ctx.close();
   });
 
-  await test('daily clinic print: each booked patient has a blank Notes space only, empty slots none, on one page',async()=>{
+  await test('daily clinic print: each booked patient has CPAS / Grey file / Appt book tick boxes and a blank Notes space, empty slots none, on one page',async()=>{
     const {page,ctx}=await newPage({user:OTHER});
     await page.goto(CURRENT+'?stay=1#tab=appointments');
     await until(()=>page.evaluate(()=>window._dailyClinicPrint&&window._dailyClinicPrint.appts&&window._dailyClinicPrint.appts.some(a=>a.status!=='cancelled')),15000,'clinic list loaded');
     const [pop]=await Promise.all([ctx.waitForEvent('page'),page.evaluate(()=>{window._dailyClinicPrint.appts.forEach((a,k)=>{if(a.patients)a.patients.phone_number='7900'+String(1000+k);});printDailyClinic();})]);
     await pop.waitForLoadState('load');await pop.waitForTimeout(400);
+    // The tick boxes are not writing lines, so their squares are left out of the line count.
     const cells=await pop.$$eval('td.pt',tds=>tds.map(td=>({notes:td.querySelectorAll('.nt').length,space:td.querySelectorAll('.sp').length,text:td.textContent,
-      lines:[...td.querySelectorAll('*')].filter(e=>parseFloat(getComputedStyle(e).borderBottomWidth)>0).length})));
+      lines:[...td.querySelectorAll('*')].filter(e=>!e.closest('.tk')&&parseFloat(getComputedStyle(e).borderBottomWidth)>0).length})));
     assert(cells.length>=1,'booked patients printed');
     cells.forEach(c=>{eq([c.notes,c.space,c.lines],[1,1,0],'one Notes label, a blank space, no writing lines');
-      assert(/Notes/.test(c.text)&&!/Due month|Appliance changes|Seen|DNTU/.test(c.text),'Notes only');});
-    eq(await pop.locator('.tk').count(),0,'no tick boxes');
+      assert(/Notes/.test(c.text)&&!/Due month|Appliance changes|Seen|DNTU/.test(c.text),'Notes and the tick boxes only');});
+    // Every booked patient: one row of three empty square boxes, each label on
+    // one line beside its box, above Notes.
+    const ticks=await pop.$$eval('.pp',pps=>pps.map(pp=>{const row=pp.querySelectorAll('.tks'),items=[...pp.querySelectorAll('.tk')],nt=pp.querySelector('.nt');
+      return {rows:row.length,labels:items.map(t=>t.textContent.trim()),
+        boxes:items.map(t=>{const i=t.querySelector('i'),b=i.getBoundingClientRect();return {w:b.width,h:b.height,line:t.getBoundingClientRect().height,border:parseFloat(getComputedStyle(i).borderTopWidth),empty:i.textContent===''};}),
+        aboveNotes:!!(row[0]&&nt&&(row[0].compareDocumentPosition(nt)&Node.DOCUMENT_POSITION_FOLLOWING))};}));
+    assert(ticks.length>=1,'booked patients printed');
+    ticks.forEach(t=>{eq(t.rows,1,'one tick-box row');eq(t.labels,['CPAS','Grey file','Appt book'],'the three tick boxes');
+      assert(t.boxes.every(b=>b.w>=8&&Math.abs(b.w-b.h)<0.5&&b.border>0&&b.empty&&b.line<b.h*1.6),'empty square boxes, label beside each: '+JSON.stringify(t.boxes));
+      assert(t.aboveNotes,'the tick boxes come before Notes');});
+    eq(await pop.locator('td.free .tk').count(),0,'empty slots have no tick boxes');
+    eq(await pop.locator('.tk').count(),3*(await pop.locator('.pp').count()+await pop.locator('td .k').count()),'tick boxes for booked patients only');
     eq(await pop.locator('td.free .nt').count(),0,'empty slots have no Notes');
     const rowsOk=await pop.evaluate(()=>[...document.querySelectorAll('tbody tr')].every(tr=>tr.querySelector('.pp,.k')||[...tr.children].length<document.querySelectorAll('thead th').length));
     assert(rowsOk,'every printed time row has a booking (or continues a siting)');
@@ -1210,6 +1222,12 @@ function startServer(){
       d.appts.push(Object.assign({},a,{id:'dup1',patients:Object.assign({},a.patients,{first_name:'Second',surname:'Booking'})}));printDailyClinic();})]);
     await pop2.waitForLoadState('load');
     assert(/Second Booking/.test(await pop2.textContent('table')),'a second patient in the same slot prints');
+    eq(await pop2.locator('.pp:has-text("Second Booking") .tk').count(),3,'the second patient has their own tick boxes');
+    // A siting session is a booked patient too, so it gets the boxes (fictional siting).
+    const [pop3]=await Promise.all([ctx.waitForEvent('page'),page.evaluate(()=>{const d=window._dailyClinicPrint;const n=d.nurses.find(x=>!['absent','ot-booked'].includes(x.type))||d.nurses[0];
+      d.sitingHost[String(n.id)+'|12:30']={first_name:'Test',surname:'Siting',id_card:'0000001T',session_slot:'12:30',status:'booked'};d.sitingCover.add(String(n.id)+'|13:00');printDailyClinic();})]);
+    await pop3.waitForLoadState('load');
+    eq(await pop3.locator('td:has(.k:has-text("Siting")) .tk').allTextContents(),['CPAS','Grey file','Appt book'],'a siting cell has the three tick boxes');
     const buf=await pop.pdf({format:'A4',landscape:true});
     eq((buf.toString('latin1').match(/\/Type\s*\/Page[^s]/g)||[]).length,1,'one page');
     await ctx.close();
