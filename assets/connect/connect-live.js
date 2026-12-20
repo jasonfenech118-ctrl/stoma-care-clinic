@@ -82,6 +82,16 @@
       rows.forEach(r=>{if(!state.patients.some(p=>p.id===r.id)){const p=basePatient(r,letters[r.id]);state.patients.push(p);snap.patients.push(clone(p));}});
       return rows.map(r=>r.id);
     }
+    /* One Roster patient by id (the patient profile's 💬 link), added to the
+       working set the same way; nothing is saved until a Connect entry is made. */
+    async function addPatient(state,id){
+      if(state.patients.some(p=>p.id===id))return id;
+      const {data,error}=await SB.from('patients').select(PATIENT_COLS).eq('id',id).limit(1);
+      if(error||!data||!data.length)return null;
+      const r=data[0],letters=await lettersFor([r.id]);
+      const p=basePatient(r,letters[r.id]);state.patients.push(p);snap.patients.push(clone(p));
+      return r.id;
+    }
     /* Write what changed since the last load / save. Order: patient files, then
        episodes, then the audit entries describing them. */
     async function save(state){
@@ -137,7 +147,7 @@
       const {error}=await SB.from('connect_members').update(patch).eq('user_id',userId);
       if(error)throw new Error('Could not update the member: '+error.message);
     }
-    return {me,load,save,findPatients,setRollout,addMember,updateMember,newId:()=>uuid(),_snap:()=>snap};
+    return {me,load,save,findPatients,addPatient,setRollout,addMember,updateMember,newId:()=>uuid(),_snap:()=>snap};
   }
 
   /* Dataverse-ready export: the same UUIDs, Dataverse-style stoma_ column names.

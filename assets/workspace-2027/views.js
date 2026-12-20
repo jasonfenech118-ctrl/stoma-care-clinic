@@ -31,6 +31,10 @@ window.WSViews=(()=>{
   const stomaChips=p=>p._stomas.length?p._stomas.map(s=>chip((s.type||'Type not recorded')+(s.present?'':s.superseded?' · replaced':' · closed'),s.present?'accent':'')):[chip('No stoma recorded')];
   const latestFormed=p=>p._stomas.reduce((a,s)=>s.formed>a?s.formed:a,'');
   const staffName=(list,id)=>{const s=list.find(x=>String(x.id)===String(id));return s?(s.full_name||s.name||''):'';};
+  /* The nurse an appointment is booked with: a staff nurse (assigned_to), a bank
+     nurse (bank_staff_id), or the Common list when neither is set. */
+  const apptNurse=(a,S,B)=>{const id=a.assigned_to||a.staff_id;if(id)return staffName(S||[],id)||'Assigned nurse';
+    if(a.bank_staff_id){const b=(B||[]).find(x=>String(x.id)===String(a.bank_staff_id));return b&&b.full_name||'Bank nurse';}return 'Common';};
   const APPT={attended:['Attended','good'],did_not_attend:['Did not attend','bad'],cancelled:['Cancelled','warn'],booked:['Booked','accent']};
   const apptChip=s=>{const a=APPT[s]||[String(s||'—'),''];return chip(a[0],a[1]);};
   const patientLink=(ctx,p)=>h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:()=>ctx.openPatient(p.id),'aria-label':'Open the patient workspace for '+p._name},p._name);
@@ -123,18 +127,18 @@ window.WSViews=(()=>{
     const st=Object.assign({date:U().today()},state||{});
     const date=h('input',{type:'date',value:st.date,'aria-label':'Clinic day'});
     const dayBox=h('div'),body=h('div',null,loading('Loading appointments…'));
-    let A=[],P=[],S=[];
+    let A=[],P=[],S=[],B=[];
     const pById=id=>P.find(p=>String(p.id)===String(id));
     function drawDay(){
       const list=A.filter(a=>U().iso(a.appt_date)===st.date).sort((a,b)=>String(a.appt_slot||'').localeCompare(String(b.appt_slot||'')));
       const c=k=>list.filter(a=>a.status===k).length;
       dayBox.replaceChildren(h('p',{class:'ws-note',role:'status'},U().fmt(st.date)+': '+list.length+' appointment'+(list.length===1?'':'s')+' · attended '+c('attended')+' · did not attend '+c('did_not_attend')+' · cancelled '+c('cancelled')),
         list.length?h('div',{class:'ws-table-wrap'},h('table',{class:'ws-table'},h('thead',null,h('tr',null,['Time','Patient','Nurse','Status'].map(x=>h('th',{scope:'col'},x)))),
-          h('tbody',null,list.map(a=>{const p=pById(a.patient_id);return h('tr',null,h('td',null,String(a.appt_slot||'').slice(0,5)),h('td',null,p?patientLink(ctx,p):'—'),h('td',null,staffName(S,a.staff_id)||(a.bank_staff_id?'Bank staff':'')),h('td',null,apptChip(a.status)));})))):empty('No appointments on this day.'));
+          h('tbody',null,list.map(a=>{const p=pById(a.patient_id);return h('tr',null,h('td',null,String(a.appt_slot||'').slice(0,5)),h('td',null,p?patientLink(ctx,p):'—'),h('td',null,apptNurse(a,S,B)),h('td',null,apptChip(a.status)));})))):empty('No appointments on this day.'));
     }
     const shift=n=>{st.date=U().addDays(st.date,n);date.value=st.date;drawDay();};
     date.addEventListener('change',()=>{if(date.value){st.date=date.value;drawDay();}});
-    Promise.all([WSData.appointments(),WSData.patients(),WSData.staff().catch(()=>({rows:[]})),WSData.sitings().catch(()=>({rows:[]}))]).then(([a,p,s,si])=>{
+    Promise.all([WSData.appointments(),WSData.patients(),WSData.staff().catch(()=>({rows:[]})),WSData.sitings().catch(()=>({rows:[]})),WSData.bankStaff().catch(()=>({rows:[]}))]).then(([a,p,s,si,bk])=>{B=bk.rows||[];
       A=a.rows;P=p.rows;S=s.rows;const t=U().today(),month=t.slice(0,7);
       const future=new Set(A.filter(x=>U().iso(x.appt_date)>=t&&x.status==='booked').map(x=>String(x.patient_id)));
       const awaiting=P.filter(x=>x._status==='Active follow-up'&&x.followup_due_month&&String(x.followup_due_month).slice(0,7)<=month&&!future.has(String(x.id)))
@@ -287,5 +291,5 @@ window.WSViews=(()=>{
   }
 
   const VIEWS={registry,handover,appointments,intelligence,holistic,service};
-  return {h,btn,chip,CARDS,VIEWS,later};
+  return {h,btn,chip,CARDS,VIEWS,later,apptNurse};
 })();

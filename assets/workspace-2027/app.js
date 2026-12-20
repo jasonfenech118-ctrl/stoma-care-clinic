@@ -184,6 +184,7 @@
     // Official from the launch: no way back to the current version.
     try{$('ws-return').hidden=RV.launched();}catch(e){}
     buildNav();
+    startConnect(u);
     setCollapsed(!phone.matches&&localGet('sr2027-collapsed:'+u.id)==='1',false);
     dataNote();
     if(!wired){wired=true;wire();}
@@ -405,10 +406,24 @@
           h('li',null,route
             ?h('button',{type:'button',class:'v2-area-choice',dataset:{areaPage:key,nav:route},onclick:()=>chooseAreaRoute(route,params)},label)
             :h('button',{type:'button',class:'v2-area-choice',dataset:{areaPage:key,nav:'page'},onclick:()=>chooseAreaRoute('page',{tab:key})},label)))));
-    }));
+    }),connectNav());
     const menu=h('button',{type:'button',id:'v2-menu-btn','aria-haspopup':'dialog','aria-expanded':'false','aria-controls':'v2-sidebar',onclick:()=>toggleSidebar()},I('more'),h('span',null,'Menu'));
     $('v2-bottom').replaceChildren(...bottomItems().map(id=>{const n=NAV.find(x=>x.id===id);return h('button',{type:'button',dataset:{nav:id},onclick:()=>chooseAreaRoute(id,id==='care'?{tab:'handover'}:null)},I(n.icon),h('span',null,n.mobileLabel||n.label));}),menu);
     markAreas();
+  }
+  /* 💬 CommCare communication (Stoma Care Connect) — hidden until the database says
+     this account has Connect; assets/connect-hub.js fills the badge and raises live alerts. */
+  function connectNav(){
+    const badge=h('span',{id:'v2-connect-count',class:'v2-badge',hidden:true,'aria-hidden':'true'});
+    const button=h('button',{type:'button',id:'v2-connect',class:'v2-area-tab','aria-haspopup':'dialog'},I('chat'),h('span',{class:'v2-nav-label'},'CommCare communication'),badge);
+    return h('div',{class:'v2-area-group v2-connect-group',style:'--area-color:#c2185b',hidden:true},button);
+  }
+  function startConnect(u){
+    const btn=$('v2-connect');if(!btn||!window.ConnectHub)return;
+    const group=btn.closest('.v2-connect-group');
+    ConnectHub.init({db:SB,userId:u.id,button:btn,badge:$('v2-connect-count'),url:'stoma-care-connect.html',
+      openPatient:id=>{closeOverlays();open('patient',{pid:String(id)});}})
+      .then(ok=>{if(group)group.hidden=!ok;}).catch(()=>{});
   }
   function markNav(id){
     $('v2-bottom').querySelectorAll('[data-nav]').forEach(b=>{if(b.dataset.nav===id)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});

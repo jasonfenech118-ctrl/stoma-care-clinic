@@ -146,6 +146,7 @@ dialog.v2-palette[open]{animation:v2-pop var(--t-drawer) var(--ease)}
 .v2-metric strong{font-size:30px;line-height:1.1}
 .v2-metric .v2-mfoot{color:var(--muted);font-size:13px}
 .v2-item{display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:1px solid var(--line);padding:10px 0;min-height:var(--touch)}
+.v2-appt-nurse{color:var(--muted);font-weight:600;font-size:.92em}
 .v2-item:last-child{border-bottom:0}
 .v2-tag{display:inline-block;background:var(--selection);color:var(--selection-ink);border-radius:8px;padding:3px 9px;font-size:12.5px;font-weight:600}
 .v2-flow{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
@@ -614,3 +615,6 @@ dialog.v2-palette[open]{animation:v2-pop var(--t-drawer) var(--ease)}
 .v2-quota[data-level="low"] .v2-quota-figure{color:#b26a00}.v2-quota[data-level="empty"] .v2-quota-figure{color:#d13438}
 .v2-quota-meter{display:block;width:100%;height:12px;margin:6px 0 2px}
 .v2-quota-text{margin:4px 0 0;font-size:12px}
+.v2-connect-group[hidden]{display:none!important}
+.v2-connect-group .v2-area-tab{position:relative}
+.v2-collapsed .v2-connect-group .v2-badge{position:absolute;top:2px;right:2px;min-width:18px;height:18px;font-size:11px}

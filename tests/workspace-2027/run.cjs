@@ -311,6 +311,10 @@ function startServer(){
     eq(await page.$$eval('#workspace [data-widget]',w=>w.map(x=>x.dataset.widget)),['priority','clinic','recent','kpis','pathway'],'daily work before figures');
     eq(await page.textContent('[data-widget="priority"] h2'),'Needs action','clear name');
     eq(await page.textContent('[data-widget="clinic"] h2'),'Next appointments','next bookings');
+    await until(()=>page.textContent('[data-widget="clinic"]').then(t=>/09:00 · Test Person\d+ · Test Nurse One/.test(t)&&/Test Nurse Two/.test(t)),5000,'each booking names its nurse');
+    eq(await page.evaluate(()=>{const S=[{id:'s1',full_name:'Test Nurse One'}],B=[{id:'b1',full_name:'Test Bank Nurse'}];
+      return [WSViews.apptNurse({assigned_to:'s1'},S,B),WSViews.apptNurse({staff_id:'s1'},S,B),WSViews.apptNurse({bank_staff_id:'b1'},S,B),WSViews.apptNurse({},S,B),WSViews.apptNurse({assigned_to:'zz'},S,B)];}),
+      ['Test Nurse One','Test Nurse One','Test Bank Nurse','Common','Assigned nurse'],'nurse from staff, bank staff or the Common list');
     assert(await page.isHidden('#v2-search'),'no duplicate search on phone');
     await page.click('#v2-find-patient');await page.waitForSelector('#v2-palette[open]');
     assert(/name or ID card/i.test(await page.getAttribute('#v2-q','aria-label')),'patient search label');

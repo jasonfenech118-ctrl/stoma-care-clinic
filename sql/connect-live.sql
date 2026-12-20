@@ -61,4 +61,5 @@ create policy connect_audit_read on public.connect_audit for select to authentic
 drop policy if exists connect_audit_insert on public.connect_audit;
 create policy connect_audit_insert on public.connect_audit for insert to authenticated with check (public.connect_access() in ('stoma_admin','stoma_nurse'));
 insert into public.connect_members (user_id, display_name, role) select id, 'Jason Fenech', 'stoma_admin' from auth.users where id = 'dd084e24-e851-4243-883d-f6404299585c'::uuid on conflict (user_id) do nothing;
+do $$ begin alter publication supabase_realtime add table public.connect_episodes; exception when duplicate_object or undefined_object then null; end $$;
 notify pgrst, 'reload schema';

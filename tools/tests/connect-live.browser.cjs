@@ -23,16 +23,16 @@ const ME={[JASON.id]:{role:'stoma_admin',is_owner:true,display_name:'Test Jason'
   const server=spawn('python3',['-m','http.server',String(PORT),'--bind','127.0.0.1','--directory',ROOT],{stdio:'ignore'});
   await new Promise((res,rej)=>{const t0=Date.now();(function ping(){http.get(BASE+'/build.json',r=>{r.resume();res();}).on('error',()=>Date.now()-t0>10000?rej(new Error('no server')):setTimeout(ping,150));})();});
   const browser=await chromium.launch();let n=0;
-  async function open(user,mode){
+  async function open(user,mode,hash,seed){
     const ctx=await browser.newContext({viewport:{width:1300,height:900},acceptDownloads:true});
     await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/,r=>/supabase-js/.test(r.request().url())?r.fulfill({path:path.join(ROOT,'tests/workspace-2027/sbstub.js'),contentType:'text/javascript'}):r.abort());
     await ctx.addInitScript(([d,user,me,mode])=>{window.__DB=d;window.__AUTH={user};
       if(mode)try{localStorage.setItem('scc-mode:'+user.id,mode);}catch(e){}
       window.__RPC={connect_me:()=>({data:me,error:null}),
-        connect_add_member:(a)=>{window.__added=a;return {data:'x',error:null};}};},[db(),user,ME[user.id],mode||'']);
+        connect_add_member:(a)=>{window.__added=a;return {data:'x',error:null};}};},[Object.assign(db(),seed||{}),user,ME[user.id],mode||'']);
     const page=await ctx.newPage();const errors=[],dialogs=[];page.on('pageerror',e=>errors.push(e.message));
     page.on('dialog',d=>{dialogs.push(d.message());d.accept();});
-    await page.goto(URL_);
+    await page.goto(URL_+(hash||''));
     return {page,ctx,errors,dialogs};
   }
   const DB=(page,t)=>page.evaluate(t=>window.__DB[t],t);
@@ -136,6 +136,23 @@ const ME={[JASON.id]:{role:'stoma_admin',is_owner:true,display_name:'Test Jason'
       await page.waitForFunction(()=>/Live records/.test((document.getElementById('cx-banner')||{}).textContent||''),null,{timeout:10000});
       assert.doesNotMatch(await page.textContent('#cx-nav'),/Members/);
       assert.equal(await page.isVisible('#cx-user-wrap'),false);assert.equal(await page.isVisible('#cx-relay'),true);
+      assert.deepEqual(errors,[]);n++;await ctx.close();}
+    // 10. The Daily Clinic 💬 link (#ep=<id>) opens that episode in Live, even for Jason (demo by default).
+    {const EPID='30000000-0000-4000-8000-0000000000e1';
+      const seed={connect_episodes:[{id:EPID,ref:'COM-2027-000042',patient_id:PT,status:'awaiting_info',version:1,
+        record:{id:EPID,ref:'COM-2027-000042',patientId:PT,category:'education',status:'awaiting_info',level:'green',priority:'routine',answers:{},flags:{},checklist:{},photos:[],
+          events:[{id:'e1',type:'opened',at:Date.now(),by:'x',byName:'Test Charge Nurse',channel:'shared',text:'Episode opened — Patient education.'}],openedAt:Date.now()}}]};
+      const {page,ctx,errors}=await open(JASON,'demo','#ep='+EPID,seed);
+      await page.waitForFunction(()=>/COM-2027-000042/.test(document.querySelector('#cx-main h1')?.textContent||''),null,{timeout:10000});
+      assert.equal(await page.inputValue('#cx-mode'),'live');assert.deepEqual(errors,[]);n++;
+      // The episode links back to the patient profile in the Stoma Roster.
+      assert.equal(await page.getAttribute('#cx-main .cx-profile','href'),'../index.html?stay=1#patient='+PT);n++;await ctx.close();}
+    // 11. The patient profile's 💬 "new ticket" link (#pt=<id>) opens that patient's file in Live, even with no Connect file yet.
+    {const {page,ctx,errors}=await open(JASON,'demo','#pt='+PT);
+      await page.waitForFunction(()=>/Liveone/.test(document.querySelector('#cx-main h1')?.textContent||''),null,{timeout:10000});
+      assert.equal(await page.inputValue('#cx-mode'),'live');
+      assert.match(await page.textContent('#cx-main'),/Episodes/,'the patient file is open');
+      assert.equal(await page.getAttribute('#cx-main .cx-profile','href'),'../index.html?stay=1#patient='+PT);
       assert.deepEqual(errors,[]);n++;await ctx.close();}
     console.log('connect-live: '+n+' checks passed');
   }finally{await browser.close();server.kill();}

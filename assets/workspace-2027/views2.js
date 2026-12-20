@@ -28,14 +28,15 @@ window.WSViews2=(()=>{
 
   /* ---------- shared figures (overview + alerts) ---------- */
   async function figures(ctx){
-    const [{rows:P},{rows:A}]=await Promise.all([WSData.patients(),WSData.appointments()]);
+    const [{rows:P},{rows:A},{rows:S},{rows:B}]=await Promise.all([WSData.patients(),WSData.appointments(),
+      WSData.staff().catch(e=>{if(stale(e))throw e;return {rows:[]};}),(WSData.bankStaff?WSData.bankStaff():Promise.resolve({rows:[]})).catch(e=>{if(stale(e))throw e;return {rows:[]};})]);
     const t=U().today(),inp=P.filter(p=>p.is_inpatient);
     let recs=[];try{recs=inp.length?(await WSData.records(inp.map(p=>String(p.id)))).rows:[];}catch(e){if(stale(e))throw e;}
     let duty=null;try{const {y,m}=thisMonth();const md=await WSData.rosterMonth(y,m);duty=WSRoster.onDuty(WSRoster.month(y,m,md,{isAdmin:ctx.isAdmin}),t);}catch(e){if(stale(e))throw e;}
     const today=A.filter(a=>U().iso(a.appt_date)===t&&a.status!=='cancelled').sort((a,b)=>String(a.appt_slot||'').localeCompare(String(b.appt_slot||'')));
     const sched5=inp.filter(p=>!String(p.schedule_five_permit||'').trim()),letters=inp.filter(p=>!String(p.discharge_letter||'').trim());
     const flange=inp.map(p=>({p,due:flangeDue(recs,p.id)})).filter(x=>x.due&&x.due<=t);
-    return {P,A,t,inp,today,awaiting:awaitingOf(P,A),sched5,letters,flange,doubles:doubles(A),duty};
+    return {P,A,S,B,t,inp,today,awaiting:awaitingOf(P,A),sched5,letters,flange,doubles:doubles(A),duty};
   }
   function alerts(ctx){
     return figures(ctx).then(f=>{
@@ -85,7 +86,8 @@ window.WSViews2=(()=>{
         const slot=a=>String(a.appt_slot||'').slice(0,5);
         const next=f.today.filter(a=>a.status==='booked'&&/^\d{2}:\d{2}$/.test(slot(a))&&slot(a)>=now);
         const row=a=>{const p=byId.get(String(a.patient_id));return h('div',{class:'v2-item'},
-          h('span',null,slot(a)?slot(a)+' · ':'',p?h('button',{type:'button',class:'ws-btn ws-btn-sm ws-btn-ghost',onclick:()=>ctx.openPatient(p.id)},p._name):'Patient not found'),
+          h('span',null,slot(a)?slot(a)+' · ':'',p?h('button',{type:'button',class:'ws-btn ws-btn-sm ws-btn-ghost',onclick:()=>ctx.openPatient(p.id)},p._name):'Patient not found',
+            h('span',{class:'v2-appt-nurse'},' · '+V.apptNurse(a,f.S,f.B))),
           V.chip(({booked:'Booked',attended:'Attended',did_not_attend:'Did not attend'})[a.status]||String(a.status||''),'accent'));};
         const shown=next.slice(0,5),earlier=f.today.filter(a=>!next.includes(a));
         holder.clinic.replaceChildren(card('',h('h2',null,'Next appointments'),

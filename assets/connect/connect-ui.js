@@ -17,6 +17,12 @@
   let SB=null,account=null,KEY='',S=null,USERS=[],me=null,view={name:'dash'},filters={},compareSel=[];
   // Live records (Phase 3): MODE is 'demo' (fictional, this browser) or 'live' (connect_* tables).
   let MODE='demo',LIVE=null,LIVEME=null,BASE_ME=null,liveQ=Promise.resolve(),bannerDemo='';
+  // A link from the Daily Clinic 💬 button: #ep=<episode id> opens that live episode.
+  let pendingEp=(/^#ep=([0-9a-f-]{36})$/i.exec(location.hash||'')||[])[1]||null;
+  // From the patient profile's 💬 button: #pt=<patient id> opens that patient's live file.
+  let pendingPt=(/^#pt=([0-9a-f-]{36})$/i.exec(location.hash||'')||[])[1]||null;
+  // Live: a link back to the patient profile in the Stoma Roster (same patient id).
+  const profileLink=id=>MODE==='live'&&id?' <a class="cx-btn cx-btn-sm cx-profile" href="../index.html?stay=1#patient='+encodeURIComponent(id)+'" target="_blank" rel="noopener">🪪 Patient profile</a>':'';
 
   /* ── access ─────────────────────────────────────────────────────────── */
   function gate(title,text,link){
@@ -78,6 +84,7 @@
     $('cx-relay').onclick=relayClick;
     let want='demo';try{want=localStorage.getItem('scc-mode:'+u.id)||'';}catch(e){}
     if(!want)want=RV.isOwner(u)?'demo':'live';
+    if((pendingEp||pendingPt)&&liveOK)want='live';
     if(!liveOK)want='demo';
     wireDemo();
     $('cx-main').addEventListener('click',onClick);
@@ -107,7 +114,12 @@
       const r=await LIVE.load();S=r.state;USERS=r.users;
       BASE_ME={id:account.id,name:LIVEME.display_name||'Stoma Care nurse',role:LIVEME.role};me=BASE_ME;
       document.title='Stoma Care Connect';
-      relayBar();go('dash');
+      relayBar();
+      const target=pendingEp&&S.episodes.find(e=>e.id===pendingEp);pendingEp=null;
+      let tp=null;
+      if(!target&&pendingPt&&C.isStoma(me)){try{if(LIVE.addPatient)await LIVE.addPatient(S,pendingPt);}catch(e){}tp=patient(pendingPt);}
+      pendingPt=null;
+      if(target)go('ep',target.id);else if(tp)go('pt',tp.id);else go('dash');
     }catch(x){
       S=null;$('cx-main').innerHTML='<p class="cx-err">'+esc(x.message)+'</p>';
       if(RV.isOwner(account)){say('Live records could not load — showing the demo.');enterMode('demo');}
@@ -217,7 +229,7 @@
     const ackDone=ins&&ep.events.some((e,k)=>k>ins[1]&&e.type==='acknowledged');
     let h='<p><button type="button" class="cx-link" data-go2="eps">← Episodes</button></p>'+
       '<h1>'+esc(ep.ref)+' '+chip(ep.status)+' '+lvl(ep.level)+'</h1>'+
-      '<p class="cx-sub"><button type="button" class="cx-link" data-pt="'+esc(p.id)+'">'+pname(p)+'</button> · '+esc(cat.label)+'</p>';
+      '<p class="cx-sub"><button type="button" class="cx-link" data-pt="'+esc(p.id)+'">'+pname(p)+'</button> · '+esc(cat.label)+profileLink(p.id)+'</p>';
     if(ep.level==='red')h+='<div class="cx-alert cx-alert-red" role="alert"><strong>RED — urgent pathway.</strong> Follow the local urgent medical escalation now; do not wait for this platform, photographs or a reply. <em>Decision support proposed for governance approval.</em></div>';
     if(C.photosOutdated(ep,nowMs))h+='<div class="cx-alert">Photographs are older than '+C.PHOTO_STALE_HOURS+' h — upload an updated assessment.</div>';
     h+='<dl class="cx-facts">'+
@@ -288,7 +300,7 @@
     const raw=patient(id),p=C.patientView(me,raw);
     if(!p)return '<p>This patient is not available to you.</p><button class="cx-btn" data-go2="pts">Back</button>';
     const cp=C.currentPlan(p),ind=(p.independence||[]).slice(-1)[0];
-    let h='<p><button type="button" class="cx-link" data-go2="pts">← Patients</button></p><h1>'+pname(p)+'</h1>'+
+    let h='<p><button type="button" class="cx-link" data-go2="pts">← Patients</button></p><h1>'+pname(p)+'</h1>'+(MODE==='live'?'<p>'+profileLink(p.id)+'</p>':'')+
       '<dl class="cx-facts">'+fact('Date of birth',fmtDay(p.dob))+fact('CommCare service',esc(p.service||'—'))+
       fact('Stoma',(p.stomas||[]).map(s=>esc(s.type)+' <span class="cx-id">'+esc(s.code)+'</span>').join('<br>'))+
       fact('Appliances',(p.appliances||[]).map(a=>esc(a.name)+' <span class="cx-id">'+esc(a.code)+'</span>').join('<br>')||'—')+

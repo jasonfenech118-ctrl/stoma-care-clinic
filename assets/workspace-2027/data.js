@@ -92,6 +92,7 @@ window.WSData=(()=>{
   const patients=()=>memo('patients',async()=>{const r=await fetchAll('patients',q=>q.order('surname',{ascending:true}));return {rows:r.rows.map(norm),missing:r.missing};});
   const appointments=()=>memo('appointments',async()=>fetchAll('appointments',q=>q.gte('appt_date',addDays(today(),-760)).order('appt_date',{ascending:true})));
   const staff=()=>memo('staff',async()=>fetchAll('staff'));
+  const bankStaff=()=>memo('bankStaff',async()=>fetchAll('bank_staff'));
   const sitings=()=>memo('sitings',async()=>fetchAll('siting_sessions',q=>q.gte('session_date',addDays(today(),-400))));
   // Lighter tables, read only when a workspace needs them.
   const historyIndex=()=>memo('historyIndex',async()=>fetchAll('patient_history_entries',null,'patient_id,category,entry_date'));
@@ -136,7 +137,7 @@ window.WSData=(()=>{
   }
   const rotation=()=>memo('rotation',()=>one('surgical_rotation_current',q=>q.eq('id',1),'data,updated_at'));
   const order=week=>memo('order:'+week,()=>one('clinic_orders',q=>q.eq('week_ending',week),'week_ending,status,updated_at'));
-  return {init,wipe,ownerId,patients,appointments,staff,sitings,historyIndex,applianceIndex,records,patientDetail,stomasOf,complicationsOf,
+  return {init,wipe,ownerId,patients,appointments,staff,bankStaff,sitings,historyIndex,applianceIndex,records,patientDetail,stomasOf,complicationsOf,
     rosterMonth,attendance,rotation,order,
     util:{today,iso,addDays,days,fmt,J}};
 })();
