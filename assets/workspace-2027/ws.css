@@ -315,7 +315,6 @@ dialog.v2-palette[open]{animation:v2-pop var(--t-drawer) var(--ease)}
 .v2-area-tab[aria-controls] .ws-icon:last-child{margin-left:auto;width:15px;height:15px}
 .v2-area-tab[aria-expanded="true"] .ws-icon:last-child{transform:rotate(180deg)}
 .v2-collapsed .v2-area-tab[aria-controls] .ws-icon:last-child{display:none}
-.v2-nav .v2-area-tab[aria-expanded="true"]:not([aria-current]){background:var(--nav-2)}
 .v2-area-links{list-style:none;padding:0 0 0 6px;margin:3px 0 6px 16px;border-inline-start:2px solid var(--area-color)}
 .v2-nav .v2-area-choice{display:block;min-height:44px;padding:8px 10px;overflow-wrap:anywhere}
 .v2-classic-tag{display:block;font-size:11px;color:var(--nav-muted)}
@@ -379,16 +378,19 @@ dialog.v2-palette[open]{animation:v2-pop var(--t-drawer) var(--ease)}
 @media(max-width:760px){.v2-embed-frame{height:calc(100vh - 230px)}}
 /* Side menu buttons take their area's colour (the coloured line beside its
    pages) when pressed: the open area, the page you are on, and a press/hover. */
-.v2-nav .v2-area-group{--area-solid:color-mix(in srgb,var(--area-color),#000 22%)}
-.v2-nav .v2-area-tab[aria-expanded="true"]:not([aria-current]){background:color-mix(in srgb,var(--area-color) 45%,var(--nav))}
-.v2-nav .v2-area-choice[aria-current="page"],:root[data-theme="dark"] .v2-nav .v2-area-choice[aria-current="page"]{background:var(--area-solid);color:#fff;box-shadow:inset 3px 0 0 #fff}
-.v2-nav :is(.v2-area-tab,.v2-area-choice):not([aria-current]):hover{background:color-mix(in srgb,var(--area-color) 28%,var(--nav))}
-.v2-nav :is(.v2-area-tab,.v2-area-choice):active{background:var(--area-solid);color:#fff}
-/* Each area keeps its own colour on its icon at rest, so the buttons are told apart
-   at a glance (lightened so it stays clear on the dark menu). */
-.v2-nav .v2-area-tab:not([aria-current]):not(:active) .ws-icon:first-child{color:color-mix(in srgb,var(--area-color) 62%,#fff)}
-.v2-nav .v2-area-tab:not([aria-current]):not(:active){box-shadow:inset 3px 0 0 color-mix(in srgb,var(--area-color) 75%,transparent)}
-.v2-nav .v2-area-tab[aria-current]:hover{background:color-mix(in srgb,var(--area-color,var(--accent)),#000 34%)}
+/* One look for every pressed button: an area's button and its pages turn that area's
+   own colour (darkened 30%, so white text stays readable on all of them), with white
+   text, a white icon and a white edge — whether it is the page you are on, the open
+   area, or being pressed. Hovering only tints it. */
+.v2-nav .v2-area-group{--area-solid:color-mix(in srgb,var(--area-color),#000 30%)}
+.v2-nav :is(.v2-area-tab,.v2-area-choice):is([aria-current],[aria-expanded="true"],:active),
+:root[data-theme="dark"] .v2-nav :is(.v2-area-tab,.v2-area-choice):is([aria-current],[aria-expanded="true"],:active),
+.v2-nav :is(.v2-area-tab,.v2-area-choice):is([aria-current],[aria-expanded="true"]):hover{background:var(--area-solid);color:#fff;box-shadow:inset 3px 0 0 #fff}
+.v2-nav :is(.v2-area-tab,.v2-area-choice):is([aria-current],[aria-expanded="true"],:active) .ws-icon{color:#fff}
+.v2-nav :is(.v2-area-tab,.v2-area-choice):not([aria-current]):not([aria-expanded="true"]):hover{background:color-mix(in srgb,var(--area-color) 28%,var(--nav));color:#fff}
+/* At rest each button shows its own colour on its icon and edge. */
+.v2-nav .v2-area-tab:not([aria-current]):not([aria-expanded="true"]):not(:active) .ws-icon:first-child{color:color-mix(in srgb,var(--area-color) 62%,#fff)}
+.v2-nav .v2-area-tab:not([aria-current]):not([aria-expanded="true"]):not(:active){box-shadow:inset 3px 0 0 color-mix(in srgb,var(--area-color) 75%,transparent)}
 @media(forced-colors:active){.v2-nav .v2-area-tab .ws-icon:first-child{color:inherit}}
 /* Stoma Library */
 .v2-lib-shelf{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:var(--s4)}
