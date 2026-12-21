@@ -117,7 +117,9 @@ earlier rules (15 categories, details per category and a nine-item checklist).
    help and not to wait for a reply. Saving opens the ticket as **Escalated**,
    priority urgent, and nothing else is required. With only an urgent box
    ticked, the ticket is filed under the matching problem (`RED_TO_PROBLEM`).
-3. **What have you noticed?** Tick all that apply. Each has a one-line hint:
+3. **What has been noticed?** Tick all that apply. The form is filled in by the
+   CommCare (home care) nurse from what the Healthmark nurse reports, so it asks
+   what *was* noticed, not what *you* noticed. Each has a one-line hint:
    Leaking, Sore skin, Colour change, Bulge or swelling, Size or shape change,
    Bleeding, Output change, Something else. Then:
    - Colour change asks what colour the stoma is now. Purple or dusky, or
@@ -125,8 +127,8 @@ earlier rules (15 categories, details per category and a nine-item checklist).
    - Bleeding asks how much. Heavy ticks the urgent bleeding box.
    - The prototype lets the nurse untick a box ticked this way. Whether the
      Power App allows that is for clinical governance to decide.
-   - Something else needs a description in the nurse's own words.
-   - When was it first noticed (a date, not in the future), and since then is
+   - **Describe what was noticed** — always required.
+   - **When was it noticed?** (a date, not in the future), and since then is
      it getting better, about the same or worse (optional).
 4. **Output and leaks.**
    - What is coming out: watery, loose, thick, formed, urine or nothing, each

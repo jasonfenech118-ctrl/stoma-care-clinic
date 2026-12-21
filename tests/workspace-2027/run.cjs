@@ -1608,7 +1608,7 @@ function startServer(){
       if(!await page.locator('#cx-nav [data-go="'+v+'"]').count())continue;
       await page.click('#cx-nav [data-go="'+v+'"]');await grab(v);
     }
-    const st=await page.evaluate(()=>{const {S,me}=ConnectUI._state();return {eps:S.episodes.filter(e=>ConnectCore.episodeView(me,e,S)).map(e=>e.id),pts:S.patients.filter(p=>ConnectCore.canSeePatient(me,p)).map(p=>p.id)};});
+    const st=await page.evaluate(()=>{const {S,me}=ConnectUI._state();return {eps:S.episodes.filter(e=>ConnectCore.episodeView(me,e,S)).map(e=>e.id),pts:S.patients.filter(p=>ConnectCore.canSeePatient(me,p)&&(!ConnectCore.isCommCare(me)||ConnectCore.isActivePatient(p))).map(p=>p.id)};});
     for(const id of st.eps){
       await page.click('#cx-nav [data-go="eps"]');await page.click('[data-ep="'+id+'"]');await grab('ep '+id);}
     for(const id of st.pts){await page.click('#cx-nav [data-go="pts"]');await page.click('[data-pt="'+id+'"]');
@@ -1635,7 +1635,7 @@ function startServer(){
       eq(await page.locator('#cx-nav [data-go="audit"]').count(),0,'no Audit for CommCare');
       // Open a ticket: every patient's ID card typed in turn. Their own patients show details;
       // anyone else (another service, or not referred) gets no details at all.
-      const pts=await page.evaluate(()=>{const {S,me}=ConnectUI._state();return S.patients.map(p=>({idCard:p.idCard,name:p.surname,mine:ConnectCore.canSeePatient(me,p)}));});
+      const pts=await page.evaluate(()=>{const {S,me}=ConnectUI._state();return S.patients.map(p=>({idCard:p.idCard,name:p.surname,mine:ConnectCore.canSeePatient(me,p),inactive:ConnectCore.canSeePatient(me,p)&&!ConnectCore.isActivePatient(p)}));});
       for(const p of pts){
         await page.click('#cx-nav [data-go="open"]');await page.fill('#cx-find-q',p.idCard);
         // Jason's demo also looks the number up in the (synthetic) Stoma Roster: the in-between
@@ -1644,6 +1644,8 @@ function startServer(){
         if(!p.mine&&(early.includes(p.name)||await page.locator('.cx-found-card').count()))leaks.push(id+' / open '+p.idCard+': details while looking');
         await page.waitForFunction(()=>!document.querySelector('#cx-found .cx-looking'),null,{timeout:5000});
         const box=await page.textContent('#cx-found'),found=await page.locator('.cx-found-card').count();
+        // Their own patient who is deceased or reversed: just the status, never the details.
+        if(p.inactive){if(found||box.includes(p.name)||!(await page.locator('#cx-found .cx-inactive').count()))leaks.push(id+' / open '+p.idCard+': inactive patient shows details');continue;}
         if(p.mine){if(!found)leaks.push(id+': own patient '+p.idCard+' not found');if(internal.test(box))leaks.push(id+' / open '+p.idCard+': internal text');}
         else{if(found||box.includes(p.name))leaks.push(id+' / open '+p.idCard+': details of a patient not referred to '+service);
           if(!/Not on your list/.test(box))leaks.push(id+' / open '+p.idCard+': no not-found message');}
@@ -1892,7 +1894,9 @@ function startServer(){
     const openFor=async idc=>{await page.click('#cx-nav [data-go="open"]');await page.fill('#cx-find-q',idc);await page.waitForSelector('.cx-found-card');
       await page.click('[data-act=open-yes]');await page.waitForSelector('.cx-refer');};
     await cxAs(page,'demo-chn');await openFor('0000101D');
-    eq(await page.locator('.cx-slot.is-wait').count(),1,'photograph 2 waits for the bag type');
+    // 0000101D has a one-piece bag on file, so photograph 2 is the one-piece outline from the start.
+    eq(await page.locator('.cx-slot.is-wait').count(),0,'no waiting: the bag on file decides');
+    eq(await page.isChecked('[name=ans-system][value=one]'),true,'one-piece from the bag on file');
     await page.check('[name=prob-bulge]');await page.check('[name=prob-skin]');
     await page.fill('[name=ans-ask]','Please advise on a support garment');
     await page.check('[name=ans-system][value=two]');
@@ -2044,6 +2048,62 @@ function startServer(){
     assert(/Not in the Stoma Roster either/.test(await page.textContent('#cx-found')),'Jason is told the Roster has no such number');
     // The Stoma Care Team view has no Open a ticket, so no lookup from there.
     eq(errors,[],'page errors');await ctx.close();
+  });
+  await test('Connect: CommCare sees active patients only — deceased and reversed show just that, no details, no ticket',async()=>{
+    const {page,ctx,errors}=await openConnect();
+    await cxAs(page,'demo-chn');await page.waitForSelector('.cx-home');
+    await page.click('.cx-home [data-act=open-ticket]');
+    for(const [id,label,name] of [['0000108D','Deceased','Formerdemo'],['0000109D','Reversed','Reverseddemo']]){
+      await page.fill('#cx-find-q',id);await page.waitForSelector('.cx-inactive');
+      const t=await page.textContent('#cx-found');
+      assert(t.includes(label)&&t.includes('No ticket can be opened'),'demo '+id+' reads '+label);
+      assert(!t.includes(name)&&!/Born|Stoma|Bag on file/.test(t),'no details for '+label);
+      eq(await page.locator('#cx-found [data-act=open-yes]').count(),0,'no Yes button');
+    }
+    // Synthetic Roster records looked up for Jason: p15 is deceased, p10 reversed.
+    for(const [id,label] of [['9000015T','Deceased'],['9000010T','Reversed']]){
+      await page.fill('#cx-find-q',id);await page.waitForFunction(l=>{const c=document.querySelector('#cx-found .cx-inactive');return c&&c.textContent.includes(l);},label,{timeout:10000});
+      assert(!/Person1[05]|Born/.test(await page.textContent('#cx-found')),'no Roster details for '+label);
+    }
+    // An active Roster record still comes up in full.
+    await page.fill('#cx-find-q','9000011T');await page.waitForSelector('.cx-found-card.cx-real');
+    // Patients list: active only; a searched inactive number shows just its status.
+    await page.click('#cx-nav [data-go="pts"]');await page.waitForSelector('#cx-idq');
+    let main=await page.textContent('#cx-main');
+    assert(!/Formerdemo|Reverseddemo/.test(main)&&/only active patients/.test(main),'the list holds active patients only');
+    await page.fill('#cx-idq','0000108D');await page.press('#cx-idq','Enter');await page.waitForSelector('#cx-main .cx-inactive');
+    main=await page.textContent('#cx-main');assert(main.includes('Deceased')&&!main.includes('Formerdemo'),'search shows just Deceased');
+    // The Stoma Care Team still sees them in full.
+    await cxAs(page,'demo-sn1');await page.click('#cx-nav [data-go="pts"]');await page.waitForSelector('#cx-idq');
+    assert(/Formerdemo/.test(await page.textContent('#cx-main')),'the Stoma Care Team list is unchanged');
+    eq(errors,[]);await ctx.close();
+  });
+  await test('Connect: the referral is worded for the home-care nurse passing on what was seen, and the bag-on photo outline follows the patient’s bag',async()=>{
+    const {page,ctx,errors}=await openConnect();
+    await cxAs(page,'demo-chn');await page.waitForSelector('.cx-home');
+    const start=async id=>{await page.click('#cx-nav [data-go="dash"]');await page.click('.cx-home [data-act=open-ticket]');await page.fill('#cx-find-q',id);
+      await page.waitForSelector('.cx-found-card');await page.click('[data-act=open-yes]');await page.waitForSelector('.cx-refer .cx-chosen');};
+    // 0000102D has a two-piece bag on file: two-piece is chosen and the second photo is the flange outline.
+    await start('0000102D');
+    const form=await page.textContent('#cx-main');
+    for(const t of ['What has been noticed?','Describe what was noticed','When was it noticed?','Healthmark'])assert(form.includes(t),'the form says '+t);
+    for(const t of ['What have you noticed?','When did you first notice','Anything else you noticed','optional</span>Describe'])assert(!form.includes(t),'old wording gone: '+t);
+    eq(await page.getAttribute('[name=ans-describe]','required'),'','the description is required');
+    eq(await page.isChecked('[name=ans-system][value=two]'),true,'two-piece from the bag on file');
+    assert(/Chosen from the bag on file/.test(await page.textContent('.cx-bag-file')),'says where the choice came from');
+    await page.waitForSelector('.cx-slot[data-slot-kind="flange"]');eq(await page.locator('.cx-slot[data-slot-kind="window"]').count(),0,'no one-piece outline');
+    if(SHOTS)await page.locator('.cx-slot[data-slot-kind="flange"]').screenshot({path:path.join(SHOTS,'connect-slot-flange.png')});
+    // The description must be given before the referral is complete.
+    assert(/A description of what was noticed/.test(await page.textContent('.cx-missing')),'missing until described');
+    // 0000101D has a one-piece bag: one-piece, and the outline of the new bag on.
+    await start('0000101D');
+    eq(await page.isChecked('[name=ans-system][value=one]'),true,'one-piece from the bag on file');
+    await page.waitForSelector('.cx-slot[data-slot-kind="window"]');
+    // The nurse can still change it, and their choice stands.
+    await page.check('[name=ans-system][value=two]');await page.waitForSelector('.cx-slot[data-slot-kind="flange"]');
+    await page.fill('[name=ans-describe]','Red skin at 6 o\'clock');await page.check('[name=prob-skin]');
+    eq(await page.isChecked('[name=ans-system][value=two]'),true,'the nurse’s choice is kept');
+    eq(errors,[]);await ctx.close();
   });
   await browser.close();server.kill();
   const failed=results.filter(r=>!r.ok);

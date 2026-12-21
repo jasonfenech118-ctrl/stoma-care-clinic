@@ -158,3 +158,23 @@ test('a long correct loop through every status resolves, reopens and resolves ag
   // A second round of advice needs new instructions: the old ones do not count.
   invariants(st,t);
 });
+
+test('CommCare sees active patients only: deceased and reversed read as just their status, with no new ticket',()=>{
+  const t=Date.UTC(2027,0,10,10);
+  const {state:st,users}=D.build(t);
+  const cc=users.find(u=>u.id==='demo-ccn'),sn=users.find(u=>u.id==='demo-sn1');
+  const dead=st.patients.find(p=>p.id==='dp8'),rev=st.patients.find(p=>p.id==='dp9');
+  assert.equal(C.followupOf(dead),'deceased');assert.equal(C.followupLabel(dead),'Deceased');
+  assert.equal(C.followupOf(rev),'reversed');assert.equal(C.followupLabel(rev),'Reversed');
+  assert.equal(C.followupOf({followup:'Discharged to Gozo'}),'discharged_gozo');
+  assert.equal(C.followupOf({followup:'reversal'}),'reversed');
+  for(const s of ['active','paused','awaiting_feedback','',null,'nonsense'])assert.equal(C.isActivePatient({followup:s}),true,String(s));
+  // Referred to CommCare North, but not active: no ticket, and no acknowledgement asked of CommCare.
+  assert.ok(C.patientView(cc,dead),'still referred, so CommCare can read the status');
+  assert.throws(()=>C.createEpisode(st,cc,{patientId:'dp8',category:'leakage',answers:{}},t),/deceased — no ticket can be opened/);
+  assert.throws(()=>C.createEpisode(st,cc,{patientId:'dp9',category:'leakage',answers:{}},t),/reversed — no ticket can be opened/);
+  const acts=C.attention(st,cc,t).patientsToAct.map(n=>n.patientId);
+  assert.ok(!acts.includes('dp8')&&!acts.includes('dp9'),'no acknowledgements for inactive patients');
+  // The Stoma Care Team still sees them in full.
+  assert.equal(C.patientView(sn,dead).firstName,'Frank');
+});

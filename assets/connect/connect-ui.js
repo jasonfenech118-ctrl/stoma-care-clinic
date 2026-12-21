@@ -253,6 +253,7 @@
   function render(){
     if(!S)return;
     // CommCare opens a ticket from the ID card search, so the form always has its patient.
+    if(view.name==='refer'&&view.pid&&ccInactive(patient(view.pid)))view={name:'pt',arg:view.pid};
     if(view.name==='refer'&&C.isCommCare(me)&&!view.arg&&!view.pid&&!(draft&&draft.for==='new'&&draft.patientId)){view={name:'open'};finder=null;}
     nav();strip();
     const v=view.name,m=$('cx-main');
@@ -446,19 +447,24 @@
   /* ── patients ───────────────────────────────────────────────────────── */
   function patientsView(){
     const q=filters.idq||'';
-    const res=q?C.searchById(me,S,q):S.patients.map(p=>C.patientView(me,p)).filter(Boolean);
+    const all=q?C.searchById(me,S,q):S.patients.map(p=>C.patientView(me,p)).filter(Boolean);
+    // CommCare: the list is active patients only; a searched number that is not active shows just its status.
+    const res=C.isCommCare(me)?all.filter(C.isActivePatient):all,gone=C.isCommCare(me)&&q?all.filter(p=>!C.isActivePatient(p)):[];
     const open=id=>visibleEps({}).filter(e=>e.patientId===id&&e.status!=='resolved').length;
     return '<div class="cx-head"><h1>Patients</h1></div><form data-form="idsearch" class="cx-search" role="search"><label class="cx-sr" for="cx-idq">ID card number</label>'+
       '<input id="cx-idq" name="idq" value="'+esc(q)+'" placeholder="ID card number" autocomplete="off" inputmode="text"><button class="cx-btn">Search</button>'+
       (q?'<button type="button" class="cx-link" data-act="clear-id">Show all</button>':'')+'</form>'+
-      (C.isCommCare(me)?'<p class="cx-muted">You see only patients referred to CommCare '+esc(me.service)+'.</p>':'')+
+      (C.isCommCare(me)?'<p class="cx-muted">You see only active patients referred to CommCare '+esc(me.service)+'.</p>':'')+
       (res.length?'<ul class="cx-list">'+res.map(p=>{const n=open(p.id);return '<li><button type="button" class="cx-ticket cx-lvl-none" data-pt="'+esc(p.id)+'"><span class="cx-t-main">'+pname(p)+'</span>'+
         (n?'<span class="cx-t-status"><span class="cx-tag cx-tag-blue">'+n+' open ticket'+(n===1?'':'s')+'</span></span>':'')+
-        '<span class="cx-t-sub">'+(p.referral?'CommCare '+esc(p.service)+(p.referral.ackAt?' · referral acknowledged':' · <b>referral not yet acknowledged</b>'):'Not referred to CommCare')+'</span></button></li>';}).join('')+'</ul>':'<p class="cx-muted">No patient found.</p>');
+        '<span class="cx-t-sub">'+(p.referral?'CommCare '+esc(p.service)+(p.referral.ackAt?' · referral acknowledged':' · <b>referral not yet acknowledged</b>'):'Not referred to CommCare')+'</span></button></li>';}).join('')+'</ul>':(gone.length?'':'<p class="cx-muted">No patient found.</p>'))+
+      gone.map(p=>statusHTML(q,p)).join('');
   }
   function patientView(id){
     const raw=patient(id),p=C.patientView(me,raw);
     if(!p)return '<p>This patient is not available to you.</p><button class="cx-btn" data-go2="pts">Back</button>';
+    if(ccInactive(p))return '<p class="cx-crumb"><button type="button" class="cx-link" data-go2="pts">← Patients</button></p><h1>'+esc(C.followupLabel(p))+'</h1>'+
+      '<p>This patient is '+esc(C.followupLabel(p).toLowerCase())+' and no longer under active stoma follow-up. No ticket can be opened.</p>';
     const cp=C.currentPlan(p),ind=(p.independence||[]).slice(-1)[0],eps=visibleEps({}).filter(e=>e.patientId===p.id);
     let h='<p class="cx-crumb"><button type="button" class="cx-link" data-go2="pts">← Patients</button></p><h1>'+pname(p)+'</h1>'+
       '<p class="cx-sub">Born '+fmtDay(p.dob)+' · '+(p.referral?'CommCare '+esc(p.service):'Not referred to CommCare')+profileLink(p.id)+'</p>';
@@ -559,6 +565,10 @@
     '<button type="button" class="cx-btn cx-btn-primary" data-act="open-yes" '+attr+'>Yes, open a ticket</button>'+
     '<button type="button" class="cx-btn" data-act="open-no">No</button></div></div>';
   const stomaFact=p=>(p.stomas||[]).map(x=>esc(x.type)+(x.formed?' <span class="cx-muted">(operation '+esc(fmtDay(x.formed))+')</span>':'')).join(', ')||'—';
+  /* CommCare sees active patients only: anyone else reads as just their status. */
+  const ccInactive=p=>C.isCommCare(me)&&!!p&&!C.isActivePatient(p);
+  const statusHTML=(q,p)=>'<section class="cx-card cx-inactive" role="status"><h2>'+esc(C.followupLabel(p))+'</h2>'+
+    '<p>ID card <b>'+esc(q)+'</b> · '+esc(C.followupLabel(p))+'. No ticket can be opened.</p></section>';
   function foundHTML(){
     const q=idKey(finder&&finder.q);if(!q)return '';
     const key=normId(q);
@@ -572,13 +582,14 @@
       if(regOK()&&key.length>=3){
         const r=regCache.get(key);
         if(!r||r.status==='loading'){lookUp(key);return '<section class="cx-card cx-looking" role="status"><p>Looking for '+esc(q)+' in the Stoma Roster…</p></section>';}
-        if(r.rows.length)return registryHTML(r.rows);
+        if(r.rows.length){const act=r.rows.filter(C.isActivePatient);return act.length?registryHTML(act):statusHTML(q,r.rows[0]);}
         extra='<p class="cx-real-note">'+(r.error?esc(r.error):'Not in the Stoma Roster either (checked for you as Jason — CommCare will only ever see the message above).')+'</p>';
       }
       return '<section class="cx-card cx-notfound"><h2>Not on your list</h2>'+
         '<p>No patient with ID card <b>'+esc(q)+'</b> is on the CommCare'+(me.service?' '+esc(me.service):'')+' list.</p>'+
         '<p>Check the number against the patient’s ID card. If it is right, phone the Stoma Care Team — the patient may not have been referred to your service yet.</p>'+extra+'</section>';
     }
+    if(ccInactive(p))return statusHTML(q,p);
     // p is CommCare's copy (C.patientView), so ask the working set whether it is a real patient.
     const real=isReal(patient(p.id)),cp=C.currentPlan(p),open=visibleEps({}).filter(e=>e.patientId===p.id&&e.status!=='resolved');
     return '<section class="cx-card cx-found-card'+(real?' cx-real':'')+'" aria-labelledby="cx-found-h">'+(real?realTag:'')+'<h2 id="cx-found-h">'+pname(p)+'</h2><dl class="cx-facts">'+
@@ -619,11 +630,29 @@
   const EXTRA_KINDS=['skin','abdomen','underside','extra'];
   const todayInput=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
   const clinical=m=>Object.assign(new Error(m),{clinical:true});
+  /* One-piece or two-piece, from the bag on file for the chosen patient — so the second
+     photograph's outline (one-piece bag on, or two-piece flange on) matches that patient.
+     The nurse can still change it; a choice they made is never overwritten. */
+  function systemOnFile(p){
+    for(const x of (p&&p.appliances)||[]){const n=String(x.name||'');
+      if(/\b(2|two)[\s-]*piece\b|flange/i.test(n))return 'two';
+      if(/\b(1|one)[\s-]*piece\b/i.test(n))return 'one';}
+    return '';
+  }
+  function fitSystem(){
+    if(!draft)return;
+    const want=systemOnFile(patient(draft.patientId)),a=draft.answers;
+    if(!a.system||draft.systemFrom==='file'){
+      if(want){a.system=want;draft.systemFrom='file';}
+      else if(draft.systemFrom==='file'){delete a.system;delete draft.systemFrom;}
+    }
+  }
   function referView(arg){
     const editing=arg&&S.episodes.find(e=>e.id===arg&&e.status==='draft');
     if(!draft||draft.for!==(arg||'new'))draft=editing
       ?{for:arg,patientId:editing.patientId,answers:{...editing.answers,problems:editing.form===2?(editing.answers.problems||''):(C.FORM_PROBLEMS.includes(editing.category)?editing.category:'')},flags:{...editing.flags},photos:[]}
       :{for:'new',patientId:view.pid||'',answers:{},flags:{},photos:[]};
+    fitSystem();
     const f=C.prepareForm(draft),a=draft.answers,level=C.escalationLevel(f.flags),cc=C.isCommCare(me);
     const probs=C.problemsOf({answers:{problems:a.problems||''}}),leaking=f.answers.leaking==='yes';
     const have=(editing?editing.photos:[]).concat(draft.photos);
@@ -636,7 +665,7 @@
       '</div>'+(note||'')+'</fieldset>';
     const note=(t,red)=>'<p class="cx-note'+(red?' cx-note-red':'')+'">'+t+'</p>';
     let h='<div class="cx-head"><h1>'+(editing?'Edit referral '+esc(editing.ref):'New referral')+'</h1>'+
-      '<p class="cx-muted">'+(cc?'One page in plain words — the same form CommCare nurses will fill in the Power App.':'One page in plain words — the form CommCare nurses fill in.')+'</p></div>'+
+      '<p class="cx-muted">'+'One page in plain words, filled in by the CommCare (home care) nurse from what the Healthmark nurse reports — the same form as the Power App. Messages always go Stoma Care ↔ CommCare ↔ Healthmark.'+'</p></div>'+
       '<form data-form="refer" class="cx-refer" novalidate>';
     // 1. Patient
     h+='<section class="cx-card">'+step(1,'Patient')+(cc&&pt
@@ -656,12 +685,12 @@
       (level==='red'?'<div class="cx-alert cx-alert-red" role="alert"><strong>Urgent:</strong> start the local urgent medical escalation now. Saving raises the ticket as Escalated straight away — nothing else on this form is required.</div>':'')+'</section>';
     // 3. What the nurse sees, in plain words.
     const colourUrgent=/^(purple|black)$/.test(a.colourNow||''),bleedUrgent=a.bleedAmount==='heavy';
-    h+='<section class="cx-card">'+step(3,'What have you noticed?','Tick all that apply.')+
-      '<fieldset class="cx-q cx-q-bare"><legend class="cx-sr">What have you noticed?</legend><div class="cx-probs">'+C.FORM_PROBLEMS.map(k=>{const c=C.CATEGORIES[k];
+    h+='<section class="cx-card">'+step(3,'What has been noticed?','Tick all that apply.')+
+      '<fieldset class="cx-q cx-q-bare"><legend class="cx-sr">What has been noticed?</legend><div class="cx-probs">'+C.FORM_PROBLEMS.map(k=>{const c=C.CATEGORIES[k];
         return '<label class="cx-prob"><input type="checkbox" name="prob-'+k+'"'+(probs.includes(k)?' checked':'')+'><span><b>'+esc(c.plain)+'</b><small>'+esc(c.hint)+'</small></span></label>';}).join('')+'</div></fieldset>'+
       (probs.includes('colour')?radios('colourNow',colourUrgent?note('A purple or black stoma is an urgent sign'+(draft.flags.ischaemia?' — the urgent box above is ticked.':' — see “Is it urgent?” above.'),true):''):'')+
       (probs.includes('bleeding')?radios('bleedAmount',bleedUrgent?note('Heavy bleeding is an urgent sign'+(draft.flags.bleeding?' — the urgent box above is ticked.':' — see “Is it urgent?” above.'),true):''):'')+
-      '<label class="cx-q cx-q-text"><span>'+(probs.includes('other')?esc(Q.describe.label):'Anything else you noticed? <span class="cx-opt">optional</span>')+'</span><textarea name="ans-describe" rows="2">'+esc(a.describe||'')+'</textarea></label>'+
+      '<label class="cx-q cx-q-text"><span>'+esc(Q.describe.label)+'</span><textarea name="ans-describe" rows="3" required>'+esc(a.describe||'')+'</textarea></label>'+
       '<label class="cx-q cx-q-text cx-q-short"><span>'+esc(Q.noticed.label)+'</span><input type="date" name="ans-noticed" value="'+esc(a.noticed||'')+'" max="'+todayInput()+'"></label>'+
       radios('trend')+'</section>';
     // 4. Output and leaks
@@ -671,7 +700,9 @@
       '<label class="cx-q cx-q-text cx-q-short"><span>'+esc(Q.outputTimes.label)+opt2('outputTimes')+'</span><input type="number" name="ans-outputTimes" min="0" max="50" inputmode="numeric" value="'+esc(a.outputTimes||'')+'"></label>'+
       (probs.includes('leakage')?'':radios('leaking'))+(leaking?radios('leakFreq'):'')+radios('wear')+'</section>';
     // 5. Bag type, with drawings: it decides the second photograph.
+    const onFile=pt&&systemOnFile(pt);
     h+='<section class="cx-card">'+step(5,'Which kind of bag does the patient use?','It decides how the second photograph is taken.')+
+      (onFile?'<p class="cx-note cx-bag-file">Chosen from the bag on file for '+esc(pt.firstName)+': <b>'+(onFile==='one'?'One-piece':'Two-piece')+'</b>. Change it only if the patient now uses a different bag.</p>':'')+
       '<fieldset class="cx-q cx-q-bare"><legend class="cx-sr">'+esc(Q.system.label)+'</legend><div class="cx-bags">'+
       [['one','One-piece','The bag and the sticky part are all one piece. It comes off in one go.'],['two','Two-piece','A flat ring (the flange) stays stuck on the skin; the bag clips or sticks onto it.']].map(([v,t,d])=>
         '<label class="cx-bag"><input type="radio" name="ans-system" value="'+v+'"'+(a.system===v?' checked':'')+'><span class="cx-bag-pic">'+G.svg(v)+'</span><span class="cx-bag-txt"><b>'+t+'</b><small>'+esc(d)+'</small></span></label>').join('')+
@@ -731,7 +762,10 @@
     if(ps&&!ps.disabled)draft.patientId=fd.get('patientId')||'';
     a.problems=C.FORM_PROBLEMS.filter(k=>fd.get('prob-'+k)).join(',');
     draft.flags={};Object.keys({...C.PLAIN_RED,...C.PLAIN_AMBER}).forEach(k=>{if(fd.get('flag-'+k))draft.flags[k]=true;});
+    const sysWas=a.system;
     C.FORM_ORDER.forEach(k=>{if(k==='problems')return;const v=fd.get('ans-'+k);if(v!=null)a[k]=String(v);});
+    if(a.system!==sysWas)delete draft.systemFrom;   // the nurse chose the bag type themselves
+    fitSystem();
     draft.photos.forEach((p,i)=>{const t=fromInput(fd.get('ph-taken-'+i));if(t)p.takenAt=t;const d=fd.get('ph-desc-'+i);if(d!=null)p.description=String(d).trim();});
     const xk=fd.get('ph-extra-kind');if(xk)draft.extraKind=xk;
   }
@@ -866,6 +900,7 @@
       if(act==='uat-as'){useView(b.dataset.id);render();return say('Now viewing as '+viewLabel(me)+'.');}
       if(act==='open-ticket'||act==='open-for'){finder={q:act==='open-for'?b.dataset.id:'',tried:act==='open-for'};go('open');if(act==='open-ticket')try{$('cx-find-q').focus();}catch(x){}return;}
       if(act==='open-yes'){const pid=b.dataset.reg?addReal(b.dataset.reg):b.dataset.pid;if(!pid)return say('Search again — that result is no longer shown.');
+        if(ccInactive(patient(pid)))return say('This patient is not under active follow-up — no ticket can be opened.');
         if(b.dataset.reg)say('Real patient brought in for this test — nothing about them is saved.');
         draft=null;finder=null;view={name:'refer',pid};render();try{window.scrollTo(0,0);$('cx-main').focus({preventScroll:true});}catch(x){}return;}
       if(act==='open-no'){finder={q:'',tried:false};render();try{$('cx-find-q').focus();}catch(x){}return say('No ticket opened.');}

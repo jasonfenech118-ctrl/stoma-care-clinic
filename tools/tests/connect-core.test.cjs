@@ -323,7 +323,7 @@ test('ticket search matches the patient’s name as well as the COM number and I
 });
 
 /* ── Referral form version 2: plain words for community nurses, two photographs every time ── */
-const v2=over=>Object.assign({problems:'leakage',noticed:'2027-01-03',outputType:'loose',leakFreq:'daily',system:'one'},over||{});
+const v2=over=>Object.assign({problems:'leakage',describe:'Leaks at night',noticed:'2027-01-03',outputType:'loose',leakFreq:'daily',system:'one'},over||{});
 
 test('form v2: the ticked problems decide the ticket, most serious first; questions follow what is ticked',()=>{
   const f=C.prepareForm({answers:{problems:'skin,colour'}});
@@ -331,13 +331,14 @@ test('form v2: the ticked problems decide the ticket, most serious first; questi
   assert.equal(f.answers.problems,'colour,skin');
   assert.equal(f.flags.earlySkin,true,'sore skin is an amber sign');
   const empty=C.formMissing({answers:{}},'green',T0);
-  for(const x of ['What you have noticed','When you first noticed it','What is coming out of the stoma','Whether the bag has leaked','One-piece or two-piece bag'])
+  for(const x of ['What has been noticed','When it was noticed','What is coming out of the stoma','Whether the bag has leaked','One-piece or two-piece bag'])
     assert.ok(empty.includes(x),'asks: '+x);
   const need=a=>C.formMissing({answers:a},'green',T0);
   assert.ok(need({problems:'colour'}).includes('The colour of the stoma now'));
   assert.ok(need({problems:'bleeding'}).includes('How much it is bleeding'));
-  assert.ok(need({problems:'other'}).includes('A description in your own words'));
-  assert.ok(!need({problems:'skin'}).includes('A description in your own words'),'a description is optional unless "Something else"');
+  assert.ok(need({problems:'other'}).includes('A description of what was noticed'));
+  assert.ok(need({problems:'skin'}).includes('A description of what was noticed'),'a description is always required');
+  assert.ok(!need({problems:'skin',describe:'Red ring at 6 o\'clock'}).includes('A description of what was noticed'),'a description, once given, is enough');
   const leak=need({problems:'leakage'});
   assert.ok(leak.includes('How often it leaks')&&!leak.includes('Whether the bag has leaked'),'ticking Leaking answers "has it leaked"');
   assert.ok(need({leaking:'yes'}).includes('How often it leaks'));
@@ -345,7 +346,7 @@ test('form v2: the ticked problems decide the ticket, most serious first; questi
   assert.deepEqual(need(v2()),[],'a full answer set');
   assert.ok(need(v2({noticed:'2027-01-05'})).some(x=>/cannot be in the future/.test(x)),'future date refused');
   assert.ok(need(v2({system:'three'})).includes('One-piece or two-piece bag'),'an unknown choice counts as missing');
-  assert.ok(need(v2({noticed:'yesterday'})).includes('When you first noticed it'),'a date must be a date');
+  assert.ok(need(v2({noticed:'yesterday'})).includes('When it was noticed'),'a date must be a date');
   assert.deepEqual(C.formMissing({answers:{}},'red',T0),[],'RED is never held back');
 });
 
@@ -392,7 +393,7 @@ test('form v2: amber follows the answers, answers that no longer apply are dropp
   const s=referred();
   const ep=C.createEpisode(s,users.charge,{form:2,patientId:'p1',answers:v2({problems:'colour,skin',colourNow:'dark',trend:'worse',leaking:'no',system:'two',latest:'kept from an older draft'})},T0);
   const rows=C.formSummary(ep),get=l=>(rows.find(r=>r[0]===l)||[])[1];
-  assert.equal(get('What was noticed'),'Colour change, Sore skin');assert.equal(get('First noticed'),'3 Jan 2027');
+  assert.equal(get('What was noticed'),'Colour change, Sore skin');assert.equal(get('Noticed on'),'3 Jan 2027');
   assert.equal(get('Colour now'),'Dark red');assert.equal(get('Since then'),'Getting worse');assert.equal(get('Bag'),'Two-piece');
   assert.equal(get('Leaks'),'No');assert.equal(get('Output'),'Loose, like porridge');
   assert.deepEqual(rows[rows.length-1],[C.FIELDS.latest,'kept from an older draft'],'older answers are still shown');

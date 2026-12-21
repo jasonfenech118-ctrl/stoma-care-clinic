@@ -307,3 +307,8 @@ fieldset{border:1px solid var(--cx-line);border-radius:.8rem;padding:.6rem .8rem
 
 /* Embedded in Stoma Roster 2027: the page's own sidebar is the way back. */
 .cx-embed #cx-back{display:none}
+
+/* CommCare: a patient who is not active shows only their status (Deceased, Reversed…). */
+.cx-inactive{border-left:5px solid #6b7280;background:#f3f4f6}
+.cx-inactive h2{margin:0 0 4px}
+@media (prefers-color-scheme:dark){.cx-inactive{background:#1f2937;border-left-color:#9ca3af}}

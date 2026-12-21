@@ -57,7 +57,10 @@
       mk('dp4','0000104D','Paul','Example','1958-01-09','Ileostomy',{appliances:[{name:'Demo 1-piece drainable',code:'DEMO-2011'}]}),
       mk('dp5','0000105D','Rita','Placeholder','1939-05-30','Colostomy',{appliances:[{name:'Demo 1-piece closed, soft convex',code:'DEMO-1080'}]}),
       mk('dp6','0000106D','Carmel','Fictive','1970-09-17','Colostomy',{appliances:[{name:'Demo 1-piece closed',code:'DEMO-1001'}]}),
-      mk('dp7','0000107D','George','Mockup','1944-12-01','Ileostomy',{appliances:[{name:'Demo 2-piece drainable',code:'DEMO-2030'}]})
+      mk('dp7','0000107D','George','Mockup','1944-12-01','Ileostomy',{appliances:[{name:'Demo 2-piece drainable',code:'DEMO-2030'}]}),
+      // Not active any more: CommCare sees only “Deceased” / “Reversed” for these.
+      mk('dp8','0000108D','Frank','Formerdemo','1936-04-22','Colostomy',{followup:'deceased',appliances:[{name:'Demo 1-piece closed',code:'DEMO-1001'}]}),
+      mk('dp9','0000109D','Lucy','Reverseddemo','1975-08-08','Ileostomy',{followup:'reversed',appliances:[{name:'Demo 1-piece drainable',code:'DEMO-2011'}]})
     ],episodes:[],audit:[]};
     const at=k=>now-k*H;
     // Care plans and referrals (dp7 stays with the Stoma Care Team only — not referred).
@@ -72,6 +75,8 @@
     refer('dp4','South','Independent',ccs,500);
     refer('dp5','South','Requires supervision',chs,600);
     refer('dp6','North','Independent',ccn,700);
+    refer('dp8','North','Independent',ccn,800);
+    refer('dp9','North','Independent',ccn,900);
     C.issueCarePlan(s,sn2,'dp2',{summary:'Convex added after leakage review',sections:plan('Demo 2-piece drainable, convex, cut to 32 mm\nSeal ring around the stoma','Barrier film at each change\nStoma powder on moist areas',{accessories:'Adhesive remover spray\nSeal ring'})},at(30));
     C.acknowledgeCarePlan(s,chn,'dp1',1,at(290));
     // George Mockup: care plan ready, not yet referred (test scenario 9).
@@ -81,7 +86,8 @@
     ind('dp2',chn,['independent','supervision','supervision','assistance','assistance','supervision','supervision','independent'],350);
     // Referrals on the plain-words form (version 2): answers as a community nurse gives them.
     const day=k=>{const d=new Date(now-k*D);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
-    const refer2=(by,pid,answers,t,flags)=>C.createEpisode(s,by,{form:2,patientId:pid,answers,flags:flags||{}},at(t));
+    // Every referral carries a description of what the Healthmark nurse reported (required).
+    const refer2=(by,pid,answers,t,flags)=>C.createEpisode(s,by,{form:2,patientId:pid,answers:Object.assign({describe:'Demo: as the Healthmark nurse reported it (fictional).'},answers),flags:flags||{}},at(t));
     // The two photographs every referral sends, plus any extra ones.
     const photos=(ep,by,t,more)=>C.formPhotoSlots(ep).concat(more||[]).forEach(c=>C.addPhoto(s,by,ep,{category:c,takenAt:at(t+1),description:'Demo photograph',src:demoImage(c,SHORT[c]||c)},at(t)));
     const st=(ep,by,to,t,extra)=>C.setStatus(s,by,ep,to,Object.assign({reason:'Demo: '+C.STATUSES[to].label.toLowerCase(),nextAction:'Demo next action',nextOwner:C.isStoma(by)?'Stoma Care Team':'CommCare'},extra||{}),at(t));

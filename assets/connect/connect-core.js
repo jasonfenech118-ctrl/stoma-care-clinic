@@ -198,15 +198,15 @@
   /* label = the question; short = how it is named in the "still missing" list;
      sum = its name in the referral summary other people read. */
   const Q={
-    problems:{label:'What have you noticed?',short:'What you have noticed',sum:'What was noticed',type:'multi'},
-    noticed:{label:'When did you first notice it?',short:'When you first noticed it',sum:'First noticed',type:'date'},
+    problems:{label:'What has been noticed?',short:'What has been noticed',sum:'What was noticed',type:'multi'},
+    noticed:{label:'When was it noticed?',short:'When it was noticed',sum:'Noticed on',type:'date'},
     trend:{label:'Since then, is it…',short:'Better, same or worse',sum:'Since then',type:'choice',optional:true,
       options:{better:'Getting better',same:'About the same',worse:'Getting worse'}},
     colourNow:{label:'What colour is the stoma now?',short:'The colour of the stoma now',sum:'Colour now',type:'choice',
       options:{dark:'Dark red',purple:'Purple or dusky',black:'Black',pale:'Very pale',other:'Another colour'}},
     bleedAmount:{label:'How much is it bleeding?',short:'How much it is bleeding',sum:'Bleeding',type:'choice',
       options:{spots:'A few spots when cleaning',more:'More than spots, but it stops',heavy:'Heavy, or it does not stop'}},
-    describe:{label:'Describe it in your own words',short:'A description in your own words',sum:'Description',type:'text'},
+    describe:{label:'Describe what was noticed',short:'A description of what was noticed',sum:'Description',type:'text'},
     outputType:{label:'What is coming out of the stoma?',short:'What is coming out of the stoma',sum:'Output',type:'choice',
       options:{watery:'Watery, like water',loose:'Loose, like porridge',thick:'Thick, like toothpaste',formed:'Formed, soft stool',urine:'Urine (urostomy)',none:'Nothing'}},
     outputAmount:{label:'Compared with usual, the amount is…',short:'The amount compared with usual',sum:'Amount',type:'choice',optional:true,
@@ -219,7 +219,7 @@
       options:{hours:'Less than a day',day:'About a day',days:'2–3 days',long:'4 days or more'}},
     system:{label:'Which kind of bag does the patient use?',short:'One-piece or two-piece bag',sum:'Bag',type:'choice',
       options:{one:'One-piece',two:'Two-piece'}},
-    tried:{label:'What have you tried so far?',short:'What you have tried',sum:'Tried so far',type:'text',optional:true},
+    tried:{label:'What has been tried so far?',short:'What has been tried',sum:'Tried so far',type:'text',optional:true},
     ask:{label:'What would you like from the Stoma Care Team?',short:'What you need from us',sum:'Asks for',type:'text',optional:true}
   };
   const FORM_ORDER=['problems','noticed','trend','colourNow','bleedAmount','describe','outputType','outputAmount','outputTimes','leaking','leakFreq','wear','system','tried','ask'];
@@ -264,7 +264,7 @@
     else if(nowMs&&String(a.noticed)>dayKey(nowMs))out.push(Q.noticed.short+' — the date cannot be in the future');
     if(probs.includes('colour')&&!ok('colourNow'))out.push(Q.colourNow.short);
     if(probs.includes('bleeding')&&!ok('bleedAmount'))out.push(Q.bleedAmount.short);
-    if(probs.includes('other')&&!ok('describe'))out.push(Q.describe.short);
+    if(!ok('describe'))out.push(Q.describe.short);   // always required: the home-care nurse passes on what was seen
     if(!ok('outputType'))out.push(Q.outputType.short);
     const leaking=a.leaking==='yes'||probs.includes('leakage');
     if(!leaking&&!ok('leaking'))out.push(Q.leaking.short);
@@ -383,7 +383,20 @@
   }
   /* The community-facing copy of a patient: only what CommCare may see. Built as
      a new object so internal fields never travel to the CommCare view. */
-  const SHARED_PATIENT=['id','idCard','firstName','surname','dob','service','stomas','dischargeLetter','carePlans','appliances','precautions','independence','referral'];
+  const SHARED_PATIENT=['id','idCard','firstName','surname','dob','service','stomas','dischargeLetter','carePlans','appliances','precautions','independence','referral','followup'];
+  /* Follow-up status, as the Stoma Roster keeps it (patients.followup_status, and a
+     date of death). CommCare is shown active patients only: anyone else reads as just
+     “Deceased”, “Reversed”, … with no details and no new ticket. Awaiting feedback and
+     paused are still active follow-up. */
+  const FOLLOWUP_LABEL={deceased:'Deceased',reversed:'Reversed',discharged_gozo:'Discharged to Gozo',relocated_overseas:'Relocated overseas'};
+  const FOLLOWUP_ALIAS={reversal:'reversed',dead:'deceased',died:'deceased',discharged_to_gozo:'discharged_gozo',gozo:'discharged_gozo',
+    relocated_abroad:'relocated_overseas',overseas:'relocated_overseas',abroad:'relocated_overseas'};
+  function followupOf(p){
+    let st=String((p&&p.followup)||'active').trim().toLowerCase().replace(/\s+/g,'_');st=FOLLOWUP_ALIAS[st]||st;
+    return FOLLOWUP_LABEL[st]?st:'active';
+  }
+  const isActivePatient=p=>followupOf(p)==='active';
+  const followupLabel=p=>FOLLOWUP_LABEL[followupOf(p)]||'Active';
   function patientView(user,p){
     if(!canSeePatient(user,p))return null;
     if(!isCommCare(user))return p;
@@ -439,6 +452,7 @@
     const p=state.patients.find(x=>x.id===input.patientId);
     if(!canSeePatient(user,p))throw err('You do not have access to this patient.');
     if(!(ROLES[user.role]||{}).canAct)throw err('Read-only access.');
+    if(isCommCare(user)&&!isActivePatient(p))throw err('This patient is '+followupLabel(p).toLowerCase()+' — no ticket can be opened.');
     // Version 2 (input.form === 2): the problems ticked decide the category.
     const v2=input.form===2,f=v2?prepareForm(input):null,category=v2?f.category:input.category;
     if(!CATEGORIES[category])throw err(v2?'Tick what you have noticed.':'Choose the clinical issue.');
@@ -685,6 +699,7 @@
     });
     (state.patients||[]).forEach(p=>{
       const v=patientView(user,p);if(!v)return;
+      if(isCommCare(user)&&!isActivePatient(p))return;   // CommCare: active patients only
       if(isCommCare(user)&&p.referral&&p.referral.status==='published'&&!p.referral.ackAt)out.push({kind:'referral',tone:'blue',patientId:p.id,text:'New discharge referral to acknowledge — '+p.idCard});
       const cp=currentPlan(p);
       if(cp&&p.referral&&p.referral.status==='published'&&!cp.acks.length&&(isCommCare(user)||isStoma(user)))
@@ -804,7 +819,7 @@
   return {ROLES,STATUSES,TRANSITIONS,CATEGORIES,FIELDS:F,PHOTO_TYPES:P,RED_FLAGS,AMBER_FLAGS,LEVELS,CHECKLIST,SERVICE_HOURS,RESPONSE_MINUTES,
     IND_TASKS,IND_LEVELS,PHOTO_STALE_HOURS,VIA,setIdFactory,relayAs,
     isStoma,isCommCare,isAuditor,mayTransition,allowedTransitions,escalationLevel,checklistProblems,missingFields,missingPhotos,
-    addWorkingMinutes,nextEpisodeRef,canSeePatient,patientView,episodeView,eventVisible,searchById,referToCommCare,acknowledgeReferral,
+    addWorkingMinutes,nextEpisodeRef,canSeePatient,patientView,followupOf,isActivePatient,followupLabel,episodeView,eventVisible,searchById,referToCommCare,acknowledgeReferral,
     openDuplicate,createEpisode,updateDraft,setStatus,addEvent,addPhoto,photosOutdated,issueCarePlan,currentPlan,acknowledgeCarePlan,compareCarePlans,
     recordIndependence,independenceScore,notifications,dashboard,attention,allocate,TURN,filterEpisodes,measures,audit,
     FORM_PROBLEMS,PROBLEM_ORDER,PLAIN_RED,PLAIN_AMBER,FORM_QUESTIONS:Q,FORM_ORDER,problemsOf,mainProblem,prepareForm,formMissing,

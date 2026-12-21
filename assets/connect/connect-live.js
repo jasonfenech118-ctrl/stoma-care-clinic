@@ -16,7 +16,7 @@
 })(typeof self!=='undefined'?self:this,function(){
   'use strict';
   const FILE_KEYS=['service','carePlans','appliances','precautions','independence','referral','internalNotes'];
-  const PATIENT_COLS='id,first_name,surname,id_card,date_of_birth,stoma_type,surgery_date';
+  const PATIENT_COLS='id,first_name,surname,id_card,date_of_birth,stoma_type,surgery_date,followup_status,deceased_date';
   const clone=v=>JSON.parse(JSON.stringify(v));
   const normId=v=>String(v||'').trim().toUpperCase().replace(/\s+/g,'').replace(/^0+(?=\d)/,'');
   const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
@@ -26,6 +26,8 @@
     return {id:row.id,idCard:String(row.id_card||''),firstName:row.first_name||'',surname:row.surname||'',dob:row.date_of_birth||null,
       stomas:row.stoma_type?[{code:'',type:row.stoma_type,formed:row.surgery_date||''}]:[],
       dischargeLetter:letterAt?{approved:true,text:'A discharge letter is on file in the Stoma Roster ('+String(letterAt).slice(0,10)+'). Open it from the patient record there.'}:null,
+      // A recorded date of death counts as deceased whatever the status says.
+      followup:row.deceased_date?'deceased':String(row.followup_status||'active'),
       service:'',carePlans:[],appliances:[],precautions:'',independence:[],referral:null,internalNotes:''};
   }
   const fileOf=p=>{const o={};FILE_KEYS.forEach(k=>{o[k]=p[k]===undefined?null:p[k];});return o;};
