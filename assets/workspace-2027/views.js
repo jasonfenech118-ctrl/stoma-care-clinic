@@ -39,6 +39,9 @@ window.WSViews=(()=>{
   const apptChip=s=>{const a=APPT[s]||[String(s||'—'),''];return chip(a[0],a[1]);};
   const patientLink=(ctx,p)=>h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:()=>ctx.openPatient(p.id),'aria-label':'Open the patient workspace for '+p._name},p._name);
   const currentLink=(ctx,label,hash)=>h('a',{class:'ws-link',href:ctx.currentUrl(hash)},label);
+  // Review month as the current version stores it: a month number plus a year.
+  const MONTH_NAMES=['January','February','March','April','May','June','July','August','September','October','November','December'];
+  const dueText=p=>{const m=Number(p&&p.followup_due_month),y=Number(p&&p.followup_year);return m>=1&&m<=12&&y>2000?MONTH_NAMES[m-1]+' '+y:m>=1&&m<=12?MONTH_NAMES[m-1]:'';};
 
   /* ---------- dashboard cards ---------- */
   const CARDS={
@@ -138,23 +141,31 @@ window.WSViews=(()=>{
     }
     const shift=n=>{st.date=U().addDays(st.date,n);date.value=st.date;drawDay();};
     date.addEventListener('change',()=>{if(date.value){st.date=date.value;drawDay();}});
-    Promise.all([WSData.appointments(),WSData.patients(),WSData.staff().catch(()=>({rows:[]})),WSData.sitings().catch(()=>({rows:[]})),WSData.bankStaff().catch(()=>({rows:[]}))]).then(([a,p,s,si,bk])=>{B=bk.rows||[];
-      A=a.rows;P=p.rows;S=s.rows;const t=U().today(),month=t.slice(0,7);
-      const future=new Set(A.filter(x=>U().iso(x.appt_date)>=t&&x.status==='booked').map(x=>String(x.patient_id)));
-      const awaiting=P.filter(x=>x._status==='Active follow-up'&&x.followup_due_month&&String(x.followup_due_month).slice(0,7)<=month&&!future.has(String(x.id)))
-        .sort((x,y)=>String(x.followup_due_month).localeCompare(String(y.followup_due_month)));
+    Promise.all([WSData.appointments(),WSData.patients(),WSData.staff().catch(()=>({rows:[]})),WSData.sitings().catch(()=>({rows:[]})),WSData.bankStaff().catch(()=>({rows:[]})),
+      WSData.followupWorklist().catch(e=>{if(String(e.message)==='stale')throw e;return null;})]).then(([a,p,s,si,bk,fu])=>{B=bk.rows||[];
+      A=a.rows;P=p.rows;S=s.rows;const t=U().today();
+      // The Follow-up Planning booking worklist (same rules as the current version).
+      const awaiting=fu?fu.rows:[];
       const cancelled=A.filter(x=>x.status==='cancelled'&&U().iso(x.appt_date)>=U().addDays(t,-30)).sort((x,y)=>U().iso(y.appt_date).localeCompare(U().iso(x.appt_date)));
       const slots=new Map();A.filter(x=>x.status!=='cancelled'&&U().iso(x.appt_date)>=t).forEach(x=>{const who=x.staff_id||x.bank_staff_id;if(!who||!x.appt_slot)return;const k=U().iso(x.appt_date)+'|'+x.appt_slot+'|'+who;slots.set(k,(slots.get(k)||[]).concat([x]));});
       const doubles=[...slots.values()].filter(v=>v.length>1);
       const sit=si.rows.filter(x=>U().iso(x.session_date)>=t&&x.status!=='cancelled').sort((x,y)=>U().iso(x.session_date).localeCompare(U().iso(y.session_date)));
       const row=(x,extra)=>h('li',null,(()=>{const p=pById(x.patient_id);return p?patientLink(ctx,p):h('span',null,'Patient not found');})(),' · ',extra);
+      // A clash names the nurse and patients, and opens that day's Daily Clinic to fix it.
+      const clash=v=>{const d=U().iso(v[0].appt_date);return h('li',{class:'ws-alert v2-clash'},h('strong',null,U().fmt(d)+' '+String(v[0].appt_slot).slice(0,5)),' · ',apptNurse(v[0],S,B),' — ',
+        ...v.flatMap((x,i)=>{const p=pById(x.patient_id);return [i?' and ':'',p?patientLink(ctx,p):h('span',null,'Patient not found')];}),' ',
+        btn('Open that day’s Daily Clinic',()=>ctx.open('page',{tab:'appointments',date:d}),'ws-btn-sm'));};
+      const secs={awaiting:section('Awaiting an appointment ('+(fu?awaiting.length:'—')+')',[h('p',{class:'ws-note'},'Active follow-up, review month this month or carried over from an earlier month, and no booked appointment from today on — the Follow-up Planning booking list for this month. ',currentLink(ctx,'Open Follow-up Planning','tab=staff-audit')),
+          !fu?empty('Could not be counted here — open Follow-up Planning.'):awaiting.length?h('ul',null,awaiting.slice(0,100).map(x=>h('li',null,patientLink(ctx,x.p),' · due '+dueText(x.p)+' · '+x.owner+(x.overdue?' · ':''),x.overdue?chip('Overdue','bad'):null))):empty('Nobody is waiting.')],st.section==='awaiting'),
+        cancelled:section('Cancelled in the last 30 days ('+cancelled.length+')',cancelled.length?h('ul',null,cancelled.slice(0,100).map(x=>row(x,U().fmt(x.appt_date)+(x.cancel_reason?' — '+x.cancel_reason:'')))):empty('No cancellations.'),st.section==='cancelled'),
+        doubles:section('Possible double bookings ('+doubles.length+')',doubles.length?[h('p',{class:'ws-note'},'Two or more booked appointments at the same time for the same nurse, from today on.'),h('ul',null,doubles.map(clash))]:empty('None found from today on.'),doubles.length>0)};
       body.replaceChildren(
         section('Clinic day',[h('div',{class:'ws-filters'},btn('‹ Previous day',()=>shift(-1),'ws-btn-sm'),date,btn('Next day ›',()=>shift(1),'ws-btn-sm'),btn('Today',()=>{st.date=U().today();date.value=st.date;drawDay();},'ws-btn-sm')),dayBox]),
-        section('Awaiting an appointment ('+awaiting.length+')',[h('p',{class:'ws-note'},'Active follow-up, review due this month or earlier, and no booked appointment from today.'),
-          awaiting.length?h('ul',null,awaiting.slice(0,100).map(x=>h('li',null,patientLink(ctx,x),' · due '+String(x.followup_due_month).slice(0,7)))):empty('Nobody is waiting.')],st.section==='awaiting'),
-        section('Cancelled in the last 30 days ('+cancelled.length+')',cancelled.length?h('ul',null,cancelled.slice(0,100).map(x=>row(x,U().fmt(x.appt_date)+(x.cancel_reason?' — '+x.cancel_reason:'')))):empty('No cancellations.'),st.section==='cancelled'),
-        section('Possible double bookings ('+doubles.length+')',doubles.length?h('ul',null,doubles.map(v=>h('li',{class:'ws-alert'},U().fmt(v[0].appt_date)+' '+String(v[0].appt_slot).slice(0,5)+' — '+v.length+' appointments for the same nurse'))):empty('None found from today on.'),doubles.length>0),
+        secs.awaiting,secs.cancelled,secs.doubles,
         section('Siting sessions ahead ('+sit.length+')',sit.length?h('ul',null,sit.slice(0,50).map(x=>h('li',null,U().fmt(x.session_date)+' · '+[x.first_name,x.surname].filter(Boolean).join(' ')+(x.siting_for?' · for '+x.siting_for:'')))):empty('No siting sessions booked.'),false));
+      // Opened for one list (e.g. from To do or an alert): unfold it and bring it into view.
+      const want=secs[st.section];
+      if(want){want.open=true;want.dataset.section=st.section;requestAnimationFrame(()=>want.scrollIntoView({block:'start'}));}
       drawDay();
     }).catch(e=>{if(String(e.message)!=='stale')body.replaceChildren(fail(e));});
     return {state:st,el:h('div',null,h('p',{class:'ws-note'},'Booking uses the clinic’s booking page, which prevents double bookings. ',currentLink(ctx,'Book or change appointments','tab=appointments')),body)};
@@ -260,7 +271,7 @@ window.WSViews=(()=>{
         section('Correspondence and discharge letters ('+(d.comms.length+d.letters.length)+')',(d.comms.length+d.letters.length)?h('ul',null,
           d.letters.map(l=>h('li',null,U().fmt(l.created_at),' · Discharge letter',l.created_by_name?' — '+l.created_by_name:'')),
           d.comms.map(c=>h('li',null,U().fmt(c.communication_date||c.created_at),' · ',c.subject||c.kind||'Correspondence',c.status?' · '+c.status:''))):empty('No correspondence or letters.'),false),
-        section('Follow-up and outcome',dl([['Status',p._status],['Review due',p.followup_due_month?String(p.followup_due_month).slice(0,7):''],['Next appointment',next?U().fmt(next.appt_date)+' '+String(next.appt_slot||'').slice(0,5):'None booked'],
+        section('Follow-up and outcome',dl([['Status',p._status],['Review due',dueText(p)],['Next appointment',next?U().fmt(next.appt_date)+' '+String(next.appt_slot||'').slice(0,5):'None booked'],
           ['Last attended',last?U().fmt(last.appt_date):'—'],['Reversal date',p.reversal_date?U().fmt(p.reversal_date):''],['Date of death',p.deceased_date?U().fmt(p.deceased_date):'']])));
       drawTl();
     }).catch(e=>{if(String(e.message)!=='stale')body.replaceChildren(fail(e));});
@@ -270,13 +281,12 @@ window.WSViews=(()=>{
   /* ---------- 6. Service management ---------- */
   function service(ctx){
     const body=h('div',null,loading('Loading service activity…'));
-    Promise.all([WSData.patients(),WSData.appointments(),WSData.sitings().catch(()=>({rows:[]}))]).then(([{rows:P},{rows:A},{rows:S}])=>{
-      const t=U().today(),wk=U().addDays(t,7),m30=U().addDays(t,-30),month=t.slice(0,7);
+    Promise.all([WSData.patients(),WSData.appointments(),WSData.sitings().catch(()=>({rows:[]})),WSData.followupWorklist().catch(e=>{if(String(e.message)==='stale')throw e;return null;})]).then(([{rows:P},{rows:A},{rows:S},fu])=>{
+      const t=U().today(),wk=U().addDays(t,7),m30=U().addDays(t,-30);
       const live=A.filter(a=>a.status!=='cancelled');
       const today=live.filter(a=>U().iso(a.appt_date)===t),week=live.filter(a=>{const d=U().iso(a.appt_date);return d>=t&&d<=wk;});
       const past=A.filter(a=>{const d=U().iso(a.appt_date);return d>=m30&&d<=t;}),att=past.filter(a=>a.status==='attended').length,dna=past.filter(a=>a.status==='did_not_attend').length;
-      const future=new Set(A.filter(a=>U().iso(a.appt_date)>=t&&a.status==='booked').map(a=>String(a.patient_id)));
-      const awaiting=P.filter(p=>p._status==='Active follow-up'&&p.followup_due_month&&String(p.followup_due_month).slice(0,7)<=month&&!future.has(String(p.id))).length;
+      const awaiting=fu?fu.rows.length:'—';
       const sit=S.filter(s=>{const d=U().iso(s.session_date);return d>=t&&d<=U().addDays(t,14)&&s.status!=='cancelled';}).length;
       const k=(label,value,go)=>h('div',{class:'ws-kpi'},h('b',null,String(value)),h('span',null,label),go?h('div',null,btn('Open',go,'ws-btn-sm')):null);
       body.replaceChildren(

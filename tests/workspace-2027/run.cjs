@@ -41,6 +41,7 @@ async function newPage(opt={}){
     timezoneId:opt.timezone||'Europe/Malta',locale:opt.locale||'en-GB',acceptDownloads:false});
   await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/,r=>{const u=r.request().url();if(/supabase-js/.test(u))return r.fulfill({path:STUB,contentType:'text/javascript'});return r.abort();});
   const db=fixtures(TODAY);
+  if(opt.tweak)opt.tweak(db);   // extra synthetic records for one test
   await ctx.addInitScript(([db,user,delay,first])=>{
     window.__DB=db;
     // The signed-in account survives reloads within a test (like a real session).
@@ -101,6 +102,15 @@ const center=async(page,sel)=>{const b=await page.locator(sel).boundingBox();ret
 const nodePos=(page,id)=>page.$eval('[data-node="'+id+'"]',el=>({x:el.offsetLeft,y:el.offsetTop}));
 const pref=page=>page.evaluate(k=>JSON.parse(localStorage.getItem(k)||'{}'),PREF);
 // The same roster rules as the page, run here in Node on the fixtures.
+const addDay=(d,n)=>new Date(Date.parse(d+'T12:00:00Z')+n*864e5).toISOString().slice(0,10);
+// Follow-ups to book, written out from the Follow-up Planning rule (not the page's code):
+// active, review month this month or earlier, and no booked appointment from today on.
+function expectedFollowups(db,today){
+  const now=+today.slice(0,4)*100+ +today.slice(5,7);
+  const booked=new Set(db.appointments.filter(a=>a.appt_date>=today&&a.status==='booked').map(a=>a.patient_id));
+  return db.patients.filter(p=>(p.followup_status||'active')==='active'&&p.followup_due_month&&p.followup_year&&p.followup_year*100+p.followup_due_month<=now&&!booked.has(p.id))
+    .map(p=>({id:p.id,owner:p.followup_owner||'Common',overdue:p.followup_year*100+p.followup_due_month<now}));
+}
 function rosterModule(){const ctx={window:{}};vm.runInNewContext(fs.readFileSync(path.join(ROOT,'assets/workspace-2027/roster.js'),'utf8'),ctx);return ctx.window.WSRoster;}
 
 /* ---------- server ---------- */
@@ -123,11 +133,11 @@ function startServer(){
     const fig=id=>page.textContent('[data-metric="'+id+'"] strong');
     eq(await fig('appointments'),String(db.appointments.filter(a=>a.appt_date===TODAY&&a.status!=='cancelled').length),'appointments today');
     eq(await fig('inpatients'),String(db.patients.filter(p=>p.is_inpatient).length),'inpatient reviews');
-    const month=TODAY.slice(0,7),booked=new Set(db.appointments.filter(a=>a.appt_date>=TODAY&&a.status==='booked').map(a=>a.patient_id));
-    eq(await fig('awaiting'),String(db.patients.filter(p=>p.followup_status==='active'&&!p.deceased_date&&p.followup_due_month&&p.followup_due_month<=month&&!booked.has(p.id)).length),'awaiting follow-up');
+    eq(await fig('tomorrow'),String(db.appointments.filter(a=>a.appt_date===addDay(TODAY,1)&&a.status!=='cancelled').length),'booked for tomorrow');
+    eq(await page.locator('[data-metric="awaiting"]').count(),0,'follow-ups are counted once, in To do');
     const R=rosterModule(),y=+TODAY.slice(0,4),m=+TODAY.slice(5,7)-1;
     const duty=R.onDuty(R.month(y,m,{staff:db.staff,roster:db.roster,bank:db.bank_staff_assignments,overtime:db.leave_records,holidays:[]},{isAdmin:true}),TODAY).length;
-    eq(await fig('duty'),String(duty),'staff on duty (same rules as the current roster)');
+    eq(await page.getAttribute('[data-metric="duty"]','data-count'),String(duty),'staff on duty (same rules as the current roster)');
     assert(/Test Person08/.test(await page.textContent('[data-widget="clinic"]')),"today's clinic lists the patient");
     await shot(page,'desktop-overview');
     eq(errors,[],'page errors');await ctx.close();
@@ -305,37 +315,151 @@ function startServer(){
       await ctx.close();
     }
   });
-  await test('Today puts daily work first on mobile and Handover opens the inpatient list directly',async()=>{
-    const {page,ctx}=await newPage({viewport:{width:390,height:844},touch:true,mobile:true});await openWs(page);
+  await test('Today on mobile: slim figures, then To do, clinic and ward; one search; Handover opens the inpatient list directly',async()=>{
+    const {page,ctx}=await newPage({viewport:{width:390,height:844},touch:true,mobile:true,at:TODAY+'T06:30:00Z'});await openWs(page);
     eq(await page.textContent('#v2-h1'),'Today','Today heading');
-    eq(await page.$$eval('#workspace [data-widget]',w=>w.map(x=>x.dataset.widget)),['priority','clinic','recent','kpis','pathway'],'daily work before figures');
-    eq(await page.textContent('[data-widget="priority"] h2'),'Needs action','clear name');
-    eq(await page.textContent('[data-widget="clinic"] h2'),'Next appointments','next bookings');
-    await until(()=>page.textContent('[data-widget="clinic"]').then(t=>/09:00 · Test Person\d+ · Test Nurse One/.test(t)&&/Test Nurse Two/.test(t)),5000,'each booking names its nurse');
+    assert(/\b(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\b/.test(await page.textContent('.v2-page>.v2-lede')),'the date sits under the title');
+    eq(await page.$$eval('#workspace [data-widget]',w=>w.map(x=>x.dataset.widget)),['kpis','priority','clinic','inpatients','recent'],'figures, then daily work');
+    assert(await page.isHidden('[data-widget="recent"]'),'no empty Recent box');
+    eq(await page.locator('[data-widget="pathway"],#v2-find-patient').count(),0,'no layout-only pathway and no second search');
+    eq(await page.textContent('[data-widget="priority"] h2'),'To do','clear name');
+    eq(await page.textContent('[data-widget="clinic"] h2'),'Today’s clinic','today’s bookings');
+    await page.waitForSelector('[data-widget="priority"] [data-todo]');await shot(page,'mobile-today');
+    await until(()=>page.$$eval('[data-widget="clinic"] .v2-appt',r=>r.map(x=>[x.querySelector('.v2-appt-time').textContent,x.querySelector('.v2-today-name').textContent,x.querySelector('.v2-appt-nurse').textContent]))
+      .then(r=>JSON.stringify(r)===JSON.stringify([['09:00','Test Person08','Test Nurse One'],['09:30','Test Person09','Test Nurse Two']])),5000,'each booking: time, patient and its nurse');
     eq(await page.evaluate(()=>{const S=[{id:'s1',full_name:'Test Nurse One'}],B=[{id:'b1',full_name:'Test Bank Nurse'}];
       return [WSViews.apptNurse({assigned_to:'s1'},S,B),WSViews.apptNurse({staff_id:'s1'},S,B),WSViews.apptNurse({bank_staff_id:'b1'},S,B),WSViews.apptNurse({},S,B),WSViews.apptNurse({assigned_to:'zz'},S,B)];}),
       ['Test Nurse One','Test Nurse One','Test Bank Nurse','Common','Assigned nurse'],'nurse from staff, bank staff or the Common list');
-    assert(await page.isHidden('#v2-search'),'no duplicate search on phone');
-    await page.click('#v2-find-patient');await page.waitForSelector('#v2-palette[open]');
-    assert(/name or ID card/i.test(await page.getAttribute('#v2-q','aria-label')),'patient search label');
-    await page.fill('#v2-q','9000005T');await until(()=>page.textContent('#v2-results').then(t=>/Test Person05/.test(t)),3000,'patient found');
-    eq(await page.$$eval('#v2-results .v2-kind',x=>[...new Set(x.map(y=>y.textContent))]),['Patient'],'patient results only');
+    assert(await page.isVisible('#v2-search'),'the one search box is there on the phone too');
+    await page.click('#v2-search');await page.waitForSelector('#v2-palette[open]');
+    await page.fill('#v2-q','9000005T');await until(()=>page.textContent('#v2-results').then(t=>/Test Person05/.test(t)),3000,'patient found by ID card');
+    eq(await page.$$eval('#v2-results .v2-kind',x=>[...new Set(x.map(y=>y.textContent))]),['Patient'],'only the patient matches');
+    assert(await noHScroll(page),'no sideways scrolling');
     await page.getByRole('button',{name:'Close search'}).click();await until(()=>page.isHidden('#v2-palette'),2000,'close search');
     await page.click('#v2-bottom [data-nav="care"]');
     await page.waitForSelector('iframe.v2-embed-frame[src$="#tab=handover"]');
     eq(await page.getAttribute('#v2-bottom [data-nav="care"]','aria-current'),'page','Handover shortcut marked');
     await ctx.close();
   });
-  await test('Today shows upcoming bookings in order and keeps earlier appointments available',async()=>{
-    const {page,ctx}=await newPage();
+  await test('Today shows upcoming bookings in order, then tomorrow’s clinic once the last one has passed',async()=>{
+    const tomorrow=addDay(TODAY,1);
+    const {page,ctx}=await newPage({tweak:db=>{db.appointments.push({id:'a-tm1',patient_id:'p30',appt_date:tomorrow,appt_slot:'10:30',staff_id:'s2',status:'booked'},
+      {id:'a-tm2',patient_id:'p31',appt_date:tomorrow,appt_slot:'09:00',staff_id:'s1',status:'booked'},{id:'a-tm3',patient_id:'p33',appt_date:tomorrow,appt_slot:'11:00',staff_id:'s1',status:'cancelled'});}});
     await page.clock.setFixedTime(new Date(TODAY+'T06:30:00Z'));await openWs(page);
     const clinic=page.locator('[data-widget="clinic"]');
-    eq(await clinic.locator('.v2-item button').allTextContents(),['Test Person08','Test Person09'],'first two booked slots');
+    eq(await clinic.locator('h2').textContent(),'Today’s clinic','today first');
+    eq(await clinic.locator('.v2-item button').allTextContents(),['Test Person08','Test Person09'],'first two booked slots, in time order');
+    eq(await page.textContent('[data-metric="tomorrow"] strong'),'2','tomorrow: two booked (the cancelled one is not counted)');
     await page.clock.setFixedTime(new Date(TODAY+'T12:00:00Z'));await page.reload();
-    await clinic.getByText('No more booked appointments today.').waitFor();
-    assert(!(await clinic.locator('details').getAttribute('open')),'earlier items are folded');
+    await clinic.getByText('Today’s clinic is finished').waitFor();
+    eq(await clinic.locator('h2').textContent(),'Tomorrow’s clinic','switches to tomorrow');
+    eq(await clinic.locator(':scope .v2-card > .v2-item button').allTextContents(),['Test Person31','Test Person30'],'tomorrow in time order, cancelled left out');
+    assert(!(await clinic.locator('details').getAttribute('open')),'today’s appointments are folded');
     await clinic.locator('summary').click();
-    eq(await clinic.locator('details .v2-item button').allTextContents(),['Test Person08','Test Person09'],'earlier patients remain available');
+    eq(await clinic.locator('details .v2-item button').allTextContents(),['Test Person08','Test Person09'],'today’s patients remain available');
+    // Print tomorrow’s list: the Daily Clinic opens on that day with its Print button ready.
+    await clinic.getByRole('button',{name:'Print tomorrow’s list'}).click();
+    const frame=await (await page.waitForSelector('iframe.v2-embed-frame')).getAttribute('src');
+    assert(frame.endsWith('#tab=appointments&date='+tomorrow+'&print=1'),'opens the Daily Clinic on tomorrow: '+frame);
+    const f=page.frameLocator('iframe.v2-embed-frame');
+    await until(()=>f.locator('#appt-date').inputValue().then(v=>v===tomorrow),10000,'the Daily Clinic shows tomorrow');
+    await until(()=>f.locator('#dc-print-btn.dc-print-ready').count().then(n=>n===1),10000,'the Print button is highlighted');
+    eq(await f.locator('#dc-print-btn').evaluate(b=>document.activeElement===b),true,'and focused, one tap prints');
+    await ctx.close();
+  });
+  await test('Today To do: each count follows its stated rule, most urgent first; follow-ups split by month and nurse owner, as on the current pages',async()=>{
+    const tw=db=>{
+      const d=n=>addDay(TODAY,n);
+      db.patients.push({id:'p62',first_name:'Test',surname:'Carried',id_card:'9000062T',followup_status:'active',followup_due_month:+d(-70).slice(5,7),followup_year:+d(-70).slice(0,4),followup_owner:'Lorraine'});
+      db.clinical_records.push({id:'r5',patient_id:'p21',kind:'episode',record_date:d(-9),discharge_date:d(-6),is_current:false,updated_at:d(-6)+'T10:00:00Z'},
+        {id:'r6',patient_id:'p22',kind:'episode',record_date:d(-5),discharge_date:d(-3),is_current:false,updated_at:d(-3)+'T10:00:00Z'});
+      db.appointments.push({id:'a-po',patient_id:'p22',appt_date:d(12),appt_slot:'11:30',staff_id:'s2',status:'booked',created_at:d(-2)+'T09:00:00Z'});
+      db.siting_sessions.push({id:'ss2',first_name:'Test',surname:'SitingToday',session_date:TODAY,status:'booked'},
+        {id:'ss3',first_name:'Test',surname:'SitingTomorrow',session_date:d(1),status:'booked'},{id:'ss4',first_name:'Test',surname:'SitingOff',session_date:d(1),status:'cancelled'});
+    };
+    const {page,ctx,db,errors}=await newPage({tweak:tw,at:TODAY+'T12:00:00Z'});await openWs(page);
+    await page.waitForSelector('[data-widget="priority"] [data-todo]');
+    const tag=async id=>await page.locator('[data-todo="'+id+'"]').count()?Number(await page.locator('[data-todo="'+id+'"] .v2-tag').textContent()):0;
+    const inp=db.patients.filter(p=>p.is_inpatient);
+    eq(await page.$$eval('[data-widget="priority"] .v2-today-lines [data-todo]',b=>b.map(x=>x.dataset.todo)),
+      ['doubles','flange','unmarked','sched5','letters','postop','siting-today','siting-tomorrow','complications'],'most urgent first');
+    eq(await tag('doubles'),1,'double booking: same day, slot and nurse');
+    eq(await tag('flange'),1,'flange change due or overdue');
+    eq(await tag('unmarked'),2,'today’s two bookings: time passed, still Booked');
+    eq(await tag('sched5'),inp.filter(p=>!p.schedule_five_permit).length,'Schedule V permits not done');
+    eq(await tag('letters'),inp.filter(p=>!p.discharge_letter).length,'discharge letters not done');
+    eq(await tag('postop'),1,'postop: one waiting; the other was booked after the discharge');
+    eq(await tag('siting-today'),1,'siting today');eq(await tag('siting-tomorrow'),1,'siting tomorrow (the cancelled one is not counted)');
+    eq(await tag('complications'),db.patients.reduce((k,p)=>k+(p.complications?JSON.parse(p.complications).filter(c=>c.status==='open').length:0),0),'open complications');
+    // Follow-ups to book: overdue months and this month, by nurse owner.
+    const fu=expectedFollowups(db,TODAY),split=rows=>[rows.filter(r=>r.overdue).length,rows.filter(r=>!r.overdue).length];
+    const shown=async()=>[await tag('fu-overdue'),await tag('fu-month')];
+    assert(fu.some(r=>r.overdue)&&fu.some(r=>!r.overdue),'the fixtures cover both');
+    eq(await shown(),split(fu),'everyone: overdue and due this month');
+    await page.selectOption('#v2-fu-owner','Lorraine');
+    const mine=fu.filter(r=>r.owner==='Lorraine');
+    eq(await shown(),split(mine),'Lorraine’s only');
+    await page.reload();await page.waitForSelector('#v2-fu-owner');
+    eq(await page.inputValue('#v2-fu-owner'),'Lorraine','the choice is remembered for this account');
+    eq(await shown(),split(mine),'still Lorraine’s after a reload');
+    // The current version's own pages show the same numbers.
+    await page.click('[data-todo="fu-overdue"]');await page.waitForSelector('iframe.v2-embed-frame[src$="#tab=staff-audit"]');
+    const fp=page.frameLocator('iframe.v2-embed-frame');
+    await fp.locator('.followup-owner-card',{hasText:'Lorraine'}).first().click({timeout:15000});
+    await until(()=>fp.locator('#recall-worklist-count').textContent().then(t=>/· Lorraine$/.test(t.trim())),15000,'Follow-up Planning lists Lorraine’s');
+    eq(Number((await fp.locator('#recall-worklist-count').textContent()).trim().split(' ')[0]),mine.length,'Follow-up Planning: same number to book');
+    await page.goBack();await page.waitForSelector('[data-todo="postop"]');
+    await page.click('[data-todo="postop"]');await page.waitForSelector('iframe.v2-embed-frame[src$="#tab=postop"]');
+    await until(()=>page.frameLocator('iframe.v2-embed-frame').locator('#postop-table tbody tr.postop-row').count().then(n=>n===1),15000,'Postop Discharges: the same one patient');
+    await page.goBack();await page.waitForSelector('[data-todo="siting-today"]');
+    await page.click('[data-todo="siting-today"]');await page.waitForSelector('iframe.v2-embed-frame[src$="#tab=siting"]');
+    eq(errors,[],'page errors');await ctx.close();
+  });
+  await test('Today: staff on duty by name, inpatients with what each still needs, Recent only once used',async()=>{
+    const {page,ctx,db}=await newPage();await openWs(page);
+    const R=rosterModule(),y=+TODAY.slice(0,4),m=+TODAY.slice(5,7)-1;
+    const duty=R.onDuty(R.month(y,m,{staff:db.staff,roster:db.roster,bank:db.bank_staff_assignments,overtime:db.leave_records,holidays:[]},{isAdmin:true}),TODAY);
+    const dutyText=await page.textContent('[data-metric="duty"]'),dutyLabel=await page.getAttribute('[data-metric="duty"]','aria-label');
+    assert(duty.length>4,'the fixtures have more than four on duty');
+    duty.forEach(x=>assert(dutyLabel.includes(x.name),'everyone on duty is named for screen readers: '+x.name));
+    duty.slice(0,3).forEach(x=>assert(dutyText.includes(x.name),'shown by name: '+x.name));
+    assert(dutyText.includes('+'+(duty.length-3)+' more'),'and how many more, never a cut-off name');
+    assert(/time in lieu/.test(dutyLabel),'time in lieu is named');
+    const ward=page.locator('[data-widget="inpatients"]');
+    await ward.locator('.v2-inpt').first().waitFor();
+    eq(await ward.locator('.v2-inpt').count(),db.patients.filter(p=>p.is_inpatient).length,'every inpatient listed');
+    const rowOf=name=>ward.locator('.v2-inpt',{hasText:name});
+    eq(await rowOf('Test Person01').locator('.ws-chip').allTextContents(),['Flange overdue','Letter not done'],'flange overdue and letter missing');
+    eq(await rowOf('Test Person02').locator('.ws-chip').allTextContents(),['Schedule V not done'],'Schedule V missing');
+    eq(await rowOf('Test Person04').locator('.ws-chip').allTextContents(),['Schedule V not done','Letter not done'],'both missing');
+    assert(await page.isHidden('[data-widget="recent"]'),'no Recent box before a patient is opened');
+    await rowOf('Test Person03').locator('button').click();
+    await until(()=>page.evaluate(()=>WS2027._state().current==='patient'),3000,'opens the patient');
+    await go(page,'overview');
+    await until(()=>page.isVisible('[data-widget="recent"]'),3000,'Recent appears');
+    assert(/Test Person03/.test(await page.textContent('[data-widget="recent"]')),'with the patient just opened');
+    await shot(page,'desktop-today');
+    await ctx.close();
+  });
+  await test('Today keeps itself up to date: a few minutes after a change, every 10 minutes at the latest, never mid-choice',async()=>{
+    const t0=Date.parse(TODAY+'T07:00:00Z');
+    const {page,ctx}=await newPage({at:new Date(t0).toISOString()});await openWs(page);
+    const n=()=>page.textContent('[data-metric="appointments"] strong');
+    eq(await n(),'2','two today');
+    const add=(id,pid,slot)=>page.evaluate(([id,pid,slot,d])=>window.__DB.appointments.push({id,patient_id:pid,appt_date:d,appt_slot:slot,staff_id:'s1',status:'booked'}),[id,pid,slot,TODAY]);
+    await add('a-new','p40','14:00');
+    await ctx.clock.setFixedTime(new Date(t0+2*60e3));await page.evaluate(()=>{WS2027._changed();WS2027._autoTick();});
+    await page.waitForTimeout(400);eq(await n(),'2','not within 3 minutes of the last read');
+    await ctx.clock.setFixedTime(new Date(t0+4*60e3));await page.evaluate(()=>WS2027._autoTick());
+    await until(()=>n().then(v=>v==='3'),4000,'read again after a change');
+    await add('a-new2','p41','15:00');
+    await ctx.clock.setFixedTime(new Date(t0+9*60e3));await page.evaluate(()=>WS2027._autoTick());
+    await page.waitForTimeout(400);eq(await n(),'3','no change signal: waits');
+    await page.waitForSelector('#v2-fu-owner');await page.focus('#v2-fu-owner');
+    await ctx.clock.setFixedTime(new Date(t0+15*60e3));await page.evaluate(()=>WS2027._autoTick());
+    await page.waitForTimeout(400);eq(await n(),'3','left alone while the owner list has focus');
+    await page.focus('#v2-h1');await page.evaluate(()=>WS2027._autoTick());
+    await until(()=>n().then(v=>v==='4'),4000,'read again at the 10-minute mark');
     await ctx.close();
   });
   await test('search: Ctrl+K, patients by ID card, staff, product codes and pages; arrow keys and Enter; nothing in the address bar',async()=>{
@@ -370,14 +494,24 @@ function startServer(){
     await page.click('#v2-alerts');await page.waitForSelector('.v2-alert-item');
     eq(await page.$$eval('.v2-alert-item',x=>x.length),n,'badge equals the number of alerts');
     const t=await page.textContent('#v2-alerts-drawer');
-    assert(/Flange change overdue/.test(t)&&/Schedule V permit not done/.test(t)&&/Discharge letter not done/.test(t)&&/Possible double booking/.test(t)&&/Awaiting a follow-up/.test(t),'alert kinds');
+    assert(/Flange change overdue/.test(t)&&/Schedule V permit not done/.test(t)&&/Discharge letter not done/.test(t)&&/Possible double booking/.test(t)&&/Follow-ups to book/.test(t),'alert kinds');
     assert(/Urgent:/.test(t),'urgent ones say so in words');
     eq(await page.evaluate(()=>[...document.querySelectorAll('.v2-alert-item')].some(x=>x.getAnimations().length)),false,'alerts are not animated');
     await page.keyboard.press('Escape');await until(()=>page.isHidden('#v2-alerts-drawer'),2000,'Escape closes');
     eq(await page.evaluate(()=>document.activeElement.id),'v2-alerts','focus restored');
     await page.click('#v2-alerts');await page.click('.v2-alert-item:has-text("Possible double booking") >> text=Open →');
-    await until(()=>page.evaluate(()=>WS2027._state().current==='page'),3000,'alert opens the workspace');
-    await page.waitForSelector('iframe.v2-embed-frame[src$="#tab=appointments"]',{timeout:5000});await ctx.close();
+    await until(()=>page.evaluate(()=>WS2027._state().current==='appointments'),3000,'alert opens the appointments view');
+    const sec=page.locator('details[data-section="doubles"]');await sec.waitFor();
+    eq(await sec.getAttribute('open'),'','the double-booking list is open');
+    await until(()=>sec.evaluate(e=>{const r=e.getBoundingClientRect();return r.top>=0&&r.top<innerHeight;}),3000,'and in view');
+    const clash=sec.locator('.v2-clash');eq(await clash.count(),1,'one clash');
+    const ct=await clash.textContent();
+    assert(/10:00/.test(ct)&&/Test Nurse One/.test(ct)&&/Test Person11/.test(ct)&&/Test Person13/.test(ct),'names the time, nurse and both patients: '+ct);
+    await clash.getByRole('button',{name:'Open that day’s Daily Clinic'}).click();
+    await page.waitForSelector('iframe.v2-embed-frame[src$="#tab=appointments&date='+addDay(TODAY,3)+'"]',{timeout:5000});
+    const f=page.frameLocator('iframe.v2-embed-frame');
+    await until(()=>f.locator('#appt-date').inputValue().then(v=>v===addDay(TODAY,3)),10000,'the Daily Clinic opens on the day of the clash');
+    await ctx.close();
   });
   await test('New: quick actions open the editable page inside 2027',async()=>{
     const {page,ctx}=await newPage();await openWs(page);
@@ -472,9 +606,10 @@ function startServer(){
     const {page,ctx,db}=await newPage();await openWs(page);await go(page,'appointments');await page.waitForSelector('text=Possible double bookings');
     const t=await wsText(page);
     assert(/Possible double bookings \(1\)/.test(t),'one double booking');
-    const month=TODAY.slice(0,7),booked=new Set(db.appointments.filter(a=>a.appt_date>=TODAY&&a.status==='booked').map(a=>a.patient_id));
-    const awaiting=db.patients.filter(p=>p.followup_status==='active'&&!p.deceased_date&&p.followup_due_month&&p.followup_due_month<=month&&!booked.has(p.id)).length;
+    const awaiting=expectedFollowups(db,TODAY).length;
+    assert(awaiting>0,'the fixtures have patients to book');
     assert(new RegExp('Awaiting an appointment \\('+awaiting+'\\)').test(t),'awaiting = '+awaiting);
+    assert(/due (January|February|March|April|May|June|July|August|September|October|November|December) \d{4}/.test(t),'review month written out');
     assert(/2 appointments/.test(t),'today has 2 appointments');await ctx.close();
   });
   await test('patient profile: stomas, timeline, records, letters, link to the full record, favourite',async()=>{
@@ -487,7 +622,8 @@ function startServer(){
     await page.selectOption('select[aria-label="Show in the timeline"]','Stoma');
     const items=await page.$$eval('.ws-timeline li',l=>l.map(x=>x.textContent));assert(items.length&&items.every(x=>/Stoma/.test(x)),'timeline filter');
     await page.click('.v2-fav');eq(await page.getAttribute('.v2-fav','aria-pressed'),'true','starred');
-    await go(page,'overview');await until(()=>page.textContent('[data-widget="recent"]').then(t=>/Test Person05/.test(t)&&/Favourite/.test(t)),3000,'favourite on the overview');
+    await go(page,'overview');await until(()=>page.textContent('[data-widget="recent"]').then(t=>/Test Person05 \(favourite\)/.test(t)),3000,'favourite on the overview');
+    eq(await page.locator('[data-widget="recent"] button',{hasText:'Test Person05'}).locator('[data-icon="star"]').count(),1,'marked with a star');
     await ctx.close();
   });
   await test('staff roster: every cell matches the current version; week and day views; legend in words',async()=>{
@@ -555,10 +691,11 @@ function startServer(){
     await page.click('[role=alert] >> text=Try again');await page.waitForSelector('.v2-roster');await ctx.close();
   });
 
-  await test('Designer is removed from navigation, Administration, search and old links; the patient pathway stays',async()=>{
+  await test('Designer is removed from navigation, Administration, search and old links; Today has no layout-only pathway',async()=>{
     const {page,ctx}=await newPage();await openWs(page,PAGE+'#designer');
     eq(await page.evaluate(()=>WS2027._state().current),'overview','old link falls back safely');
-    await page.waitForSelector('[data-widget="pathway"]');
+    await page.waitForSelector('[data-widget="priority"] .v2-today-fu');
+    eq(await page.locator('[data-widget="pathway"],.v2-flow').count(),0,'the pathway box is gone');
     eq(await page.locator('[data-nav="designer"]').count(),0,'no desktop tab');
     await go(page,'admin');
     assert(!/layout designer|open the designer/i.test(await wsText(page)),'no admin shortcut');

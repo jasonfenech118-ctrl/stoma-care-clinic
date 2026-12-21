@@ -111,6 +111,128 @@ window.WSData=(()=>{
       return {records:rec.rows,history:hist.rows,letters:letters.rows,comms:comms.rows,appts:appts.rows};
     });
   }
+  /* ---------- worklists counted with the current version's own rules ---------- */
+  // Follow-up status, nurse owner and fistula test exactly as the current
+  // version normalises them (normaliseFollowupStatus / normaliseFollowupOwner).
+  const FU_STATUSES=['active','awaiting_feedback','paused','relocated_overseas','discharged_gozo','reversed','deceased'];
+  const FU_ALIASES={reversal:'reversed',discharged_to_gozo:'discharged_gozo',gozo:'discharged_gozo',discharged_gozo:'discharged_gozo',
+    relocated_abroad:'relocated_overseas',overseas:'relocated_overseas',abroad:'relocated_overseas',relocated:'relocated_overseas'};
+  function fuStatus(s){let st=String(s||'active').trim().toLowerCase().replace(/\s+/g,'_');st=FU_ALIASES[st]||st;return FU_STATUSES.includes(st)?st:'active';}
+  const OWNERS=['Common','Jacqueline','Jason','Lorraine','Tracey'];
+  function fuOwner(o){
+    const low=String(o||'Common').trim().toLowerCase();
+    if(low.includes('jason'))return 'Jason';
+    if(low.includes('jacqueline')||low.includes('jacklyn'))return 'Jacqueline';
+    if(low.includes('lorraine'))return 'Lorraine';
+    if(low.includes('tracey')||low.includes('galea')||low.includes('bartolo'))return 'Tracey';
+    return 'Common';
+  }
+  // Every appointment of these patients, all dates, read 100 ids at a time
+  // (as the current version does, so a long list never makes an over-long request).
+  async function apptsOf(ids,cols){
+    const rows=[];
+    for(let i=0;i<ids.length;i+=100){const r=await fetchAll('appointments',q=>q.in('patient_id',ids.slice(i,i+100)),cols);if(r.missing)return {rows:[],missing:true};rows.push(...r.rows);}
+    return {rows,missing:false};
+  }
+  const followupKey=p=>{const m=Number(p.followup_due_month),y=Number(p.followup_year);return m>=1&&m<=12&&y>2000?y*100+m:0;};
+  // Follow-ups to book: the Follow-up Planning booking list for this month
+  // (bcDuePatientsFor) — active follow-up, review month this month or carried
+  // over from an earlier month, and no booked appointment from today on.
+  const followupWorklist=()=>memo('followupWorklist',async()=>{
+    const [{rows:P},{rows:A}]=await Promise.all([patients(),appointments()]);
+    const t=today(),nowKey=+t.slice(0,4)*100+ +t.slice(5,7);
+    const booked=new Set(A.filter(a=>/^\d{4}-\d{2}-\d{2}$/.test(String(a.appt_date||''))&&String(a.appt_date)>=t&&a.status==='booked').map(a=>String(a.patient_id)));
+    const rows=P.filter(p=>fuStatus(p.followup_status)==='active'&&followupKey(p)&&followupKey(p)<=nowKey&&!booked.has(String(p.id)))
+      .map(p=>({p,key:followupKey(p),overdue:followupKey(p)<nowKey,owner:fuOwner(p.followup_owner)}))
+      .sort((a,b)=>a.key-b.key||String(a.p._name||'').localeCompare(String(b.p._name||''),'en',{sensitivity:'base'}));
+    return {rows,nowKey};
+  });
+  // Postop discharges still waiting for a first follow-up booking: the Postop
+  // Discharges worklist (loadPostopDischarges). Read only — the current page
+  // also repairs a missed discharge record when it opens; that stays there.
+  const POSTOP_LEFT=new Set(['relocated_overseas','discharged_gozo','deceased']);
+  const extraStatuses=p=>{let a=p&&p.extra_statuses;if(typeof a==='string'){try{a=JSON.parse(a);}catch(e){a=null;}}return Array.isArray(a)?a.map(fuStatus):[];};
+  const isDeceased=p=>!!p&&(fuStatus(p.followup_status)==='deceased'||!!p.deceased_date||extraStatuses(p).includes('deceased'));
+  const normCard=v=>String(v||'').trim().toUpperCase().replace(/\s+/g,'').replace(/^0+(?=\d)/,'');
+  const jsonHas=v=>{if(Array.isArray(v))return v.length>0;if(v&&typeof v==='object')return Object.keys(v).length>0;if(typeof v!=='string'||!v.trim())return false;
+    try{const p=JSON.parse(v);return Array.isArray(p)?p.length>0:!!(p&&typeof p==='object'&&Object.keys(p).length);}catch(e){return v.trim()!=='[]'&&v.trim()!=='{}';}};
+  const LEGACY_FROM=Date.parse('2026-09-21T21:44:18Z'),LEGACY_TO=Date.parse('2026-09-22T16:15:00Z');
+  // A batch of "attended" rows written by an old administration tool (isLegacyAdminAppliancePlaceholder).
+  function legacyPlaceholder(a){
+    if(!a||String(a.status||'')!=='attended'||String(a.appt_slot||'').slice(0,5)!=='09:00'||a.assigned_to||a.bank_staff_id)return false;
+    const s=Date.parse(String(a.outcome_recorded_at||''));
+    if(!Number.isFinite(s)||s<LEGACY_FROM||s>=LEGACY_TO||String(a.appt_date||'')!==String(a.outcome_recorded_at||'').slice(0,10))return false;
+    return jsonHas(a.stoma_appliances)||jsonHas(a.appliances)||jsonHas(a.accessories);
+  }
+  const maltaDay=t=>{try{return new Date(t).toLocaleDateString('en-CA',{timeZone:'Europe/Malta'});}catch(e){return String(t).slice(0,10);}};
+  // Booked after the discharge was recorded (postopBookedAfter).
+  function bookedAfter(a,ep){
+    if(!a||!a.created_at)return true;
+    const day=String(ep&&ep.discharge_date||'').slice(0,10);
+    let at=ep&&ep.postop_discharged_at;
+    if(!at&&ep&&ep.updated_at&&maltaDay(ep.updated_at)===day)at=ep.updated_at;
+    const after=x=>at?new Date(x).getTime()>new Date(at).getTime():maltaDay(x)>=day;
+    if(a.rescheduled_at&&after(a.rescheduled_at))return true;
+    return after(a.created_at);
+  }
+  const hasAppliance=e=>{let a=e&&e.appliances;if(typeof a==='string'){try{a=JSON.parse(a);}catch(_){a=null;}}return a&&(Array.isArray(a)?a:[a]).some(r=>r&&typeof r==='object')?1:0;};
+  const postopWorklist=()=>memo('postopWorklist',async()=>{
+    const {rows:P}=await patients();
+    const t=today(),EP='id,patient_id,record_date,discharge_date,appliances,updated_at';
+    let r=await fetchAll('clinical_records',q=>q.eq('kind','episode'),EP+',postop_discharged_at');
+    if(r.missing)r=await fetchAll('clinical_records',q=>q.eq('kind','episode'),EP);
+    const all=r.rows.filter(x=>x.discharge_date).sort((a,b)=>String(b.discharge_date).localeCompare(String(a.discharge_date)));
+    if(!all.length)return {rows:[]};
+    // "Set follow-up & remove" marks, read on their own (the column may not exist yet).
+    try{const m=await fetchAll('clinical_records',q=>q.eq('kind','episode'),'id,postop_followup_set_at');
+      const set=new Map(m.rows.filter(x=>x.postop_followup_set_at).map(x=>[String(x.id),x.postop_followup_set_at]));
+      all.forEach(x=>{if(set.has(String(x.id)))x.postop_followup_set_at=set.get(String(x.id));});}catch(e){if(String(e.message)==='stale')throw e;}
+    const byId=new Map(P.map(p=>[String(p.id),p]));
+    // The latest discharge per person (latestPostopEpisodes: one row per ID card).
+    const latest=new Map(),rank=x=>String(x.discharge_date||'')+'|'+hasAppliance(x)+'|'+String(x.record_date||'')+'|'+String(x.id||'');
+    all.forEach(ep=>{const card=normCard((byId.get(String(ep.patient_id))||{}).id_card);
+      const k=card?'card:'+card:(ep.patient_id?'patient:'+ep.patient_id:'episode:'+ep.id),cur=latest.get(k);
+      if(!cur||rank(ep)>rank(cur))latest.set(k,ep);});
+    // Appointments on a duplicate record (same ID card) count for the same person.
+    const ids=[...new Set(all.map(e=>e.patient_id).filter(Boolean).map(String))];
+    const pidByCard={};ids.forEach(pid=>{const c=normCard((byId.get(pid)||{}).id_card);if(c)pidByCard[c]=pid;});
+    const variants=new Set(ids.map(pid=>String((byId.get(pid)||{}).id_card||'').trim()).filter(Boolean)
+      .flatMap(c=>{const n=normCard(c);return [c,n,'0'+n,'00'+n].flatMap(v=>[v,v.toLowerCase()]);}));
+    const apptIds=new Set(ids),aliasTo={};
+    P.forEach(x=>{if(x.id_card==null||!variants.has(String(x.id_card)))return;const own=pidByCard[normCard(x.id_card)];
+      if(own&&String(x.id)!==own){apptIds.add(String(x.id));aliasTo[String(x.id)]=own;}});
+    const COLS='patient_id,appt_date,appt_slot,status,assigned_to,bank_staff_id,outcome_recorded_at,appliances,accessories,stoma_appliances,created_at';
+    let ap=await apptsOf([...apptIds],COLS+',rescheduled_at');
+    if(ap.missing)ap=await apptsOf([...apptIds],COLS);
+    const follow=new Map();
+    ap.rows.forEach(a0=>{
+      if(!a0||!a0.patient_id||!a0.appt_date)return;
+      const own=aliasTo[String(a0.patient_id)],a=own?Object.assign({},a0,{patient_id:own}):a0;
+      if(legacyPlaceholder(a)||!['booked','attended','cancelled','did_not_attend'].includes(String(a.status||'')))return;
+      const k=String(a.patient_id);if(!follow.has(k))follow.set(k,[]);follow.get(k).push(a);
+    });
+    const state=ep=>{
+      const pt=byId.get(String(ep.patient_id))||{};
+      if(pt.archived===true)return 'archived';
+      if(String(pt.patient_kind||'').trim().toLowerCase()==='fistula')return 'fistula';
+      if(pt.is_inpatient===true)return 'inpatient';
+      if(ep.postop_followup_set_at)return 'set-followup';
+      const since=String(ep.record_date||ep.discharge_date||'').slice(0,10),onOrAfter=v=>{const d=String(v||'').slice(0,10);return !!d&&d>=since;};
+      if(POSTOP_LEFT.has(fuStatus(pt.followup_status))||isDeceased(pt)||extraStatuses(pt).some(x=>POSTOP_LEFT.has(x))
+        ||onOrAfter(pt.discharged_gozo_date)||onOrAfter(pt.relocated_overseas_date))return 'left';
+      const rev=String(pt.reversal_date||'').slice(0,10);
+      if(fuStatus(pt.followup_status)==='reversed'||extraStatuses(pt).includes('reversed')||(rev&&rev>=since))return 'reversed';
+      const after=(follow.get(String(ep.patient_id))||[]).filter(a=>String(a.appt_date)>=String(ep.discharge_date));
+      if(after.some(a=>String(a.status)==='booked'&&(bookedAfter(a,ep)||String(a.appt_date||'').slice(0,10)<=t)))return 'booked';
+      if(after.some(a=>String(a.status)==='attended'))return 'completed';
+      if(after.some(a=>String(a.status)==='did_not_attend'))return 'dntu';
+      return 'waiting';
+    };
+    const rows=[...latest.values()].filter(ep=>state(ep)==='waiting').map(ep=>({ep,p:byId.get(String(ep.patient_id))||null}))
+      .sort((a,b)=>String(a.ep.discharge_date).localeCompare(String(b.ep.discharge_date)));
+    return {rows};
+  });
+
   /* ---------- roster, attendance, rotation, orders (V2) ---------- */
   const pad=n=>String(n).padStart(2,'0');
   // One month of the roster with the same reads as the current version's
@@ -138,6 +260,6 @@ window.WSData=(()=>{
   const rotation=()=>memo('rotation',()=>one('surgical_rotation_current',q=>q.eq('id',1),'data,updated_at'));
   const order=week=>memo('order:'+week,()=>one('clinic_orders',q=>q.eq('week_ending',week),'week_ending,status,updated_at'));
   return {init,wipe,ownerId,patients,appointments,staff,bankStaff,sitings,historyIndex,applianceIndex,records,patientDetail,stomasOf,complicationsOf,
-    rosterMonth,attendance,rotation,order,
+    rosterMonth,attendance,rotation,order,followupWorklist,postopWorklist,OWNERS,fuOwner,
     util:{today,iso,addDays,days,fmt,J}};
 })();

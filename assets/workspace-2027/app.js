@@ -84,7 +84,9 @@
   const validTab=t=>/^[a-z0-9-]{1,40}$/.test(String(t||''))||/^record:[A-Za-z0-9-]{1,64}$/.test(String(t||''));
   // Pages that show one part of a current-version page (view=…).
   const EMBED_VIEW={overtime:['roster','ottil']};
-  const embedUrl=tab=>EMBED_VIEW[tab]?'../index.html?stay=1&embed=1&view='+EMBED_VIEW[tab][1]+'#tab='+EMBED_VIEW[tab][0]:'../index.html?stay=1&embed=1#'+(String(tab).startsWith('record:')?'patient='+encodeURIComponent(tab.slice(7)):'tab='+encodeURIComponent(tab));
+  // The Daily Clinic can open on a given day (date=), with its Print button ready (print=1).
+  const embedUrl=(tab,p)=>EMBED_VIEW[tab]?'../index.html?stay=1&embed=1&view='+EMBED_VIEW[tab][1]+'#tab='+EMBED_VIEW[tab][0]:'../index.html?stay=1&embed=1#'+(String(tab).startsWith('record:')?'patient='+encodeURIComponent(tab.slice(7)):'tab='+encodeURIComponent(tab)
+    +(tab==='appointments'&&p&&/^\d{4}-\d{2}-\d{2}$/.test(String(p.date||''))?'&date='+p.date+(p.print==='1'?'&print=1':''):''));
   const pageLabel=tab=>PAGE_LABEL[tab]||(String(tab).startsWith('record:')?'Patient record':String(tab).replace(/-/g,' ').replace(/^./,c=>c.toUpperCase()));
   const AREA_BY_ROUTE={overview:'today',roster:'calendar',appointments:'appointments',care:'handover',inventory:'ordering',patients:'patients',patient:'patients',analytics:'audit',admin:'admin',library:'library',vision:'vision'};
   const DEFAULT_PAGE={overview:'overview',roster:'roster',appointments:'appointments',care:'complications',inventory:'ordering',patients:'patients',patient:'patients',analytics:'analytics',admin:'admin',library:'library',vision:'vision'};
@@ -123,7 +125,7 @@
     lockedFor=reason;
     try{WSData.wipe();}catch(e){}
     try{window.WSLibrary&&WSLibrary.wipe();}catch(e){}
-    pageCache.clear();stack.length=0;current=null;user=null;palIndex=null;
+    pageCache.clear();stack.length=0;current=null;user=null;palIndex=null;stopLive();
     closeOverlays();try{if($('v2-palette').open)$('v2-palette').close();if($('v2-confirm').open)$('v2-confirm').close();}catch(e){}
     areaOpen=null;lastActiveArea=null;$('v2-nav').replaceChildren();$('workspace').replaceChildren();status('');$('ws-data-note').replaceChildren();$('v2-crumbs').textContent='';$('v2-results').replaceChildren();
     $('ws-user').hidden=true;$('ws-user').textContent='';$('v2-alert-count').hidden=true;
@@ -169,8 +171,9 @@
       if(user&&s.user.id!==user.id)return lock(RV.isAllowed(s.user)?'switched':'not-authorised');
     });
     window.addEventListener('storage',e=>{if(user&&e.key&&/^sb-.+-auth-token$/.test(e.key)&&!e.newValue)lock('signed-out');});
-    document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')recheck(false);});
+    document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){recheck(false);autoTick();}});
     setInterval(()=>recheck(true),5*60*1000);
+    setInterval(autoTick,60*1000);
   }
   let wired=false;
   function unlock(u){
@@ -186,7 +189,7 @@
     buildNav();
     startConnect(u);
     setCollapsed(!phone.matches&&localGet('sr2027-collapsed:'+u.id)==='1',false);
-    dataNote();
+    dataNote();startLive();
     if(!wired){wired=true;wire();}
     const m=/^#([a-z]+)(?:=(.+))?$/.exec(location.hash);
     history.replaceState(null,'',location.pathname+location.search);
@@ -262,7 +265,7 @@
     page:p=>{
       const tab=validTab(p.tab)?p.tab:'';
       if(!tab)return {el:h('p',{class:'ws-alert',role:'alert'},'This page is not available.')};
-      const frame=h('iframe',{class:'v2-embed-frame',src:embedUrl(tab),title:pageLabel(tab),loading:'eager'});
+      const frame=h('iframe',{class:'v2-embed-frame',src:embedUrl(tab,p),title:pageLabel(tab),loading:'eager'});
       return {el:h('div',{class:'v2-embed'},frame)};
     }
   };
@@ -322,7 +325,7 @@
     }
     const page=h('section',{class:'v2-page v2-enter','aria-labelledby':'v2-h1'},head,
       h('h1',{id:'v2-h1',tabindex:'-1'},title),
-      LEDE[entry.id]?h('p',{class:'v2-lede'},LEDE[entry.id]):null,
+      (view.lede||LEDE[entry.id])?h('p',{class:'v2-lede'},view.lede||LEDE[entry.id]):null,
       view.el);
     if(typeof view.dispose==='function')page._disposeView=view.dispose;
     return page;
@@ -573,9 +576,41 @@
 
   /* ---------- data note / refresh ---------- */
   function dataNote(){
+    loadedAt=Date.now();changed=false;
     const t=new Date().toLocaleTimeString('en-MT',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Malta'});
     $('ws-data-note').replaceChildren(WSIcons.svg('stomaPouch','v2-clinic-mark'),(RV.launched()?'Data loaded ':'Preview · data loaded ')+t);
   }
+  /* ---------- Today keeps itself up to date ---------- */
+  // While Today is on screen it is read again a few minutes after a change is
+  // saved anywhere (the database's change signal carries only a table name,
+  // never patient details), and every 10 minutes at the latest. Never while a
+  // dialog, menu or form control is in use.
+  let loadedAt=Date.now(),changed=false,liveChannel=null;
+  const TODAY_TABLES=new Set(['appointments','patients','clinical_records','siting_sessions','roster','staff','bank_staff','bank_staff_assignments','leave_records','public_holidays']);
+  function quietRefresh(){
+    if(!user||!current||current.id!=='overview'||document.visibilityState!=='visible'||sideOpen)return false;
+    if(document.querySelector('dialog[open]')||!$('v2-new-menu').hidden||!$('v2-alerts-drawer').hidden)return false;
+    const a=document.activeElement;if(a&&$('workspace').contains(a)&&/^(SELECT|INPUT|TEXTAREA)$/.test(a.tagName))return false;
+    const y=window.scrollY,keep=current;
+    WSData.init(SB,user.id);pageCache.clear();palIndex=null;dataNote();
+    current=null;show(keep,true);window.scrollTo(0,y);
+    refreshAlerts();return true;
+  }
+  function autoTick(){
+    const age=Date.now()-loadedAt;
+    if((changed&&age>=3*60*1000)||age>=10*60*1000)quietRefresh();
+  }
+  async function startLive(){
+    if(liveChannel||!SB||typeof SB.channel!=='function')return;
+    try{
+      if(SB.realtime&&typeof SB.realtime.setAuth==='function')await SB.realtime.setAuth();
+      if(!user||liveChannel)return;
+      liveChannel=SB.channel('clinic:changes',{config:{private:true}})
+        .on('broadcast',{event:'changed'},msg=>{const tb=msg&&msg.payload&&msg.payload.table;if(!tb||TODAY_TABLES.has(tb))changed=true;})
+        .subscribe();
+    }catch(e){liveChannel=null;}
+  }
+  function stopLive(){try{if(liveChannel&&SB&&SB.removeChannel)SB.removeChannel(liveChannel);}catch(e){}liveChannel=null;changed=false;}
   function refreshData(){
     if(!user)return;
     $('workspace').firstElementChild?._disposeView?.();
@@ -636,6 +671,6 @@
   }
 
   // Exposed for the automated browser tests only (no data, no access).
-  window.WS2027={_recheck:()=>recheck(true),_openSummary:(id,p)=>open(id,p||{},false,true),_resolve:D.resolve,_recover:D.recover,_state:()=>({signedIn:!!user,current:current&&current.id,stack:stack.map(x=>x.id),locked:lockedFor})};
+  window.WS2027={_recheck:()=>recheck(true),_autoTick:autoTick,_changed:()=>{changed=true;},_openSummary:(id,p)=>open(id,p||{},false,true),_resolve:D.resolve,_recover:D.recover,_state:()=>({signedIn:!!user,current:current&&current.id,stack:stack.map(x=>x.id),locked:lockedFor})};
   boot();
 })();

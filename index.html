@@ -5,11 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <!-- Inside Stoma Roster 2027 (an iframe with ?embed=1) this page drops its own
      top bars and takes the 2027 look; 2027 provides the navigation around it. -->
-<script>try{if(/[?&]embed=1(&|$)/.test(location.search)&&window.top!==window){document.documentElement.classList.add('ws-embed');if(/^#tab=[a-z0-9-]+$/.test(location.hash)){document.documentElement.classList.add('ws-deep-pending');setTimeout(function(){document.documentElement.classList.remove('ws-deep-pending');},15000);}if(/[?&]view=ottil(&|$)/.test(location.search))document.documentElement.classList.add('ws-view-ottil');}}catch(e){}</script>
+<script>try{if(/[?&]embed=1(&|$)/.test(location.search)&&window.top!==window){document.documentElement.classList.add('ws-embed');if(/^#tab=[a-z0-9-]+(&date=\d{4}-\d{2}-\d{2}(&print=1)?)?$/.test(location.hash)){document.documentElement.classList.add('ws-deep-pending');setTimeout(function(){document.documentElement.classList.remove('ws-deep-pending');},15000);}if(/[?&]view=ottil(&|$)/.test(location.search))document.documentElement.classList.add('ws-view-ottil');}}catch(e){}</script>
 <style>
 html.ws-embed .topbar,html.ws-embed .tabs,html.ws-embed .subtabs,html.ws-embed .mob-drawer,html.ws-embed .mob-drawer-overlay,
 html.ws-embed #sr-testing-banner,html.ws-embed #new-build-bar,html.ws-embed .page>.phdr>div:first-child{display:none!important;}
 html.ws-embed .page>.phdr{justify-content:flex-end;}
+#dc-print-btn.dc-print-ready{outline:3px solid #7864C5!important;outline-offset:3px;box-shadow:0 0 0 7px rgba(120,100,197,.28)!important}
 html.ws-embed body{background:#F5F7FB;color:#17263D;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;}
 html.ws-embed .main{padding:14px 18px 32px!important;}
 html.ws-embed .card,html.ws-embed .tw,html.ws-embed .report-card{border-radius:16px;border-color:#E1E6EF;box-shadow:0 4px 18px rgba(20,36,61,.06);}
@@ -49,7 +50,7 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <script src="assets/account.js?v=2026.12.21-1089"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.11.21-834"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.21-1089"></script>
+<script src="assets/manual.js?v=2026.12.21-1091"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.10.10-504"/>
 <script src="assets/audit-restore.js?v=2026.10.10-504"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -3103,7 +3104,7 @@ tr.siting-dup-row td{background:#fffbeb;}
           <strong style="font-size:15px;">Daily Clinic - 11 Slots</strong>
           <span style="display:flex;align-items:center;gap:10px;">
             <button type="button" onclick="openClinicChanges()" title="List the appliance & accessory changes made on the chosen day, set quantities, and print a pharmacy dispensary note" style="font:700 12px/1 Arial,sans-serif;padding:7px 12px;border:1px solid #0d7377;background:#0d7377;color:#fff;border-radius:7px;cursor:pointer;">📋 Changes</button>
-            <button type="button" onclick="printDailyClinic()" title="Print the day's clinic list: every slot, nurse and booked patient" style="font:700 12px/1 Arial,sans-serif;padding:7px 12px;border:1px solid #fff;background:#fff;color:#1a2e4a;border-radius:7px;cursor:pointer;">🖨 Print</button>
+            <button type="button" id="dc-print-btn" onclick="printDailyClinic()" title="Print the day's clinic list: every slot, nurse and booked patient" style="font:700 12px/1 Arial,sans-serif;padding:7px 12px;border:1px solid #fff;background:#fff;color:#1a2e4a;border-radius:7px;cursor:pointer;">🖨 Print</button>
             <span id="appt-slot-summary" style="font-size:11px;opacity:.65;"></span>
           </span>
         </div>
@@ -4285,7 +4286,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.21-1090';
+const APP_BUILD='2026.12.21-1091';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -4352,7 +4353,9 @@ async function startApp(){
   const quickLookStart=/^#(lookup|phone)$/.test(initialHash);
   const deepPatient=/^#patient=(.+)$/.exec(initialHash);
   // A link to one page (#tab=roster), e.g. from Stoma Roster 2027's "Edit in Classic".
-  const deepTab=/^#tab=([a-z0-9-]+)$/.exec(initialHash);
+  // The Daily Clinic link may name a day and ask for its Print button (&date=…&print=1).
+  const deepTab=/^#tab=([a-z0-9-]+)(?:&date=(\d{4}-\d{2}-\d{2})(&print=1)?)?$/.exec(initialHash);
+  if(deepTab&&deepTab[1]==='appointments'&&deepTab[2])deepApptDate=deepTab[2];
   document.getElementById('login-screen').style.display='none';
   document.getElementById('app').style.display='block';
   // Who is signed in — decides whether the administrator-only tools appear.
@@ -4416,7 +4419,7 @@ async function startApp(){
   // Opened from a worklist in its own tab: go straight to that record, and no
   // reminder popup over the top of it.
   else if(deepPatient){openPatientRecord(decodeURIComponent(deepPatient[1]));}
-  else if(deepTab&&TAB_LABELS[deepTab[1]]&&document.getElementById('page-'+deepTab[1])){switchTab(deepTab[1]);}
+  else if(deepTab&&TAB_LABELS[deepTab[1]]&&document.getElementById('page-'+deepTab[1])){switchTab(deepTab[1]);if(deepTab[1]==='appointments'&&deepTab[2]&&deepTab[3])readyDailyClinicPrint(deepTab[2]);}
   else if(!quickLookStart&&!surgicalPhoneStart){openDailyReminderModal(false);maybeOpenWeeklyOrder();}
   document.documentElement.classList.remove('ws-deep-pending');
   startDateRolloverWatch();
@@ -5678,7 +5681,21 @@ async function saveShift(staffId,date){
 }
 
 // APPOINTMENTS — MULTI-COLUMN PER NURSE
-function initAppts(){document.getElementById('appt-date').value=TODAY;loadAppts();}
+// A link from Stoma Roster 2027 can open the Daily Clinic on another day.
+var deepApptDate='';
+function initAppts(){document.getElementById('appt-date').value=deepApptDate||TODAY;loadAppts();}
+// Opened from 2027's "Print tomorrow's list": once that day has loaded, the
+// Print button is focused and highlighted. Printing itself needs a tap —
+// browsers open the print window only from a click.
+function readyDailyClinicPrint(date){
+  let n=0;const t=setInterval(()=>{
+    const d=window._dailyClinicPrint,b=document.getElementById('dc-print-btn');
+    if(d&&d.date===date&&b){clearInterval(t);b.classList.add('dc-print-ready');
+      try{b.scrollIntoView({block:'center'});b.focus({preventScroll:true});}catch(e){}
+      setTimeout(()=>b.classList.remove('dc-print-ready'),10000);}
+    else if(++n>80)clearInterval(t);
+  },250);
+}
 
 function apptChangeDay(dir){
   const d=new Date(document.getElementById('appt-date').value+'T12:00:00');
@@ -10053,6 +10070,9 @@ function bcCarriedLabel(p){
 async function loadBookingCalendar(){
   const root=document.getElementById('bookcal-root');
   if(!root)return;
+  // Each load is numbered: a slower, older load (e.g. the nurse owner was changed
+  // while it ran) must not overwrite the list of the owner now chosen.
+  const seq=bookCalState.loadSeq=(bookCalState.loadSeq||0)+1,stale=()=>seq!==bookCalState.loadSeq;
   const previousListKey=root.dataset?.bcListKey;
   const previousScrollTop=root.querySelector?.('.bc-list-scroll')?.scrollTop||0;
   const owner=selectedFollowupOwner||'Common';
@@ -10075,9 +10095,11 @@ async function loadBookingCalendar(){
     let patsRes=await fetchAllRows(()=>SB.from('patients').select(bcBaseCols+',followup_flexible'));
     if(patsRes.error&&/followup_flexible/i.test(String(patsRes.error.message||'')))
       patsRes=await fetchAllRows(()=>SB.from('patients').select(bcBaseCols));
+    if(stale())return;
     if(patsRes.error)throw patsRes.error;
     const pats=patsRes.rows;
     const{rows:future,error:futureError}=await fetchAllRows(()=>SB.from('appointments').select('patient_id,appt_date,status').gte('appt_date',TODAY).neq('status','cancelled'));
+    if(stale())return;
     if(futureError)throw futureError;
     // This booking list contains only patients with no upcoming live booking,
     // regardless of its month or nurse. Due-date reminders retain their own rules.
@@ -10086,6 +10108,7 @@ async function loadBookingCalendar(){
     Object.entries(bookingDates).forEach(([pid,dates])=>{earliestFuture[pid]=dates[0];});
     const duePatients=bcDuePatientsFor(pats,{year,month,owner,earliestFuture});
     const history=await getAppointmentHistoryLite(duePatients.map(p=>p.id),{strict:true});
+    if(stale())return;
     bookCalState.lastFollowupByPatient={};
     duePatients.forEach(p=>{bookCalState.lastFollowupByPatient[String(p.id)]=bcLastFollowupAppointment(history[String(p.id)]);});
     // Keep the full table for the flexible/DNTU list, and the earliest-future map
@@ -10098,17 +10121,20 @@ async function loadBookingCalendar(){
     bookCalState.patients=duePatients;
     // Existing bookings in the month + the roster staffing index for greying.
     const{rows:appts}=await fetchAllRows(()=>SB.from('appointments').select('id,patient_id,appt_date,appt_slot,status,assigned_to,bank_staff_id,bank_staff(full_name),patients(first_name,surname,id_card)').gte('appt_date',first).lte('appt_date',last));
+    if(stale())return;
     bookCalState.bookings=appts||[];
     bookCalState.index=await loadClinicStaffingIndex(first,last);
+    if(stale())return;
     // Make sure the staff list is loaded so the nurse's roster resolves.
     if((!staffList||!staffList.length)&&typeof loadStaff==='function'){try{await loadStaff();}catch(e){}}
+    if(stale())return;
     bookCalState.ownerStaff=bcOwnerStaff();
     renderBookingCalendar();
     if(root.dataset?.bcListKey===previousListKey){
       const listScroll=root.querySelector?.('.bc-list-scroll');
       if(listScroll)listScroll.scrollTop=previousScrollTop;
     }
-  }catch(e){root.innerHTML='<div class="report-note">Could not load the booking calendar: '+htmlSafe(String(e&&e.message||e))+'</div>';}
+  }catch(e){if(!stale())root.innerHTML='<div class="report-note">Could not load the booking calendar: '+htmlSafe(String(e&&e.message||e))+'</div>';}
 }
 /* The flexible / DNTU worklist: patients set to "according to clinic
    availability" plus anyone who has missed 1 or 2 appointments (DNTU streak

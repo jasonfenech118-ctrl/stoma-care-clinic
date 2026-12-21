@@ -17,7 +17,9 @@ module.exports=function fixtures(todayIso){
       stoma_type:i%13===0?'':types[i%types.length],stoma_location:i%2?'LIF':'RIF',surgery_date:i%19===0?null:formed,
       procedure_performed:'Test operation '+i,followup_status:i%10===0?'reversed':i%15===0?'deceased':'active',
       deceased_date:i%15===0?d(-5):null,reversal_date:i%10===0?d(-30*i+90):null,created_at:d(-30*i)+'T10:00:00Z',
-      followup_due_month:i%4===0?d(-40).slice(0,7):null,complications:i%6===0?JSON.stringify([{text:i%12===0?'Parastomal hernia':'Skin irritation',date:d(-20*i),status:i%12===0?'open':'resolved',resolved_date:i%12===0?null:d(-10)}]):null};
+      // Review month as the database stores it: a month number plus a year.
+      ...(due=>due?{followup_due_month:+due.slice(5,7),followup_year:+due.slice(0,4)}:{followup_due_month:null,followup_year:null})(i%4===0?d(-40):i%7===0?todayIso:i%9===0?d(60):''),
+      followup_owner:['Jason','Lorraine','Tracey','Common','Jacqueline'][i%5],complications:i%6===0?JSON.stringify([{text:i%12===0?'Parastomal hernia':'Skin irritation',date:d(-20*i),status:i%12===0?'open':'resolved',resolved_date:i%12===0?null:d(-10)}]):null};
     if(i<=4){p.is_inpatient=true;p.inpatient_ward='W'+(i%2+1);p.inpatient_bed=String(i);p.inpatient_since=d(-i);
       p.schedule_five_permit=i===1?'signed':'';p.discharge_letter=i===2?'done':'';}
     if(i===5)p.extra_stomas=JSON.stringify([{uid:'x5',type:'Mucus Fistula',location:'Midline',formed_date:d(-140),discharge_date:d(-130)}]);
