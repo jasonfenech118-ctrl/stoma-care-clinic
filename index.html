@@ -49,7 +49,7 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <script src="assets/account.js?v=2026.12.14-1054"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.11.21-834"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.20-1085"></script>
+<script src="assets/manual.js?v=2026.12.21-1086"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.10.10-504"/>
 <script src="assets/audit-restore.js?v=2026.10.10-504"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -59,8 +59,8 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <script defer src="assets/holistic-summary.js?v=2026.12.01-957"></script>
 <script defer src="assets/holistic-summary-next.js?v=2026.12.02-966"></script>
 <script defer src="assets/research-workspace.js?v=2026.12.02-966"></script>
-<script defer src="assets/connect-hub.js?v=2026.12.20-1085"></script>
-<link rel="stylesheet" href="assets/connect-hub.css?v=2026.12.20-1085"/>
+<script defer src="assets/connect-hub.js?v=2026.12.21-1086"></script>
+<link rel="stylesheet" href="assets/connect-hub.css?v=2026.12.21-1086"/>
 <script defer src="assets/poyc16.js?v=2026.11.28-926"></script>
 <script defer src="assets/patient-communications.js?v=2026.12.05-980"></script>
 <link rel="stylesheet" href="assets/patient-images.css?v=2026.11.26-891"/>
@@ -4285,7 +4285,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.20-1085';
+const APP_BUILD='2026.12.21-1086';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -9180,6 +9180,8 @@ async function openAppointmentMoveModal(id){
     <div class="fg"><label>Appointment date *</label><input type="date" id="mv-date" value="${htmlSafe(raw.appt_date||'')}"/></div>
     <div class="fg"><label>Appointment time *</label><select id="mv-slot">${slots.map(x=>`<option value="${x}"${x===slot?' selected':''}>${x}</option>`).join('')}</select></div>
     <div class="fg"><label>Nurse / Column</label><select id="mv-nurse">${nurseOptions}</select></div>
+    ${pat&&isFistulaPatient(pat)?`<div class="fg"><label>Nurse owner</label><div class="fis-owner-note">🩹 ${htmlSafe(fistulaKindLabel(pat))} — no nurse owner.</div></div>`
+      :pat?`<div class="fg"><label for="mv-owner">Nurse owner *</label><select id="mv-owner" data-was="${htmlSafe(normaliseFollowupOwner(pat.followup_owner||'Common'))}">${followupOwnerOptions(normaliseFollowupOwner(pat.followup_owner||'Common'))}</select></div>`:''}
     <div id="mv-error" class="registry-lookup-note error" style="display:none;"></div>
     <div class="mact"><button class="btn-cancel" onclick="closeModal()">Cancel</button><button class="btn-cancel" onclick="closeModal();openOutcomeFollowupModal('${jsSafe(String(id))}',null)" title="Record Seen / outcome, review, appliances and follow-up">Record outcome…</button><button class="btn-save" id="mv-save" onclick="saveAppointmentMove('${jsSafe(String(id))}')">Save changes</button></div>`;
   openMo();
@@ -9227,6 +9229,13 @@ async function saveAppointmentMove(id){
     const msg=String(error.message||'');
     show(msg.includes('appointments_active_slot_uniq')||/duplicate|unique/i.test(msg)?'That time is already booked in this column. Choose another time or nurse.':'Could not move the appointment: '+msg);
     return;
+  }
+  // Nurse owner lives on the patient: saved only when it was changed here.
+  const ownerSel=document.getElementById('mv-owner');
+  if(ownerSel&&ownerSel.value&&ownerSel.value!==ownerSel.dataset.was){
+    const{data:ap}=await SB.from('appointments').select('patient_id').eq('id',id).maybeSingle();
+    const pr=ap&&ap.patient_id?await updatePatientTolerant(ap.patient_id,{followup_owner:ownerSel.value}):{error:{message:'patient not found'}};
+    if(pr&&pr.error){closeModal();refreshAppointmentViews();alert('The appointment was moved, but the nurse owner could not be saved: '+(pr.error.message||pr.error));return;}
   }
   closeModal();
   refreshAppointmentViews();

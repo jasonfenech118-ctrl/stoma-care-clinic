@@ -22,6 +22,9 @@ const JASON={id:'dd084e24-e851-4243-883d-f6404299585c',email:'jason.test@example
     const D=plus(day);
     db.appointments.push({id:'mv1',patient_id:'p2',appt_date:D,appt_slot:'12:00',assigned_to:null,bank_staff_id:null,status:'booked'});
     db.appointments.push({id:'mv2',patient_id:'p3',appt_date:D,appt_slot:'12:30',assigned_to:null,bank_staff_id:null,status:'booked'});
+    // A fistula patient has no nurse owner.
+    db.patients.find(p=>p.id==='p4').patient_kind='fistula';
+    db.appointments.push({id:'mv3',patient_id:'p4',appt_date:D,appt_slot:'14:00',assigned_to:null,bank_staff_id:null,status:'booked'});
     const ctx=await browser.newContext({viewport:{width:1400,height:900}});
     await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/,r=>{if(/supabase-js/.test(r.request().url()))return r.fulfill({path:path.join(ROOT,'tests/workspace-2027/sbstub.js'),contentType:'text/javascript'});return r.abort();});
     await ctx.addInitScript(([db,user])=>{window.__DB=db;window.__AUTH={user};},[db,JASON]);
@@ -40,6 +43,13 @@ const JASON={id:'dd084e24-e851-4243-883d-f6404299585c',email:'jason.test@example
     await page.waitForFunction(()=>getComputedStyle(document.getElementById('mv-error')).display!=='none',null,{timeout:5000});
     assert.match(await page.textContent('#mv-error'),/already booked/);
     assert.equal(await page.evaluate(()=>window.__DB.appointments.find(a=>a.id==='mv1').appt_slot),'12:00','not moved onto a taken slot');n++;
+    // Nurse owner: shows the patient's current owner and can be changed in the same window.
+    const was=await page.evaluate(()=>{const p=window.__DB.patients.find(x=>x.id==='p2');return normaliseFollowupOwner(p.followup_owner||'Common');});
+    assert.equal(await page.inputValue('#mv-owner'),was,'the current nurse owner is shown');n++;
+    const opts=await page.$$eval('#mv-owner option',o=>o.map(x=>x.value));
+    const to=opts.find(v=>v!==was);
+    assert.ok(opts.length>=2&&to,'other owners to choose from');
+    await page.selectOption('#mv-owner',to);
     // A free time saves on the same appointment.
     await page.selectOption('#mv-slot','13:00');
     await page.click('#mv-save');
@@ -47,6 +57,17 @@ const JASON={id:'dd084e24-e851-4243-883d-f6404299585c',email:'jason.test@example
     const a=await page.evaluate(()=>window.__DB.appointments.find(a=>a.id==='mv1'));
     assert.equal(a.status,'booked');assert.equal(a.appt_date,D);
     assert.equal(await page.evaluate(d=>window.__DB.appointments.filter(x=>x.patient_id==='p2'&&x.appt_date===d).length,D),1,'moved, not duplicated');n++;
+    await page.waitForFunction(to=>window.__DB.patients.find(x=>x.id==='p2').followup_owner===to,to,{timeout:10000});n++;
+    // Unchanged owner: the patient record is not written.
+    const p3Before=await page.evaluate(()=>JSON.stringify(window.__DB.patients.find(x=>x.id==='p3')));
+    await page.evaluate(()=>editAppointment('mv2'));await page.waitForSelector('#mv-owner',{timeout:10000});
+    await page.selectOption('#mv-slot','13:30');await page.click('#mv-save');
+    await page.waitForFunction(()=>window.__DB.appointments.find(a=>a.id==='mv2').appt_slot==='13:30',null,{timeout:10000});
+    assert.equal(await page.evaluate(()=>JSON.stringify(window.__DB.patients.find(x=>x.id==='p3'))),p3Before,'owner untouched when not changed');n++;
+    // Fistula: no owner to choose, just the note.
+    await page.evaluate(()=>editAppointment('mv3'));await page.waitForSelector('#mv-date',{timeout:10000});
+    assert.equal(await page.locator('#mv-owner').count(),0);assert.match(await page.textContent('#mb'),/no nurse owner/);n++;
+    await page.evaluate(()=>closeModal());
     // Record outcome… still reaches the full wizard.
     await page.evaluate(()=>editAppointment('mv2'));
     await page.waitForSelector('#mv-date',{timeout:10000});

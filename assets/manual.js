@@ -10,7 +10,7 @@
    │  change, and bump the "Updated" date in MANUAL_META. See CLAUDE.md.  │
    └─────────────────────────────────────────────────────────────────────┘
    =========================================================================== */
-const MANUAL_META={updated:'20 December 2026 — CommCare now sees active patients only (deceased or reversed show just that), and the referral asks what was noticed, with the description required. The bag type, and so the second photo outline, comes from the patient’s bag on file.'};
+const MANUAL_META={updated:'21 December 2026 — The Change appointment date / time window now also sets the patient’s Nurse owner. CommCare sees active patients only, and the referral asks what was noticed, with the bag type taken from the patient’s bag on file.'};
 
 /* ---- small picture helpers (crisp, printable, in-HTML) ------------------- */
 const MAN_TABS=[
@@ -493,7 +493,7 @@ const MANUAL_SECTIONS=[
       `Click a patient card or name in <b>Due this month</b>, or use a <b>History</b> button elsewhere in the app.`,
       `<b>Booked appointments</b> lists upcoming bookings separately, with dates, times and the nurse or clinic column. If there is no upcoming booking, this section shows <b>Awaiting appointment</b>.`,
       `<b>Follow-up history</b> lists earlier appointment records, including Seen, DNTU and cancellations, with recorded appliances and accessories.`,
-      `Use <b>Edit</b> beside a <b>booked</b> appointment to change its <b>date, time or nurse column</b> — it moves the same appointment, and an already-taken time is refused. To record the visit, use Seen / DNTU or <b>Record outcome…</b> in that window. Use <b>Rebook Patient</b> to arrange the next appointment.`
+      `Use <b>Edit</b> beside a <b>booked</b> appointment to change its <b>date, time, nurse column</b> or the patient’s <b>Nurse owner</b> — it moves the same appointment, and an already-taken time is refused. Nurse owner shows the current owner and is saved to the patient only if you change it (fistula and bagging-advice patients have none). To record the visit, use Seen / DNTU or <b>Record outcome…</b> in that window. Use <b>Rebook Patient</b> to arrange the next appointment.`
     ])}
   `}
 ]},
