@@ -37,8 +37,8 @@ window.RosterVersion=(()=>{
   // Sammut's. She is recognised by her sign-in email exactly as the server returns
   // it (auth.getUser), never by the name shown. Preview only — the testing,
   // research, designer and Connect features stay Jason's (isOwner).
-  // Recognised exactly as the app's administrator check does (assets/account.js):
-  // her verified email (jacqueline.sammut / jacquelinesammut …@gov.mt), or the
+  // Recognised by her account id (below; her sign-in email is jacklyn.sammut@gov.mt),
+  // a jacqueline.sammut / jacquelinesammut …@gov.mt email, or the
   // clinic_admin flag set on her account in Supabase (sql/add-clinic-admin-flag.sql)
   // — app_metadata, which only the database owner can change.
   // Her account (Supabase auth.users, checked by Jason on 21 Dec 2026): id and sign-in email.
