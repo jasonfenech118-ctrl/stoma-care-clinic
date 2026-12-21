@@ -716,11 +716,14 @@ function startServer(){
     eq(await page.evaluate(()=>!!document.getElementById('roster-2027-switch')),false,'no switch button');
     eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'no page errors');await ctx.close();
   });
-  await test('Classic Help hides 2027 and testing features from the team, including another administrator',async()=>{
+  await test('Classic Help hides 2027 and testing features from the team; the administrator flag (Jacqueline) gives only the preview switch',async()=>{
     for(const user of [OTHER,{...OTHER,app_metadata:{clinic_admin:true}}]){
       const {page,ctx}=await newPage({user,at:BEFORE_LAUNCH});await page.goto(CURRENT+'?stay=1');
       await page.waitForFunction(()=>document.getElementById('profile-email')?.textContent?.length>0);
-      assert(await page.evaluate(()=>!document.getElementById('roster-2027-switch')),'no switch');
+      // The administrator flag marks Jacqueline's account: she has the preview switch, nobody else on the team.
+      const flagged=!!(user.app_metadata&&user.app_metadata.clinic_admin);
+      if(flagged)await page.waitForSelector('#roster-2027-switch',{state:'attached',timeout:8000});
+      else{await page.waitForTimeout(800);assert(await page.evaluate(()=>!document.getElementById('roster-2027-switch')),'no switch');}
       assert(await page.isHidden('#sr-testing-banner'),'no banner');
       await page.evaluate(()=>{openManualDock();manualSearch('2027');});
       assert(!/Stoma Roster 2027 preview|Research workspace/.test(await page.textContent('#manual-dock-body')),'no private Help entries or results');
@@ -752,6 +755,9 @@ function startServer(){
   });
   await test('current version: Jacqueline (by her verified sign-in email) gets the switch and the 2027 preview, without the testing features; her name alone is not enough',async()=>{
     const JACKIE={id:'00000000-0000-4000-8000-000000000077',email:'Jacqueline.Sammut@gov.mt',user_metadata:{full_name:'Test Jacqueline'}};
+    eq(await (async()=>{const r=await newPage({user:OTHER,at:BEFORE_LAUNCH});await r.page.goto(CURRENT+'?stay=1');
+      const v=await r.page.evaluate(()=>['jacquelinesammut@gov.mt','jacqueline.sammut2@gov.mt','jacqueline.sammut@example.com','nurse@gov.mt'].map(e=>RosterVersion.isPreviewer({id:'x',email:e})));
+      await r.ctx.close();return v;})(),[true,true,false,false],'her email forms at gov.mt only');
     const {page,ctx}=await newPage({user:JACKIE,at:BEFORE_LAUNCH});await page.goto(CURRENT+'?stay=1');
     await page.waitForFunction(()=>!!document.getElementById('roster-2027-switch'),null,{timeout:15000});
     eq(await page.textContent('#roster-2027-switch'),'Switch to Stoma Roster 2027 (private preview)','switch label');

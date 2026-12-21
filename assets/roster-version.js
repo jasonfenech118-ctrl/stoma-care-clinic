@@ -37,8 +37,12 @@ window.RosterVersion=(()=>{
   // Sammut's. She is recognised by her sign-in email exactly as the server returns
   // it (auth.getUser), never by the name shown. Preview only — the testing,
   // research, designer and Connect features stay Jason's (isOwner).
-  const PREVIEW_EMAILS=['jacqueline.sammut@gov.mt'];
-  const isPreviewer=user=>ENABLED&&!!user&&(isOwner(user)||PREVIEW_EMAILS.includes(String(user.email||'').trim().toLowerCase()));
+  // Recognised exactly as the app's administrator check does (assets/account.js):
+  // her verified email (jacqueline.sammut / jacquelinesammut …@gov.mt), or the
+  // clinic_admin flag set on her account in Supabase (sql/add-clinic-admin-flag.sql)
+  // — app_metadata, which only the database owner can change.
+  const isJackieEmail=e=>/^jacqueline\.?sammut[^@]*@gov\.mt$/.test(String(e||'').trim().toLowerCase());
+  const isPreviewer=user=>ENABLED&&!!user&&(isOwner(user)||isJackieEmail(user.email)||!!(user.app_metadata&&user.app_metadata.clinic_admin===true));
   // May use 2027 at all: the preview accounts, or anyone once it has launched.
   const isAllowed=user=>!!user&&(isPreviewer(user)||launched());
   function clean(v){
