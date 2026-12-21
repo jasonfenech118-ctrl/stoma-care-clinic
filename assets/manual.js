@@ -10,7 +10,7 @@
    │  change, and bump the "Updated" date in MANUAL_META. See CLAUDE.md.  │
    └─────────────────────────────────────────────────────────────────────┘
    =========================================================================== */
-const MANUAL_META={updated:'21 December 2026 — Jacqueline now also has Switch to Stoma Roster 2027 (private preview) on her Profile page, recognised by her sign-in email. Testing features stay Jason’s only.'};
+const MANUAL_META={updated:'21 December 2026 — The Change appointment date / time window now also sets the patient’s Nurse owner; it is saved only if you change it.'};
 
 /* ---- small picture helpers (crisp, printable, in-HTML) ------------------- */
 const MAN_TABS=[
