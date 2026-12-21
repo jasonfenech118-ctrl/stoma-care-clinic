@@ -83,4 +83,71 @@
   html.ws-embed.ws-view-ottil #page-roster.active{display:flex!important;flex-direction:column;gap:6px;}
   html.ws-embed.ws-view-ottil #page-roster > [hidden]{display:none!important;}
   html.ws-embed:not(.ws-view-ottil) #page-roster :is(#roster-ot-bar,#roster-ot-note,#roster-til-bar,#roster-til-note,#roster-ot-list,#roster-til-list){display:none!important;}
+
+  /* ---- 2027 line icons in place of emoji (assets/ws-embed.js) ---- */
+  html.ws-embed .wse-ic{width:1.05em;height:1.05em;flex:0 0 auto;vertical-align:-.16em;margin-right:.42em;stroke-width:2;}
+  html.ws-embed :is(button,[class*=btn]) .wse-ic{margin-right:.38em;}
+  html.ws-embed .wse-ic:has(+ .wse-sr){margin-right:0;}   /* icon-only control */
+  html.ws-embed .wse-sr{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;}
+  html.ws-embed .empty-state-ic{color:#7864C5;}
+  html.ws-embed .empty-state-ic .wse-ic{width:34px;height:34px;stroke-width:1.6;margin:0;}
+
+  /* ---- Patient record: it sets its own colour tokens, so give it the 2027 ones ---- */
+  html.ws-embed .psm-page{--navy:#14243D;--teal:#7864C5;--border:#E1E6EF;--muted:#5F6C82;}
+  html.ws-embed #page-patient-record .pd-home-actions .psm-btn{background:#fff;border:1px solid #E1E6EF;color:#17263D;font-weight:600;min-height:44px;
+    box-shadow:0 1px 2px rgba(20,36,61,.04);}
+  html.ws-embed #page-patient-record .pd-home-actions .psm-btn .wse-ic{color:#7864C5;}
+  html.ws-embed #page-patient-record .pd-home-actions .psm-btn:hover{background:#F7F5FC;border-color:#7864C5;color:#3b2d80;}
+  html.ws-embed #page-patient-record .pd-home-actions .psm-btn-primary{background:#7864C5;border-color:#7864C5;color:#fff;}
+  html.ws-embed #page-patient-record .pd-home-actions .psm-btn-primary:hover{background:#6a56b8;border-color:#6a56b8;color:#fff;}
+  html.ws-embed #page-patient-record .pd-home-actions .psm-btn:focus-visible{outline:3px solid #7864C5;outline-offset:3px;}
+  html.ws-embed .psm-btn{border-radius:10px;}
+  html.ws-embed .psm-btn-primary{background:#7864C5;border-color:#7864C5;color:#fff;}
+  html.ws-embed .psm-btn-primary:hover{background:#6a56b8;border-color:#6a56b8;}
+
+  /* Fold-out sections (record and elsewhere): white cards with a chevron, as in 2027. */
+  html.ws-embed .pd-section{border:1px solid #E1E6EF;border-radius:16px;box-shadow:0 4px 18px rgba(20,36,61,.06);overflow:hidden;}
+  html.ws-embed :is(.pd-section,.pd-history-group)>summary{background:#fff;color:#17263D;font-weight:700;padding:15px 18px;
+    list-style:none;display:flex;align-items:center;gap:12px;min-height:52px;box-sizing:border-box;}
+  html.ws-embed :is(.pd-section,.pd-history-group)>summary::-webkit-details-marker{display:none;}
+  html.ws-embed :is(.pd-section,.pd-history-group)>summary::before{content:'';width:8px;height:8px;flex:0 0 auto;
+    border-right:2px solid #5F6C82;border-bottom:2px solid #5F6C82;transform:rotate(-45deg);}
+  html.ws-embed :is(.pd-section,.pd-history-group)[open]>summary::before{transform:rotate(45deg);}
+  html.ws-embed :is(.pd-section,.pd-history-group)>summary:hover{background:#F7F5FC;}
+  html.ws-embed .pd-section[open]>summary{border-bottom:1px solid #E1E6EF;}
+
+  /* Quiet secondary buttons (Cancel, Clear, Save profile …) */
+  html.ws-embed :is(#app,.mb) :is(.btn-cancel,.btn-secondary){background:#fff;color:#17263D;border:1px solid #E1E6EF;font-weight:600;}
+  html.ws-embed :is(#app,.mb) :is(.btn-cancel,.btn-secondary):hover{background:#F0F3F8;border-color:#c9d1df;}
+
+  /* Notes and info boxes: calmer tints, same meaning */
+  html.ws-embed #app :is(.report-note,.info-note,.hint-note){border-radius:12px;}
+
+  /* ---- Handover-style grids (Handover, Siting, Postop, Performed, Archive …) ----
+     The ward-sheet meanings stay: yellow tick columns, one shade per ward and the
+     green (Postop: orange) date band. Only the black lines and header soften. */
+  html.ws-embed .hv-xl th,html.ws-embed .hv-xl td{border-color:#c9d1df;}
+  html.ws-embed .hv-xl tbody tr{border-color:#c9d1df;}
+  html.ws-embed .hv-xl thead tr:not(.hv-bannerrow) th:not(.icon){background:#14243D;color:#fff;}
+  html.ws-embed .hv-xl .hv-bannerrow th{background:#E3F0D8;color:#17263D;}
+  html.ws-embed #postop-table .hv-bannerrow th{background:#FCE6C4;}
+  html.ws-embed .hv-date{color:#17263D;}
+  @media (min-width:641px){
+    html.ws-embed .hv-xl tbody tr.wg-odd td{background:#E9EDF3;}
+  }
+  /* "Discharge patient" takes the 2027 purple here, so the violet "Discharge letters"
+     shows as a violet outline — still green with a tick once the letter is done. */
+  html.ws-embed .hv-actions-cell .hv-discharge-letters:not(.is-done){background:#fff;color:#6d28d9;box-shadow:inset 0 0 0 1.5px #a78bfa;}
+  html.ws-embed .hv-actions-cell .hv-discharge-letters:not(.is-done):hover{background:#f5f3ff;}
+
+  /* ---- My Profile and App Access Audit ---- */
+  html.ws-embed .account-card{border-color:#E1E6EF;border-radius:16px;box-shadow:0 4px 18px rgba(20,36,61,.06);}
+  html.ws-embed .account-card h2{color:#17263D;}
+  html.ws-embed .account-card input{border-color:#c9d1df;border-radius:10px;}
+  html.ws-embed .account-card button:not([class*=btn]){background:#fff;color:#17263D;border:1px solid #E1E6EF;border-radius:10px;
+    font-weight:600;min-height:44px;}
+  html.ws-embed .account-card button:not([class*=btn]):hover:not(:disabled){background:#F7F5FC;border-color:#7864C5;color:#3b2d80;}
+  html.ws-embed .account-card button[type=submit]:not([class*=btn]){background:#7864C5;border-color:#7864C5;color:#fff;}
+  html.ws-embed .account-card button[type=submit]:not([class*=btn]):hover:not(:disabled){background:#6a56b8;border-color:#6a56b8;color:#fff;}
+  html.ws-embed .account-card th{color:#5F6C82;font-size:12.5px;overflow-wrap:normal;}
 }

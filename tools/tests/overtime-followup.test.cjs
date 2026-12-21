@@ -87,7 +87,7 @@ test('changing the Due Month dropdown re-renders the to-book list to that month'
     followupMonthName:m=>['','Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][Number(m)]||'',
     bcStomaLabel:()=>'',fmtLabel:v=>String(v),firstNameOf:v=>String(v).split(' ')[0],
     pickerNurseTag:()=>'',appointmentMatchesNurseColumn:()=>false,SLOTS:['09:00','09:30'],
-    OTF_OWNER_COLORS:{Common:'#475569',Jacqueline:'#7c3aed',Jason:'#2563eb',Lorraine:'#db2777',Tracey:'#0d7377'}
+    OTF_OWNER_COLORS:{Common:'#475569',Jacqueline:'#7c3aed',Jason:'#2563eb',Lorraine:'#db2777',Tracey:'#0f766e'}
   });
   ['bcDuePatientsFor','otfVisiblePatients','otfOwnerColor','otfNurseColor','otfRefilter','renderOtFollowup','otfListHTML','otfGridHTML','otfFilterChanged']
     .forEach(n=>vm.runInContext(fn(n),c));

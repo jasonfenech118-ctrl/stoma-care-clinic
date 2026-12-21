@@ -578,6 +578,80 @@ function startServer(){
     }
     await page.click('.v2-seg button:has-text("Service activity")');await page.waitForSelector('text=Today and this week');await ctx.close();
   });
+  await test('pages from the current version inside 2027 take the 2027 colours and icons; codes, print rules and the current version stay the same',async()=>{
+    let {page,ctx,errors}=await newPage();
+    const embedFrame=async(tab,ready)=>{
+      await page.goto('about:blank');await page.goto(PAGE+'#page='+encodeURIComponent(tab));
+      const fr=await (await page.waitForSelector('iframe.v2-embed-frame',{timeout:8000})).contentFrame();
+      await until(()=>fr.evaluate(ready).catch(()=>false),20000,tab+' shown');
+      return fr;
+    };
+    // The patient record: brand teal is the 2027 purple; emoji in front of buttons are 2027 line icons.
+    let fr=await embedFrame('record:p5',()=>!!document.querySelector('#page-patient-record .pd-home-actions .psm-btn-primary')&&!!window.WSIcons&&
+      [...document.querySelectorAll('button')].some(b=>/Blood investigations list/.test(b.textContent)&&b.querySelector('svg.wse-ic')));
+    // (The record redraws while it loads, so each read retries until its buttons are there.)
+    const rec=await until(()=>fr.evaluate(()=>{
+      const blood=[...document.querySelectorAll('button')].find(b=>/Blood investigations list/.test(b.textContent));
+      if(!blood||!blood.querySelector('svg.wse-ic')||!document.querySelector('#page-patient-record .pd-home-actions .psm-btn-primary'))return null;
+      return {embed:document.documentElement.classList.contains('ws-embed'),
+        teal:getComputedStyle(document.documentElement).getPropertyValue('--teal').trim().toLowerCase(),
+        primary:getComputedStyle(document.querySelector('#page-patient-record .pd-home-actions .psm-btn-primary')).backgroundColor,
+        bloodIcon:blood.querySelector('svg.wse-ic').dataset.icon,bloodText:blood.textContent.trim()};
+    }),15000,'record read');
+    eq(rec,{embed:true,teal:'#7864c5',primary:'rgb(120, 100, 197)',bloodIcon:'flask',bloodText:'Blood investigations list'},'record in the 2027 look');
+    // How it behaves, on synthetic markup added to the same page.
+    const r=await fr.evaluate(async()=>{
+      const tick=()=>new Promise(res=>setTimeout(res,30));
+      const box=document.createElement('div');
+      box.innerHTML='<button id="wt-a" type="button">🖨️ Print list</button><button id="wt-b" type="button" title="Delete">🗑</button>'+
+        '<span id="wt-c" style="background:#0d7377">x</span><span id="wt-g" style="background:#0f766e">x</span><p id="wt-d">🖨 in a sentence</p>';
+      document.body.append(box);
+      const st=document.createElement('style');st.textContent='#wt-e{color:#0d7377}@media print{#wt-f{color:#0d7377}}';document.head.append(st);
+      await tick();
+      const a=document.getElementById('wt-a'),b=document.getElementById('wt-b'),bg=id=>getComputedStyle(document.getElementById(id)).backgroundColor;
+      const out={a:[a.querySelector('svg.wse-ic')?.dataset.icon,a.textContent.trim()],b:[b.querySelector('svg.wse-ic')?.dataset.icon,b.textContent.trim()],
+        added:bg('wt-c'),code:bg('wt-g'),sentence:document.getElementById('wt-d').textContent,
+        screen:st.sheet.cssRules[0].cssText.includes('120, 100, 197'),print:st.sheet.cssRules[1].cssText.includes('13, 115, 119')};
+      // The page rewrites a label: the old icon goes and one new icon is drawn; no emoji, no icon.
+      const t=a.lastChild;t.data='💾 Save list';await tick();
+      out.rewritten=[[...a.querySelectorAll('svg.wse-ic')].map(x=>x.dataset.icon),a.textContent.trim()];
+      t.data='Saved';await tick();
+      out.plain=[a.querySelectorAll('svg.wse-ic').length,a.textContent.trim()];
+      box.remove();st.remove();return out;
+    });
+    eq(r.a,['print','Print list'],'emoji in a button becomes a 2027 icon');
+    eq(r.b,['trash','🗑'],'an icon-only button keeps its name for screen readers');
+    eq([r.added,r.code],['rgb(120, 100, 197)','rgb(15, 118, 110)'],'markup added later is recoloured; a code colour is not');
+    eq(r.sentence,'🖨 in a sentence','emoji in ordinary text are left alone');
+    eq([r.screen,r.print],[true,true],'screen rules recoloured, print-only rules untouched (paper copies look the same)');
+    eq(r.rewritten,[['save'],'Save list'],'a rewritten label gets one fresh icon');
+    eq(r.plain,[0,'Saved'],'and none when the new label has no emoji');
+    // Handover: ward-sheet codes kept; the two purple actions stay apart.
+    fr=await embedFrame('handover',()=>!!document.querySelector('.hv-xl thead th.icon')&&!!document.querySelector('.hv-discharge-letters.is-done')&&!!document.querySelector('.hv-discharge-letters:not(.is-done)'));
+    const ho=await fr.evaluate(()=>{const c=s=>getComputedStyle(document.querySelector(s));
+      return {tick:c('.hv-xl thead th.icon').backgroundColor,head:c('.hv-xl thead tr:not(.hv-bannerrow) th:not(.icon)').backgroundColor,
+        done:c('.hv-discharge-letters.is-done').backgroundColor,letters:c('.hv-discharge-letters:not(.is-done)').backgroundColor,
+        discharge:c('.hv-actions-cell .hv-discharge-patient').backgroundColor};});
+    eq(ho,{tick:'rgb(255, 213, 74)',head:'rgb(20, 36, 61)',done:'rgb(21, 128, 61)',letters:'rgb(255, 255, 255)',discharge:'rgb(120, 100, 197)'},
+      'yellow tick columns and the green done letter kept; Discharge letters (outline) apart from Discharge patient (purple)');
+    // Overtime Follow-ups: each nurse keeps her own caseload colour.
+    fr=await embedFrame('ot-followup',()=>document.querySelectorAll('.otf-owner').length>=5);
+    const own=await fr.evaluate(()=>Object.fromEntries([...document.querySelectorAll('.otf-owner')].map(b=>[b.textContent.trim(),getComputedStyle(b).borderTopColor])));
+    eq([own.Tracey,own.Jacqueline],['rgb(15, 118, 110)','rgb(124, 58, 237)'],'Tracey teal, Jacqueline purple');
+    eq(new Set(['Jacqueline','Jason','Lorraine','Tracey'].map(n=>own[n])).size,4,'four different nurse colours');
+    eq(errors,[],'no page errors');
+    await ctx.close();
+    // The current version itself is unchanged: no recolouring, no icon swap.
+    ({page,ctx,errors}=await newPage());await page.goto(BASE+'/index.html?stay=1#patient=p5');
+    await page.waitForSelector('#page-patient-record .pd-home-actions .psm-btn-primary',{timeout:20000});
+    const cl=await until(()=>page.evaluate(()=>{
+      const blood=[...document.querySelectorAll('button')].find(b=>/Blood investigations list/.test(b.textContent));
+      if(!blood)return null;
+      return {embed:document.documentElement.classList.contains('ws-embed'),icons:document.querySelectorAll('svg.wse-ic').length,
+        teal:getComputedStyle(document.documentElement).getPropertyValue('--teal').trim(),blood:blood.textContent.trim()};}),15000,'record drawn');
+    eq(cl,{embed:false,icons:0,teal:'#0d7377',blood:'🧪 Blood investigations list'},'the current version keeps its own look');
+    await ctx.close();
+  });
   await test('clinical care: Handover, Surgical Rotation and Open complications are separate pages',async()=>{
     const {page,ctx,db}=await newPage();await openWs(page);
     await page.click('#v2-nav [data-area="handover"]');await page.click('#v2-nav [data-area-page="handover"]');

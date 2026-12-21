@@ -50,7 +50,7 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <script src="assets/account.js?v=2026.12.21-1089"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.11.21-834"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.21-1091"></script>
+<script src="assets/manual.js?v=2026.12.21-1092"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.10.10-504"/>
 <script src="assets/audit-restore.js?v=2026.10.10-504"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -1614,7 +1614,7 @@ table.np tr.np-abroad-row td.np-id{border-left:3px solid #c084fc;}
 .pf-sconfirm[data-status="reversed"]{border-color:#6d28d9;background:#f5f0ff;}
 .pf-sconfirm[data-status="deceased"]{border-color:#1a1a1a;background:#f1f1f3;}
 .pf-sconfirm[data-status="discharged_gozo"]{border-color:#1d4ed8;background:#eef3ff;}
-.pf-sconfirm[data-status="relocated_overseas"]{border-color:#0f766e;background:#e9f7f5;}
+.pf-sconfirm[data-status="relocated_overseas"]{border-color:#0f766e;background:#ecfdf5;}
 .pf-sconfirm[data-status="reversed"] .pf-sc-yes,.pf-sconfirm[data-status="reversed"] .pf-sc-ok{background:#6d28d9;border-color:#6d28d9;color:#fff;}
 .pf-sconfirm[data-status="deceased"] .pf-sc-yes,.pf-sconfirm[data-status="deceased"] .pf-sc-ok{background:#1a1a1a;border-color:#1a1a1a;color:#fff;}
 .pf-sconfirm[data-status="discharged_gozo"] .pf-sc-yes,.pf-sconfirm[data-status="discharged_gozo"] .pf-sc-ok{background:#1d4ed8;border-color:#1d4ed8;color:#fff;}
@@ -2833,7 +2833,8 @@ tr.siting-dup-row td{background:#fffbeb;}
 <link rel="stylesheet" href="assets/visit-review-editor.css?v=2026.11.01-699"/>
 <script defer src="assets/discharge-archive.js?v=2026.11.30-944"></script>
 <link rel="stylesheet" href="assets/christmas.css?v=2026.11.18-817"/><script src="assets/christmas.js?v=2026.12.10-1007"></script>
-<link rel="stylesheet" href="assets/ws-embed.css?v=2026.12.11-1010" media="screen">
+<link rel="stylesheet" href="assets/ws-embed.css?v=2026.12.21-1092" media="screen">
+<script src="assets/ws-embed.js?v=2026.12.21-1092" defer></script>
 </head>
 <body>
 
@@ -4286,7 +4287,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.21-1091';
+const APP_BUILD='2026.12.21-1092';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -10477,8 +10478,10 @@ let otfState={date:null,owner:'All Patients',patients:[],nurses:[],bookings:[],s
   calYear:null,calMonth:null,overtimeDays:new Set(),focusNurseId:null,promptNurse:false,
   dueMonth:'',dueYear:null,rawPatients:[],earliestFuture:{}};
 // A colour per core nurse, so each caseload reads at a glance. Jacqueline is
-// purple, as asked; Common and All Patients stay neutral.
-const OTF_OWNER_COLORS={'Common':'#475569','Jacqueline':'#7c3aed','Jason':'#2563eb','Lorraine':'#db2777','Tracey':'#0d7377'};
+// purple, as asked; Common and All Patients stay neutral. Tracey's teal is
+// #0f766e, not the brand #0d7377: Stoma Roster 2027 shows these pages in its
+// own purple (assets/ws-embed.js) and must not turn Tracey into Jacqueline.
+const OTF_OWNER_COLORS={'Common':'#475569','Jacqueline':'#7c3aed','Jason':'#2563eb','Lorraine':'#db2777','Tracey':'#0f766e'};
 function otfOwnerColor(owner){return owner==='All Patients'?'#0d1b2a':(OTF_OWNER_COLORS[owner]||'#0d7377');}
 // A grid column is tinted only when its nurse is a named core nurse; a bank /
 // unknown nurse keeps the default dark header.

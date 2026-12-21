@@ -1,0 +1,173 @@
+/* 2027 look for current-version pages shown inside Stoma Roster 2027
+   (index.html?embed=1 in a frame). Does nothing unless html.ws-embed is set,
+   so the current version itself is unchanged.
+
+   Presentation only — it never changes data, saving or behaviour:
+   1. Palette: the current version's brand teal and navy become the 2027
+      purple and navy, in its stylesheets and in markup it builds later.
+      Status colours and codes (red, amber, green, blue, the outcome colours,
+      Overseas #0f766e, TIL-In cyan, Schedule 5 "Collected", each nurse's
+      caseload colour, the Handover and roster codes) are not in the map and
+      stay as they are,
+      and print-only rules are left alone, so paper copies look the same
+      from either version.
+   2. Icons: an emoji at the start of a button, heading, tab, chip or note is
+      shown as a 2027 line icon. An icon-only control keeps its emoji as hidden
+      text, so what a screen reader announces does not change. */
+(function(){
+  'use strict';
+  const root=document.documentElement;
+  if(!root.classList.contains('ws-embed'))return;
+
+  /* ---------- 1. palette ---------- */
+  const HEX={
+    // brand teal (both classic stylesheets) and its hover / darker inks → 2027 purple
+    '0d7377':'7864c5','087f7b':'7864c5','176b73':'7864c5','08747b':'7864c5','0d747a':'7864c5','168179':'7864c5','14a085':'8f7fd3',
+    '0a5c5f':'6a56b8','145a62':'6a56b8','0f5f63':'6a56b8','0b4e57':'6a56b8','0d5c66':'5b48b0',
+    '0d5f63':'4c3a9e','185963':'4c3a9e','075962':'4c3a9e','075f62':'4c3a9e','0b5f63':'4c3a9e',
+    '0d4f5a':'3b2d80','0d4f52':'3b2d80','0f4c4e':'3b2d80','114f52':'3b2d80','0f4f52':'3b2d80','13515d':'3b2d80','155e63':'3b2d80',
+    '155e62':'3b2d80','0b585b':'3b2d80','08575a':'3b2d80','0b5454':'3b2d80','163d3b':'3b2d80','24655f':'3b2d80','0b4f52':'3b2d80',
+    // teal tints → lilac tints
+    'e8f5f4':'eeeaf8','e6f4f1':'eeeaf8','e9f7f5':'eeeaf8','e3f2f1':'eeeaf8','e7f6f4':'eeeaf8','d8f3ef':'eeeaf8',
+    'd8eeeb':'eeeaf8','e7f4f2':'eeeaf8','e3f1f0':'eeeaf8','ddf1f0':'eeeaf8','e4f2f2':'eeeaf8','e0f3f1':'eeeaf8','dbe9e8':'eeeaf8',
+    'f0faf9':'f6f4fc','f2faf9':'f6f4fc','f4fbfa':'f6f4fc','f0f9f8':'f6f4fc','eef9f8':'f6f4fc','f0fdfa':'f6f4fc',
+    'edf8f7':'f6f4fc','eef7f6':'f6f4fc','f2fbfa':'f6f4fc','edf7f5':'f6f4fc','f0fbfa':'f6f4fc','f0f9f9':'f6f4fc','f1f8f8':'f6f4fc',
+    'f3faf9':'f6f4fc','f4faf9':'f6f4fc','f3fafa':'f6f4fc','f6fbfb':'f6f4fc','f2fafa':'f6f4fc','f8fcfc':'f6f4fc','eefafa':'f6f4fc',
+    'f0f8f8':'f6f4fc','f8fffe':'f6f4fc','fbffff':'f6f4fc',
+    // teal borders → lilac borders
+    'b5e0dd':'d6cdef','8fd4ce':'d6cdef','bfe6e2':'d6cdef','b7dedb':'d6cdef','cfe1de':'d6cdef','8fd3d0':'d6cdef','c8e6e4':'d6cdef','99f6e4':'d6cdef',
+    'b7ddd9':'d6cdef','b5d7d4':'d6cdef','b7e4df':'d6cdef','a9cbd4':'d6cdef','d6e9e8':'d6cdef','b8ddda':'d6cdef','b9d7d7':'d6cdef',
+    '9fd3cf':'d6cdef','99d5d0':'d6cdef','a7d8d3':'d6cdef','99d8d5':'d6cdef','c9dfe0':'d6cdef','cfe0df':'d6cdef','bfe0dd':'d6cdef',
+    'd1e7e5':'d6cdef','cfe3e4':'d6cdef','a7d9d5':'d6cdef','abd8d7':'d6cdef','b3dedd':'d6cdef','c5dcdf':'d6cdef','5eead4':'b6a9e6',
+    '77b8b3':'b6a9e6','8eb8c4':'b6a9e6','80bdb6':'b6a9e6','6aabaa':'b6a9e6',
+    // table heads, section bars, text and navy → 2027 surface, ink and navy
+    'deebef':'f0f3f8','eef4f4':'f0f3f8','173f45':'17263d','1a2e2d':'17263d','19334a':'17263d','123b48':'17263d',
+    '1a2e4a':'14243d','173556':'14243d'
+  };
+  const RGB={};
+  Object.keys(HEX).forEach(k=>{RGB[[0,2,4].map(i=>parseInt(k.slice(i,i+2),16)).join(',')]=HEX[k];});
+  const toRgb=h=>[0,2,4].map(i=>parseInt(h.slice(i,i+2),16)).join(', ');
+  const HEX_RE=/#([0-9a-f]{6})\b/gi,RGB_RE=/rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*(,\s*[\d.]+\s*)?\)/g;
+  function remap(v){
+    if(v.indexOf('#')<0&&v.indexOf('rgb')<0)return v;
+    return v.replace(HEX_RE,(m,h)=>{const n=HEX[h.toLowerCase()];return n?'#'+n:m;})
+      .replace(RGB_RE,(m,r,g,b,a)=>{const n=RGB[r+','+g+','+b];return n?(a?'rgba('+toRgb(n)+a+')':'rgb('+toRgb(n)+')'):m;});
+  }
+  function remapStyle(st){
+    for(let i=0;i<st.length;i++){
+      const p=st[i],v=st.getPropertyValue(p);
+      if(!v)continue;
+      const n=remap(v);
+      if(n!==v)st.setProperty(p,n,st.getPropertyPriority(p));
+    }
+  }
+  const printOnly=m=>!!m&&/\bprint\b/i.test(m.mediaText)&&!/\b(screen|all)\b/i.test(m.mediaText);
+  function remapRules(rules){
+    for(const r of rules){
+      if(printOnly(r.media))continue;
+      if(r.style)remapStyle(r.style);
+      if(r.cssRules)remapRules(r.cssRules);
+    }
+  }
+  const doneSheets=new WeakSet();
+  function remapSheet(sheet){
+    if(!sheet||doneSheets.has(sheet))return;
+    let rules;try{rules=sheet.cssRules;}catch(e){return;}   // other sites' sheets (fonts) cannot be read
+    if(!rules)return;
+    doneSheets.add(sheet);if(!printOnly(sheet.media))remapRules(rules);
+  }
+  const allSheets=()=>{for(const s of document.styleSheets)remapSheet(s);};
+
+  /* ---------- 2. icons ---------- */
+  const ICON={
+    '🖨':'print','📋':'care','📍':'pin','⚠':'alert','🗑':'trash','📝':'edit','✏':'edit','✎':'edit','💬':'chat',
+    '✕':'close','✖':'close','📧':'mail','✉':'mail','📨':'mail','📊':'analytics','📈':'analytics','📄':'file','🧾':'file',
+    '➕':'plus','📅':'appointments','🗓':'appointments','📆':'appointments','👥':'patients','👤':'user','☎':'phone','📱':'phone',
+    '🗂':'folder','📁':'folder','📂':'folder','🗄':'folder','🔔':'bell','🔄':'refresh','↻':'refresh','🔁':'refresh',
+    '📚':'book','💊':'pill','🕘':'clock','🕒':'clock','⏰':'clock','⏱':'clock','🔎':'search','🔍':'search','↗':'external',
+    '📤':'upload','⬆':'upload','📥':'download','💾':'save','📸':'camera','📷':'camera','📦':'inventory','🔒':'lock','🔐':'lock',
+    '🏷':'tag','🪪':'idCard','✅':'check','✔':'check','✓':'check','🩺':'stethoscope','🏥':'hospital','🩹':'bandage',
+    '🌍':'globe','🗺':'map','🚫':'ban','⛔':'ban','❓':'help','👜':'stomaPouch','🔗':'link','🖼':'image','🏘':'home','↩':'undo','↺':'undo',
+    '⬇':'download','ℹ':'info','🧪':'flask','🎉':'check'
+  };
+  const esc=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+  const LEAD=new RegExp('^(\\s*)('+Object.keys(ICON).sort((a,b)=>b.length-a.length).map(esc).join('|')+')\\uFE0F?[ \\u00A0]?','u');
+  const QUICK=/^\s*[\u2190-\u2BFF\uD83C-\uD83E]/;
+  // Where an emoji works as an icon: controls, headings, tabs, chips, labels and notes.
+  const CHROME='button,a,summary,h1,h2,h3,h4,h5,h6,th,label,legend,[role=button],[role=tab],[class*=btn],[class*=title],[class*=head],'+
+    '[class*=chip],[class*=pill],[class*=badge],[class*=tag],[class*=note],[class*=banner],[class*=empty],[class*=icon],[class*=legend],[class*=label],[class*=hint]';
+  const SKIP='input,textarea,select,option,script,style,svg,[contenteditable=""],[contenteditable=true],.wse-sr,.wse-keep';
+  function iconFor(name){
+    const s=window.WSIcons.svg(name,'wse-ic');
+    // Drawn without the 2027 stylesheet too (e.g. in a print window).
+    s.setAttribute('width','1em');s.setAttribute('height','1em');s.setAttribute('fill','none');s.setAttribute('stroke','currentColor');
+    s.setAttribute('stroke-width','2');s.setAttribute('stroke-linecap','round');s.setAttribute('stroke-linejoin','round');
+    return s;
+  }
+  // Icons this script drew, by the text they stand for: if the page later
+  // rewrites that text, the old icon goes before a new one is drawn.
+  const drawn=new WeakMap();
+  function iconText(t){
+    const old=drawn.get(t);
+    if(old){
+      if(old.data===t.data)return;            // still the text this script left
+      old.nodes.forEach(n=>n.remove());drawn.delete(t);
+    }
+    const d=t.data;
+    if(!d||!QUICK.test(d))return;
+    const p=t.parentElement;
+    if(!p||p.closest(SKIP)||!p.closest(CHROME))return;
+    const m=LEAD.exec(d);if(!m)return;
+    const name=ICON[m[2]];if(!name||!window.WSIcons.has(name))return;
+    const rest=d.slice(m[0].length);
+    const icon=iconFor(name);
+    if(!rest.trim()&&!(p.textContent||'').replace(m[0],'').trim()){
+      // Icon only: the emoji stays as hidden text, so the control keeps its name.
+      const sr=document.createElement('span');sr.className='wse-sr';sr.textContent=m[2];
+      p.insertBefore(icon,t);p.insertBefore(sr,t);t.data=rest;drawn.set(t,{nodes:[icon,sr],data:t.data});
+    }else{
+      p.insertBefore(icon,t);t.data=m[1]+rest;drawn.set(t,{nodes:[icon],data:t.data});
+    }
+  }
+  function iconTree(node){
+    if(!window.WSIcons)return;
+    if(node.nodeType===3){iconText(node);return;}
+    if(node.nodeType!==1)return;
+    const w=document.createTreeWalker(node,NodeFilter.SHOW_TEXT,{acceptNode:n=>QUICK.test(n.data)?NodeFilter.FILTER_ACCEPT:NodeFilter.FILTER_SKIP});
+    const list=[];for(let n=w.nextNode();n;n=w.nextNode())list.push(n);
+    list.forEach(iconText);
+  }
+
+  /* ---------- markup built later ---------- */
+  function styleTree(node){
+    if(node.nodeType!==1)return;
+    if(node.hasAttribute('style'))remapStyle(node.style);
+    node.querySelectorAll('[style]').forEach(el=>remapStyle(el.style));
+    if(node.tagName==='STYLE')remapSheet(node.sheet);
+    else if(node.tagName==='LINK'&&node.rel==='stylesheet'){if(node.sheet)remapSheet(node.sheet);else node.addEventListener('load',()=>remapSheet(node.sheet),{once:true});}
+    else node.querySelectorAll('style').forEach(s=>remapSheet(s.sheet));
+  }
+  let mo=null;
+  function handle(recs){
+    for(const r of recs){
+      if(r.type==='childList')r.addedNodes.forEach(n=>{styleTree(n);iconTree(n);});
+      else if(r.type==='attributes'){if(r.target.style)remapStyle(r.target.style);}
+      else if(r.type==='characterData')iconText(r.target);
+    }
+    mo.takeRecords();   // only this function's own changes are pending here
+  }
+  function start(){
+    allSheets();
+    styleTree(document.body);
+    iconTree(document.body);
+    mo=new MutationObserver(handle);
+    mo.observe(document.documentElement,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['style']});
+  }
+  // The 2027 icon set, loaded only in this view.
+  const icons=document.createElement('script');
+  icons.src='assets/workspace-2027/icons.js?v=2027.6.6';
+  icons.onload=()=>{if(document.body)iconTree(document.body);};
+  document.head.appendChild(icons);
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});else start();
+  window.addEventListener('load',allSheets,{once:true});
+})();
