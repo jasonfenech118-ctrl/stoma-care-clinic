@@ -756,8 +756,8 @@ function startServer(){
   await test('current version: Jacqueline (by her verified sign-in email) gets the switch and the 2027 preview, without the testing features; her name alone is not enough',async()=>{
     const JACKIE={id:'00000000-0000-4000-8000-000000000077',email:'Jacqueline.Sammut@gov.mt',user_metadata:{full_name:'Test Jacqueline'}};
     eq(await (async()=>{const r=await newPage({user:OTHER,at:BEFORE_LAUNCH});await r.page.goto(CURRENT+'?stay=1');
-      const v=await r.page.evaluate(()=>['jacquelinesammut@gov.mt','jacqueline.sammut2@gov.mt','jacqueline.sammut@example.com','nurse@gov.mt'].map(e=>RosterVersion.isPreviewer({id:'x',email:e})));
-      await r.ctx.close();return v;})(),[true,true,false,false],'her email forms at gov.mt only');
+      const v=await r.page.evaluate(()=>['jacklyn.sammut@gov.mt','jacquelinesammut@gov.mt','jacqueline.sammut2@gov.mt','jacqueline.sammut@example.com','nurse@gov.mt'].map(e=>RosterVersion.isPreviewer({id:'x',email:e})).concat(RosterVersion.isPreviewer({id:'4f68b25f-a34d-4b29-9fbf-558a017ba36f',email:'changed@gov.mt'})));
+      await r.ctx.close();return v;})(),[true,true,true,false,false,true],'her account id, and her email forms at gov.mt only');
     const {page,ctx}=await newPage({user:JACKIE,at:BEFORE_LAUNCH});await page.goto(CURRENT+'?stay=1');
     await page.waitForFunction(()=>!!document.getElementById('roster-2027-switch'),null,{timeout:15000});
     eq(await page.textContent('#roster-2027-switch'),'Switch to Stoma Roster 2027 (private preview)','switch label');

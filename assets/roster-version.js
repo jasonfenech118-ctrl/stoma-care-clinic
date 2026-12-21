@@ -41,8 +41,10 @@ window.RosterVersion=(()=>{
   // her verified email (jacqueline.sammut / jacquelinesammut …@gov.mt), or the
   // clinic_admin flag set on her account in Supabase (sql/add-clinic-admin-flag.sql)
   // — app_metadata, which only the database owner can change.
-  const isJackieEmail=e=>/^jacqueline\.?sammut[^@]*@gov\.mt$/.test(String(e||'').trim().toLowerCase());
-  const isPreviewer=user=>ENABLED&&!!user&&(isOwner(user)||isJackieEmail(user.email)||!!(user.app_metadata&&user.app_metadata.clinic_admin===true));
+  // Her account (Supabase auth.users, checked by Jason on 21 Dec 2026): id and sign-in email.
+  const JACKIE_ID='4f68b25f-a34d-4b29-9fbf-558a017ba36f';
+  const isJackieEmail=e=>{e=String(e||'').trim().toLowerCase();return e==='jacklyn.sammut@gov.mt'||/^jacqueline\.?sammut[^@]*@gov\.mt$/.test(e);};
+  const isPreviewer=user=>ENABLED&&!!user&&(isOwner(user)||user.id===JACKIE_ID||isJackieEmail(user.email)||!!(user.app_metadata&&user.app_metadata.clinic_admin===true));
   // May use 2027 at all: the preview accounts, or anyone once it has launched.
   const isAllowed=user=>!!user&&(isPreviewer(user)||launched());
   function clean(v){
