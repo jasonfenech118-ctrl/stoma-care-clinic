@@ -15,8 +15,8 @@ window.ClinicAccount=(()=>{
   const isAdminFlag=()=>user?.app_metadata?.clinic_admin===true;
   const isAdmin=()=>isJason()||isAdminEmail()||isAdminFlag();
 
-  /* Stoma Roster 2027 — private preview, Jason's account only.
-     The button appears on Jason's profile page only, and the switch is checked
+  /* Stoma Roster 2027 — private preview: Jason's account, and Jacqueline's (by her
+     verified sign-in email). The button appears on their profile pages only, and the switch is checked
      again with the server (the account id, never the name) at the moment it is
      pressed. The preferred version is remembered for the account; with 2027
      preferred, signing in opens the preview (add ?stay=1 to stay here). The
@@ -45,9 +45,9 @@ window.ClinicAccount=(()=>{
       bar.append(txt,go);document.body.appendChild(bar);
     },Math.max(0,wait)+1000);
   }
-  // Before the launch: Jason only. From 1 January 2027 00:01 (RosterVersion.
+  // Before the launch: Jason and Jacqueline (RosterVersion.isPreviewer). From 1 January 2027 00:01 (RosterVersion.
   // LAUNCH_AT) every nurse has the button, and signing in opens 2027.
-  const mayUse2027=()=>!!RV()&&RV().isAllowed(user)&&(isJason()||RV().launched());
+  const mayUse2027=()=>!!RV()&&RV().isAllowed(user)&&(RV().isPreviewer(user)||RV().launched());
   function installPreview(){
     if(!mayUse2027()||$('roster-2027-switch'))return;
     const b=document.createElement('button');b.id='roster-2027-switch';b.type='button';b.className='btn-save';

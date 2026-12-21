@@ -10,7 +10,7 @@
    │  change, and bump the "Updated" date in MANUAL_META. See CLAUDE.md.  │
    └─────────────────────────────────────────────────────────────────────┘
    =========================================================================== */
-const MANUAL_META={updated:'21 December 2026 — The Change appointment date / time window now also sets the patient’s Nurse owner. CommCare sees active patients only, and the referral asks what was noticed, with the bag type taken from the patient’s bag on file.'};
+const MANUAL_META={updated:'21 December 2026 — Jacqueline now also has Switch to Stoma Roster 2027 (private preview) on her Profile page, recognised by her sign-in email. Testing features stay Jason’s only.'};
 
 /* ---- small picture helpers (crisp, printable, in-HTML) ------------------- */
 const MAN_TABS=[
@@ -177,7 +177,7 @@ const MANUAL_SECTIONS=[
     ${manNote('tip','📱','<b>CommCare nurses will use a Microsoft Power App</b> (decided 20 December 2026): the same plain-words form on Dataverse, with the same urgent boxes and guided photographs. Until it is live, record their calls with 📞 Record for CommCare.')}
     ${manNote('auto','🔔','<b>Live ticket alerts.</b> While the app is open, a new ticket or a change made by someone else pops up at the bottom right and stays until you dismiss it. Your own changes and tickets already seen on this device do not alert.')}
   `},
-  {id:'roster-2027',title:'Stoma Roster 2027 preview (Jason only)',previewOnly:true,keywords:'stoma roster 2027 preview new version switch workspace sidebar overview command centre search ctrl k alerts theme dark roster inventory return to current version',html:`
+  {id:'roster-2027',title:'Stoma Roster 2027 preview (Jason and Jacqueline)',previewOnly:true,keywords:'stoma roster 2027 preview new version switch workspace sidebar overview command centre search ctrl k alerts theme dark roster inventory return to current version',html:`
     ${manWhen('You are Jason and want to use Stoma Roster 2027 before it is introduced. Every other nurse sees none of it until <b>1 January 2027 at 00:01</b>, when signing in opens 2027 for everyone and the <b>Return to the current version</b> button is removed; the features being tested stay yours only.')}
     ${manSteps([
       `On your <b>Profile</b> page press <b>Switch to Stoma Roster 2027 (private preview)</b>. No second sign-in is needed; the account is checked with the server first.`,
