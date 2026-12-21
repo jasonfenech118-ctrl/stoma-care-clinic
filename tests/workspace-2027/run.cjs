@@ -750,6 +750,25 @@ function startServer(){
     await page.waitForTimeout(1500);assert(/index\.html/.test(page.url())&&!/workspace-2027/.test(page.url()),'stays on the current version');
     await ctx.close();
   });
+  await test('current version: Jacqueline (by her verified sign-in email) gets the switch and the 2027 preview, without the testing features; her name alone is not enough',async()=>{
+    const JACKIE={id:'00000000-0000-4000-8000-000000000077',email:'Jacqueline.Sammut@gov.mt',user_metadata:{full_name:'Test Jacqueline'}};
+    const {page,ctx}=await newPage({user:JACKIE,at:BEFORE_LAUNCH});await page.goto(CURRENT+'?stay=1');
+    await page.waitForFunction(()=>!!document.getElementById('roster-2027-switch'),null,{timeout:15000});
+    eq(await page.textContent('#roster-2027-switch'),'Switch to Stoma Roster 2027 (private preview)','switch label');
+    await page.evaluate(()=>document.getElementById('roster-2027-switch').click());
+    await page.waitForURL(/workspace-2027\.html/,{timeout:8000});await page.waitForSelector('#v2-h1');
+    eq(await page.evaluate(()=>[RosterVersion.isOwner(window.__AUTH.user),RosterVersion.testing(window.__AUTH.user)]),[false,false],'no testing, designer or Connect features');
+    eq(await page.locator('#v2-connect:visible').count(),0,'no CommCare communication');
+    await ctx.close();
+    // Someone else named Jacqueline Sammut, on another account: no switch.
+    const NAMED={...OTHER,user_metadata:{full_name:'Jacqueline Sammut'}};
+    const r=await newPage({user:NAMED,at:BEFORE_LAUNCH});await r.page.goto(CURRENT+'?stay=1');
+    await r.page.waitForFunction(()=>document.getElementById('profile-email')?.textContent?.length>0);await r.page.waitForTimeout(800);
+    assert(await r.page.evaluate(()=>!document.getElementById('roster-2027-switch')),'the name alone gives no switch');
+    await r.page.goto(BASE+'/prototypes/workspace-2027.html');await r.page.waitForTimeout(2500);
+    assert(!(await r.page.$('#v2-h1:visible'))||/index\.html/.test(r.page.url()),'and no way into 2027');
+    await r.ctx.close();
+  });
   await test('Overtime & Time in Lieu has its own page; the roster page inside 2027 no longer repeats it',async()=>{
     const {page,ctx}=await newPage({at:BEFORE_LAUNCH});await openWs(page);
     const grp=page.locator('#v2-nav [data-area="calendar"]');if(await grp.getAttribute('aria-expanded')==='false')await grp.click();

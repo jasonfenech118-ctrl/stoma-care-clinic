@@ -3,8 +3,8 @@
    for everyone) or the private Stoma Roster 2027 preview.
 
    Until the launch (LAUNCH_AT) only Jason's account — checked by its Supabase
-   user id, verified with the server, never by the name shown — can use the
-   2027 preview; every other nurse gets the current version. From the launch,
+   user id, verified with the server, never by the name shown — and Jacqueline
+   Sammut's (her verified sign-in email) can use the 2027 preview; every other nurse gets the current version. From the launch,
    2027 opens for everyone. Features still being tested stay Jason's only.
 
    The preference (and the 2027 dashboard layout) is kept per account:
@@ -33,8 +33,14 @@ window.RosterVersion=(()=>{
   // Jason's own account (server-verified id): the preview before launch, the
   // layout designer and the features still being tested.
   const isOwner=user=>ENABLED&&!!user&&user.id===JASON_ID;
-  // May use 2027 at all: Jason, or anyone once it has launched.
-  const isAllowed=user=>!!user&&(isOwner(user)||launched());
+  // The 2027 preview before launch, as asked by Jason: his account and Jacqueline
+  // Sammut's. She is recognised by her sign-in email exactly as the server returns
+  // it (auth.getUser), never by the name shown. Preview only — the testing,
+  // research, designer and Connect features stay Jason's (isOwner).
+  const PREVIEW_EMAILS=['jacqueline.sammut@gov.mt'];
+  const isPreviewer=user=>ENABLED&&!!user&&(isOwner(user)||PREVIEW_EMAILS.includes(String(user.email||'').trim().toLowerCase()));
+  // May use 2027 at all: the preview accounts, or anyone once it has launched.
+  const isAllowed=user=>!!user&&(isPreviewer(user)||launched());
   function clean(v){
     if(!v||typeof v!=='object'||Array.isArray(v))return {};
     const out={};
@@ -91,5 +97,5 @@ window.RosterVersion=(()=>{
     return fromAccount(user).version==='2027';
   }
   const testing=user=>isOwner(user)&&prefers2027(user);
-  return {ENABLED,JASON_ID,PAGE_2027,LAUNCH_AT,launched,isOwner,isAllowed,prefers2027,testing,read,write,fromAccount,toAccount};
+  return {ENABLED,JASON_ID,PAGE_2027,LAUNCH_AT,launched,isOwner,isPreviewer,isAllowed,prefers2027,testing,read,write,fromAccount,toAccount};
 })();
