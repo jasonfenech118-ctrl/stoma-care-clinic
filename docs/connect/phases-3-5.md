@@ -41,10 +41,11 @@ Supabase project could therefore read every patient, which breaks the spec's
 CommCare visibility rules. The database refuses CommCare roles in
 `connect_members`.
 
-Until the Power App is live, a Stoma Care nurse uses **📞 Record for
-CommCare**: they name the CommCare nurse, the service and how contact was made,
-and then act with exactly that service's permissions. Every entry names both
-people; the audit keeps the signed-in account.
+Until the Power App is live, CommCare write by email (never by phone) and a
+Stoma Care nurse puts what they emailed on the referral, the ticket or the
+patient's page, naming the CommCare nurse. The entry follows exactly that
+service's rules and names both people; the audit keeps the signed-in account.
+See `docs/connect/commcare-power-app.md` §12.
 
 ## Phase 4 — pilot
 - Jason adds members by their Stoma Roster sign-in email (database function
@@ -68,7 +69,7 @@ people; the audit keeps the signed-in account.
 1. Run `sql/connect-live.sql` in Supabase. The rollout stays **owner**.
 2. Jason tries Live with one synthetic or consenting test case, then reviews
    the Audit page.
-3. Phase 2 sign-off: the 16 scenarios pass (Test script, Demo).
+3. Phase 2 sign-off: the 19 scenarios pass (Test script, Demo).
 4. Governance: approve the GREEN/AMBER/RED decision support, the service hours
    used for response times, and the use of photographs in Connect.
 5. Data protection: confirm the export file handling and retention.
@@ -85,8 +86,8 @@ Predictive analytics and AI are not part of Connect and stay off.
   row-level security: owner-only start, pilot/all, auditor read-only, CommCare
   role refused, version lock, append-only audit, idempotent re-run.
 - `tools/tests/connect-live.browser.cjs` — the page in Live against the stub:
-  gate, search by ID card, care plan, referral, Record for CommCare with UUIDs,
-  conflict reload, rollout, add member, Dataverse export, axe light/dark, demo
+  gate, search by ID card, care plan, referral, a whole ticket from CommCare's
+  emails with UUIDs, closing a ticket after the service stops, conflict reload, rollout, add member, Dataverse export, axe light/dark, demo
   unaffected, pilot nurse view.
 - `tools/tests/connect-core.test.cjs` — relay and UUID tests added; all Phase 2
   tests (permission matrix, simulations) unchanged and passing.

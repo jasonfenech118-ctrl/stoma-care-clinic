@@ -33,8 +33,6 @@ p{margin:.4rem 0}
 .cx-strip{display:flex;flex-wrap:wrap;align-items:center;gap:.35rem 1rem;padding:.45rem 1rem;font-size:.9rem;border-bottom:1px solid}
 .cx-strip>p{margin:0;flex:1 1 20rem;min-width:0}
 .cx-strip.is-demo{background:#fff6dd;color:#4a3300;border-color:#f0d58a}
-.cx-strip.is-live{background:#e6f4ea;color:#0f3d1f;border-color:#a8d8b8}
-.cx-strip.is-relay{background:#f3e8ff;color:#3b1a66;border-color:#cdb5f0}
 .cx-strip .cx-link{color:inherit}
 .cx-role{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center;max-width:100%}
 .cx-role select{flex:1 1 12rem;min-width:0;max-width:100%}
@@ -289,8 +287,6 @@ fieldset{border:1px solid var(--cx-line);border-radius:.8rem;padding:.6rem .8rem
   .cx-seg button[aria-pressed=true] .cx-count{color:#150d22;background:rgba(21,13,34,.15)}
   .cx-badge,.cx-int{color:#150d22}.cx-int{background:#b292ff}.cx-lv-red{background:#ff8a80;color:#150d22}
   .cx-strip.is-demo{background:#33280b;color:#ffe7a8;border-color:#5a4610}
-  .cx-strip.is-live{background:#0f2e1a;color:#c9f0d5;border-color:#245a36}
-  .cx-strip.is-relay{background:#2c1b45;color:#e6d6ff;border-color:#4c3375}
   .cx-strip.is-demo.is-real,.cx-real-tag{background:#13294d;color:#c4dcff;border-color:#2f5288}.cx-real-tag span{color:#8ab8ff}
   .cx-st-grey,.cx-tag{background:#2c2537;color:#e2dcea}.cx-st-blue{background:#13294d;color:#c4dcff}.cx-st-purple{background:#2e1a52;color:#dcc9ff}
   .cx-st-orange{background:#4a2a08;color:#ffd3a3}.cx-st-yellow{background:#3f3405;color:#ffe9a0}.cx-st-green,.cx-lv-green{background:#0f3a22;color:#b9f0cc}
@@ -319,7 +315,7 @@ fieldset{border:1px solid var(--cx-line);border-radius:.8rem;padding:.6rem .8rem
   .cx-home-btn{flex-direction:row;justify-content:flex-start;min-height:6.5rem;text-align:left}}
 .cx-form-card>summary{display:flex;flex-wrap:wrap;align-items:baseline;gap:.2rem .8rem}.cx-form-card>summary h2{margin:0}
 .cx-compose-bar{display:flex;flex-wrap:wrap;align-items:flex-end;gap:.5rem .7rem}
-.cx-compose-bar .cx-send{order:9;margin-left:auto;min-width:7rem;min-height:2.75rem}
+.cx-compose-bar .cx-send{order:9;margin-left:auto;min-width:7rem;min-height:2.75rem;justify-content:center;text-align:center}
 .cx-attach{position:relative;cursor:pointer;display:inline-flex!important;flex-direction:row!important;align-items:center;min-height:2.75rem;color:var(--cx-ink)!important;font-size:.92rem!important}
 .cx-attach:focus-within{outline:3px solid var(--cx-focus);outline-offset:2px}
 .cx-compose-opt{flex:0 1 14rem}

@@ -53,7 +53,7 @@ Open the prototype, press **Reset demo data**, then open **Test script**: it lis
 | 6 | Stoma Care Team | Same ticket → Move to → Resolved | Refused until a clinical outcome is recorded | |
 | 7 | Stoma Care Team | Send a *Clinical outcome* → Move to → Resolved | The ticket closes; the conversation shows every step in order | |
 | 8 | Stoma Care Team | Patients → Joseph Sample → Care plan → Compare with V1 | Removed lines in red, added lines in green | |
-| 9 | Stoma Care Team | Patients → George Mockup → Refer to CommCare (North), then switch to CommCare → ＋ Open a ticket → `0000107D` | George's details now appear for CommCare | |
+| 9 | Stoma Care Team | Patients → George Mockup → **Discharge…** → *Yes* (North) → *Yes, I am sure* → Discharge and refer; then switch to CommCare → 🔔, and ＋ Open a ticket → `0000107D` | The dialog asks "Are you sure?" and "Does George Mockup need CommCare?"; CommCare are notified, George's details now appear for them and they can read the discharge letter | |
 | 10 | CommCare | 📂 Opened tickets → Maria Testcase's draft (Something else) → Edit the referral → answer the questions, choose the bag type and add the two photographs (test pictures only) → *Save and submit* | Submitted, or a clear list of what is still missing | |
 | 11 | Stoma Care Team | Send an **Internal** message on any ticket, then switch to CommCare and open the same ticket | CommCare does not see the internal message | |
 | 12 | CommCare | 📂 Opened tickets → any ticket → ＋ Add a photograph → upload a test picture (never a patient photograph) with *Taken* set in the future | Refused | |
@@ -61,6 +61,9 @@ Open the prototype, press **Reset demo data**, then open **Test script**: it lis
 | 14 | Either | Use the prototype on a phone | Everything is readable and nothing is cut off | |
 | 15 | CommCare | ＋ Open a ticket → `0000106D` (Carmel Fictive) → *Yes, open a ticket* → tick *Sore skin* → choose Two-piece, then One-piece, and watch photograph 2 → *Save and submit* without photographs | Photograph 2 changes between the flange and the inspection window, each with a faint outline; the referral is kept as a draft and both photographs are listed as still missing | |
 | 16 | CommCare | ＋ Open a ticket → `0000106D` → No | Nothing is opened; the search box is empty and ready for another number | |
+| 17 | CommCare, then Stoma Care Team | Open any ticket → write a reply → 📷 Add photographs (a test picture) → Send; switch to the Stoma Care Team and reply to it | Both replies show in the conversation with the picture (tap it to see it large); the referral form is at the top of the ticket for both | |
+| 18 | Stoma Care Team | Tickets → **Closed** → open one | The form, every reply and every photograph can be read; there is no reply box until it is reopened | |
+| 19 | CommCare, then Stoma Care Team | 👥 Our patients → Carmel Fictive → ⏹ Stop the service… → *Independent with stoma care*; switch to the Stoma Care Team | Carmel leaves the CommCare list and her number no longer comes up; the Stoma Care Team see it under Needs you, press Noted, can refer her again, and can close her open ticket | |
 
 The other roles the engine knows (CommCare community nurses, CommCare South, the auditor) are no longer offered in the demo picker. Their rules are still covered by the unit tests in `tools/tests/connect-core.test.cjs` and by the browser suite, which reaches them through a demo-only test hook.
 

@@ -26,8 +26,11 @@ const SHOTS=process.env.WS_SHOTS||'';
 /* ---------- tiny harness ---------- */
 const results=[];let browser,server;
 const only=process.env.WS_ONLY?new RegExp(process.env.WS_ONLY,'i'):null;
+// WS_SHARD=1/4 … 4/4 runs every fourth test: start the parts together, each with its own WS_TEST_PORT.
+const [shard,shards]=(process.env.WS_SHARD||'1/1').split('/').map(Number);let seen=0;
 async function test(name,fn){
   if(only&&!only.test(name))return;
+  if(seen++%shards!==shard-1)return;
   const t0=Date.now();
   try{await fn();results.push({name,ok:true});console.log('PASS',name,'('+(Date.now()-t0)+' ms)');}
   catch(e){results.push({name,ok:false,err:e});console.log('FAIL',name,'\n   ',String(e&&e.stack||e).split('\n').slice(0,4).join('\n    '));}
@@ -1911,8 +1914,8 @@ function startServer(){
   /* ----- Connect Phase 2 verification ----- */
   const openConnect=async(opt)=>{const r=await newPage(opt);await r.page.goto(CONNECT);await r.page.waitForSelector('#cx-app:not([hidden]) .cx-today');return r;};
   const cxAs=async(page,id)=>{await page.selectOption('#cx-user',id);await page.waitForSelector('.cx-today');};
-  // Roles the demo picker no longer offers (community nurse, South, auditor) are still checked: Live reaches
-  // them through 📞 Record for CommCare and the database roles. The hook works in demo mode only.
+  // Roles the demo picker no longer offers (community nurse, South, auditor) are still checked: the CommCare
+  // Power App and the database roles follow the same rules. The hook works in demo mode only.
   const cxRole=async(page,id)=>{if(['demo-sn1','demo-chn'].includes(id))return cxAs(page,id);
     eq(await page.evaluate(id=>ConnectUI._as(id),id),true,'act as '+id);await page.waitForSelector('.cx-today');};
   // Visit every screen the simulated user can reach and return the text shown.
@@ -2181,6 +2184,10 @@ function startServer(){
     await openPt('0000106D');await page.click('[data-pt]');await page.click('[data-act=stop-noted]');
     await until(()=>main().then(t=>/Noted by Demo Stoma Nurse A/.test(t)),3000,'19: noted');
     eq(await page.locator('[data-act=refer-cc]').count(),1,'19: she can be referred again');
+    // Her open ticket cannot wait on CommCare any more: the Stoma Care Team close it here.
+    await page.click('.cx-card [data-ep]:has(.cx-st-red)');await page.click('[data-act=close-stopped]');
+    await page.fill('#cx-dialog [name=outcome]','Reviewed in clinic (demo)');await page.click('#cx-dialog button[value=ok]');
+    await until(()=>main().then(t=>/Reviewed in clinic \(demo\)/.test(t)&&/kept here for reference/.test(t)),3000,'19: the ticket is closed and kept');
     eq(errors,[],'page errors');await ctx.close();
   });
   await test('Connect P2: the test-script page records results, survives a demo reset and exports them',async()=>{

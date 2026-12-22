@@ -52,7 +52,7 @@
   };
   const OPEN=s=>s!=='resolved';
   /* Who may move an episode from one status to the next. 'stoma' / 'commcare' /
-     'charge' (CommCare charge nurse only). */
+     'charge' (CommCare charge nurse only; or a CommCare email a Stoma Care nurse records). */
   const TRANSITIONS={
     draft:{submitted:['charge'],escalated:['commcare','stoma']},
     submitted:{under_review:['stoma'],awaiting_info:['stoma'],escalated:['stoma','commcare']},
@@ -67,7 +67,7 @@
   function mayTransition(user,from,to){
     if(!user||!(ROLES[user.role]||{}).canAct)return false;
     const who=(TRANSITIONS[from]||{})[to];if(!who)return false;
-    return who.some(w=>w==='stoma'?isStoma(user):w==='commcare'?isCommCare(user):w==='charge'?user.role==='cc_charge':false);
+    return who.some(w=>w==='stoma'?isStoma(user):w==='commcare'?isCommCare(user):w==='charge'?user.role==='cc_charge'||!!user.relayedBy:false);
   }
   function allowedTransitions(user,ep){
     if(!ep)return [];
@@ -348,23 +348,23 @@
   function setIdFactory(fn){idFactory=typeof fn==='function'?fn:null;}
   const uid=p=>idFactory?idFactory(p):(p||'x')+'-'+Date.now().toString(36)+'-'+(++seq).toString(36)+Math.random().toString(36).slice(2,6);
   /* Who an entry is recorded as. When a Stoma Care nurse records what a CommCare
-     nurse reported (phone / email), the entry names the CommCare nurse AND the
-     Stoma Care nurse who logged it. */
+     nurse emailed, the entry names the CommCare nurse AND the Stoma Care nurse who
+     logged it. */
   const stamp=u=>Object.assign({by:u.id,byName:u.name},u.relayedBy?{relayedBy:u.relayedBy,relayedByName:u.relayedByName,via:u.via}:{});
   const stampAs=(u,k)=>Object.assign({[k+'By']:u.id,[k+'ByName']:u.name},u.relayedBy?{[k+'RelayedByName']:u.relayedByName,[k+'Via']:u.via}:{});
-  /* A Stoma Care nurse records on behalf of a named CommCare nurse. The result acts
-     with that CommCare nurse's permissions (same service rules); the audit keeps the
-     real signed-in account. */
-  const VIA={phone:'Phone',email:'Email',in_person:'In person'};
+  /* CommCare always write by email, until their nurses use their own app. A Stoma Care
+     nurse puts what a named CommCare nurse emailed on the record. The result acts with
+     that CommCare nurse's permissions (same service rules); the audit keeps the real
+     signed-in account. An emailed referral has already been sent, so it may be
+     submitted without the charge nurse (see mayTransition). */
   function relayAs(user,reporter){
-    if(!isStoma(user)||!(ROLES[user.role]||{}).canAct)throw err('Only a Stoma Care nurse can record on behalf of CommCare.');
+    if(!isStoma(user)||!(ROLES[user.role]||{}).canAct)throw err('Only a Stoma Care nurse can record a CommCare email.');
     const r=reporter||{};
-    need(r.name,'Name the CommCare nurse who reported this.');
+    need(r.name,'Name the CommCare nurse who emailed.');
     if(String(r.name).trim().length>120)throw err('Keep the name to 120 characters or fewer.');
     need(r.service,'Choose the CommCare service.');
-    if(!VIA[r.via])throw err('Choose how CommCare contacted you.');
-    return {id:user.id,name:String(r.name).trim(),role:r.charge?'cc_charge':'cc_nurse',service:r.service,
-      relayedBy:user.id,relayedByName:user.name,via:r.via};
+    return {id:user.id,name:String(r.name).trim(),role:'cc_nurse',service:r.service,
+      relayedBy:user.id,relayedByName:user.name,via:'email'};
   }
 
   /* ── Audit ─────────────────────────────────────────────────────────── */
@@ -490,11 +490,12 @@
     audit(state,user,'referral.stop_noted',p.id,'',nowMs);
   }
   const stopText=r=>'CommCare '+(r.stoppedService||'')+' stopped the service: '+(STOP_REASONS[r.stopReason]||'');
+  const serviceStopped=p=>!!(p&&p.referral&&p.referral.status==='stopped');
   function acknowledgeReferral(state,user,patientId,nowMs){
     const p=state.patients.find(x=>x.id===patientId);
     if(!isCommCare(user)||!canSeePatient(user,p))throw err('Only the assigned CommCare service can acknowledge this referral.');
     if(p.referral.ackAt)throw err('Already acknowledged.');
-    Object.assign(p.referral,{ackBy:user.id,ackByName:user.name,ackAt:nowMs});
+    Object.assign(p.referral,{...stampAs(user,'ack'),ackAt:nowMs});
     audit(state,user,'referral.acknowledged',p.id,'',nowMs);
   }
 
@@ -616,6 +617,22 @@
     ep.events.push({id:uid('ev'),type:'status',at:nowMs,...stamp(user),channel:'shared',from,to,
       reason:i.reason,nextAction:ep.nextAction,nextOwner:ep.nextOwner,reassessAt:ep.reassessAt});
     audit(state,user,'episode.status',ep.ref,from+'→'+to,nowMs);
+    return ep;
+  }
+  /* CommCare stopped the service while a ticket was open: nobody there can acknowledge
+     or carry out instructions any more, so the usual steps to Resolved cannot be
+     completed. The Stoma Care Team closes the ticket directly, saying how it ended. */
+  function closeStopped(state,user,ep,info,nowMs){
+    if(!isStoma(user)||!(ROLES[user.role]||{}).canAct)throw err('Only the Stoma Care Team can close this ticket.');
+    const p=(state.patients||[]).find(x=>x.id===ep.patientId);
+    if(!serviceStopped(p))throw err('CommCare still look after this patient — close the ticket through its usual steps.');
+    if(!OPEN(ep.status))throw err('This ticket is already closed.');
+    const how=String((info||{}).outcome||'').trim();need(how,'Say how it ended.');
+    const from=ep.status;
+    Object.assign(ep,{status:'resolved',resolvedAt:nowMs,outcome:how,nextAction:'',nextOwner:'',reassessAt:null,stomaOwner:ep.stomaOwner||user.name});
+    ep.events.push({id:uid('ev'),type:'status',at:nowMs,...stamp(user),channel:'shared',from,to:'resolved',
+      reason:'CommCare stopped the service. '+how,nextAction:'',nextOwner:'',reassessAt:null});
+    audit(state,user,'episode.status',ep.ref,from+'→resolved · service stopped',nowMs);
     return ep;
   }
   function addEvent(state,user,ep,type,data,nowMs){
@@ -771,7 +788,7 @@
       const v=patientView(user,p);if(!v)return;
       if(isCommCare(user)&&!isActivePatient(p))return;   // CommCare: active patients only
       if(isCommCare(user)&&p.referral&&p.referral.status==='published'&&!p.referral.ackAt)out.push({kind:'referral',tone:'blue',patientId:p.id,text:'New discharge referral to acknowledge — '+p.idCard});
-      if(isStoma(user)&&p.referral&&p.referral.status==='stopped'&&!p.referral.stopNotedAt)out.push({kind:'stopped',tone:'orange',patientId:p.id,text:stopText(p.referral)+' — '+p.idCard});
+      if(isStoma(user)&&serviceStopped(p)&&!p.referral.stopNotedAt)out.push({kind:'stopped',tone:'orange',patientId:p.id,text:stopText(p.referral)+' — '+p.idCard});
       const cp=currentPlan(p);
       if(cp&&p.referral&&p.referral.status==='published'&&!cp.acks.length&&(isCommCare(user)||isStoma(user)))
         out.push({kind:'careplan',tone:'purple',patientId:p.id,text:'Care plan V'+cp.version+' not yet acknowledged — '+p.idCard});
@@ -824,18 +841,19 @@
     notes.forEach(n=>{if(n.episodeId)(by[n.episodeId]=by[n.episodeId]||[]).push(n);});
     const side=isCommCare(user)?'commcare':'stoma';
     const out={mine:[],waiting:[],monitoring:[],patients:notes.filter(n=>!n.episodeId&&n.kind!=='stopped'),stopped:notes.filter(n=>n.kind==='stopped')};
-    const stoppedFor=new Set(side==='stoma'?(state.patients||[]).filter(p=>p.referral&&p.referral.status==='stopped').map(p=>p.id):[]);
+    const stoppedFor=new Set(side==='stoma'?(state.patients||[]).filter(serviceStopped).map(p=>p.id):[]);
     (state.episodes||[]).map(e=>episodeView(user,e,state)).filter(Boolean).filter(e=>OPEN(e.status)).forEach(ep=>{
       const reasons=by[ep.id]||[];
       const overdue=reasons.some(r=>r.kind==='overdue'||r.kind==='unreviewed');
       const tone=reasons.reduce((t,r)=>(TONE_RANK[r.tone]??9)<(TONE_RANK[t]??9)?r.tone:t,'');
       const tags=reasons.map(r=>({kind:r.kind,tone:r.tone,label:TAGS[r.kind]||r.text,text:r.text}));
-      if(ep.status==='draft')tags.push({kind:'draft',tone:'blue',label:'Draft — not yet submitted',text:'Draft referral: complete it and the charge nurse submits it.'});
+      if(ep.status==='draft')tags.push({kind:'draft',tone:'blue',label:'Draft — not yet submitted',text:'Draft referral: complete it, then submit it.'});
       // CommCare stopped the service: the ticket is the Stoma Care Team's to close.
       const stopped=stoppedFor.has(ep.patientId);
       if(stopped)tags.unshift({kind:'stopped',tone:'orange',label:'CommCare service stopped',text:'CommCare stopped the service for this patient — close the ticket or follow up directly.'});
       const item={ep,tone:tone||(tags[0]&&tags[0].tone)||'',overdue,tags};
-      const turn=TURN[ep.status];
+      // A draft logged from a CommCare email is the Stoma Care Team's to finish.
+      const turn=ep.status==='draft'&&(ep.events[0]||{}).relayedBy?'stoma':TURN[ep.status];
       if(turn===side||(turn==='monitoring'&&overdue)||(side==='stoma'&&ep.level==='red')||stopped)out.mine.push(item);
       else if(turn==='monitoring')out.monitoring.push(item);
       else out.waiting.push(item);
@@ -892,7 +910,7 @@
   }
 
   return {ROLES,STATUSES,TRANSITIONS,CATEGORIES,FIELDS:F,PHOTO_TYPES:P,RED_FLAGS,AMBER_FLAGS,LEVELS,CHECKLIST,SERVICE_HOURS,RESPONSE_MINUTES,
-    IND_TASKS,IND_LEVELS,PHOTO_STALE_HOURS,VIA,setIdFactory,relayAs,
+    IND_TASKS,IND_LEVELS,PHOTO_STALE_HOURS,setIdFactory,relayAs,serviceStopped,closeStopped,
     isStoma,isCommCare,isAuditor,mayTransition,allowedTransitions,escalationLevel,checklistProblems,missingFields,missingPhotos,
     addWorkingMinutes,nextEpisodeRef,canSeePatient,patientView,followupOf,isActivePatient,followupLabel,episodeView,eventVisible,searchById,referToCommCare,acknowledgeReferral,
     recordDischarge,STOP_REASONS,stopService,noteServiceStopped,stopText,REPLY_PHOTOS_MAX,

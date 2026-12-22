@@ -5,8 +5,8 @@
    allows — checked by the server, never by the displayed name.
    CommCare nurses will use a Microsoft Power App (decided 20 Dec 2026, see
    docs/connect/commcare-power-app.md). The CommCare screens here are its working
-   model; until it is live a Stoma Care nurse records their calls with
-   📞 Record for CommCare.
+   model; until it is live CommCare write by email, and in Live a Stoma Care nurse
+   puts what they emailed on the referral, the ticket or the patient’s page (mailOK).
    Layout (Dec 2026): Today = one card per ticket that needs you (reasons as small
    tags, not one row per reason); Tickets = search + Needs review / Pending / Closed;
    a ticket = next step, conversation and a side panel; New referral = one page in
@@ -34,7 +34,7 @@
   const fromInput=v=>v?new Date(v).getTime():null;
   let SB=null,account=null,KEY='',S=null,USERS=[],me=null,view={name:'dash'},filters={},compareSel=[];
   // Live records (Phase 3): MODE is 'demo' (fictional, this browser) or 'live' (connect_* tables).
-  let MODE='demo',LIVE=null,LIVEME=null,BASE_ME=null,liveQ=Promise.resolve();
+  let MODE='demo',LIVE=null,LIVEME=null,liveQ=Promise.resolve();
   // A link from the Daily Clinic 💬 button: #ep=<episode id> opens that live ticket.
   let pendingEp=(/^#ep=([0-9a-f-]{36})$/i.exec(location.hash||'')||[])[1]||null;
   // From the patient profile's 💬 button: #pt=<patient id> opens that patient's live file.
@@ -120,7 +120,6 @@
     const liveOK=!!(LIVEME&&!LIVEME.error&&LIVEME.role);
     $('cx-mode-wrap').hidden=!liveOK;
     $('cx-mode').onchange=()=>enterMode($('cx-mode').value);
-    $('cx-relay').onclick=relayClick;
     $('cx-reset').onclick=resetDemo;
     let want='demo';try{want=localStorage.getItem('scc-mode:'+u.id)||'';}catch(e){}
     if(!want)want=RV.isOwner(u)?'demo':'live';
@@ -137,7 +136,7 @@
   async function enterMode(mode){
     MODE=mode;$('cx-mode').value=mode;try{localStorage.setItem('scc-mode:'+account.id,mode);}catch(e){}
     const live=mode==='live';
-    $('cx-relay').hidden=true;view={name:'dash'};filters={};draft=null;
+    view={name:'dash'};filters={};draft=null;
     if(!live){
       C.setIdFactory(null);
       const d=load();S=d.state;USERS=d.users;me=viewUser(d.me);
@@ -150,9 +149,8 @@
     S=null;me=null;$('cx-main').innerHTML='<p>Loading live records…</p>';$('cx-nav').innerHTML='';strip();
     try{
       const r=await LIVE.load();S=r.state;USERS=r.users;
-      BASE_ME={id:account.id,name:LIVEME.display_name||'Stoma Care nurse',role:LIVEME.role};me=BASE_ME;
+      me={id:account.id,name:LIVEME.display_name||'Stoma Care nurse',role:LIVEME.role};
       document.title='Stoma Care Connect';
-      relayBar();
       const target=pendingEp&&S.episodes.find(e=>e.id===pendingEp);pendingEp=null;
       let tp=null;
       if(!target&&pendingPt&&C.isStoma(me)){try{if(LIVE.addPatient)await LIVE.addPatient(S,pendingPt);}catch(e){}tp=patient(pendingPt);}
@@ -183,35 +181,22 @@
     });
     return liveQ;
   }
-  /* The strip under the top bar says which records these are and who you act as. */
+  /* The strip under the top bar belongs to the demo: it says the records are fictional
+     and holds the view picker. Live has none. */
   function strip(){
-    const live=MODE==='live',relay=live&&me&&me.relayedBy;
-    $('cx-strip').className='cx-strip '+(relay?'is-relay':live?'is-live':hasReal()?'is-demo is-real':'is-demo');
-    $('cx-banner').innerHTML=relay
-      ?'<strong>Recording for '+esc(me.name)+'</strong> (CommCare '+esc(me.service)+', '+esc(String(C.VIA[me.via]||'').toLowerCase())+') — each entry names them and you.'
-      :live?''
-      :hasReal()?'<strong>Demo + real patient test</strong> · a real Stoma Roster patient is open in this tab only. Nothing about them is saved — reload, close the tab or reset the demo to clear them.'
+    $('cx-strip').hidden=MODE==='live';
+    $('cx-strip').className='cx-strip '+(hasReal()?'is-demo is-real':'is-demo');
+    $('cx-banner').innerHTML=hasReal()
+      ?'<strong>Demo + real patient test</strong> · a real Stoma Roster patient is open in this tab only. Nothing about them is saved — reload, close the tab or reset the demo to clear them.'
       :'<strong>Demo</strong> · fictional records only — never enter real patient information.';
-    $('cx-banner').hidden=!$('cx-banner').innerHTML;
-    $('cx-user-wrap').hidden=live;$('cx-reset').hidden=live;
   }
-  /* Recording on behalf of a CommCare nurse (live, Stoma Care nurses only). */
-  function relayBar(){
-    const b=$('cx-relay'),can=MODE==='live'&&BASE_ME&&C.isStoma(BASE_ME)&&C.ROLES[BASE_ME.role].canAct;
-    b.hidden=!can;strip();if(!can)return;
-    b.textContent=me.relayedBy?'📞 For '+me.name+' (CommCare '+me.service+') · Stop':'📞 Record for CommCare';
-    b.classList.toggle('cx-btn-primary',!!me.relayedBy);
-  }
-  function relayClick(){
-    if(me.relayedBy){me=BASE_ME;relayBar();go('dash');return say('Back to recording as yourself.');}
-    dialog('Record for CommCare',
-      '<p class="cx-muted">Use this when a CommCare nurse phones or emails you. Each entry names them and you, and you can act only as their service could.</p>'+
-      '<label>CommCare nurse’s name<input name="name" required maxlength="120"></label>'+
-      '<label>CommCare service<select name="service">'+D.SERVICES.map(x=>'<option>'+esc(x)+'</option>').join('')+'</select></label>'+
-      '<label class="cx-check"><input type="checkbox" name="charge"> They are the charge nurse</label>'+
-      '<label>How they contacted you<select name="via">'+opt(C.VIA,'phone')+'</select></label>',
-      fd=>{me=C.relayAs(BASE_ME,{name:fd.get('name'),service:fd.get('service'),charge:!!fd.get('charge'),via:fd.get('via')});relayBar();view={name:'dash'};say('Recording for '+me.name+'.');},'Start');
-  }
+  /* Live, until CommCare nurses use their own app: they write by email, and a Stoma Care
+     nurse puts what they emailed on the record. Each entry names the CommCare nurse and
+     the nurse who logged it. In the demo, switch to the CommCare view instead. */
+  const mailOK=()=>MODE==='live'&&!!me&&C.isStoma(me)&&canAct();
+  const byEmail=(p,name)=>C.relayAs(me,{name,service:p&&p.service});
+  const ccNameField=v=>'<label>CommCare nurse who emailed<input name="ccname" maxlength="120" autocomplete="off" value="'+esc(v||'')+'"></label>';
+  const loggedBy=(name,via)=>name?' <span class="cx-muted">('+(via==='email'?'by email, ':'')+'logged by '+esc(name)+')</span>':'';
   const say=t=>{$('cx-status').textContent=t;const n=$('cx-toast')||document.body.appendChild(Object.assign(document.createElement('div'),{id:'cx-toast',className:'cx-toast'}));n.textContent=t;n.classList.add('on');clearTimeout(say.t);say.t=setTimeout(()=>n.classList.remove('on'),3500);};
 
   /* ── small pieces ───────────────────────────────────────────────────── */
@@ -298,11 +283,13 @@
   }
   const fold=(title,items,open)=>'<details class="cx-fold"'+(open?' open':'')+'><summary>'+esc(title)+' '+count(items.length)+'</summary><ul class="cx-list">'+items.join('')+'</ul></details>';
   /* One card per ticket: who and what, its status, the next step and why it is here. */
+  // CommCare stopped the service: the ticket no longer waits on them, whatever its last next step said.
+  const toClose=e=>C.isStoma(me)&&e.status!=='resolved'&&C.serviceStopped(patient(e.patientId));
   function itemHTML(x){
     const e=x.ep,p=patient(e.patientId),tags=x.tags.slice(0,3),more=x.tags.length-tags.length;
     return '<li><button type="button" class="cx-ticket cx-lvl-'+e.level+'" data-ep="'+esc(e.id)+'">'+
       '<span class="cx-t-main"><b class="cx-ref">'+esc(e.ref)+'</b> '+pname(p)+'</span><span class="cx-t-status">'+chip(e.status)+'</span>'+
-      '<span class="cx-t-sub">'+esc(C.issueText(e))+(e.nextAction?' · Next: '+esc(e.nextAction):'')+'</span>'+
+      '<span class="cx-t-sub">'+esc(C.issueText(e))+(toClose(e)?' · Next: close this ticket':e.nextAction?' · Next: '+esc(e.nextAction):'')+'</span>'+
       (tags.length?'<span class="cx-tags">'+tags.map(t=>'<span class="cx-tag cx-tag-'+esc(t.tone)+'" title="'+esc(t.text)+'">'+esc(t.label)+'</span>').join('')+(more?'<span class="cx-tag">+'+more+'</span>':'')+'</span>':'')+
       '</button></li>';
   }
@@ -319,7 +306,7 @@
     const p=patient(e.patientId);
     return '<li><button type="button" class="cx-ticket cx-ep cx-lvl-'+e.level+'" data-ep="'+esc(e.id)+'">'+
       '<span class="cx-t-main"><b class="cx-ref">'+esc(e.ref)+'</b> '+pname(p)+'</span><span class="cx-t-status">'+chip(e.status)+'</span>'+
-      '<span class="cx-t-sub">'+esc(C.issueText(e))+' · '+(e.status==='resolved'?'Closed '+fmtShort(e.resolvedAt):e.nextAction?'Next: '+esc(e.nextAction)+(e.nextOwner?' — '+esc(e.nextOwner):''):'Opened '+fmtShort(e.openedAt))+'</span>'+
+      '<span class="cx-t-sub">'+esc(C.issueText(e))+' · '+(e.status==='resolved'?'Closed '+fmtShort(e.resolvedAt):toClose(e)?'CommCare service stopped — Next: close this ticket':e.nextAction?'Next: '+esc(e.nextAction)+(e.nextOwner?' — '+esc(e.nextOwner):''):'Opened '+fmtShort(e.openedAt))+'</span>'+
       '<span class="cx-t-when">Updated '+fmtShort(lastActivity(e))+'</span></button></li>';
   }
   const GROUPS=[['all','All'],['review','Needs review'],['pending','Pending'],['closed','Closed']];
@@ -349,7 +336,9 @@
     const p=patient(ep.patientId),t=C.allowedTransitions(me,raw),nowMs=now();
     const ins=ep.events.map((e,i)=>[e,i]).filter(([e])=>e.type==='instruction').pop();
     const ackDone=ins&&ep.events.some((e,k)=>k>ins[1]&&e.type==='acknowledged');
-    const act=canAct()&&C.canSeePatient(me,p);
+    const act=canAct()&&C.canSeePatient(me,p),gone=toClose(ep);
+    // CommCare no longer see the ticket, so it cannot wait on them.
+    const moves=gone?t.filter(s=>!/^(submitted|awaiting_info|advice_issued|monitoring)$/.test(s)):t;
     const canTake=act&&C.isStoma(me)&&ep.status!=='draft'&&ep.status!=='resolved'&&ep.stomaOwner!==me.name;
     let h='<p class="cx-crumb"><button type="button" class="cx-link" data-go2="eps">← '+(C.isCommCare(me)?'Opened tickets':'Tickets')+'</button></p>'+
       '<h1>'+esc(ep.ref)+' '+chip(ep.status)+' '+lvl(ep.level)+'</h1>'+
@@ -358,25 +347,28 @@
     if(C.photosOutdated(ep,nowMs))h+='<div class="cx-alert">Photographs are older than '+C.PHOTO_STALE_HOURS+' h — upload an updated assessment.</div>';
     // Next step: what happens now, by when, and the moves this account may make.
     const late=ms=>ms&&nowMs>ms?' <b class="cx-red">overdue</b>':'';
-    const when=[ep.status==='submitted'&&ep.dueBy?'Response due '+fmtShort(ep.dueBy)+late(ep.dueBy):'',ep.reassessAt&&ep.status!=='resolved'?'Reassess by '+fmtShort(ep.reassessAt)+late(ep.reassessAt):''].filter(Boolean).join(' · ');
+    const when=gone?'':[ep.status==='submitted'&&ep.dueBy?'Response due '+fmtShort(ep.dueBy)+late(ep.dueBy):'',ep.reassessAt&&ep.status!=='resolved'?'Reassess by '+fmtShort(ep.reassessAt)+late(ep.reassessAt):''].filter(Boolean).join(' · ');
     h+='<section class="cx-next" aria-label="Next step"><p class="cx-next-what">'+(ep.status==='resolved'?'<b>Closed</b>'+(ep.outcome?' — '+esc(ep.outcome):''):
+        gone?'<b>Next:</b> close this ticket <span class="cx-muted">— Stoma Care Team</span>':
         ep.nextAction?'<b>Next:</b> '+esc(ep.nextAction)+(ep.nextOwner?' <span class="cx-muted">— '+esc(ep.nextOwner)+'</span>':''):
-        ep.status==='draft'?'<b>Draft:</b> complete the referral; the charge nurse submits it.':'<b>Next:</b> specialist review')+'</p>'+
+        ep.status==='draft'?'<b>Draft:</b> '+(mailOK()?'open <b>Edit the referral</b> to complete and submit it.':'complete the referral; the charge nurse submits it.'):'<b>Next:</b> specialist review')+'</p>'+
       (when?'<p class="cx-next-when">'+when+'</p>':'')+
       (act&&C.isCommCare(me)&&ins&&!ackDone?'<div class="cx-alert cx-alert-yellow">New specialist instructions are waiting. <button type="button" class="cx-btn cx-btn-primary" data-act="ack">Acknowledge receipt</button></div>':'')+
       (raw.status==='draft'?draftGaps(raw,nowMs):'')+
       (raw.status==='draft'&&canAct()?'<p><button type="button" class="cx-btn" data-go2="refer" data-arg="'+esc(ep.id)+'">Edit the referral</button></p>':'')+
-      (t.length||canTake?'<div class="cx-row cx-moves">'+(t.length?'<span class="cx-muted">Move to</span>'+t.map(s=>'<button type="button" class="cx-btn cx-btn-sm" data-status="'+s+'">'+chip(s)+'</button>').join(''):'')+
+      (gone?'<div class="cx-alert"><b>'+esc(C.stopText(p.referral))+'</b> ('+fmtDay(p.referral.stoppedOn)+'). They no longer see this ticket, so you can close it here.'+
+        (act?' <button type="button" class="cx-btn cx-btn-primary" data-act="close-stopped">Close this ticket…</button>':'')+'</div>':'')+
+      (moves.length||canTake?'<div class="cx-row cx-moves">'+(moves.length?'<span class="cx-muted">Move to</span>'+moves.map(s=>'<button type="button" class="cx-btn cx-btn-sm" data-status="'+s+'">'+chip(s)+'</button>').join(''):'')+
         (canTake?'<button type="button" class="cx-btn cx-btn-sm" data-act="take">'+(ep.stomaOwner?'Take over this ticket':'Take this ticket')+'</button>':'')+'</div>':'')+
       '</section>';
-    h+='<div class="cx-cols"><div class="cx-col-main">'+referralCard(ep,raw)+conversation(ep,act,ins,ackDone)+'</div><aside class="cx-col-side" aria-label="Ticket details">'+
+    h+='<div class="cx-cols"><div class="cx-col-main">'+referralCard(ep,raw)+conversation(ep,act,ins,ackDone,gone)+'</div><aside class="cx-col-side" aria-label="Ticket details">'+
       detailsCard(ep)+photosCard(ep,nowMs)+'</aside></div>';
     return h;
   }
   function draftGaps(raw,nowMs){
     const g=C.referralGaps(raw,nowMs);
     return g.length?'<details class="cx-missing" open><summary><b>'+g.length+' still missing</b> before it can be submitted</summary><ul>'+g.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul></details>':
-      '<p class="cx-ok">✓ Complete — ready for the charge nurse to submit.</p>';
+      '<p class="cx-ok">✓ Complete — '+(mailOK()?'ready to submit: open Edit the referral.':'ready for the charge nurse to submit.')+'</p>';
   }
   /* Replies are plain text, from either side, with up to four photographs each. A
      closed ticket is kept, read-only, for both teams to look back on. */
@@ -384,22 +376,28 @@
   const pendingPics=id=>replyPics.ep===id?replyPics.list:[];
   const picsHTML=list=>list.map((ph,i)=>'<figure class="cx-pend"><img src="'+esc(ph.src)+'" alt="Photograph '+(i+1)+' to send"><button type="button" class="cx-pend-x" data-act="unpic" data-i="'+i+'" aria-label="Remove photograph '+(i+1)+'">✕</button></figure>').join('')+
     (list.length?'<p class="cx-muted cx-small cx-pend-note">'+list.length+' of '+C.REPLY_PHOTOS_MAX+' photographs — sent with the reply'+(MODE==='demo'?' · demo: test pictures only, never a patient photograph':'')+'.</p>':'');
-  function conversation(ep,act,ins,ackDone){
+  function conversation(ep,act,ins,ackDone,gone){
     let h='<section class="cx-card cx-convo" aria-labelledby="cx-convo-h"><h2 id="cx-convo-h">Conversation</h2><ol class="cx-timeline">'+
       ep.events.slice().sort((a,b)=>a.at-b.at).map(e=>eventHTML(e,ep)).join('')+'</ol>';
     if(ep.status==='resolved')return h+'<p class="cx-closed"><span aria-hidden="true">🔒</span> <span><b>Closed'+(ep.resolvedAt?' '+fmtShort(ep.resolvedAt):'')+'</b> — kept here for reference, for CommCare and the Stoma Care Team.'+
       (act?' To add to it, reopen it with <b>Move to → Reopened</b>.':'')+'</span></p></section>';
     if(act){
-      const types=[['message','Reply']];
-      if(C.isStoma(me))types.push(['instruction','Specialist instructions']);
+      const types=[['message',gone?'Note':'Reply']],p=patient(ep.patientId),done=ins&&ep.events.some((e,k)=>k>ins[1]&&e.type==='implemented');
+      if(C.isStoma(me)&&!gone)types.push(['instruction','Specialist instructions']);
       if(C.isCommCare(me)){if(ins&&ackDone)types.push(['implemented','Intervention implemented']);if(ep.status==='awaiting_info')types.push(['info','Information requested']);}
       if(ep.events.some(e=>e.type==='implemented'))types.push(['outcome','Clinical outcome']);
-      h+='<form data-form="entry" class="cx-compose" data-ep="'+esc(ep.id)+'"><label class="cx-compose-text">'+(C.isStoma(me)?'Reply to CommCare':'Reply to the Stoma Care Team')+
+      // What a CommCare nurse emailed about this ticket (Live, until they use their own app).
+      const mail=!mailOK()||!p.referral||p.referral.status!=='published'||ep.status==='draft'?[]:[['cc:message','What they wrote']]
+        .concat(ins&&!ackDone?[['cc:acknowledged','They acknowledge the instructions']]:[],ins&&!done?[['cc:implemented','They carried out the instructions']]:[],
+          ep.status==='awaiting_info'?[['cc:info','The information we asked for']]:[],ep.events.some(e=>e.type==='implemented')?[['cc:outcome','The outcome they report']]:[]);
+      const opts=l=>l.map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('');
+      h+='<form data-form="entry" class="cx-compose" data-ep="'+esc(ep.id)+'"><label class="cx-compose-text"><span data-compose-label>'+(gone?'Add a note — CommCare no longer see this ticket':C.isStoma(me)?'Reply to CommCare':'Reply to the Stoma Care Team')+'</span>'+
         '<textarea name="text" rows="3" placeholder="Write in plain words…"></textarea></label>'+
         '<div class="cx-compose-bar"><button class="cx-btn cx-btn-primary cx-send">Send</button>'+
           '<label class="cx-btn cx-btn-sm cx-attach">📷 Add photographs<input type="file" name="pics" accept="image/*" multiple class="cx-sr"></label>'+
-          (types.length>1?'<label class="cx-compose-opt">As<select name="type">'+types.map(([k,l])=>'<option value="'+k+'">'+l+'</option>').join('')+'</select></label>':'<input type="hidden" name="type" value="message">')+
-          (C.isStoma(me)?'<label class="cx-compose-opt">Who sees it<select name="channel"><option value="shared">CommCare and us</option><option value="internal">Internal — Stoma Care Team only</option></select></label>':'')+
+          (types.length>1||mail.length?'<label class="cx-compose-opt">As<select name="type">'+(mail.length?'<optgroup label="From us">'+opts(types)+'</optgroup><optgroup label="From a CommCare email">'+opts(mail)+'</optgroup>':opts(types))+'</select></label>':'<input type="hidden" name="type" value="message">')+
+          (mail.length?'<div class="cx-compose-opt" data-cc-name hidden>'+ccNameField(ep.commcareOwner)+'</div>':'')+
+          (gone?'<input type="hidden" name="channel" value="internal">':C.isStoma(me)?'<label class="cx-compose-opt" data-channel>Who sees it<select name="channel"><option value="shared">CommCare and us</option><option value="internal">Internal — Stoma Care Team only</option></select></label>':'')+
         '</div><div class="cx-compose-pics" data-pics>'+picsHTML(pendingPics(ep.id))+'</div>'+
         (C.isStoma(me)?'<label class="cx-check" data-share-confirm hidden><input type="checkbox" name="confirmShare"> I confirm these instructions may be shared with CommCare</label>':'')+
         '<p class="cx-err" hidden></p></form>';
@@ -467,7 +465,7 @@
   }
   const EV_LABEL={opened:'Ticket opened',urgent:'Urgent pathway',status:'Status changed',message:'Reply',instruction:'Specialist instructions',
     acknowledged:'Acknowledged',implemented:'Intervention implemented',outcome:'Clinical outcome',info:'Information provided',photo:'Photograph',allocated:'Allocated'};
-  const whoWrote=e=>esc(e.byName)+(e.relayedByName?' <span class="cx-muted">(recorded by '+esc(e.relayedByName)+(e.via?', '+esc(String(C.VIA[e.via]||e.via).toLowerCase()):'')+')</span>':'');
+  const whoWrote=e=>esc(e.byName)+loggedBy(e.relayedByName,e.via);
   function eventHTML(e,ep){
     if(e.type==='status')return '<li class="cx-ev cx-ev-status"><div class="cx-ev-h">'+chip(e.from)+' → '+chip(e.to)+'<span>'+fmtShort(e.at)+' · '+whoWrote(e)+'</span></div>'+
       '<p><b>Reason:</b> '+esc(e.reason)+(e.nextAction?'<br><b>Next:</b> '+esc(e.nextAction)+(e.nextOwner?' — '+esc(e.nextOwner):''):'')+(e.reassessAt?'<br><b>Reassess by:</b> '+fmt(e.reassessAt):'')+'</p></li>';
@@ -521,8 +519,9 @@
     h+='<section class="cx-card"><h2>Care plan</h2>';
     if(cp){
       h+='<p><b>V'+cp.version+'</b> — '+esc(cp.summary)+' · '+fmtShort(cp.at)+' · '+esc(cp.byName)+'</p>'+planHTML(cp)+
-        '<p>'+(cp.acks.length?'<span class="cx-ok">✓ Acknowledged by '+cp.acks.map(a=>esc(a.byName)+' ('+fmtShort(a.at)+')').join(', ')+'</span>':'<span class="cx-warn">Not yet acknowledged by CommCare.</span>')+'</p>'+
+        '<p>'+(cp.acks.length?'<span class="cx-ok">✓ Acknowledged by '+cp.acks.map(a=>esc(a.byName)+loggedBy(a.relayedByName,a.via)+' ('+fmtShort(a.at)+')').join(', ')+'</span>':'<span class="cx-warn">Not yet acknowledged by CommCare.</span>')+'</p>'+
         '<div class="cx-row">'+(C.isCommCare(me)&&!cp.acks.some(a=>a.by===me.id)?'<button type="button" class="cx-btn cx-btn-primary" data-act="ack-plan" data-id="'+esc(p.id)+'" data-v="'+cp.version+'">Acknowledge V'+cp.version+'</button>':'')+
+        (mailOK()&&!cp.acks.length&&p.referral&&p.referral.status==='published'?'<button type="button" class="cx-btn cx-btn-sm" data-act="mail-ack-plan" data-id="'+esc(p.id)+'" data-v="'+cp.version+'">✉️ They acknowledged V'+cp.version+' by email…</button>':'')+
         (p.carePlans.length>1?'<button type="button" class="cx-btn cx-btn-sm" data-act="plan-diff" data-id="'+esc(p.id)+'">Compare with V'+(cp.version-1)+'</button>':'')+'</div>'+
         '<details><summary>All versions ('+p.carePlans.length+')</summary><ul>'+p.carePlans.slice().reverse().map(v=>'<li>V'+v.version+' — '+esc(v.summary)+' · '+fmtShort(v.at)+' · '+esc(v.byName)+'</li>').join('')+'</ul></details>';
     }else h+='<p class="cx-muted">No care plan yet.</p>';
@@ -558,13 +557,17 @@
     if(r&&r.status==='published'){
       h+='<p>Referred'+(r.atDischarge?' at discharge':'')+' by '+esc(r.issuedByName)+' on '+fmtShort(r.issuedAt)+' to <b>CommCare '+esc(p.service)+'</b>.'+
         (r.independenceSummary?' Independence: '+esc(r.independenceSummary)+'.':'')+(p.dischargeLetter?' The discharge letter is shared with them.':'')+'</p>'+
-        (r.ackAt?'<p class="cx-ok">✓ Acknowledged by '+esc(r.ackByName)+' on '+fmt(r.ackAt)+'</p>':
+        (r.ackAt?'<p class="cx-ok">✓ Acknowledged by '+esc(r.ackByName)+loggedBy(r.ackRelayedByName,r.ackVia)+' on '+fmt(r.ackAt)+'</p>':
           '<p class="cx-warn">Not yet acknowledged by CommCare.</p>'+(cc&&act?'<button type="button" class="cx-btn cx-btn-primary" data-act="ack-ref" data-id="'+esc(p.id)+'">Acknowledge receipt</button>':''));
+      // Live: CommCare tell us by email until their nurses use their own app.
+      if(mailOK())h+='<div class="cx-stop"><p class="cx-muted">Has CommCare emailed about this patient?</p><div class="cx-row">'+
+        (r.ackAt?'':'<button type="button" class="cx-btn cx-btn-sm" data-act="mail-ack" data-id="'+esc(p.id)+'">✉️ They acknowledged the referral…</button>')+
+        '<button type="button" class="cx-btn cx-btn-sm" data-act="mail-stop" data-id="'+esc(p.id)+'">✉️ The service has stopped…</button></div></div>';
       if(cc&&act)h+='<div class="cx-stop"><p class="cx-muted">Has the patient stopped the service? They will leave your list and the Stoma Care Team will be told.</p>'+
         '<button type="button" class="cx-btn cx-btn-stop" data-act="stop-service" data-id="'+esc(p.id)+'">⏹ Stop the service…</button></div>';
     }else if(r&&r.status==='stopped'){
       h+='<p class="cx-stopped"><b>⏹ CommCare '+esc(r.stoppedService||p.service)+' stopped the service on '+fmtDay(r.stoppedOn)+'</b> — '+esc(C.STOP_REASONS[r.stopReason]||'')+(r.stopNote?': '+esc(r.stopNote):'')+'.<br>'+
-        '<span class="cx-muted cx-small">Recorded by '+esc(r.stoppedByName)+(r.stoppedRelayedByName?' (recorded by '+esc(r.stoppedRelayedByName)+')':'')+' on '+fmtShort(r.stoppedAt)+
+        '<span class="cx-muted cx-small">'+(r.stoppedRelayedByName?'':'Recorded by ')+esc(r.stoppedByName)+loggedBy(r.stoppedRelayedByName,r.stoppedVia)+' on '+fmtShort(r.stoppedAt)+
         (r.openAtStop&&r.openAtStop.length?' · still open then: '+r.openAtStop.map(esc).join(', '):'')+'</span></p>'+
         (r.stopNotedAt?'<p class="cx-ok">✓ Noted by '+esc(r.stopNotedByName)+' on '+fmtShort(r.stopNotedAt)+'</p>':'')+
         (sc?'<div class="cx-row">'+(r.stopNotedAt?'':'<button type="button" class="cx-btn cx-btn-primary" data-act="stop-noted" data-id="'+esc(p.id)+'">Noted</button>')+
@@ -617,18 +620,37 @@
         say(nm+' referred to CommCare '+fd.get('service')+' — they have been notified.');},'Refer to CommCare');
     const d=$('cx-dialog');followService(d);const sel=d.querySelector('[name=service]');if(sel)d.querySelectorAll('[data-svc]').forEach(x=>x.textContent=sel.value);
   }
-  /* CommCare: the patient stopped the service — they leave the list, the Stoma Care Team is told. */
-  function stopDialog(pid){
+  /* CommCare: the patient stopped the service — they leave the list, the Stoma Care Team is told.
+     mail (Live): a Stoma Care nurse records that CommCare emailed this; the team already knows,
+     so it is noted at once. */
+  function stopDialog(pid,mail){
     const raw=patient(pid),p=raw&&C.patientView(me,raw);if(!p)return say('This patient is not on your list.');
     const nm=p.firstName+' '+p.surname,open=visibleEps({}).filter(e=>e.patientId===pid&&e.status!=='resolved'),t=todayISO();
-    dialog('Stop the service for '+nm,
-      '<p><b>'+esc(nm)+'</b> will leave your list — you will no longer see them or their tickets — and the Stoma Care Team will be told.</p>'+
+    dialog(mail?'CommCare stopped the service for '+nm:'Stop the service for '+nm,
+      (mail?'<p>Record what CommCare '+esc(p.service)+' emailed. <b>'+esc(nm)+'</b> leaves their list; you can refer them again later.</p>'+ccNameField((p.referral||{}).ackByName)
+        :'<p><b>'+esc(nm)+'</b> will leave your list — you will no longer see them or their tickets — and the Stoma Care Team will be told.</p>')+
       '<fieldset class="cx-yn"><legend>Why did the service stop?</legend>'+Object.entries(C.STOP_REASONS).map(([k,l])=>'<label class="cx-check"><input type="radio" name="reason" value="'+k+'"> <span>'+esc(l)+'</span></label>').join('')+'</fieldset>'+
       '<label>Date the service stopped<input type="date" name="stoppedOn" value="'+t+'" max="'+t+'"></label>'+
-      '<label>Note for the Stoma Care Team <span class="cx-small">(needed for “Other reason”)</span><textarea name="note" rows="2"></textarea></label>'+
+      '<label>Note'+(mail?'':' for the Stoma Care Team')+' <span class="cx-small">(needed for “Other reason”)</span><textarea name="note" rows="2"></textarea></label>'+
       (open.length?'<p class="cx-warn">'+open.map(e=>esc(e.ref)).join(', ')+(open.length===1?' is still open — it stays':' are still open — they stay')+' with the Stoma Care Team to close.</p>':''),
-      fd=>{C.stopService(S,me,pid,{reason:fd.get('reason'),stoppedOn:fd.get('stoppedOn'),note:fd.get('note')},now());view={name:'pts'};
-        say(nm+' has left your list — the Stoma Care Team has been told.');},'Stop the service');
+      fd=>{
+        C.stopService(S,mail?byEmail(p,fd.get('ccname')):me,pid,{reason:fd.get('reason'),stoppedOn:fd.get('stoppedOn'),note:fd.get('note')},now());
+        if(mail){C.noteServiceStopped(S,me,pid,now());return say('Recorded — '+nm+' has left CommCare’s list.');}
+        view={name:'pts'};say(nm+' has left your list — the Stoma Care Team has been told.');
+      },mail?'Record':'Stop the service');
+  }
+  /* Live: a CommCare nurse acknowledged the referral or a care plan by email. */
+  function mailAckDialog(pid,version){
+    const p=patient(pid),nm=p.firstName+' '+p.surname,what=version?'care plan V'+version:'the referral';
+    dialog('CommCare acknowledged '+what,'<p>Record that CommCare '+esc(p.service)+' emailed to say they have received '+esc(what)+' for <b>'+esc(nm)+'</b>.</p>'+ccNameField(version&&p.referral&&p.referral.ackByName),
+      fd=>{const who=byEmail(p,fd.get('ccname'));version?C.acknowledgeCarePlan(S,who,pid,version,now()):C.acknowledgeReferral(S,who,pid,now());say('Recorded — acknowledged by '+who.name+'.');},'Record');
+  }
+  /* A ticket left open when CommCare stopped the service: close it, saying how it ended. */
+  function closeStoppedDialog(){
+    const ep=S.episodes.find(e=>e.id===view.arg);
+    dialog('Close '+ep.ref,'<p>CommCare no longer look after this patient, so this ticket is closed by the Stoma Care Team. It stays here for reference.</p>'+
+      '<label>How did it end?<textarea name="outcome" rows="3"></textarea></label>',
+      fd=>{C.closeStopped(S,me,ep,{outcome:fd.get('outcome')},now());say(ep.ref+' is closed.');},'Close the ticket');
   }
   const planHTML=cp=>'<dl class="cx-facts">'+Object.entries(cp.sections).map(([k,v])=>fact(cap(k),esc(v).replace(/\n/g,'<br>'))).join('')+'</dl>';
 
@@ -698,7 +720,7 @@
       }
       return '<section class="cx-card cx-notfound"><h2>Not on your list</h2>'+
         '<p>No patient with ID card <b>'+esc(q)+'</b> is on the CommCare'+(me.service?' '+esc(me.service):'')+' list.</p>'+
-        '<p>Check the number against the patient’s ID card. If it is right, phone the Stoma Care Team — the patient may not have been referred to your service yet.</p>'+extra+'</section>';
+        '<p>Check the number against the patient’s ID card. If it is right, email the Stoma Care Team — the patient may not have been referred to your service yet.</p>'+extra+'</section>';
     }
     if(ccInactive(p))return statusHTML(q,p);
     // p is CommCare's copy (C.patientView), so ask the working set whether it is a real patient.
@@ -761,14 +783,15 @@
   function referView(arg){
     const editing=arg&&S.episodes.find(e=>e.id===arg&&e.status==='draft');
     if(!draft||draft.for!==(arg||'new'))draft=editing
-      ?{for:arg,patientId:editing.patientId,answers:{...editing.answers,problems:editing.form===2?(editing.answers.problems||''):(C.FORM_PROBLEMS.includes(editing.category)?editing.category:'')},flags:{...editing.flags},photos:[]}
-      :{for:'new',patientId:view.pid||'',answers:{},flags:{},photos:[]};
+      ?{for:arg,patientId:editing.patientId,ccname:editing.commcareOwner||'',answers:{...editing.answers,problems:editing.form===2?(editing.answers.problems||''):(C.FORM_PROBLEMS.includes(editing.category)?editing.category:'')},flags:{...editing.flags},photos:[]}
+      :{for:'new',patientId:view.pid||'',ccname:'',answers:{},flags:{},photos:[]};
     fitSystem();
-    const f=C.prepareForm(draft),a=draft.answers,level=C.escalationLevel(f.flags),cc=C.isCommCare(me);
+    const f=C.prepareForm(draft),a=draft.answers,level=C.escalationLevel(f.flags),cc=C.isCommCare(me),mail=mailOK();
     const probs=C.problemsOf({answers:{problems:a.problems||''}}),leaking=f.answers.leaking==='yes';
     const have=(editing?editing.photos:[]).concat(draft.photos);
     const missing=C.formMissing({answers:f.answers},level,now()),missPh=C.formMissingPhotos({answers:f.answers},have,level);
-    const pts=S.patients.filter(p=>p.referral&&C.canSeePatient(me,p)),pt=patient(draft.patientId);
+    // Patients CommCare look after now (one whose service stopped would not see the ticket).
+    const pts=S.patients.filter(p=>p.referral&&C.canSeePatient(me,p)&&(p.referral.status==='published'||p.id===draft.patientId)),pt=patient(draft.patientId);
     const step=(n,t,sub)=>'<h2><span class="cx-step" aria-hidden="true">'+n+'</span> <span>'+t+'</span></h2>'+(sub?'<p class="cx-muted cx-step-sub">'+sub+'</p>':'');
     const opt2=k=>Q[k].optional?' <span class="cx-opt">optional</span>':'';
     const radios=(k,note)=>'<fieldset class="cx-q"><legend>'+esc(Q[k].label)+opt2(k)+'</legend><div class="cx-choices">'+
@@ -776,13 +799,15 @@
       '</div>'+(note||'')+'</fieldset>';
     const note=(t,red)=>'<p class="cx-note'+(red?' cx-note-red':'')+'">'+t+'</p>';
     let h='<div class="cx-head"><h1>'+(editing?'Edit referral '+esc(editing.ref):'New referral')+'</h1>'+
-      '<p class="cx-muted">'+'One page in plain words, filled in by the CommCare (home care) nurse from what the Healthmark nurse reports — the same form as the Power App. Messages always go Stoma Care ↔ CommCare ↔ Healthmark.'+'</p></div>'+
+      '<p class="cx-muted">'+(mail?'One page in plain words. Fill it in from the CommCare nurse’s email and name them — the ticket shows it came from them.'
+        :'One page in plain words, filled in by the CommCare (home care) nurse from what the Healthmark nurse reports — the same form as the Power App. Messages always go Stoma Care ↔ CommCare ↔ Healthmark.')+'</p></div>'+
       '<form data-form="refer" class="cx-refer" novalidate>';
     // 1. Patient
     h+='<section class="cx-card">'+step(1,'Patient')+(cc&&pt
       ?'<p class="cx-chosen"><b>'+esc(pt.firstName+' '+pt.surname)+'</b> <span class="cx-id">'+esc(pt.idCard)+'</span>'+(editing?'':' <button type="button" class="cx-link" data-act="open-ticket">Change patient</button>')+'</p>'
       :'<div class="cx-form cx-form-1"><label>Patient<select name="patientId"'+(editing?' disabled':'')+'><option value="">Choose…</option>'+
-      pts.map(p=>'<option value="'+esc(p.id)+'"'+(p.id===draft.patientId?' selected':'')+'>'+esc(p.firstName+' '+p.surname+' · '+p.idCard)+'</option>').join('')+'</select></label></div>');
+      pts.map(p=>'<option value="'+esc(p.id)+'"'+(p.id===draft.patientId?' selected':'')+'>'+esc(p.firstName+' '+p.surname+' · '+p.idCard)+'</option>').join('')+'</select></label>'+(mail?ccNameField(draft.ccname):'')+'</div>'+
+      (pts.length?'':'<p class="cx-note">No patient is referred to CommCare yet. Find the patient under <button type="button" class="cx-link" data-go2="pts">Patients</button>, open them and press <b>Refer to CommCare…</b> first.</p>'));
     if(pt){
       const open=visibleEps({}).filter(e=>e.patientId===pt.id&&e.status!=='resolved'&&e.id!==draft.for);
       h+='<p class="cx-muted cx-small">'+((pt.stomas||[]).map(s=>esc(s.type)).join(', ')||'Stoma')+((pt.appliances||[]).length?' · Bag on file: '+pt.appliances.map(x=>esc(x.name)+' <span class="cx-id">'+esc(x.code)+'</span>').join(', '):'')+'</p>'+
@@ -849,7 +874,7 @@
         missing.concat(missPh.map(x=>'Photograph: '+x)).map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul></details>':'<p class="cx-ok">✓ Everything the referral needs is filled in.</p>'):'')+
       '<p class="cx-small">Proposed level: '+lvl(level)+' '+esc(C.LEVELS[level].label)+' <span class="cx-muted">(decision support — subject to governance approval)</span></p>'+
       '<p class="cx-err" hidden></p><div class="cx-row"><button class="cx-btn cx-btn-primary" name="go" value="save">'+(editing?'Update draft':'Save draft')+'</button>'+
-      (me.role==='cc_charge'?'<button class="cx-btn" name="go" value="submit">Save and submit to the Stoma Care Team</button>':cc?'<span class="cx-muted">Your charge nurse submits the referral.</span>':'')+'</div></section></form>';
+      (mail?'<button class="cx-btn" name="go" value="submit">Save and submit</button>':me.role==='cc_charge'?'<button class="cx-btn" name="go" value="submit">Save and submit to the Stoma Care Team</button>':cc?'<span class="cx-muted">Your charge nurse submits the referral.</span>':'')+'</div></section></form>';
     return h;
   }
   /* One required photograph: the faint outline until a picture is added, then the
@@ -871,6 +896,7 @@
   function readDraft(form){
     const fd=new FormData(form),a=draft.answers,ps=form.querySelector('[name=patientId]');
     if(ps&&!ps.disabled)draft.patientId=fd.get('patientId')||'';
+    if(fd.get('ccname')!=null)draft.ccname=String(fd.get('ccname'));
     a.problems=C.FORM_PROBLEMS.filter(k=>fd.get('prob-'+k)).join(',');
     draft.flags={};Object.keys({...C.PLAIN_RED,...C.PLAIN_AMBER}).forEach(k=>{if(fd.get('flag-'+k))draft.flags[k]=true;});
     const sysWas=a.system;
@@ -908,7 +934,7 @@
       '<dl class="cx-stats">'+[['Tickets (excluding drafts)',m.episodes],['Median referral → advice',mins(m.medianReferralToAdviceMin)],['Median advice → implementation',mins(m.medianAdviceToImplementationMin)],
         ['Median to resolution',mins(m.medianToResolutionMin)],['Median photo → referral',mins(m.medianPhotoToReferralMin)],['Reopened',m.reopened],['Complete referrals',m.completeReferrals]].map(([l,v])=>'<div><dt>'+esc(l)+'</dt><dd>'+esc(v)+'</dd></div>').join('')+'</dl>'+
       '<h2>Audit trail</h2><div class="cx-scroll"><table class="cx-table"><thead><tr><th>When</th><th>Who</th><th>Role</th><th>Action</th><th>Record</th><th>Detail</th></tr></thead><tbody>'+
-      S.audit.slice().reverse().slice(0,300).map(a=>'<tr><td>'+fmt(a.at)+'</td><td>'+esc(a.byName)+(a.relayedByName?' <span class="cx-muted">(by '+esc(a.relayedByName)+')</span>':'')+'</td><td>'+esc((C.ROLES[a.role]||{}).label||a.role)+'</td><td>'+esc(a.action)+'</td><td>'+esc(a.target)+'</td><td>'+esc(a.detail)+'</td></tr>').join('')+'</tbody></table></div>';
+      S.audit.slice().reverse().slice(0,300).map(a=>'<tr><td>'+fmt(a.at)+'</td><td>'+esc(a.byName)+loggedBy(a.relayedByName,a.via)+'</td><td>'+esc((C.ROLES[a.role]||{}).label||a.role)+'</td><td>'+esc(a.action)+'</td><td>'+esc(a.target)+'</td><td>'+esc(a.detail)+'</td></tr>').join('')+'</tbody></table></div>';
   }
 
   /* ── clinical test script (Phase 2) ─────────────────────────────────
@@ -952,7 +978,7 @@
       '<section class="cx-card"><h2>Who can use live records</h2><form data-form="rollout" class="cx-form">'+Object.entries(R).map(([k,[l,d]])=>
         '<label class="cx-check cx-wide"><input type="radio" name="rollout" value="'+k+'"'+(LIVEME.rollout===k?' checked':'')+'> <b>'+esc(l)+'</b> — '+esc(d)+'</label>').join('')+
       '<button class="cx-btn cx-btn-primary">Save rollout</button></form>'+
-      '<p class="cx-muted">CommCare nurses are not members here: they will use the Power App on Dataverse (docs/connect/commcare-power-app.md). Until then, record their calls with 📞 Record for CommCare.</p></section>'+
+      '<p class="cx-muted">CommCare nurses are not members here: they will use the Power App on Dataverse (docs/connect/commcare-power-app.md). Until then, put what they email on the record yourself: <b>＋ New referral</b> asks who emailed, a ticket’s reply box has <b>As → From a CommCare email</b>, and the patient’s page has <b>✉️</b> buttons.</p></section>'+
       '<section class="cx-card"><h2>Members</h2><div class="cx-scroll"><table class="cx-table"><thead><tr><th>Name</th><th>Role</th><th>Pilot</th><th>Active</th></tr></thead><tbody>'+
       USERS.map(u=>'<tr><td>'+esc(u.name)+(u.id===account.id?' (you)':'')+'</td><td>'+esc((C.ROLES[u.role]||{}).label||u.role)+'</td>'+
         '<td>'+(u.id===account.id?'—':'<button type="button" class="cx-btn cx-btn-sm" data-act="mem-pilot" data-id="'+esc(u.id)+'">'+(u.pilot?'✓ Pilot':'Not pilot')+'</button>')+'</td>'+
@@ -1040,6 +1066,10 @@
       if(act==='discharge')return dischargeDialog(b.dataset.id);
       if(act==='refer-cc')return referDialog(b.dataset.id);
       if(act==='stop-service')return stopDialog(b.dataset.id);
+      if(act==='mail-stop')return stopDialog(b.dataset.id,true);
+      if(act==='mail-ack')return mailAckDialog(b.dataset.id);
+      if(act==='mail-ack-plan')return mailAckDialog(b.dataset.id,+b.dataset.v);
+      if(act==='close-stopped')return closeStoppedDialog();
       if(act==='stop-noted'){C.noteServiceStopped(S,me,b.dataset.id,now());save();render();return say('Noted — it has left Needs you.');}
       if(act==='ack-plan'){C.acknowledgeCarePlan(S,me,b.dataset.id,+b.dataset.v,now());save();render();return say('Care plan acknowledged.');}
       if(act==='plan-diff'){
@@ -1062,7 +1092,13 @@
     if(f.dataset.form==='photo'&&t.name==='category')return guide(t.value);
     if(f.dataset.form==='entry'){
       if(t.name==='pics')return addReplyPics(f,t);
-      if(t.name==='type'){const c=f.querySelector('[data-share-confirm]');if(c)c.hidden=t.value!=='instruction';}
+      if(t.name==='type'){
+        const cc=t.value.startsWith('cc:'),set=(sel,fn)=>{const x=f.querySelector(sel);if(x)fn(x);};
+        set('[data-share-confirm]',x=>x.hidden=t.value!=='instruction');
+        set('[data-cc-name]',x=>x.hidden=!cc);set('[data-channel]',x=>x.hidden=cc);
+        set('[data-compose-label]',x=>x.textContent=cc?'What CommCare wrote in their email':C.isStoma(me)?'Reply to CommCare':'Reply to the Stoma Care Team');
+        set('.cx-send',x=>x.textContent=cc?'Add':'Send');
+      }
       return;
     }
     if(f.dataset.form!=='refer')return;
@@ -1100,9 +1136,19 @@
         const r=await LIVE.load();S=r.state;USERS=r.users;render();return say('Member saved.');
       }
       if(kind==='entry'){
-        const ep=S.episodes.find(x=>x.id===view.arg);
-        C.addEvent(S,me,ep,fd.get('type')||'message',{text:fd.get('text'),channel:fd.get('channel')||'shared',confirmShare:!!fd.get('confirmShare'),photos:pendingPics(ep.id)},now());
-        replyPics={ep:null,list:[]};save();render();return say('Sent — added to '+ep.ref+'.');
+        const ep=S.episodes.find(x=>x.id===view.arg),type=fd.get('type')||'message',photos=pendingPics(ep.id),t=now();
+        if(type.startsWith('cc:')){
+          // What a CommCare nurse emailed: their entry, logged by this nurse.
+          const kind2=type.slice(3),text=String(fd.get('text')||'').trim(),who=byEmail(patient(ep.patientId),fd.get('ccname'));
+          if(kind2==='implemented'){
+            if(!text)throw clinical('Write what CommCare said they did.');
+            // “We have changed it as you advised” also says the instructions arrived.
+            const li=ep.events.map(e=>e.type).lastIndexOf('instruction');
+            if(!ep.events.some((e,k)=>k>li&&e.type==='acknowledged'))C.addEvent(S,who,ep,'acknowledged',{text:'Instructions received (same email).'},t);
+          }
+          C.addEvent(S,who,ep,kind2,{text,photos},t);
+        }else C.addEvent(S,me,ep,type,{text:fd.get('text'),channel:fd.get('channel')||'shared',confirmShare:!!fd.get('confirmShare'),photos},t);
+        replyPics={ep:null,list:[]};save();render();return say((type.startsWith('cc:')?'Added to ':'Sent — added to ')+ep.ref+'.');
       }
       if(kind==='photo'){
         const ep=S.episodes.find(x=>x.id===view.arg),file=f.querySelector('[name=file]').files[0];
@@ -1117,17 +1163,20 @@
         if(!draft.patientId)throw clinical('Choose the patient.');
         if(draft.photos.some(p=>!p.takenAt||p.takenAt>now()+60000))throw clinical('A photograph’s “Taken” time is in the future — correct it, then save again.');
         const input={form:2,patientId:draft.patientId,answers:draft.answers,flags:draft.flags};
+        // Live: filled in from a CommCare email — the ticket is theirs, logged by this nurse.
+        const mail=mailOK()&&String(draft.ccname||'').trim(),who=mail?byEmail(patient(draft.patientId),draft.ccname):me;
+        if(goSubmit&&mailOK()&&!mail)throw clinical('Name the CommCare nurse who emailed — the ticket is submitted for them.');
         let ep;
-        if(draft.for!=='new'){ep=S.episodes.find(x=>x.id===draft.for);C.updateDraft(S,me,ep,input,now());}
-        else ep=C.createEpisode(S,me,input,now());
+        if(draft.for!=='new'){ep=S.episodes.find(x=>x.id===draft.for);C.updateDraft(S,who,ep,input,now());if(mail)ep.commcareOwner=who.name;}
+        else ep=C.createEpisode(S,who,input,now());
         // Photographs picked on the form go onto the ticket before it is submitted
         // (the form says they are shared with CommCare).
         const pics=draft.photos||[];draft=null;let lost=0;
-        pics.forEach(ph=>{try{C.addPhoto(S,me,ep,{...ph,confirmShare:true},now());}catch(x){lost++;}});
+        pics.forEach(ph=>{try{C.addPhoto(S,who,ep,{...ph,confirmShare:true},now());}catch(x){lost++;}});
         save();
         if(lost){go('ep',ep.id);return say(ep.ref+' saved — '+lost+' photograph'+(lost===1?'':'s')+' could not be added; add '+(lost===1?'it':'them')+' on the ticket.');}
         if(goSubmit&&ep.status==='draft'){
-          try{C.setStatus(S,me,ep,'submitted',{reason:'Submitted by the charge nurse',nextAction:'Specialist review',nextOwner:'Stoma Care Team'},now());save();say(ep.ref+' submitted.');}
+          try{C.setStatus(S,who,ep,'submitted',{reason:mail?'Emailed by CommCare':'Submitted by the charge nurse',nextAction:'Specialist review',nextOwner:'Stoma Care Team'},now());save();say(ep.ref+' submitted.');}
           catch(x){save();go('ep',ep.id);return say('Saved as a draft — it cannot be submitted yet. What is still missing is listed on the ticket.');}
         }else say(ep.ref+(ep.status==='escalated'?' raised as RED — escalated.':' saved.'));
         return go('ep',ep.id);
@@ -1157,7 +1206,7 @@
   }
   window.ConnectUI={_state:()=>({S,me,view}),_uatText:()=>uatText(),_uatCSV:()=>uatCSV(),_reset:()=>{try{localStorage.removeItem(KEY);}catch(e){}},
     // Tests only, demo only: act as a demo user the view picker no longer offers (community
-    // nurse, South, auditor) — the same screens Live reaches through 📞 Record for CommCare.
+    // nurse, South, auditor), whose rules the CommCare Power App will follow.
     _as:id=>{const u=MODE==='demo'&&USERS.find(x=>x.id===id);if(!u)return false;me=u;draft=null;finder=null;go('dash');return true;}};
   boot();
 })();

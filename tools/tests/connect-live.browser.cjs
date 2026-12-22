@@ -1,6 +1,6 @@
 // Stoma Care Connect live mode (Phase 3–5) against the in-memory Supabase stub.
 // Synthetic patients only (made-up names / ID cards). Checks the access gate,
-// live saving with UUIDs and versions, recording for CommCare, conflict reload,
+// live saving with UUIDs and versions, logging CommCare's emails, conflict reload,
 // members & rollout (Jason only) and the Dataverse export.
 // Run: node tools/tests/connect-live.browser.cjs
 const {chromium}=require('playwright');
@@ -38,6 +38,13 @@ const ME={[JASON.id]:{role:'stoma_admin',is_owner:true,display_name:'Test Jason'
     return {page,ctx,errors,dialogs};
   }
   const DB=(page,t)=>page.evaluate(t=>window.__DB[t],t);
+  // Live has loaded: no strip, no phone button — the demo's banner and view picker stay in the demo.
+  const inLive=async page=>{
+    await page.waitForFunction(()=>document.getElementById('cx-mode').value==='live'&&!!document.querySelector('#cx-nav [data-go]'),null,{timeout:10000});
+    assert.equal(await page.isVisible('#cx-strip'),false,'no strip in Live');
+    assert.equal(await page.locator('#cx-relay').count(),0,'no phone button');
+    assert.doesNotMatch(await page.textContent('body'),/📞|Record for CommCare/);
+  };
   try{
     // 1. A signed-in account that is not a member never reaches Connect.
     {const {page,ctx}=await open(STRANGER);
@@ -49,8 +56,7 @@ const ME={[JASON.id]:{role:'stoma_admin',is_owner:true,display_name:'Test Jason'
     assert.equal(await page.isVisible('#cx-mode-wrap'),true,'records switch shown');
     assert.equal(await page.inputValue('#cx-mode'),'demo');n++;
     await page.selectOption('#cx-mode','live');
-    await page.waitForFunction(()=>!!document.querySelector('#cx-strip.is-live'));
-    assert.equal(await page.evaluate(()=>{const b=document.getElementById('cx-banner');return !b||b.hidden||!b.textContent.trim();}),true,'the Live strip carries no wording');n++;
+    await inLive(page);n++;
     assert.equal(await page.isVisible('#cx-user-wrap'),false,'no role simulation in live');
     const navTxt=await page.textContent('#cx-nav');assert.doesNotMatch(navTxt,/Test script/);assert.match(navTxt,/Members & rollout/);n++;
 
@@ -77,38 +83,31 @@ const ME={[JASON.id]:{role:'stoma_admin',is_owner:true,display_name:'Test Jason'
     await page.waitForFunction(()=>window.__DB.connect_patient_files[0].version===2);
     f=(await DB(page,'connect_patient_files'))[0];assert.equal(f.record.referral.status,'published');assert.equal(f.record.service,'North');n++;
 
-    // 5. Record for CommCare: a phoned-in referral, saved with a UUID and both names.
-    await page.click('#cx-relay');
-    await page.fill('#cx-dialog [name=name]','Test Charge Nurse');await page.selectOption('#cx-dialog [name=service]','North');
-    await page.check('#cx-dialog [name=charge]');await page.click('#cx-dialog button[type=submit]');
-    assert.match(await page.textContent('#cx-relay'),/For Test Charge Nurse \(CommCare North\)/);
-    // Recording for CommCare shows what CommCare sees: ＋ Open a ticket finds the patient by the ID card read out on the phone.
-    assert.equal(await page.locator('#cx-nav [data-go="refer"]').count(),0,'no patient list to pick from');
-    await page.click('#cx-nav [data-go="open"]');
-    // CommCare's rule holds in Live: a Roster patient who is not referred to them is not on their list,
-    // and the number is not looked up in the Stoma Roster (that is only Jason's demo test).
-    const rosterReads=()=>page.evaluate(()=>window.__queries.filter(q=>q.table==='patients').length);
-    const reads0=await rosterReads();
-    await page.fill('#cx-find-q','9000702L');await page.waitForSelector('.cx-notfound');await page.waitForTimeout(300);
-    assert.equal(await page.locator('.cx-real, .cx-real-note, .cx-looking').count(),0,'no Roster lookup in Live');
-    assert.doesNotMatch(await page.textContent('#cx-found'),/Livetwo|Testb/);
-    assert.equal(await rosterReads(),reads0,'the Stoma Roster was not searched');
-    await page.fill('#cx-find-q','9000 701l');await page.waitForSelector('.cx-found-card');
-    const found=await page.textContent('.cx-found-card');
-    assert.match(found,/Testa Liveone/);assert.match(found,/End colostomy/);assert.match(found,/North · referral not yet acknowledged/);
-    assert.match(found,/Are you sure you want to open a ticket for Testa Liveone\?/);
-    await page.click('[data-act=open-yes]');await page.waitForSelector('.cx-chosen');
-    assert.equal(await page.locator('[data-form=refer] [name=patientId]').count(),0,'the patient is fixed by the search');
+    // 5. New referral from a CommCare email: the form asks who emailed; the draft names both, by email, with a UUID.
+    await page.click('#cx-nav [data-go="refer"]');
+    assert.match(await page.textContent('#cx-main'),/from the CommCare nurse’s email/);
+    // Only patients CommCare look after are offered (Livetwo was never referred).
+    const offered=await page.locator('[data-form=refer] [name=patientId]').innerText();
+    assert.match(offered,/Testa Liveone/);assert.doesNotMatch(offered,/Livetwo/);
+    await page.selectOption('[data-form=refer] [name=patientId]',PT);
     await page.check('[data-form=refer] [name=prob-other]');
+    await page.click('[data-form=refer] button[value=submit]');
+    assert.match(await page.textContent('[data-form=refer] .cx-err'),/Name the CommCare nurse who emailed/);
+    await page.fill('[data-form=refer] [name=ccname]','Test Community Nurse');
+    await page.check('[data-form=refer] [name=ans-trend][value=worse]');
+    assert.equal(await page.inputValue('[data-form=refer] [name=ccname]'),'Test Community Nurse','the name stays while the form is filled in');
     await page.click('[data-form=refer] button[value=save]');
     await page.waitForFunction(()=>window.__DB.connect_episodes.length===1);
     const ep=(await DB(page,'connect_episodes'))[0];
     assert.match(ep.id,/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,'real UUID');
     assert.match(ep.ref,/^COM-\d{4}-000001$/);assert.equal(ep.status,'draft');assert.equal(ep.version,1);
-    const ev0=ep.record.events[0];assert.deepEqual([ev0.byName,ev0.relayedByName,ev0.via],['Test Charge Nurse','Test Jason','phone']);
-    await page.waitForFunction(()=>window.__DB.connect_audit.some(a=>a.action==='episode.opened'&&a.entry.relayedByName==='Test Jason'));n++;
-    // Stop recording for CommCare.
-    await page.click('#cx-relay');assert.match(await page.textContent('#cx-relay'),/Record for CommCare/);n++;
+    const ev0=ep.record.events[0];assert.deepEqual([ev0.byName,ev0.relayedByName,ev0.via],['Test Community Nurse','Test Jason','email']);
+    assert.match(await page.textContent('.cx-timeline'),/Test Community Nurse \(by email, logged by Test Jason\)/);
+    assert.match(await page.textContent('.cx-next'),/open Edit the referral to complete and submit it/);
+    await page.waitForFunction(()=>window.__DB.connect_audit.some(a=>a.action==='episode.opened'&&a.entry.relayedByName==='Test Jason'&&a.entry.via==='email'));n++;
+    // The draft is the Stoma Care Team's to finish, so it is under Needs you.
+    await page.click('#cx-nav [data-go="dash"]');
+    assert.match(await page.textContent('.cx-sec'),new RegExp(ep.ref));n++;
 
     // 6. A colleague changed the episode meanwhile: the save is refused and the page reloads.
     await page.evaluate(()=>{window.__DB.connect_episodes[0].version=5;window.__DB.connect_episodes[0].record.answers={latest:'colleague'};});
@@ -154,9 +153,9 @@ const ME={[JASON.id]:{role:'stoma_admin',is_owner:true,display_name:'Test Jason'
 
     // 9. A pilot nurse: straight into Live, no Members & rollout, no demo role switch.
     {const {page,ctx,errors}=await open(NURSE);
-      await page.waitForFunction(()=>!!document.querySelector('#cx-strip.is-live'),null,{timeout:10000});
+      await inLive(page);
       assert.doesNotMatch(await page.textContent('#cx-nav'),/Members/);
-      assert.equal(await page.isVisible('#cx-user-wrap'),false);assert.equal(await page.isVisible('#cx-relay'),true);
+      assert.equal(await page.isVisible('#cx-user-wrap'),false);
       assert.deepEqual(errors,[]);n++;await ctx.close();}
     // 9b. A pilot nurse who switches to the demo: CommCare's view never looks numbers up in the Stoma Roster.
     {const {page,ctx,errors}=await open(NURSE,'demo');
@@ -187,9 +186,101 @@ const ME={[JASON.id]:{role:'stoma_admin',is_owner:true,display_name:'Test Jason'
       assert.deepEqual(errors,[]);n++;await ctx.close();}
     // 12. The Stoma Roster's 💬 CommCare communication button (#tickets) opens the live ticket list, even for Jason (demo by default).
     {const {page,ctx,errors}=await open(JASON,'demo','#tickets');
-      await page.waitForFunction(()=>!!document.querySelector('#cx-strip.is-live')&&/^Tickets/.test(document.querySelector('#cx-main h1')?.textContent||''),null,{timeout:10000});
+      await inLive(page);await page.waitForFunction(()=>/^Tickets/.test(document.querySelector('#cx-main h1')?.textContent||''),null,{timeout:10000});
       assert.equal(await page.inputValue('#cx-mode'),'live');
       assert.equal(await page.getAttribute('#cx-nav [data-go="eps"]','aria-current'),'page','the Tickets tab is current');
+      assert.deepEqual(errors,[]);n++;await ctx.close();}
+    // 13. A whole ticket in Live from CommCare's emails: submitted, advised, carried out, closed — then the service stops by email.
+    {const seed={connect_patient_files:[{patient_id:PT,version:1,record:{service:'North',referral:{status:'published',issuedBy:JASON.id,issuedByName:'Test Jason',issuedAt:Date.now()-864e5,atDischarge:true,
+        independenceSummary:'',precautions:'',ackBy:null,ackByName:null,ackAt:null,history:[]},carePlans:[{version:1,summary:'Initial plan',sections:{appliance:'Test appliance'},by:JASON.id,byName:'Test Jason',at:Date.now()-864e5,acks:[],implemented:[]}]}}]};
+      const {page,ctx,errors,dialogs}=await open(JASON,'live','#pt='+PT,seed);
+      await inLive(page);await page.waitForSelector('.cx-cc-card');
+      const png={name:'t.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=','base64')};
+      const ok=()=>page.click('#cx-dialog button[value=ok]'),err=()=>page.textContent('#cx-dialog .cx-err');
+      const file=async()=>(await DB(page,'connect_patient_files'))[0].record,tick=async()=>(await DB(page,'connect_episodes'))[0];
+      const saved=v=>page.waitForFunction(v=>window.__DB.connect_episodes[0]&&window.__DB.connect_episodes[0].version>=v,v);
+      // They acknowledged the referral and the care plan by email.
+      await page.click('[data-act=mail-ack]');await ok();assert.match(await err(),/Name the CommCare nurse who emailed/);
+      await page.fill('#cx-dialog [name=ccname]','Test Community Nurse');await ok();
+      await page.waitForFunction(()=>!!window.__DB.connect_patient_files[0].record.referral.ackAt);
+      let r=(await file()).referral;assert.deepEqual([r.ackByName,r.ackRelayedByName,r.ackVia],['Test Community Nurse','Test Jason','email']);
+      assert.match(await page.textContent('.cx-cc-card'),/Acknowledged by Test Community Nurse \(by email, logged by Test Jason\)/);
+      assert.equal(await page.locator('[data-act=mail-ack]').count(),0,'asked once');
+      await page.click('[data-act=mail-ack-plan]');assert.equal(await page.inputValue('#cx-dialog [name=ccname]'),'Test Community Nurse','the name is offered again');await ok();
+      await page.waitForFunction(()=>window.__DB.connect_patient_files[0].record.carePlans[0].acks.length===1);n++;
+      // New referral for this patient, complete, submitted for the nurse who emailed.
+      await page.click('[data-go2=refer][data-pid]');
+      assert.equal(await page.inputValue('[name=patientId]'),PT);
+      await page.fill('[name=ccname]','Test Community Nurse');await page.check('[name=prob-leakage]');
+      await page.fill('[name=ans-describe]','Leaking on the left side since yesterday');
+      await page.fill('[name=ans-noticed]',await page.evaluate(()=>{const d=new Date(Date.now()-864e5);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}));
+      for(const [k,v] of [['trend','worse'],['outputType','formed'],['outputAmount','usual'],['leakFreq','daily'],['wear','1'],['system','one']]){
+        const pick=page.locator('[name=ans-'+k+'][value="'+v+'"]');
+        if(await page.locator('[name=ans-'+k+']').count())await (await pick.count()?pick:page.locator('[name=ans-'+k+']').first()).check();}
+      await page.setInputFiles('[data-slot=nobag]',png);await page.waitForSelector('[data-slot-kind=nobag].is-filled');
+      await page.setInputFiles('[data-slot=window]',png);await page.waitForSelector('[data-slot-kind=window].is-filled');
+      assert.equal(await page.locator('.cx-missing').count(),0,'complete: '+(await page.locator('.cx-missing').count()?await page.textContent('.cx-missing'):''));
+      await page.click('[data-form=refer] button[value=submit]');await page.waitForSelector('h1 .cx-st-blue');
+      await page.waitForFunction(()=>window.__DB.connect_episodes[0]&&window.__DB.connect_episodes[0].status==='submitted');
+      let t=await tick();const sub=t.record.events.find(e=>e.to==='submitted');
+      assert.deepEqual([sub.byName,sub.relayedByName,sub.via,sub.reason],['Test Community Nurse','Test Jason','email','Emailed by CommCare']);
+      assert.ok(t.record.photos.length===2&&t.record.photos.every(p=>p.byName==='Test Community Nurse'&&p.channel==='shared'));n++;
+      // The Stoma Care Team advises…
+      const move=async(to,f)=>{await page.click('[data-status='+to+']');for(const [k,v] of Object.entries(f))await page.fill('#cx-dialog [name='+k+']',v);await ok();await page.waitForFunction(to=>window.__DB.connect_episodes[0].status===to,to);};
+      await move('under_review',{reason:'Reading it',nextAction:'Advise'});
+      const types=async()=>page.locator('[data-form=entry] [name=type] option').allTextContents();
+      assert.deepEqual(await types(),['Reply','Specialist instructions','What they wrote'],'nothing to acknowledge yet');
+      await page.selectOption('[data-form=entry] [name=type]','instruction');await page.fill('[data-form=entry] [name=text]','Use a seal ring');await page.check('[name=confirmShare]');
+      await page.click('[data-form=entry] .cx-send');await page.waitForSelector('.cx-ev-instruction');
+      await move('advice_issued',{reason:'Seal ring advised',nextAction:'Fit the seal ring',reassessAt:await page.evaluate(()=>{const d=new Date(Date.now()+2*864e5);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')+'T09:00';})});
+      assert.deepEqual(await types(),['Reply','Specialist instructions','What they wrote','They acknowledge the instructions','They carried out the instructions']);
+      // …and CommCare email that it is done: one entry says so, and that the instructions arrived.
+      const box=page.locator('[data-form=entry]');
+      assert.equal(await box.locator('[data-cc-name]').isVisible(),false);assert.equal(await box.locator('[data-channel]').isVisible(),true);
+      await page.selectOption('[data-form=entry] [name=type]','cc:implemented');
+      assert.equal(await box.locator('[data-cc-name]').isVisible(),true);assert.equal(await box.locator('[data-channel]').isVisible(),false,'an email is always shared');
+      assert.equal((await page.textContent('[data-compose-label]')).trim(),'What CommCare wrote in their email');assert.equal((await page.textContent('.cx-send')).trim(),'Add');
+      assert.equal(await page.inputValue('[data-form=entry] [name=ccname]'),'Test Community Nurse');
+      await page.click('.cx-send');assert.match(await page.textContent('[data-form=entry] .cx-err'),/Write what CommCare said they did/);
+      assert.ok(!(await tick()).record.events.some(e=>e.type==='acknowledged'),'nothing half-saved');
+      await page.fill('[data-form=entry] [name=text]','Seal ring fitted this morning, no leak since');
+      await page.setInputFiles('[data-form=entry] [name=pics]',png);await page.waitForSelector('[data-pics] .cx-pend');
+      const v0=(await tick()).version;await page.click('.cx-send');await saved(v0+1);
+      t=await tick();const tail=t.record.events.slice(-2);
+      assert.deepEqual(tail.map(e=>[e.type,e.byName,e.relayedByName,e.via]),[['acknowledged','Test Community Nurse','Test Jason','email'],['implemented','Test Community Nurse','Test Jason','email']]);
+      assert.equal(tail[1].photoIds.length,1);assert.ok(await page.locator('.cx-ev-implemented.is-cc').count(),'shown on CommCare’s side');n++;
+      await move('monitoring',{reason:'Carried out',nextAction:'Check it holds',reassessAt:await page.evaluate(()=>{const d=new Date(Date.now()+3*864e5);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')+'T09:00';})});
+      await page.selectOption('[data-form=entry] [name=type]','cc:outcome');await page.fill('[data-form=entry] [name=text]','Dry for three days');await page.click('.cx-send');
+      await page.waitForFunction(()=>window.__DB.connect_episodes[0].record.events.some(e=>e.type==='outcome'));
+      await move('resolved',{reason:'Settled'});assert.match(await page.textContent('.cx-closed'),/kept here for reference/);n++;
+      // The service stops by email: named, noted at once, and the patient leaves CommCare's side.
+      await page.click('.cx-sub [data-pt]');await page.click('[data-act=mail-stop]');
+      assert.match(await page.textContent('#cx-dialog'),/Record what CommCare North emailed/);
+      await ok();assert.match(await err(),/Choose why the service stopped/);
+      await page.check('#cx-dialog [name=reason][value=independent]');await ok();
+      await page.waitForFunction(()=>window.__DB.connect_patient_files[0].record.referral.status==='stopped');
+      r=(await file()).referral;assert.deepEqual([r.stoppedByName,r.stoppedRelayedByName,r.stoppedVia,r.stopNotedByName],['Test Community Nurse','Test Jason','email','Test Jason']);
+      assert.match(await page.textContent('.cx-stopped'),/Test Community Nurse \(by email, logged by Test Jason\)/);
+      await page.click('#cx-nav [data-go="refer"]');assert.match(await page.textContent('.cx-refer'),/No patient is referred to CommCare yet/);
+      assert.deepEqual(dialogs,[]);assert.deepEqual(errors,[]);n++;await ctx.close();}
+    // 14. A ticket still open when CommCare stop the service: the Stoma Care Team can close it.
+    {const EPID='30000000-0000-4000-8000-0000000000e2',day=new Date(Date.now()-864e5).toISOString().slice(0,10);
+      const seed={connect_patient_files:[{patient_id:PT,version:1,record:{service:'North',referral:{status:'stopped',issuedBy:JASON.id,issuedByName:'Test Jason',issuedAt:Date.now()-9*864e5,
+          stoppedOn:day,stoppedAt:Date.now()-864e5,stoppedBy:'x',stoppedByName:'Test Community Nurse',stoppedService:'North',stopReason:'carer',stopNote:'',openAtStop:['COM-2027-000043'],stopNotedAt:Date.now(),stopNotedByName:'Test Jason'}}}],
+        connect_episodes:[{id:EPID,ref:'COM-2027-000043',patient_id:PT,status:'advice_issued',version:1,record:{id:EPID,ref:'COM-2027-000043',patientId:PT,category:'leakage',status:'advice_issued',level:'amber',priority:'soon',answers:{},flags:{},checklist:{},photos:[],openedAt:Date.now()-5*864e5,
+          events:[{id:'e1',type:'opened',at:Date.now()-5*864e5,by:'x',byName:'Test Community Nurse',channel:'shared',text:'Ticket opened.'},{id:'e2',type:'instruction',at:Date.now()-4*864e5,by:JASON.id,byName:'Test Jason',channel:'shared',text:'Use a seal ring'}]}}]};
+      const {page,ctx,errors}=await open(JASON,'live','#ep='+EPID,seed);
+      await inLive(page);await page.waitForSelector('[data-act=close-stopped]');
+      const next=await page.textContent('.cx-next');assert.match(next,/CommCare North stopped the service: A relative or carer now does it/);
+      assert.deepEqual(await page.locator('.cx-moves [data-status]').evaluateAll(b=>b.map(x=>x.dataset.status)),['escalated'],'no step that waits on CommCare');
+      assert.match(await page.textContent('[data-compose-label]'),/Add a note — CommCare no longer see this ticket/);
+      await page.fill('[data-form=entry] [name=text]','Seen in clinic');await page.click('.cx-send');
+      await page.waitForFunction(()=>window.__DB.connect_episodes[0].record.events.length===3);
+      assert.equal((await DB(page,'connect_episodes'))[0].record.events[2].channel,'internal','CommCare would not see it even after a new referral');
+      await page.click('[data-act=close-stopped]');await page.click('#cx-dialog button[value=ok]');assert.match(await page.textContent('#cx-dialog .cx-err'),/Say how it ended/);
+      await page.fill('#cx-dialog [name=outcome]','Family manage well');await page.click('#cx-dialog button[value=ok]');
+      await page.waitForFunction(()=>window.__DB.connect_episodes[0].status==='resolved');
+      assert.match(await page.textContent('.cx-closed'),/kept here for reference/);assert.match(await page.textContent('.cx-next'),/Family manage well/);
       assert.deepEqual(errors,[]);n++;await ctx.close();}
     console.log('connect-live: '+n+' checks passed');
   }finally{await browser.close();server.kill();}

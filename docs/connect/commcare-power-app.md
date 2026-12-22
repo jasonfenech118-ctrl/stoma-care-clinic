@@ -38,7 +38,9 @@ that file differ, the file is right and this document must be corrected.
 | Internal notes and photographs | writes and reads | **never** | **never** | reads |
 | Specialist instructions | writes (confirms sharing) | reads, acknowledges | reads, acknowledges | reads |
 | Takes / takes over a ticket | yes | sees who has it | sees who has it | sees |
-| Resolves a ticket | yes, after an outcome | no | no | no |
+| Resolves a ticket | yes, after an outcome (or directly once CommCare have stopped the service) | no | no | no |
+| Refers a patient to CommCare | yes, at discharge or later | no | no | no |
+| Stops the service for a patient | records it from a CommCare email until the app is live | yes, own service | yes, own service | no |
 | Audit trail | reads | no | no | reads |
 
 ## 3. Screens (phone and tablet first)
@@ -46,9 +48,9 @@ that file differ, the file is right and this document must be corrected.
 The Power App follows the calm Connect layout. Each screen has one list or form,
 and colour is used only for the level (red, amber, green) and status.
 
-1. **Home** — two large buttons side by side in the middle of the screen:
-   **Open a ticket** and **Opened tickets** (with how many are still open).
-   Under them, one button says how many things need this nurse and opens that
+1. **Home** — three large buttons side by side in the middle of the screen:
+   **Open a ticket**, **Opened tickets** (with how many are still open) and
+   **Our patients** (with how many are on the list). Under them, one button says how many things need this nurse and opens that
    list: one card per ticket, the coloured edge showing the level and short
    tags saying why (Urgent, Not acknowledged, Information requested,
    Reassessment overdue, Draft — not yet submitted). The order is the engine's
@@ -70,26 +72,39 @@ and colour is used only for the level (red, amber, green) and status.
    - When nothing matches, the answer is the same whatever the reason (never
      referred, referred to another service, or a mistyped number): "not on
      your list", check the number against the ID card, and if it is right,
-     phone the Stoma Care Team. It never says that the patient is unknown to
+     email the Stoma Care Team. It never says that the patient is unknown to
      the Stoma Care Team.
 3. **Opened tickets** — the service's tickets. Search by name, ID card or COM
    number, then choose **All**, **Needs review** (Submitted, Escalated,
    Reopened), **Pending** (every other open status) or **Closed** (Resolved).
+   Closed tickets stay here for both teams to read.
 4. **Ticket** — reference, status, level and patient.
+   - **Referral form**: at the top, the same form for CommCare and the Stoma
+     Care Team.
    - **Next box**: the next action, who is responsible, and the due or
      reassess-by time, marked overdue when passed.
    - **Acknowledge receipt**: shown when instructions are waiting.
    - **Move to**: only the moves this role may make (§5).
    - **Conversation**: CommCare on one side, the Stoma Care Team on the other,
      status changes as lines between. Shared entries only.
-   - **Message box**: entry types allowed for the role and the ticket's state.
+   - **Reply box**: plain text, with up to four photographs per reply
+     (`REPLY_PHOTOS_MAX`), from either side. **As** offers the entry types
+     allowed for the role and the ticket's state. A closed ticket has no reply
+     box: it is read-only until it is reopened.
    - **Photographs**: add one with the camera, or tick two to compare.
-5. **Patient** — the patient's tickets, then the current care plan (acknowledge
+5. **Our patients** — the active patients referred to this service for stoma
+   care, with when they were referred and whether that is acknowledged. The
+   same ID card search narrows the list.
+6. **Patient** — the patient's tickets, then the current care plan (acknowledge
    it), the referral (acknowledge it), stoma and appliances with product codes,
    precautions, independence (record an assessment) and the approved discharge
    letter. **＋ Open a ticket for this patient** goes to the same question as
-   screen 2, with the ID card filled in.
-6. **Referral form** — the one-page form (§4). It is reached only through
+   screen 2, with the ID card filled in. **Stop the service…** asks why, the
+   date and a note (needed for "Other reason"). The patient and their tickets
+   leave this service's view at once, and the Stoma Care Team is told
+   (`stopService`). A ticket still open is then the Stoma Care Team's to close
+   (`closeStopped`).
+7. **Referral form** — the one-page form (§4). It is reached only through
    **Yes** on screen 2, so the patient is always confirmed first.
 
 ## 4. The one-page referral form
@@ -224,7 +239,8 @@ outcome is recorded after the intervention.
 **Entries CommCare can add:** message, information provided (while Awaiting
 information), acknowledgement (once per set of instructions), intervention
 implemented (after acknowledgement), clinical outcome (after an intervention)
-and photographs. All of them are shared. CommCare cannot write internal entries.
+and photographs. A message needs text or a photograph. All of them are shared.
+CommCare cannot write internal entries, and nobody adds to a closed ticket.
 
 ## 6. Dataverse tables
 
@@ -273,6 +289,9 @@ it:
   the same "not on your list" answer otherwise;
 - allowed status moves and the fields each move needs;
 - the closed loop (instructions ≠ acknowledged ≠ implemented ≠ outcome);
+- a closed ticket takes no entry or photograph until it is reopened;
+- once a service is stopped, that service can no longer read the patient or
+  their tickets; earlier referrals (`referral.history`) are never sent to CommCare;
 - RED escalates at once;
 - one open ticket per patient and problem;
 - photographs cannot be dated in the future;
@@ -295,10 +314,15 @@ your attention: COM-…" and a link into the app.
 
 Send one when:
 
+- a patient is referred to the service (at discharge or later); no referral
+  email is needed;
 - new specialist instructions are issued;
 - information is requested;
 - a reassessment is due;
 - a care plan version is issued.
+
+The Stoma Care Team is told when a service is stopped, until a nurse marks it
+noted.
 
 A RED ticket is never left to a notification. The form tells the nurse to start
 the local urgent escalation at once.
@@ -350,9 +374,20 @@ two before the build starts.
 
 ## 12. Until the Power App is live
 
-A Stoma Care nurse records CommCare calls and emails in Connect with
-**📞 Record for CommCare**. Each entry names the CommCare nurse and the Stoma
-Care nurse, and the nurse acts with exactly that service's permissions.
+CommCare always write by email, never by phone. In Live, a Stoma Care nurse puts
+what they emailed where it belongs, naming the CommCare nurse each time:
+
+- **＋ New referral** has "CommCare nurse who emailed". **Save and submit** opens
+  the ticket for that nurse (the email counts as their submission).
+- **On a ticket**, the reply box has **As → From a CommCare email**: what they
+  wrote, that they acknowledge or carried out the instructions, the information
+  asked for, or the outcome.
+- **On the patient's page**: they acknowledged the referral or a care plan, or
+  the service has stopped.
+
+Each entry names the CommCare nurse and the Stoma Care nurse ("by email, logged
+by …") and follows exactly that service's rules; the audit keeps the signed-in
+account.
 
 ## 13. Build order
 
@@ -360,7 +395,7 @@ Care nurse, and the nurse acts with exactly that service's permissions.
    environment with fictional records only.
 2. Server-side rules (§8), passing the Connect unit tests.
 3. The one-page referral and ticket screens, for one service. Test them against
-   the 16 clinical scenarios in `docs/connect/phase2-testing.md`.
+   the 19 clinical scenarios in `docs/connect/phase2-testing.md`.
 4. Notifications.
 5. Sync, or the full move, as decided in §10.
 6. Pilot with one CommCare service, then extend service by service.

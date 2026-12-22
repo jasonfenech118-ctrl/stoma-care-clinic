@@ -30,11 +30,17 @@ Columns by table:
 - **stoma_episodeevent**: `stoma_episodeeventid`, `stoma_communicationepisodeid`,
   `stoma_type`, `stoma_channel` (shared/internal), `stoma_on`, `stoma_byname`,
   `stoma_relayedbyname`, `stoma_via`, `stoma_text`, `stoma_from`, `stoma_to`,
-  `stoma_reason`.
+  `stoma_reason`. `stoma_via` is `email` when a Stoma Care nurse logged what a
+  CommCare nurse emailed (`stoma_byname` the CommCare nurse,
+  `stoma_relayedbyname` the Stoma Care nurse); otherwise it is empty.
 - **stoma_auditentry**: `stoma_on`, `stoma_userid`, `stoma_action`, `stoma_target`,
   `stoma_detail`.
 
 Notes for the Power Platform team:
+- `stoma_referral` holds the referral: `status` is `published` or `stopped`,
+  with who referred and acknowledged it; a stopped one also has the date, the
+  reason (`STOP_REASONS`), who recorded it and who noted it. `history` keeps
+  earlier referrals and is for the Stoma Care Team only.
 - Internal-channel events (`stoma_channel = internal`) must be hidden from
   CommCare security roles in Dataverse: put them in their own table that
   CommCare roles cannot read (see `docs/connect/commcare-power-app.md` §6).

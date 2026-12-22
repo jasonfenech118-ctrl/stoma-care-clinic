@@ -150,7 +150,7 @@
     {n:16,as:'demo-chn',steps:'＋ Open a ticket → 0000106D → No.',expect:'Nothing is opened; the search box is empty and ready for another number.'},
     {n:17,as:'demo-chn',steps:'📂 Opened tickets → any open ticket → write a reply → 📷 Add photographs → a test picture (never a patient photograph) → Send; then switch to the Stoma Care Team and reply on the same ticket.',expect:'Each reply shows on its own side of the conversation in plain words, with its picture (tap it to see it large); both teams see both replies.'},
     {n:18,as:'demo-sn1',steps:'Tickets → Closed → the leakage ticket closed in scenario 7.',expect:'The referral form and the whole conversation can still be read; there is no reply box — it says the ticket is kept for reference (Move to → Reopened adds to it again).'},
-    {n:19,as:'demo-chn',steps:'👥 Our patients → Carmel Fictive → ⏹ Stop the service… → “Independent with stoma care” → Stop the service; then switch to the Stoma Care Team.',expect:'Carmel leaves the CommCare list (her number no longer comes up for CommCare); the Stoma Care Team see “CommCare North stopped the service” under Needs you, press Noted, and can refer her again.'}
+    {n:19,as:'demo-chn',steps:'👥 Our patients → Carmel Fictive → ⏹ Stop the service… → “Independent with stoma care” → Stop the service; then switch to the Stoma Care Team.',expect:'Carmel leaves the CommCare list (her number no longer comes up for CommCare); the Stoma Care Team see “CommCare North stopped the service” under Needs you, press Noted, and can refer her again. Her open ticket has “Close this ticket…”, because CommCare can no longer act on it.'}
   ];
   // Saved demo records from an older shape are replaced by a fresh set (fictional data only).
   const VERSION=2;

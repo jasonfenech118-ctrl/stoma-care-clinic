@@ -283,24 +283,56 @@ test('dashboard, filters and measures come from recorded events only',()=>{
   assert.ok(C.notifications(s,users.sn,T0+200*H).some(n=>n.kind==='photos'));
 });
 
-test('relay: a Stoma Care nurse records on behalf of a named CommCare nurse',()=>{
+test('a CommCare email is logged by a Stoma Care nurse: names both, follows that service, always by email',()=>{
   const C=require('../../assets/connect/connect-core.js'),D=require('../../assets/connect/connect-data.js');
   const {state:s,users}=D.build(Date.UTC(2027,0,11,9));const U=Object.fromEntries(users.map(u=>[u.id,u]));
   const sn=U['demo-sn1'],t=Date.UTC(2027,0,11,10);
-  assert.throws(()=>C.relayAs(U['demo-ccn'],{name:'X',service:'North',via:'phone'}),/Only a Stoma Care nurse/);
-  assert.throws(()=>C.relayAs(U['demo-aud'],{name:'X',service:'North',via:'phone'}),/Only a Stoma Care nurse/);
-  assert.throws(()=>C.relayAs(sn,{name:'',service:'North',via:'phone'}),/Name the CommCare nurse/);
-  assert.throws(()=>C.relayAs(sn,{name:'Test CC',service:'North',via:'fax'}),/how CommCare contacted/);
-  const rc=C.relayAs(sn,{name:'Test Charge',service:'North',via:'phone',charge:true});
-  assert.equal(rc.role,'cc_charge');
+  assert.throws(()=>C.relayAs(U['demo-ccn'],{name:'X',service:'North'}),/Only a Stoma Care nurse/);
+  assert.throws(()=>C.relayAs(U['demo-aud'],{name:'X',service:'North'}),/Only a Stoma Care nurse/);
+  assert.throws(()=>C.relayAs(sn,{name:' ',service:'North'}),/Name the CommCare nurse who emailed/);
+  assert.throws(()=>C.relayAs(sn,{name:'Test CC',service:''}),/Choose the CommCare service/);
+  // Never by phone: whatever is passed, the entry says email.
+  assert.equal(C.relayAs(sn,{name:'Test CC',service:'North',via:'phone'}).via,'email');
+  assert.equal(C.VIA,undefined,'no phone / in-person choices left');
+  const rc=C.relayAs(sn,{name:'Test CC',service:'North'});
+  assert.equal(rc.role,'cc_nurse');
   // Same service rules as the CommCare nurse: South patient stays hidden.
   assert.equal(C.searchById(rc,s,'0000104D').length,0);
   const ep=C.createEpisode(s,rc,{patientId:'dp1',category:'prolapse',answers:{},checklist:{}},t);
   const opened=ep.events[0];
-  assert.deepEqual([opened.byName,opened.relayedByName,opened.via],['Test Charge',sn.name,'phone']);
+  assert.deepEqual([opened.byName,opened.relayedByName,opened.via],['Test CC',sn.name,'email']);
   const a=s.audit[s.audit.length-1];assert.equal(a.by,sn.id,'audit keeps the signed-in account');assert.equal(a.relayedByName,sn.name);
-  // A relayed CommCare nurse cannot write internal notes.
+  // The draft is the Stoma Care Team's to finish; an ordinary CommCare draft is not.
+  assert.ok(C.attention(s,sn,t).mine.some(x=>x.ep.id===ep.id),'logged draft needs the Stoma Care Team');
+  // An emailed referral was already sent, so it may be submitted; a CommCare nurse still needs the charge nurse.
+  assert.ok(C.mayTransition(rc,'draft','submitted'));assert.ok(!C.mayTransition(U['demo-ccn'],'draft','submitted'));assert.ok(!C.mayTransition(sn,'draft','submitted'));
+  // It cannot write internal notes or issue instructions.
   assert.throws(()=>C.addEvent(s,rc,ep,'message',{text:'x',channel:'internal'},t),/Only the Stoma Care Team/);
+  assert.throws(()=>C.addEvent(s,rc,ep,'instruction',{text:'x',confirmShare:true},t),/Only the Stoma Care Team/);
+  // An emailed acknowledgement of a referral keeps both names.
+  const p=s.patients.find(x=>x.referral&&x.referral.status==='published'&&!x.referral.ackAt&&x.service==='North');
+  C.acknowledgeReferral(s,rc,p.id,t);
+  assert.deepEqual([p.referral.ackByName,p.referral.ackRelayedByName,p.referral.ackVia],['Test CC',sn.name,'email']);
+});
+test('a ticket left open when CommCare stop the service can be closed by the Stoma Care Team',()=>{
+  const C=require('../../assets/connect/connect-core.js'),D=require('../../assets/connect/connect-data.js');
+  const T=Date.UTC(2027,0,11,9),{state:s,users}=D.build(T),U=Object.fromEntries(users.map(u=>[u.id,u]));
+  const sn=U['demo-sn1'],cc=U['demo-chn'],p=s.patients.find(x=>x.id==='dp6'),ep=s.episodes.find(e=>e.patientId==='dp6'&&e.status!=='resolved');
+  assert.throws(()=>C.closeStopped(s,sn,ep,{outcome:'x'},T),/CommCare still look after this patient/,'not before the service stops');
+  C.stopService(s,cc,'dp6',{reason:'independent',stoppedOn:'2027-01-11'},T+1000);
+  assert.ok(C.serviceStopped(p));
+  // The usual steps need CommCare, who can no longer see the ticket.
+  assert.throws(()=>C.setStatus(s,sn,ep,'monitoring',{reason:'x',nextAction:'y',nextOwner:'z',reassessAt:T+9e7},T+2000),/not been acknowledged/);
+  assert.throws(()=>C.closeStopped(s,cc,ep,{outcome:'x'},T+2000),/Only the Stoma Care Team/);
+  assert.throws(()=>C.closeStopped(s,U['demo-aud'],ep,{outcome:'x'},T+2000),/Only the Stoma Care Team/);
+  assert.throws(()=>C.closeStopped(s,sn,ep,{outcome:'  '},T+2000),/Say how it ended/);
+  assert.notEqual(ep.status,'resolved');
+  C.closeStopped(s,sn,ep,{outcome:'Seen in clinic, stoma healthy'},T+3000);
+  assert.deepEqual([ep.status,ep.outcome,ep.resolvedAt,ep.nextAction,ep.reassessAt],['resolved','Seen in clinic, stoma healthy',T+3000,'',null]);
+  const last=ep.events[ep.events.length-1];assert.equal(last.to,'resolved');assert.match(last.reason,/CommCare stopped the service\. Seen in clinic/);
+  assert.match(s.audit[s.audit.length-1].detail,/→resolved · service stopped/);
+  assert.throws(()=>C.closeStopped(s,sn,ep,{outcome:'again'},T+4000),/already closed/);
+  assert.ok(!C.attention(s,sn,T+5000).mine.some(x=>x.ep.id===ep.id),'it leaves Needs you');
 });
 test('setIdFactory gives live records real UUIDs and can be cleared',()=>{
   const C=require('../../assets/connect/connect-core.js'),D=require('../../assets/connect/connect-data.js');
