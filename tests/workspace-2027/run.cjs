@@ -416,11 +416,12 @@ function startServer(){
     eq(errors,[],'page errors');await ctx.close();
   });
   await test('Today: staff on duty by name, inpatients with what each still needs, Recent only once used',async()=>{
-    const {page,ctx,db}=await newPage();await openWs(page);
+    // A time-in-lieu shift today, whatever the date (the fixture's own TIL-In falls on a fixed day of the month).
+    const {page,ctx,db}=await newPage({tweak:db=>db.leave_records.push({id:'lr-til-today',staff_id:'s8',leave_type:'overtime',start_date:TODAY,notes:'TIL-In [09:00–13:00]',staff:{full_name:'Test Helper'}})});await openWs(page);
     const R=rosterModule(),y=+TODAY.slice(0,4),m=+TODAY.slice(5,7)-1;
     const duty=R.onDuty(R.month(y,m,{staff:db.staff,roster:db.roster,bank:db.bank_staff_assignments,overtime:db.leave_records,holidays:[]},{isAdmin:true}),TODAY);
     const dutyText=await page.textContent('[data-metric="duty"]'),dutyLabel=await page.getAttribute('[data-metric="duty"]','aria-label');
-    assert(duty.length>4,'the fixtures have more than four on duty');
+    assert(duty.length>3,'the fixtures have more than three on duty, so the "+N more" path is shown');
     duty.forEach(x=>assert(dutyLabel.includes(x.name),'everyone on duty is named for screen readers: '+x.name));
     duty.slice(0,3).forEach(x=>assert(dutyText.includes(x.name),'shown by name: '+x.name));
     assert(dutyText.includes('+'+(duty.length-3)+' more'),'and how many more, never a cut-off name');
@@ -1524,6 +1525,85 @@ function startServer(){
     assert(/STO-7000003M-\d{8}-I/.test(await page.evaluate(()=>document.getElementById('cmp-rod-body').innerText)),'rod named by its stoma code');
     await until(()=>page.evaluate(()=>!!document.querySelector('#hv-table tr[data-pid="rod1"] .hv-rod-print')),10000,'Rod due chip on the Handover');
     assert(/STO-7000003M/.test(await page.evaluate(()=>document.querySelector('#hv-table tr[data-pid="rod1"] .hv-rod-print').innerText)),'chip shows the stoma code');
+    await ctx.close();
+  });
+
+  await test('Complications and the rod: no Complications button on the Handover; the rod chip opens the Encounter; the profile shows the rod with Edit',async()=>{
+    const {page,ctx,errors}=await newPage({user:OTHER});
+    const plus=n=>{const d=new Date(TODAY+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10);};
+    await ctx.addInitScript(([formed,due,yday])=>{
+      const base={followup_status:'active',is_inpatient:true,inpatient_ward:'SW4',inpatient_since:formed,surgery_date:formed};
+      window.__DB.patients.push(
+        // loop ileostomy, rod in place, an open complication recorded in an Encounter
+        Object.assign({},base,{id:'rod2',first_name:'Test',surname:'Loopy',id_card:'7000004M',stoma_type:'Loop Ileostomy',inpatient_bed:'11',
+          rod_stoma_uid:'base',rod_removal_date:due,rod_removed_date:null,
+          complications:JSON.stringify([{id:'c1',text:'Mucocutaneous separation',stoma:'base',stoma_uid:'base',date:yday,status:'open',source:'Encounter',
+            events:[{id:'e1',date:yday,trend:'noted',note:'',by:'Test Nurse',source:'Encounter'}]}])}),
+        // inpatient loop colostomy, no rod recorded yet
+        Object.assign({},base,{id:'rod3',first_name:'Test',surname:'Norod',id_card:'7000005M',stoma_type:'Loop Colostomy',inpatient_bed:'12',rod_stoma_uid:null,rod_removal_date:null,rod_removed_date:null}),
+        // outpatient loop ileostomy formed long ago, no rod: nothing to show
+        {id:'rod4',first_name:'Test',surname:'Oldloop',id_card:'7000006M',stoma_type:'Loop Ileostomy',surgery_date:'2019-03-01',followup_status:'active',is_inpatient:false,rod_stoma_uid:null,rod_removal_date:null,rod_removed_date:null},
+        // end colostomy: never a rod
+        Object.assign({},base,{id:'rod5',first_name:'Test',surname:'Endcol',id_card:'7000007M',stoma_type:'End Colostomy',inpatient_bed:'13',rod_stoma_uid:null,rod_removal_date:null,rod_removed_date:null}));
+    },[plus(-3),plus(2),plus(-1)]);
+    page.on('dialog',d=>d.accept());
+    await page.goto(CURRENT+'?stay=1#tab=handover');
+    await until(()=>page.evaluate(()=>!!document.querySelector('#hv-table tr[data-pid="rod2"]')),20000,'handover row');
+    const row=await page.evaluate(()=>{const tr=document.querySelector('#hv-table tr[data-pid="rod2"]');const chip=tr.querySelector('.hv-rodchip');const line=tr.querySelector('.hv-cmp-line');
+      return {cmpBtn:document.querySelectorAll('#hv-table .hv-cmp-btn').length,manager:/openComplicationsManager/.test(document.getElementById('hv-table').innerHTML),
+        enc:!!tr.querySelector('.hv-enc-btn'),line:line&&line.textContent.trim(),lineClick:!!(line&&(line.getAttribute('onclick')||line.closest('button'))),
+        chip:!!chip,role:chip&&chip.getAttribute('role'),tab:chip&&chip.getAttribute('tabindex'),print:chip&&chip.dataset.rodprint};});
+    eq(row.cmpBtn,0,'no Complications / ROD button on any handover row');
+    eq(row.manager,false,'the handover does not open the complications manager');
+    eq(row.enc,true,'the Encounter button stays');
+    assert(/Mucocutaneous separation/.test(row.line||''),'the open complication from the Encounter is listed on the row: '+row.line);
+    eq(row.lineClick,false,'the complications line is information only');
+    eq([row.chip,row.role,row.tab],[true,'button','0'],'the rod due chip is a keyboard-reachable control');
+    assert(/^rod due /.test(row.print||''),'the chip still carries the printed "rod due" line');
+    if(SHOTS)await page.locator('#hv-table tr[data-pid="rod2"]').screenshot({path:path.join(SHOTS,'rod-handover-row.png')});
+    // The chip opens the Encounter (by tap and by keyboard).
+    await page.evaluate(()=>{window.__enc=[];window.openEncounter=pid=>{window.__enc.push(pid);};});
+    await page.click('#hv-table tr[data-pid="rod2"] .hv-rodchip');
+    await page.focus('#hv-table tr[data-pid="rod2"] .hv-rodchip');await page.keyboard.press('Enter');
+    eq(await page.evaluate(()=>window.__enc),['rod2','rod2'],'tapping the rod chip, or Enter on it, opens that patient’s Encounter');
+    eq(await page.evaluate(()=>!!document.querySelector('#hv-table tr[data-pid="rod3"] .hv-rodchip, #hv-table tr[data-pid="rod5"] .hv-rodchip')),false,'no chip without a rod');
+    // The patient profile: the rod sits on its stoma in Surgical details, with Edit.
+    const due=await page.evaluate(d=>fmtShortDate(d),plus(2)),today=await page.evaluate(d=>fmtShortDate(d),TODAY);
+    await page.evaluate(()=>openPatientRecord('rod2'));
+    await until(()=>page.evaluate(()=>!!document.querySelector('#page-patient-record .pd-identity-clinical .pd-rod-field')),20000,'rod line on the profile');
+    const line=await page.evaluate(()=>{const f=document.querySelector('#page-patient-record .pd-rod-field');return {dt:f.querySelector('dt').textContent,value:f.querySelector('.pd-rod-value').textContent,btn:f.querySelector('button').textContent,n:document.querySelectorAll('#page-patient-record .pd-rod-field').length};});
+    eq(line,{dt:'Rod',value:'In place · removal due '+due,btn:'Edit',n:1},'the profile shows the rod in place with its removal date');
+    if(SHOTS)await page.locator('#page-patient-record .pd-identity-clinical').screenshot({path:path.join(SHOTS,'rod-profile-in.png')});
+    await page.click('#page-patient-record .pd-rod-field .pd-rod-edit');
+    await page.waitForSelector('#mb #cmp-rod-body',{timeout:10000});
+    const dlg=await page.evaluate(()=>({h:document.querySelector('#mb h2').textContent,cmp:!!document.querySelector('#mb #cmp-mgr-body'),body:document.getElementById('cmp-rod-body').innerText}));
+    eq([dlg.h,dlg.cmp],['🩹 Rod',false],'Edit opens the rod on its own, without the complications');
+    assert(/Rod present: Yes/.test(dlg.body),'the rod editor shows the rod in place');
+    if(SHOTS)await page.locator('#mb').screenshot({path:path.join(SHOTS,'rod-editor.png')});
+    await page.click('#cmp-rod-body button[onclick^="markRodRemoved"]');
+    await until(()=>page.evaluate(()=>window.__DB.patients.find(x=>x.id==='rod2').rod_removed_date),10000,'removal saved');
+    eq(await page.evaluate(()=>window.__DB.patients.find(x=>x.id==='rod2').rod_removed_date),TODAY,'removed today');
+    await until(()=>page.evaluate(t=>{const v=document.querySelector('#page-patient-record .pd-rod-field .pd-rod-value');return v&&v.textContent==='Removed '+t;},today),10000,'profile rod line repainted');
+    eq(await page.evaluate(()=>document.querySelector('#page-patient-record .pd-rod-field .pd-rod-edit').textContent),'Edit','a removed rod can still be corrected');
+    await page.evaluate(()=>closeModal());
+    if(SHOTS){await page.locator('#page-patient-record .pd-identity-clinical').screenshot({path:path.join(SHOTS,'rod-profile-out.png')});
+      await page.setViewportSize({width:390,height:844});await page.waitForTimeout(400);
+      await page.locator('#page-patient-record .pd-identity-clinical').screenshot({path:path.join(SHOTS,'rod-profile-phone.png')});
+      await page.setViewportSize({width:1280,height:800});}
+    // An inpatient loop stoma with no rod recorded offers Add; an old outpatient loop and an end colostomy show nothing.
+    for(const [pid,name,want] of [['rod3','Norod',{value:'Not recorded',btn:'Add'}],['rod4','Oldloop',null],['rod5','Endcol',null]]){
+      await page.evaluate(id=>openPatientRecord(id),pid);
+      await until(()=>page.evaluate(([id,nm])=>{const pg=document.querySelector('#page-patient-record');return !!pg&&!!pg.querySelector('.pd-identity-clinical')&&pg.querySelector('.pd-patient-details').textContent.includes(nm)&&(typeof clrState!=='undefined'&&clrState.patient&&clrState.patient.id===id);},[pid,name]),20000,pid+' profile');
+      await page.waitForTimeout(300);
+      const got=await page.evaluate(()=>{const f=document.querySelector('#page-patient-record .pd-rod-field');return f?{value:f.querySelector('.pd-rod-value').textContent,btn:f.querySelector('button').textContent}:null;});
+      eq(got,want,pid+': rod line');
+      if(SHOTS&&want)await page.locator('#page-patient-record .pd-identity-clinical').screenshot({path:path.join(SHOTS,'rod-profile-add.png')});
+    }
+    // After the removal the Handover no longer shows the rod chip.
+    await page.goto(CURRENT+'?stay=1#tab=handover');
+    await until(()=>page.evaluate(()=>!!document.querySelector('#hv-table tr[data-pid="rod2"]')),20000,'handover row again');
+    eq(await page.evaluate(()=>!!document.querySelector('#hv-table tr[data-pid="rod2"] .hv-rodchip')),false,'a removed rod leaves the Handover');
+    eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'no page errors');
     await ctx.close();
   });
 

@@ -50,7 +50,7 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <script src="assets/account.js?v=2026.12.21-1089"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.11.21-834"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.21-1092"></script>
+<script src="assets/manual.js?v=2026.12.22-1093"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.10.10-504"/>
 <script src="assets/audit-restore.js?v=2026.10.10-504"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -74,9 +74,9 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <link rel="stylesheet" href="assets/jason-encounters.css?v=2026.11.26-896"/>
 <link rel="stylesheet" href="assets/documentation-status.css?v=2026.10.10-507"/>
 <script src="assets/documentation-status.js?v=2026.10.18-579"></script>
-<script defer src="assets/jason-encounters.js?v=2026.12.17-1061"></script>
+<script defer src="assets/jason-encounters.js?v=2026.12.22-1093"></script>
 <script defer src="assets/proofread.js?v=2026.12.02-966"></script>
-<script defer src="assets/visit-stoma-review.js?v=2026.12.11-1016"></script>
+<script defer src="assets/visit-stoma-review.js?v=2026.12.22-1093"></script>
 <style>
 /* The Help panel stays hidden even if assets/manual.css fails to load. */
 .manual-dock{display:none}body.manual-docked .manual-dock{display:flex}
@@ -1995,7 +1995,6 @@ td.hv-appl-cell.hv-encountered .hv-appl{background:#f0fdf4;border-color:#bbf7d0;
 .hv-applwrap{display:flex;flex-direction:column;align-items:stretch;}
 /* Record-a-complication now lives in the appliance/notes cell, under the flange
    chip, as a compact left-aligned button. */
-.hv-cmp-btn{align-self:flex-start;margin-top:6px;padding:5px 10px;font-size:11px;}
 /* An open complication, shown on the sheet so the ward sees it without opening
    the manager — amber, so it stands apart from the appliance line. */
 .hv-cmp-line{margin-top:5px;padding:4px 8px;border-radius:6px;background:#fde2c8;border:1px solid #f0c07a;color:#8a4b16;font-size:11px;font-weight:800;line-height:1.35;}
@@ -4287,7 +4286,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.21-1092';
+const APP_BUILD='2026.12.22-1093';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -11671,7 +11670,7 @@ function renderSitingReminderList(items){
         <div class="clinical-reminder-actions">
           <button class="ncb-btn" style="background:#e6f7ec;color:#0a5e33;" onclick="markRodRemoved('${r.id}')">✓ Yes, removed</button>
           <button class="ncb-btn" style="background:#f1f5f9;color:#334155;" onclick="rodNotRemoved()">Not yet</button>
-          <button class="ncb-btn" style="background:#fdecea;color:#c0392b;" onclick="closeReminderPanel();closeModal();openComplicationPicker('${r.id}','Handover')">Edit date</button>
+          <button class="ncb-btn" style="background:#fdecea;color:#c0392b;" onclick="closeReminderPanel();closeModal();openRodEditor('${r.id}')">Edit date</button>
         </div>
       </div>`;
     }
@@ -19122,6 +19121,38 @@ function rodCardLine(pat,x){
   const txt=removed?`Rod removed ${fmtShortDate(removed)}`:`Rod due ${fmtShortDate(due)}`;
   return `<span class="sm-lineage">🩹 ${htmlSafe(txt)}</span>`;
 }
+/* The stoma the recorded rod belongs to: its saved stoma (rod_stoma_uid), else —
+   an older rod saved without one — the only loop stoma formed before it came out. */
+function rodOwnerUid(p){
+  if(!p)return '';
+  if(p.rod_stoma_uid)return String(p.rod_stoma_uid);
+  if(!(p.rod_removal_date||p.rod_removed_date))return '';
+  let list=[];try{list=(typeof patientStomaList==='function')?patientStomaList(p)||[]:[];}catch(e){list=[];}
+  const out=p.rod_removed_date?String(p.rod_removed_date).slice(0,10):'';
+  const loops=list.filter(s=>stomaTypeCanHaveRod(s.type)&&!(out&&s.formed_date&&String(s.formed_date).slice(0,10)>out));
+  return loops.length===1?String(loops[0].uid||''):'';
+}
+/* The Rod line in the patient profile's Surgical details, on the stoma the rod
+   belongs to: "In place · removal due <date>" (flagged once overdue) or "Removed
+   <date>", with Edit for corrections. The rod itself is recorded at the first
+   post-op Encounter and its removal at a later Encounter. An inpatient's loop
+   stoma with no rod on record shows "Not recorded" with Add (keep: show that
+   line for any present loop stoma, so a line being looked at does not vanish). */
+function rodProfileFieldHTML(p,st,keep){
+  if(!p||!st||!st.uid)return '';
+  const uid=String(st.uid);
+  const due=p.rod_removal_date?String(p.rod_removal_date).slice(0,10):'';
+  const removed=p.rod_removed_date?String(p.rod_removed_date).slice(0,10):'';
+  const mine=!!(due||removed)&&rodOwnerUid(p)===uid;
+  let value='',cls='';
+  if(mine&&removed){value=`Removed ${fmtShortDate(removed)}`;cls=' pd-rod-out';}
+  else if(mine){const late=due<TODAY;value=`In place · removal due ${fmtShortDate(due)}${late?' · overdue':''}`;cls=late?' pd-rod-late':' pd-rod-in';}
+  else if(st.present!==false&&stomaTypeCanHaveRod(st.type)&&(keep||p.is_inpatient)
+    &&(!(due||removed)||rodNewStomaCandidates(p,removed,p.rod_stoma_uid||'').some(s=>String(s.uid||'')===uid)))value='Not recorded';
+  else return '';
+  const add=value==='Not recorded';
+  return `<div class="pd-identity-field pd-rod-field${cls}" data-rod-uid="${htmlSafe(uid)}"><dt>Rod</dt><dd><span class="pd-rod-value">${htmlSafe(value)}</span> <button type="button" class="pd-rod-edit" onclick="openRodEditor('${jsSafe(String(p.id))}')" title="${add?'Record a rod and its planned removal date':'Correct the rod: planned removal date, removed, or no rod'}">${add?'Add':'Edit'}</button></dd></div>`;
+}
 // Current-vs-closed filter for the Stomas & operation tab. Reset for a new patient.
 let stomaListFilter='current', stomaListFilterPid=null;
 function setStomaListFilter(f){stomaListFilter=f;renderStomasPanel();}
@@ -20150,6 +20181,7 @@ function rodSectionHTML(pat,rod,rodRemoved,rodStoma){
 // refreshes the Handover.
 async function refreshRodHost(patientId){
   if(document.getElementById('hv-body'))try{await loadHandover();}catch(e){}
+  try{await refreshProfileRod(patientId);}catch(e){}
   const body=document.getElementById('cmp-rod-body');
   if(body){try{
     const d=await rodDatesFor(patientId);
@@ -20157,7 +20189,37 @@ async function refreshRodHost(patientId){
     body.innerHTML=rodSectionInnerHTML(pat||{id:patientId},d.rod,d.rodRemoved,d.rodStoma);
   }catch(e){}}
 }
-// A standalone ROD-edit picker (still used from the reminder "Edit date").
+/* The rod on its own, for corrections: the patient profile's Rod line (Edit /
+   Add) and the rod reminder's "Edit date" open it. The rod is recorded at the
+   first post-op Encounter and its removal at a later one. */
+async function openRodEditor(patientId){
+  const{data:pat,error}=await fetchPatientById(patientId);
+  if(error||!pat){alert('Could not open this patient.');return;}
+  const nm=`${pat.first_name||''} ${pat.surname||''}`.trim()||'Patient';
+  const{rod,rodRemoved,rodStoma}=await rodDatesFor(patientId);
+  const mb=document.getElementById('mb');mb.className='mb mb-wide';
+  mb.innerHTML=`<h2>🩹 Rod</h2>
+    <div class="patient-modal-identity">${patientNameAvatarHTML(pat,nm,pat.id_card?`<span>${htmlSafe(pat.id_card)}</span>`:'','md')}</div>
+    <div class="msub">The rod is recorded at the first post-op Encounter, and its removal at a later Encounter. Correct it here.</div>
+    ${rodSectionHTML(pat,rod,rodRemoved,rodStoma)}
+    <div class="mact"><button class="btn-cancel" onclick="closeModal()">Done</button></div>`;
+  openMo();
+}
+// After a rod change, repaint the Rod line(s) on the open patient profile.
+async function refreshProfileRod(patientId){
+  if(typeof clrState==='undefined'||!clrState||!clrState.patient||String(clrState.patient.id)!==String(patientId))return;
+  const lines=document.querySelectorAll('#page-patient-record .pd-rod-field[data-rod-uid]');
+  if(!lines.length)return;
+  try{const d=await rodDatesFor(patientId);
+    Object.assign(clrState.patient,{rod_removal_date:d.rod||null,rod_removed_date:d.rodRemoved||null});
+    if('rod_stoma_uid' in clrState.patient||d.rodStoma)clrState.patient.rod_stoma_uid=d.rodStoma||null;
+  }catch(e){return;}
+  let list=[];try{list=patientStomaList(clrState.patient)||[];}catch(e){list=[];}
+  lines.forEach(el=>{const st=list.find(s=>String(s.uid||'')===el.dataset.rodUid);
+    el.outerHTML=st?rodProfileFieldHTML(clrState.patient,st,true):'';});
+}
+// The older combined Complications / ROD picker (kept for the inline rod chip's
+// ＋ Rod); the reminder and the profile now open the rod on its own (openRodEditor).
 async function openComplicationPicker(patientId,source){
   const{data:pat}=await fetchPatientById(patientId);
   const nm=pat?`${pat.first_name||''} ${pat.surname||''}`.trim()||'this patient':'this patient';
@@ -25441,18 +25503,26 @@ function patientRodApplies(p){
 /* A pending rod (recorded, not yet removed) shows as a visible chip on the
    handover — like the flange-due chip, colour-coded by how soon it is due — and
    still carries the print data (.hv-rod-print / data-rodprint) so the ward sheet
-   prints "rod due <date>". Tap it to edit the date or record removal in the
-   Complications/ROD manager. A removed rod shows nothing. */
+   prints "rod due <date>". It is a reminder only: the rod is recorded in the
+   Encounter (first post-op review) and removed there too, so tapping the chip
+   opens the patient's Encounter. A removed rod shows nothing. */
 function handoverRodPrintCarrier(p){
   const due=p&&p.rod_removal_date?String(p.rod_removal_date).slice(0,10):'';
   const removed=p&&p.rod_removed_date?String(p.rod_removed_date).slice(0,10):'';
   if(!due||removed)return '';
   const m=flangeDueMeta(due);
-  return `<div class="hv-flangebox hv-flange-${m.cls} hv-rod-print hv-rodchip" data-rodprint="rod due ${htmlSafe(fmtShortDate(due))}"
-    onclick="openComplicationPicker('${p.id}','Handover')" title="Rod present — planned removal ${htmlSafe(fmtShortDate(due))}. Tap to edit or record removal.">
+  return `<div class="hv-flangebox hv-flange-${m.cls} hv-rod-print hv-rodchip" data-rodprint="rod due ${htmlSafe(fmtShortDate(due))}" role="button" tabindex="0"
+    onclick="openRodFromHandover('${p.id}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openRodFromHandover('${p.id}');}"
+    title="Rod present — planned removal ${htmlSafe(fmtShortDate(due))}. Tap to open the Encounter and record its removal.">
     <span class="hv-flange-cap">🔩 Rod due</span>
     <span class="hv-flange-note">${htmlSafe(fmtShortDate(due))} · ${htmlSafe(m.note)}</span>${(()=>{let c='';try{const st=(patientStomaList(p)||[]).find(x=>String(x.uid||'')===String(p.rod_stoma_uid||''));c=st&&st.code||'';}catch(e){}return c?`<span class="hv-flange-note" style="opacity:.8;">${htmlSafe(c)}</span>`:'';})()}
   </div>`;
+}
+// The rod chip opens the Encounter, where the rod is recorded and removed; the
+// patient profile (its Rod line has an Edit) if the Encounter is not available.
+function openRodFromHandover(pid){
+  if(typeof isEncounterUser==='function'&&isEncounterUser()&&window.JasonEncounters)return openEncounter(pid);
+  return openHandoverProfile(pid);
 }
 function handoverComplicationLine(p){
   const open=parseComplications(p).filter(c=>c.status!=='resolved');
@@ -25488,14 +25558,10 @@ function handoverRowHTML(p,cls){
   // alone — otherwise it appeared twice, one copy going stale on an edit.
   const rawAppl=(p._applianceLine!=null?p._applianceLine:p.inpatient_notes)||'';
   const applLine=stripHandoverFlangeDue(rawAppl);
-  const comps=parseComplications(p);
-  const cmpCount=comps.length;
-  const cmpOpen=comps.filter(c=>c.status!=='resolved').length;
   const cmpLine=handoverComplicationLine(p);
-  // A rod is only offered when a loop stoma is present and its rod is not yet
-  // recorded; the single button then reads "Complications/ROD", otherwise just
-  // "Complications" (end ileostomy, end colostomy, urostomy, or a rod already set).
-  const rodApplies=patientRodApplies(p);
+  // Complications and the rod are recorded in the Encounter (they reach the
+  // patient's complications by themselves); the handover only shows them: the
+  // open-complications line below and the rod-due reminder chip.
   // Infection alert — a note (or appliance line) carrying CRE, VRE or anything
   // "+ve" turns the Appliance/notes cell bright red so it cannot be missed.
   const infAlert=hvIsInfectionNote(p.inpatient_nurse_notes)||hvIsInfectionNote(applLine);
@@ -25528,8 +25594,7 @@ function handoverRowHTML(p,cls){
             :'<span class="hv-appl-await-txt">🔎 Awaiting first review — tap to set appliance</span>'}</button>
         <textarea class="hv-inp hv-note" rows="1" placeholder="Notes…"
           oninput="hvNoteInput(this)" onchange="saveHandoverField('${p.id}','inpatient_nurse_notes',this.value.trim())">${htmlSafe(p.inpatient_nurse_notes||'')}</textarea>${flangeDueChipHTML(p,rawAppl)}${handoverRodPrintCarrier(p)}
-        ${cmpLine?`<div class="hv-cmp-line" title="Open complications — tap the Complications button for the full timeline">⚠️ ${htmlSafe(cmpLine)}</div>`:''}
-        <button type="button" class="ncb-btn hv-cmp-btn" style="background:#fdf0e1;color:#b45309;" onclick="openComplicationsManager('${p.id}')" title="${rodApplies?'Complications timeline (tied to a stoma) and the ROD removal date':'Complications timeline, tied to a stoma'}">⚠️ ${rodApplies?'Complications/ROD':'Complications'}${cmpOpen?` (${cmpOpen})`:''}</button>
+        ${cmpLine?`<div class="hv-cmp-line" title="Open complications, as recorded in the Encounter — its ⚠️ Complications button shows the full timeline">⚠️ ${htmlSafe(cmpLine)}</div>`:''}
         ${encUser?`<button type="button" class="ncb-btn hv-enc-btn${encDone?' is-done':''}" onclick="openEncounter('${p.id}')" title="Stoma assessment & nursing report for this admission">📝 Encounter${encDone?' ✓':''}</button>`:''}`}
 
       </div></td>

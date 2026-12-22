@@ -247,7 +247,10 @@
     const stomas=stomaSeed(p,ep,date);
     const recent=ctx?.rows?.find(r=>String(r.episode_id)===String(ep.id)&&assessment(r).snapshot);
     const saved=recent?assessment(recent).snapshot:null;
-    stomas.forEach(s=>{const prior=saved?.stomas?.find(v=>v.uid===s.uid);if(prior?.rod&&p.rod_stoma_uid!==s.uid)s.rod=copy(prior.rod);s.rod_asked=firstAssessmentOf(s.uid);});
+    // A stoma whose rod is not the patient's recorded rod (that rod is tied to
+    // another stoma) keeps the rod its last encounter saw. With no rod tied on the
+    // patient, the patient's own fields are newer than any snapshot ("No rod").
+    stomas.forEach(s=>{const prior=saved?.stomas?.find(v=>v.uid===s.uid);if(prior?.rod&&p.rod_stoma_uid&&p.rod_stoma_uid!==s.uid)s.rod=copy(prior.rod);s.rod_asked=firstAssessmentOf(s.uid)||s.rod?.status==='In place';});
     // Referrals come from the patient record; an older episode's own list fills any gap.
     const fromPatient=patientReferrals(p);
     const legacy=list(saved?.referrals).map(normReferral).filter(r=>r&&!fromPatient.some(x=>x.id===r.id||(!x.seen&&x.profession===r.profession)));
@@ -255,12 +258,15 @@
       teaching_plan:saved&&saved.teaching_plan?copy(saved.teaching_plan):null,discharge_plan:saved&&saved.discharge_plan?copy(saved.discharge_plan):null};
   }
   // A rod is only placed at surgery, so the rod question belongs to the FIRST
-  // encounter that assessed a stoma; later encounters do not ask it again.
+  // encounter that assessed a stoma (the first post-op review). While that rod is
+  // still in place every later encounter asks it again, so its removal is
+  // recorded there: untick "Rod present". Once it is out, it is not asked again.
   function firstAssessmentOf(uid){
     const rec=ctx?.record;
     return !list(ctx?.rows).some(r=>(!rec||(String(r.id)!==String(rec.id)&&String(r.created_at||'')<String(rec.created_at||'')))&&list(assessment(r).snapshot?.stomas).some(x=>x.uid===uid));
   }
-  const rodAsked=s=>rodCapable(s?.type)&&(s?.rod_asked??firstAssessmentOf(s?.uid));
+  const rodInPlaceAtStart=s=>((ctx?.baseline?.stomas||[]).find(x=>x.uid===s?.uid)?.rod||s?.rod||{}).status==='In place';
+  const rodAsked=s=>rodCapable(s?.type)&&(s?.rod_asked??(firstAssessmentOf(s?.uid)||rodInPlaceAtStart(s)));
   function changedAppliances(base,draft){return list(draft.stomas).filter(s=>{
     const old=list(base.stomas).find(x=>x.uid===s.uid);return !old||!same([s.appliances,s.accessories,s.flange_due],[old.appliances,old.accessories,old.flange_due]);
   }).map(s=>({stoma_uid:s.uid,stoma_code:s.number,stoma_short:s.short,stoma_type:s.type,

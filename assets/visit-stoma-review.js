@@ -38,6 +38,10 @@
     #page-patient-record .pd-identity-field dt{font-size:11px;font-weight:800;text-transform:uppercase;color:#43566b;margin-bottom:3px}
     #page-patient-record .pd-identity-field.pd-fu-next dd{color:#0d7377}#page-patient-record .pd-identity-field.pd-fu-overdue dd{color:#b91c1c}
     #page-patient-record .pd-identity-field dd{margin:0;font-size:14px;line-height:1.5;font-weight:600;color:#1a2e4a;overflow-wrap:anywhere;white-space:pre-wrap}
+    #page-patient-record .pd-rod-field dd{white-space:normal}
+    #page-patient-record .pd-rod-field.pd-rod-in .pd-rod-value{color:#9a3412}#page-patient-record .pd-rod-field.pd-rod-late .pd-rod-value{color:#b91c1c}#page-patient-record .pd-rod-field.pd-rod-out .pd-rod-value{color:#15803d}
+    #page-patient-record .pd-rod-edit{margin-left:6px;padding:2px 10px;border:1px solid #cbd5e1;border-radius:999px;background:#fff;color:#1a2e4a;font:inherit;font-size:12px;font-weight:700;cursor:pointer;vertical-align:1px}
+    #page-patient-record .pd-rod-edit:hover{background:#f1f5f9}#page-patient-record .pd-rod-edit:focus-visible{outline:2px solid #2563eb;outline-offset:2px}
     #page-patient-record .pd-identity-surgery{display:grid;gap:12px;padding-top:12px;border-top:1px solid #e2e8f0}
     #page-patient-record .pd-surg-title{font-size:11px;font-weight:900;letter-spacing:.06em;text-transform:uppercase;color:#0d7377}
     #page-patient-record .pd-latest-op{background:#f0fdfa;border:1px solid #99f6e4;border-radius:10px;padding:10px 12px!important}
@@ -256,8 +260,11 @@
     ops.sort((a,b)=>b.date.localeCompare(a.date)||rank(a)-rank(b));
     const latestOp=ops[0]||null;
     const alsoSameDay=latestOp?ops.filter(o=>o!==latestOp&&o.date===latestOp.date).map(o=>[o.what,o.text].filter(Boolean).join(' — ')):[];
+    // The rod sits on the stoma it belongs to (index.html rodProfileFieldHTML):
+    // in place with its removal date, or removed, with Edit for corrections.
+    const rodLine=st=>{try{return typeof rodProfileFieldHTML==='function'?rodProfileFieldHTML(p,st):'';}catch(_){return '';}};
     // Earlier stomas leave out the appliance: it belongs with the latest operation.
-    const stomaBlock=(st,title,extra,noAppliance)=>'<div class="pd-identity-surgery">'+(title?'<div class="pd-surg-title">'+htmlSafe(title)+'</div>':'')+field('Consultant',st.consultant)+field('Surgery date (performed)',st.formed_date?fmtShortDate(st.formed_date):'')+field('Stoma type',st.type)+field('Operation performed',operation(st))+(extra||'')+(noAppliance?'':field('Current appliance & accessories',st.present===false?'Stoma no longer present':applianceFor(st.uid)))+'</div>';
+    const stomaBlock=(st,title,extra,noAppliance)=>'<div class="pd-identity-surgery">'+(title?'<div class="pd-surg-title">'+htmlSafe(title)+'</div>':'')+field('Consultant',st.consultant)+field('Surgery date (performed)',st.formed_date?fmtShortDate(st.formed_date):'')+field('Stoma type',st.type)+field('Operation performed',operation(st))+(extra||'')+rodLine(st)+(noAppliance?'':field('Current appliance & accessories',st.present===false?'Stoma no longer present':applianceFor(st.uid)))+'</div>';
     const earlier=sorted.filter(st=>st!==latestStoma);
     const opBlock=latestOp?'<div class="pd-identity-surgery pd-latest-op"><div class="pd-surg-title">Latest operation</div>'
       +field('Date',fmtShortDate(latestOp.date))+field('Operation',[latestOp.what,latestOp.text].filter(Boolean).join(' — '))

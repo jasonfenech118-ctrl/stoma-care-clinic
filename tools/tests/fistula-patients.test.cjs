@@ -67,8 +67,12 @@ function handoverRow(p){
   const c=helpers({isEncounterUser:()=>true,hvEncounteredToday:new Set(),window:{},TODAY:'2026-10-01',htmlSafe:esc,jsSafe:v=>String(v??''),
     parseComplications:()=>[],hvIsInfectionNote:()=>false,wardBlockStyle:()=>'',wardBlockTitle:()=>'',wardHospitalLabel:()=>'',
     patientRodApplies:()=>false,handoverRodPrintCarrier:()=>'',flangeDueChipHTML:()=>'',handoverDocButtonHTML:()=>'',
-    handoverComplicationLine:()=>'',stripHandoverFlangeDue:v=>v});
+    handoverComplicationLine:()=>'',stripHandoverFlangeDue:v=>v,
+    handoverSitingBadgeHTML:()=>''});
+  ['dischargeLetterIsDone','dischargeLettersBtnInner','dischargeLettersBtnHTML'].forEach(n=>vm.runInContext(fn(n),c));
   vm.runInContext(fn('pickPostopDischargePatch'),c);
+  vm.runInContext(fn('handoverIdCellHTML'),c);
+  vm.runInContext(fn('hvNoteInput'),c);
   vm.runInContext(fn('handoverRowHTML'),c);
   dom.window.document.getElementById('t').innerHTML=c.handoverRowHTML({inpatient_ward:'SW4',inpatient_bed:'3',...p},'');
   return dom.window.document.querySelector('tr');
@@ -80,9 +84,10 @@ test('on the handover a fistula row is marked FISTULA and is simply discharged �
   assert.equal(tr.querySelector('td[data-label="Surname"] strong').textContent,'Borg');
   const actions=[...tr.querySelectorAll('.hv-actions-cell button:not(.hv-mob-only)')].map(b=>b.textContent.trim());
   assert.deepEqual(actions,['🏷️ Discharge patient','📄 Discharge letters']);assert.match(tr.querySelector('.hv-actions-cell button').getAttribute('onclick'),/dischargeFistulaFromHandover\('f1','Maria Borg','fistula'\)/);
-  // Appliance, notes, complications and the encounter work exactly as for anyone.
+  // Appliance, notes and the encounter work exactly as for anyone; complications
+  // are recorded in the Encounter, so there is no Complications button.
   assert.match(tr.querySelector('button.hv-appl').getAttribute('onclick'),/openHandoverAppliance\('f1'\)/);
-  assert.ok(tr.querySelector('.hv-enc-btn'));assert.ok(tr.querySelector('.hv-cmp-btn'));
+  assert.ok(tr.querySelector('.hv-enc-btn'));assert.equal(tr.querySelector('.hv-cmp-btn'),null);
   const stoma=handoverRow(STOMA);
   assert.equal(stoma.classList.contains('hv-fistula'),false);assert.equal(stoma.querySelector('.fistula-tag'),null);
   // A stoma patient now has one "Discharge patient" button that opens the

@@ -1,6 +1,8 @@
 // A pending rod (recorded, not yet removed) must be VISIBLE on the handover row
 // as a colour-coded chip — and still carry the hidden print data so the ward
-// sheet prints "rod due <date>". A removed rod, or none, shows nothing.
+// sheet prints "rod due <date>". A removed rod, or none, shows nothing. The chip
+// is a reminder: the rod is recorded and removed in the Encounter, so tapping it
+// opens the patient's Encounter (the profile when the Encounter is unavailable).
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
@@ -27,7 +29,28 @@ test('a pending rod renders a visible chip carrying the print data',()=>{
   assert.match(out,/hv-rodchip/);                   // visible chip class
   assert.doesNotMatch(out,/hidden/);                // not hidden any more
   assert.match(out,/🔩 Rod due/);
-  assert.match(out,/openComplicationPicker\('p1','Handover'\)/);
+  assert.match(out,/onclick="openRodFromHandover\('p1'\)"/);   // opens the Encounter
+  assert.match(out,/role="button" tabindex="0"/);              // reachable by keyboard
+  assert.match(out,/onkeydown="if\(event\.key==='Enter'/);
+  assert.doesNotMatch(out,/openComplicationPicker|openComplicationsManager/);
+});
+
+test('tapping the rod chip opens the Encounter; without the Encounter it opens the profile',()=>{
+  const calls=[];
+  const c=vm.createContext({window:{JasonEncounters:{}},isEncounterUser:()=>true,
+    openEncounter:id=>calls.push(['encounter',id]),openHandoverProfile:id=>calls.push(['profile',id])});
+  vm.runInContext(fn('openRodFromHandover'),c);
+  c.openRodFromHandover('p1');
+  c.isEncounterUser=()=>false;c.openRodFromHandover('p2');
+  c.isEncounterUser=()=>true;c.window.JasonEncounters=undefined;c.openRodFromHandover('p3');
+  assert.deepEqual(calls,[['encounter','p1'],['profile','p2'],['profile','p3']]);
+});
+
+test('the rod reminder\'s Edit date opens the rod on its own, not the complications',()=>{
+  const i=html.indexOf("if(r.kind==='rod'){");assert.ok(i>0);
+  const block=html.slice(i,html.indexOf('</div>`;',i));
+  assert.match(block,/openRodEditor\('\$\{r\.id\}'\)">Edit date/);
+  assert.doesNotMatch(block,/openComplicationPicker/);
 });
 
 test('a removed rod, or no rod, shows nothing',()=>{

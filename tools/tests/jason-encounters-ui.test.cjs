@@ -255,14 +255,39 @@ test('"+ Add other…" adds a new skin finding, output or colour to the list for
   assert.deepEqual(plain(w.JasonEncounters.options('output')).slice(-1),['Mucus']);assert.equal(w.JasonEncounters.isSkinProblem('contact allergy'),true);assert.equal(w.JasonEncounters.isSkinProblem('Healthy skin'),false);
   const kept=JSON.parse(w.localStorage.getItem('jenc-assessment-options'));assert.deepEqual(kept,{colour:['Pale pink'],output:['Mucus'],skin:['Contact allergy']});});
 
-test('the rod question is asked only at the first encounter for a stoma, not at later ones',async t=>{const w=setup(t);
-  const snap={stomas:[{uid:'stoma-one',type:'Loop ileostomy',rod:{status:'In place',due:'2026-10-07',removed:''},complications:[],appliances:[],accessories:[]}],scope:['stoma-one'],notes:'',infection:{status:'',organism:''},referrals:[]};
-  w.fixture.records.push({id:'55555555-5555-4555-8555-555555555555',patient_id:w.fixture.patient.id,episode_id:w.fixture.episode.id,encounter_date:'2026-10-03',created_at:'2026-10-03T10:00:00Z',assessment:{schema:2,current_version:1,snapshot:snap,versions:[{version:1,snapshot:snap,report:'r'}]}});
+// The rod is placed at surgery: it is asked at the first post-op encounter, and
+// again at every later encounter WHILE it is in place, so its removal is
+// recorded there (untick "Rod present"). Once it is out — or when no rod was
+// recorded — later encounters do not ask it.
+const priorRodRecord=w=>{const snap={stomas:[{uid:'stoma-one',type:'Loop ileostomy',rod:{status:'In place',due:'2026-10-07',removed:''},complications:[],appliances:[],accessories:[]}],scope:['stoma-one'],notes:'',infection:{status:'',organism:''},referrals:[]};
+  w.fixture.records.push({id:'55555555-5555-4555-8555-555555555555',patient_id:w.fixture.patient.id,episode_id:w.fixture.episode.id,encounter_date:'2026-10-03',created_at:'2026-10-03T10:00:00Z',assessment:{schema:2,current_version:1,snapshot:snap,versions:[{version:1,snapshot:snap,report:'r'}]}});};
+test('a later encounter asks the rod again while it is in place, and unticking it records the removal',async t=>{const w=setup(t);priorRodRecord(w);
   await w.JasonEncounters.open(w.fixture.patient.id);const q=x=>w.document.querySelector(x);
-  assert.equal(w.JasonEncounters.state.record,null);assert.equal(q('[data-kind="rod"]'),null,'second encounter: no rod question');
-  notes(w,'Second review.');await w.JasonEncounters.save();assert.doesNotMatch(w.fixture.calls[0].args.p_report,/rod/);assert.deepEqual(plain(w.fixture.calls[0].args.p_impact.patient_patch),{});
+  assert.equal(w.JasonEncounters.state.record,null,'a new encounter, not the first one');
+  const present=q('[data-kind="rod"][data-field="present"][data-uid="stoma-one"]');
+  assert.ok(present,'second encounter: the rod is asked while it is in place');assert.equal(present.checked,true);
+  assert.equal(q('[data-kind="rod"][data-field="due"][data-uid="stoma-one"]').value,'2026-10-07');
+  assert.equal(q('[data-kind="rod"][data-uid="stoma-two"]'),null,'a urostomy never has a rod');
+  change(w,'[data-kind="rod"][data-field="present"][data-uid="stoma-one"]',false);
+  assert.equal(w.JasonEncounters.state.draft.stomas[0].rod.status,'Removed');
+  assert.equal(q('[data-kind="rod"][data-field="removed"][data-uid="stoma-one"]').value,'2026-10-05','removed today, adjustable');
+  assert.ok(q('[data-kind="rod"][data-field="present"][data-uid="stoma-one"]'),'the question stays on screen after unticking');
+  notes(w,'Rod removed on the ward.','jenc-notes');await w.JasonEncounters.save();
+  assert.equal(w.fixture.calls.length,1);const a=w.fixture.calls[0].args;
+  assert.deepEqual(plain(a.p_impact.patient_patch).rod_removed_date,'2026-10-05');
+  assert.equal(plain(a.p_impact.patient_patch).rod_stoma_uid,'stoma-one');
+  assert.match(a.p_report,/rod removed 2026-10-05/i);
   click(w,'history');[...w.document.querySelectorAll('[data-action="view"]')].find(b=>b.dataset.id==='55555555-5555-4555-8555-555555555555').click();
   assert.equal(w.JasonEncounters.state.draft.stomas[0].rod.status,'In place','the original snapshot retains its rod answer');assert.equal(q('[data-kind="rod"]'),null,'saved report has no form control');assert.equal(w.JasonEncounters.state.viewVersion.report,'r','stored historical report is preserved');assert.match(q('#jenc-report').textContent,/Present/);});
+test('once the rod is out, or when no rod was recorded, a later encounter does not ask it',async t=>{
+  for(const [label,patch] of [['removed',{rod_removed_date:'2026-10-04'}],['none recorded',{rod_stoma_uid:null,rod_removal_date:null,rod_removed_date:null}]]){
+    const w=setup(t);Object.assign(w.fixture.patient,patch);priorRodRecord(w);
+    await w.JasonEncounters.open(w.fixture.patient.id);
+    assert.equal(w.document.querySelector('[data-kind="rod"]'),null,label+': no rod question');
+    assert.notEqual(w.JasonEncounters.state.draft.stomas[0].rod.status,'In place',label+': the older snapshot does not bring the rod back');
+    notes(w,'Second review.','jenc-notes');await w.JasonEncounters.save();
+    assert.doesNotMatch(w.fixture.calls[0].args.p_report,/rod/i,label);assert.deepEqual(plain(w.fixture.calls[0].args.p_impact.patient_patch),{},label);
+  }});
 test('an open skin complication on record pre-fills the peristomal skin as Not healthy',async t=>{const w=setup(t);w.fixture.patient.complications=JSON.stringify([{id:'c1',text:'Mucocutaneous separation',stoma_uid:'stoma-one',status:'open'},{id:'c2',text:'Retraction',stoma_uid:'stoma-one',status:'open'}]);
   await w.JasonEncounters.open(w.fixture.patient.id);const k=w.JasonEncounters.state.draft.stomas[0].skin;assert.deepEqual(plain(k),{status:'Not healthy',problems:['Mucocutaneous separation']});
   assert.deepEqual(plain(w.JasonEncounters.state.draft.stomas[1].skin),{status:'',problems:[]});});
