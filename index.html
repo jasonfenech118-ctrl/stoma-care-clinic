@@ -50,15 +50,15 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <script src="assets/account.js?v=2026.12.21-1089"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.11.21-834"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.22-1096"></script>
+<script src="assets/manual.js?v=2026.12.22-1097"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.10.10-504"/>
 <script src="assets/audit-restore.js?v=2026.10.10-504"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
 <script src="assets/episode-codes.js?v=2026.11.26-895"></script>
 <script defer src="assets/op-summary.js?v=2026.12.01-955"></script>
 <script defer src="assets/clinical-history.js?v=2026.12.01-958"></script>
-<script defer src="assets/holistic-summary.js?v=2026.12.22-1094"></script>
-<script defer src="assets/holistic-summary-next.js?v=2026.12.22-1094"></script>
+<script defer src="assets/holistic-summary.js?v=2026.12.22-1097"></script>
+<script defer src="assets/holistic-summary-next.js?v=2026.12.22-1097"></script>
 <script defer src="assets/research-workspace.js?v=2026.12.02-966"></script>
 <script defer src="assets/connect-hub.js?v=2026.12.21-1089"></script>
 <link rel="stylesheet" href="assets/connect-hub.css?v=2026.12.21-1089"/>
@@ -71,10 +71,10 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <script defer src="assets/email-inbox.js?v=2026.12.10-1006"></script>
 <link rel="stylesheet" href="assets/deceased-registry.css?v=2026.10.09-497"/>
 <script src="assets/deceased-registry.js?v=2026.11.01-719"></script>
-<link rel="stylesheet" href="assets/jason-encounters.css?v=2026.12.22-1094"/>
+<link rel="stylesheet" href="assets/jason-encounters.css?v=2026.12.22-1097"/>
 <link rel="stylesheet" href="assets/documentation-status.css?v=2026.10.10-507"/>
 <script src="assets/documentation-status.js?v=2026.10.18-579"></script>
-<script defer src="assets/jason-encounters.js?v=2026.12.22-1094"></script>
+<script defer src="assets/jason-encounters.js?v=2026.12.22-1097"></script>
 <script defer src="assets/proofread.js?v=2026.12.02-966"></script>
 <script defer src="assets/visit-stoma-review.js?v=2026.12.22-1093"></script>
 <style>
@@ -4286,7 +4286,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.22-1096';
+const APP_BUILD='2026.12.22-1097';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -20908,7 +20908,11 @@ async function openCareEpisode(episodeId,forPatientId){
     if(patientResult.error||episodeResult.error||encounterResult.error)throw Error(patientResult.error?.message||episodeResult.error?.message||encounterResult.error?.message);
     if(!patientResult.data||!episodeResult.data)throw Error('This admission is no longer available.');
     const p=patientResult.data,ep=episodeResult.data;
-    const encounters=(encounterResult.rows||[]).filter(e=>String(e.episode_id)===String(episodeId)).slice().sort((a,b)=>String(b.encounter_date||'').localeCompare(String(a.encounter_date||''))||String(b.created_at||'').localeCompare(String(a.created_at||'')));
+    // Permit steps kept beside this admission (by its reference) read here too.
+    let steps=[];
+    if(ep.episode_ref){try{const{data}=await SB.from('encounters').select('*').eq('patient_id',String(patientId)).is('episode_id',null).eq('episode_ref',ep.episode_ref);steps=linkPermitSteps(data||[],[ep]);}catch(_){steps=[];}}
+    if(request!==careEpisodeRequest)return;
+    const encounters=(encounterResult.rows||[]).concat(steps).filter(e=>String(e.episode_id)===String(episodeId)).slice().sort((a,b)=>String(b.encounter_date||'').localeCompare(String(a.encounter_date||''))||String(b.created_at||'').localeCompare(String(a.created_at||'')));
     const [siting,who]=await Promise.all([sitingRead,whoRead]);
     if(request!==careEpisodeRequest)return;
     let printedBy='';try{printedBy=who&&typeof attDisplayName==='function'?attDisplayName(who):'';}catch(_){printedBy='';}
@@ -21148,10 +21152,11 @@ function patientDashboardHistoryHTML(){
   // each is shown in the encounter box of the same nurse that day (same nurse, same
   // day = one box, whatever the ward / bed); a different nurse stays its own box.
   const consumed=new Set();
-  const encDates=new Map();encounters.forEach(e=>{const d=dateOf(e);(encDates.get(d)||encDates.set(d,[]).get(d)).push(e);});
+  const encDates=new Map();encounters.forEach(e=>{if(isPermitEntry(e.nursing_report))return;const d=dateOf(e);(encDates.get(d)||encDates.set(d,[]).get(d)).push(e);});
   // The changes that belong in this encounter's box: same nurse that day, or — when
   // the change has no recorded nurse — attached to the only encounter of that day.
   const changesForEncounter=e=>{
+    if(isPermitEntry(e.nursing_report))return [];   // a permit step is not where an appliance was changed
     const d=dateOf(e),nk=normNurse(e.created_by_name),out=[];
     applianceChanges.forEach((c,i)=>{
       if(consumed.has(i)||c.date!==d)return;
@@ -21172,7 +21177,7 @@ function patientDashboardHistoryHTML(){
     const baseUids=careRecordUids(p,model,'encounter:'+e.id,e,dateOf(e));
     const allUids=[...new Set(baseUids.concat(...changes.map(c=>c.linked)))];
     // A note that is only the Schedule 5 permit line (nothing written) has no picture button.
-    const s5only=/^\s*schedule\s*(?:5|v)\s*permit\b[^\n]*$/i.test(String(e.nursing_report||'').trim());
+    const s5only=isPermitEntry(e.nursing_report);
     return {key:'encounter:'+e.id,episodeId:ep?String(ep.id):(e.episode_id?String(e.episode_id):''),s5only,date:dateOf(e),stamp:e.created_at||'',text:plain,html,
       action:`<button type="button" class="clr-mini" onclick="openEncounter('${jsSafe(String(p.id))}','${jsSafe(String(e.id))}')">Open note</button>${encounterVersionsControl(jsSafe(String(p.id)),e)}`,
       uids:allUids.length?allUids:baseUids};
@@ -21227,7 +21232,7 @@ function patientDashboardHistoryHTML(){
   // admission, else the admission itself.
   leftover.forEach(g=>{
     const ep=(g.changes.find(c=>c.episode_id)||{}).episode_id;
-    const encRows=rows.filter(r=>String(r.key).startsWith('encounter:')&&(!ep||!r.episodeId||r.episodeId===String(ep)));
+    const encRows=rows.filter(r=>String(r.key).startsWith('encounter:')&&(!ep||!r.episodeId||r.episodeId===String(ep))).sort((a,b)=>!!a.s5only-!!b.s5only);
     let target=encRows.find(r=>r.date===g.date);
     if(!target){
       const before=encRows.filter(r=>r.date&&r.date<=g.date).sort((a,b)=>b.date.localeCompare(a.date))[0];
@@ -22617,7 +22622,7 @@ function applianceEventOpenHTML(pat,e){
   if(e.source==='correspondence')return e.communication_id&&window.PatientCommunications?`<button type="button" class="clr-mini" onclick="PatientCommunications.focus('${jsSafe(String(e.communication_id))}')">Open correspondence</button>`:'';
   if(e.source!=='inpatient'||!e.date)return '';
   const day=String(e.date).slice(0,10),who=String(e.by||'').trim().toLowerCase();
-  const encs=(clrState.encounters||[]).filter(x=>(!e.episode_id||String(x.episode_id)===String(e.episode_id))&&String(x.encounter_date||x.created_at||'').slice(0,10)===day);
+  const encs=(clrState.encounters||[]).filter(x=>!isPermitEntry(x.nursing_report)&&(!e.episode_id||String(x.episode_id)===String(e.episode_id))&&String(x.encounter_date||x.created_at||'').slice(0,10)===day);
   const enc=(who&&encs.find(x=>[x.created_by_email,x.created_by_name,x.author_email].some(v=>String(v||'').trim().toLowerCase()===who)))||encs[0];
   if(!enc)return '<span class="ap-none">No encounter that day</span>';
   let code='';try{const c=window.EpisodeCodes&&EpisodeCodes.cached(pat.id);code=c?c.encounterCode(enc):'';}catch(_){}
@@ -22634,7 +22639,7 @@ function applianceEventWhere(pat,e){
     else if(c&&e.source==='correspondence'&&e.communication_id)code=c.commCode({id:e.communication_id});
     else if(c&&e.source==='inpatient'){
       const day=String(e.date||'').slice(0,10),who=String(e.by||'').trim().toLowerCase();
-      const encs=(clrState.encounters||[]).filter(x=>(!e.episode_id||String(x.episode_id)===String(e.episode_id))&&String(x.encounter_date||x.created_at||'').slice(0,10)===day);
+      const encs=(clrState.encounters||[]).filter(x=>!isPermitEntry(x.nursing_report)&&(!e.episode_id||String(x.episode_id)===String(e.episode_id))&&String(x.encounter_date||x.created_at||'').slice(0,10)===day);
       const enc=(who&&encs.find(x=>[x.created_by_email,x.created_by_name,x.author_email].some(v=>String(v||'').trim().toLowerCase()===who)))||encs[0];
       code=(enc&&c.encounterCode(enc))||(e.episode_id?c.episodeCode(e.episode_id):'');
     }
@@ -24133,6 +24138,7 @@ async function renderPatientRecord(patientId,opts,sequence){
   clrState.appts=appts;
   await loadPatientCommunications(pat);
   clrState.encounters=await fetchPatientEncounters(patientId);
+  linkPermitSteps(clrState.encounters,(clrState.rows||[]).filter(r=>r.kind==='episode'));
   // The patient's pre-operative stoma siting record, if any — linked by the
   // patient id, else matched on the id card (a siting can predate the patient).
   // Read on its own so a missing siting_sessions table never breaks the record.
@@ -24628,6 +24634,17 @@ function handoverDocBtnInner(doc,st){
    shows in the profile history. It attaches to the patient's open admission when
    there is one, otherwise it is a standalone encounter note. Logging never blocks
    the status change — a failure (or a missing encounters table) is swallowed. */
+/* The one-line entry logScheduleFiveEncounter writes: a note of the permit step,
+   never a review of the patient (it must not turn the Encounter button green). */
+function isPermitEntry(report){return /^schedule\s*(?:5|v)\s*permit\b[^\n]*$/i.test(String(report||'').trim());}
+/* A permit step kept beside its admission (see logScheduleFiveEncounter) carries
+   only the admission's reference: give it back its admission for display, so
+   every list still shows it there. */
+function linkPermitSteps(encounters,episodes){
+  (encounters||[]).forEach(e=>{if(!e||e.episode_id||!e.episode_ref||!isPermitEntry(e.nursing_report))return;
+    const ep=(episodes||[]).find(r=>r&&r.episode_ref===e.episode_ref);if(ep)e.episode_id=String(ep.id);});
+  return encounters;
+}
 const SCHEDULE_FIVE_LOG_LABELS={in_ward:'Left in ward',signed:'Signed',collected:'Collected from pharmacy'};
 async function logScheduleFiveEncounter(patientId,stateValue){
   const label=SCHEDULE_FIVE_LOG_LABELS[stateValue];
@@ -24641,6 +24658,14 @@ async function logScheduleFiveEncounter(patientId,stateValue){
       const open=(eps||[]).find(e=>e&&e.is_current&&!e.discharge_date);
       if(open){episode_id=open.id;episode_ref=open.episode_ref||null;}
     }catch(e){}
+    // Once today's review of the admission is saved, the step is kept beside the
+    // admission (by its reference only): a later entry INSIDE it would stop a
+    // correction of that review from updating the patient's current appliance,
+    // complications and rod.
+    if(episode_id){try{
+      const{data:todays}=await SB.from('encounters').select('id,nursing_report').eq('episode_id',String(episode_id)).eq('encounter_date',TODAY);
+      if((todays||[]).some(e=>!isPermitEntry(e.nursing_report)))episode_id=null;
+    }catch(e){}}
     let created_by_name='';try{const u=await getCurrentUserForAudit();created_by_name=(u&&(u.name||u.email))||'';}catch(e){}
     await SB.from('encounters').insert({patient_id:String(patientId),episode_id,episode_ref,encounter_date:TODAY,
       created_by_name:created_by_name||null,nursing_report:'Schedule 5 permit — '+label+' on '+fmtShortDate(TODAY)+'.'});
@@ -25079,8 +25104,8 @@ async function loadHandover(){
   if(isEncounterUser()&&rows.length){
     try{
       const ids=rows.map(p=>String(p.id));
-      const{data:encs}=await SB.from('encounters').select('patient_id').eq('encounter_date',TODAY).in('patient_id',ids);
-      (encs||[]).forEach(e=>{if(e&&e.patient_id!=null)hvEncounteredToday.add(String(e.patient_id));});
+      const{data:encs}=await SB.from('encounters').select('patient_id,nursing_report').eq('encounter_date',TODAY).in('patient_id',ids);
+      (encs||[]).forEach(e=>{if(e&&e.patient_id!=null&&!isPermitEntry(e.nursing_report))hvEncounteredToday.add(String(e.patient_id));});
     }catch(e){}
     if(version!==handoverLoadVersion)return;
   }

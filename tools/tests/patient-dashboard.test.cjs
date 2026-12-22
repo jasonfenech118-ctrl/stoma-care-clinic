@@ -13,7 +13,7 @@ const appSource=fs.readFileSync(require('path').join(__dirname,'../../index.html
 const groupsEnd=appSource.indexOf('];',groupsStart);
 assert.ok(groupsStart>=0&&groupsEnd>groupsStart,'actual stoma classification catalogue found');
 w.eval(appSource.slice(groupsStart,groupsEnd+2)+'\nwindow.DA_STOMA_GROUPS=DA_STOMA_GROUPS;');
-for(const name of ['encounterVersionDiff','visitReviewVersionDiff','daStomaGroup']){
+for(const name of ['encounterVersionDiff','visitReviewVersionDiff','daStomaGroup','isPermitEntry']){
  const start=appSource.indexOf('function '+name+'(');
  if(start>=0){const end=appSource.indexOf('\n}',start);assert.ok(end>start);w.eval(appSource.slice(start,end+2));}
 }
@@ -62,6 +62,20 @@ w.clrState.appts.push({id:'b',appt_date:'2026-12-01',status:'booked'});w.refresh
  assert.match(h2,/Appliance recorded:/);
  assert.doesNotMatch(h2,/FollowupOnlyBag/,'follow-up appliance change is not added as an appliance row');
  w.stomaApplianceHistory=()=>new Map();}
+// The one-line Schedule 5 entry the app writes is not where an appliance was
+// changed: the change stays with that day's review, whichever was saved last.
+{const M=new Map();M.set('u1',[{source:'inpatient',first:false,added:['Synthetic Pouch B'],stopped:['Synthetic Pouch A'],appliances:['Synthetic Pouch B'],accessories:[],ward:'SW4',date:'2026-10-20',by:'Nurse',order:2}]);
+ w.stomaApplianceHistory=()=>M;const keep=w.clrState.encounters;
+ const review={id:'n',encounter_date:'2026-10-20',created_at:'2026-10-20T09:00:00Z',nursing_report:'Reviewed',created_by_name:'Nurse'},step={id:'s5',encounter_date:'2026-10-20',created_at:'2026-10-20T12:00:00Z',nursing_report:'Schedule 5 permit — Signed on 20/10/2026.',created_by_name:'Nurse'};
+ for(const encounters of [[step,review],[review,step]]){
+  w.clrState.encounters=encounters;const box=w.document.createElement('div');box.innerHTML=w.patientDashboardHistoryHTML();
+  assert.match(box.querySelector('[data-rec="encounter:n"]').textContent,/Synthetic Pouch B/,'the review holds the appliance change');
+  assert.doesNotMatch(box.querySelector('[data-rec="encounter:s5"]').textContent,/Synthetic Pouch/,'the permit line does not');
+  assert.match(box.querySelector('[data-rec="encounter:s5"]').textContent,/Schedule 5 permit — Signed/,'and still shows in the history');}
+ // The nurse of the change is not known: that day's only review holds it.
+ M.get('u1')[0].by='';w.clrState.encounters=[step,review];const box=w.document.createElement('div');box.innerHTML=w.patientDashboardHistoryHTML();
+ assert.match(box.querySelector('[data-rec="encounter:n"]').textContent,/Synthetic Pouch B/);assert.doesNotMatch(box.querySelector('[data-rec="encounter:s5"]').textContent,/Synthetic Pouch/);
+ w.clrState.encounters=keep;w.stomaApplianceHistory=()=>new Map();}
 // A community (Comcare) appointment shows as a "Tele follow-up" pathway with its feedback.
 {w.clrState.appts=[{id:'tf',patient_id:'p',appt_date:'2026-11-08',status:'booked',community_followup:true,comcare_email_sent_date:'2026-11-08',comcare_feedback:'Stoma healthy per images'}];
  const h3=w.patientDashboardHistoryHTML();

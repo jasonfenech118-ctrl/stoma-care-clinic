@@ -141,6 +141,49 @@ test('Not due: a review planned for later, or only when asked, explains the quie
   assert.deepEqual(J.journey({patient:w.fixture.patient,episodes:[ep],rows:[daily],cutoff:'2026-10-06',episodeId:ep.id}).filter(i=>i.kind==='quiet').map(i=>i.date),['2026-10-04']);
 });
 
+// The one-line entry the app writes when a Schedule 5 permit step is ticked: an
+// event of the admission, never a review of the patient.
+function permitStep(id,date,time,label,linked=true){return {id,patient_id:'11111111-1111-4111-8111-111111111111',episode_id:linked?'22222222-2222-4222-8222-222222222222':null,episode_ref:'EP-DEMO',encounter_date:date,created_at:date+'T'+time+':00Z',created_by_name:'Staff Nurse Example',nursing_report:'Schedule 5 permit — '+label+' on '+date.split('-').reverse().join('/')+'.',assessment:{}};}
+test('a Schedule 5 step never opens as today\'s encounter and never hides today\'s review; the step itself is read only',async t=>{
+  // Ticked before anyone reviewed the patient today: Encounter still starts a new review.
+  const w=setup(t,{records:[permitStep('s5','2026-10-05','08:00','Left in ward')].concat(history())});await w.JasonEncounters.open(w.fixture.patient.id);
+  assert.equal(w.JasonEncounters.state.record,null);assert.equal(w.JasonEncounters.state.editable,true);
+  // Ticked after today's review (kept beside the admission): the review opens, as V1 to read.
+  const today=enc('today','2026-10-05','09:00','Jason Fenech',ME,snap('Healthy pink','Seen today.'));
+  for(const linked of [false,true]){
+    const w2=setup(t,{records:[permitStep('s5','2026-10-05','12:00','Signed',linked),today].concat(history())});await w2.JasonEncounters.open(w2.fixture.patient.id);
+    assert.equal(w2.JasonEncounters.state.record.id,'today');assert.equal(w2.JasonEncounters.state.editable,false);
+    assert.ok(w2.document.querySelector('[data-action="edit"]'),'the review can be corrected today');
+    await w2.JasonEncounters.open(w2.fixture.patient.id,'s5');
+    assert.equal(w2.JasonEncounters.state.record.id,'s5','opened from the patient record');assert.equal(w2.document.querySelector('[data-action="edit"]'),null);
+    assert.match(w2.document.querySelector('.jenc-locked').textContent,/Written by the app when the Schedule 5 permit step was ticked — not a review/);
+  }
+});
+
+test('a Schedule 5 step shows as an event on its day, not as a review, in Previous reviews and on the admission page',async t=>{
+  const recs=[permitStep('s5b','2026-10-03','12:30','Signed',false),permitStep('s5a','2026-10-02','08:05','Left in ward')].concat(history());
+  const w=setup(t,{records:recs,siting:SITING});await w.JasonEncounters.open(w.fixture.patient.id);await tick();
+  const scroll=w.document.querySelector('.jenc-prev-scroll');
+  assert.equal(scroll.querySelectorAll('.jenc-tl-review').length,3);assert.deepEqual([...scroll.querySelectorAll('.jenc-tl-event')].map(x=>x.querySelectorAll('span')[2].textContent),['📋 Schedule 5 permit — Left in ward','📋 Schedule 5 permit — Signed']);
+  assert.match(w.document.querySelector('.jenc-prev-title').textContent,/3/);assert.match(w.document.querySelector('.jenc-prev-head').textContent,/Last review Sat 3 Oct · POD 3 · Staff Nurse Example/);
+  assert.ok([...w.document.querySelectorAll('.jenc-lasttime')].some(x=>/Last review \(Sat 3 Oct\): Healthy pink/.test(x.textContent)),'hints come from the last review');
+  const p=w.fixture.patient,ep=w.fixture.episode,linked=recs.map(r=>({...r,episode_id:ep.id})),out=w.JasonEncounters.admission(p,ep,linked,{siting:SITING,ward:'SW1 - 12'});
+  assert.equal(out.count,3,'three reviews');order(new w.DOMParser().parseFromString(out.timeline,'text/html').body.textContent,['Schedule 5 permit — Left in ward','Colour dusky, ward informed.','Schedule 5 permit — Signed']);
+  for(const mode of ['summary','full'])assert.match(w.JasonEncounters.admissionPrintHTML(p,ep,linked,{siting:SITING,ward:'SW1 - 12'},mode,'Printer Example'),/Schedule 5 permit — Signed/);
+  // A day whose only entry is a permit step is still a day without a visit.
+  const J=w.JasonEncounters,sunday=J.journey({patient:p,episodes:[ep],rows:history().concat(permitStep('s5c','2026-10-04','10:00','Collected from pharmacy')),cutoff:'2026-10-05',episodeId:ep.id});
+  assert.ok(sunday.some(i=>i.kind==='quiet'&&i.date==='2026-10-04'&&/Sunday/.test(i.text)));
+});
+
+test('a correction that could not change current care says so',async t=>{
+  const w=setup(t);await w.JasonEncounters.open(w.fixture.patient.id);const rpc=w.SB.rpc;
+  w.SB.rpc=async(name,args)=>{const r=await rpc(name,args);r.data.assessment.versions.slice(-1)[0].published_current_care=false;return r;};
+  const colour=w.document.querySelector('[data-kind="stoma"][data-field="colour"][data-uid="stoma-one"]');colour.value='Healthy pink';colour.dispatchEvent(new w.Event('change',{bubbles:true}));
+  w.JasonEncounters.state.draft.stomas[0].appliances=['Convex drainable pouch'];
+  await w.JasonEncounters.save();
+  assert.match(w.document.getElementById('jenc-message').textContent,/saved · V1\. ⚠️ A later entry exists in this admission, so the patient’s current appliance and alerts were not changed/);
+});
+
 test('Next review: Tomorrow by default, carried from the last review, saved and written in the report',async t=>{
   const w=setup(t);await w.JasonEncounters.open(w.fixture.patient.id);
   assert.deepEqual(plain(w.JasonEncounters.state.draft.next_review),{plan:'tomorrow',due:'2026-10-06'});

@@ -58,11 +58,11 @@ function logCtx(opts={}){
     getCurrentUserForAudit:async()=>({name:'Nurse X'}),
     SB:{from(table){
       if(table==='clinical_records')return {select(){return this;},eq(){return this;},order(){return Promise.resolve({data:opts.episodes||[]});}};
-      if(table==='encounters')return {insert(row){inserts.push(row);return opts.insertThrows?Promise.reject(new Error('rls')):Promise.resolve({error:null});}};
+      if(table==='encounters')return {select(){return this;},eq(k,v){(opts.asked=opts.asked||{})[k]=v;return this;},then(a,b){return (opts.readThrows?Promise.reject(new Error('offline')):Promise.resolve({data:opts.today||[],error:null})).then(a,b);},insert(row){inserts.push(row);return opts.insertThrows?Promise.reject(new Error('rls')):Promise.resolve({error:null});}};
       return {};
     }}
   });
-  vm.runInContext(labelsConst+'\n'+fn('logScheduleFiveEncounter'),c);
+  vm.runInContext(labelsConst+'\n'+fn('isPermitEntry')+'\n'+fn('logScheduleFiveEncounter'),c);
   return {c,inserts};
 }
 
@@ -75,6 +75,44 @@ test('a Collected step logs an encounter note attached to the open admission',as
   assert.equal(inserts[0].episode_ref,'EP-1');
   assert.match(inserts[0].nursing_report,/Schedule 5 permit — Collected from pharmacy/);
   assert.equal(inserts[0].created_by_name,'Nurse X');
+});
+
+// The database publishes a corrected review only while no LATER entry is inside
+// its admission — so a step ticked after today's review is kept beside the
+// admission (its reference only) and never blocks the correction.
+const OPEN=[{id:'ep1',episode_ref:'EP-1',is_current:true,discharge_date:null,created_at:'2026-10-01'}];
+test('a step ticked after today’s review is kept beside the admission, by its reference only',async()=>{
+  const opts={episodes:OPEN,today:[{id:'r1',nursing_report:'Stoma reviewed on the ward.'}]},{c,inserts}=logCtx(opts);
+  await c.logScheduleFiveEncounter('p1','signed');
+  assert.equal(inserts.length,1);assert.equal(inserts[0].episode_id,null);assert.equal(inserts[0].episode_ref,'EP-1');
+  assert.match(inserts[0].nursing_report,/Schedule 5 permit — Signed/);
+  assert.deepEqual({...opts.asked},{episode_id:'ep1',encounter_date:'2026-11-01'},'only today’s entries of this admission are looked at');
+});
+
+test('earlier permit steps today are not a review: the next one stays inside the admission; so does one when the check cannot be read',async()=>{
+  const steps=logCtx({episodes:OPEN,today:[{id:'s1',nursing_report:'Schedule 5 permit — Left in ward on 2026-11-01.'}]});
+  await steps.c.logScheduleFiveEncounter('p1','signed');assert.equal(steps.inserts[0].episode_id,'ep1');
+  const offline=logCtx({episodes:OPEN,readThrows:true});
+  await offline.c.logScheduleFiveEncounter('p1','collected');assert.equal(offline.inserts.length,1);assert.equal(offline.inserts[0].episode_id,'ep1');
+});
+
+test('only the app’s one-line entry counts as a permit entry, and a step kept beside its admission reads under it again',()=>{
+  const c=ctx();vm.runInContext(fn('isPermitEntry')+'\n'+fn('linkPermitSteps'),c);
+  for(const t of ['Schedule 5 permit — Signed on 22/12/2026.','  schedule V permit — Left in ward on 1/1/2027. '])assert.equal(c.isPermitEntry(t),true,t);
+  for(const t of ['','Stoma reviewed. Schedule 5 permit signed.','Schedule 5 permit — Signed on 22/12/2026.\nStoma pink, output formed.','Schedule 5 permits discussed with the ward',null])assert.equal(c.isPermitEntry(t),false,String(t));
+  const eps=[{id:'ep0',episode_ref:'EP-0'},{id:'ep1',episode_ref:'EP-1'}];
+  const rows=c.linkPermitSteps([{id:'a',episode_id:null,episode_ref:'EP-1',nursing_report:'Schedule 5 permit — Signed on 1.'},{id:'b',episode_id:null,episode_ref:null,nursing_report:'Schedule 5 permit — Signed on 1.'},
+    {id:'c',episode_id:null,episode_ref:'EP-1',nursing_report:'A written note'},{id:'d',episode_id:'ep0',episode_ref:'EP-1',nursing_report:'Schedule 5 permit — Signed on 1.'}],eps);
+  assert.deepEqual([...rows].map(r=>r.episode_id),['ep1',null,null,'ep0'],'only an unlinked permit step is given its admission');
+});
+
+test('the Handover tick and the appliance links read reviews, not permit lines',()=>{
+  const handover=fn('loadHandover');
+  assert.match(handover,/select\('patient_id,nursing_report'\)\.eq\('encounter_date',TODAY\)/);
+  assert.match(handover,/!isPermitEntry\(e\.nursing_report\)\)hvEncounteredToday\.add/);
+  for(const name of ['applianceEventOpenHTML','applianceEventWhere'])assert.match(fn(name),/filter\(x=>!isPermitEntry\(x\.nursing_report\)&&/);
+  assert.match(fn('renderPatientRecord'),/linkPermitSteps\(clrState\.encounters,/);
+  assert.match(fn('openCareEpisode'),/\.is\('episode_id',null\)\.eq\('episode_ref',ep\.episode_ref\)/);
 });
 
 test('with no open admission the note is a standalone encounter (no episode)',async()=>{

@@ -10,7 +10,7 @@
    │  change, and bump the "Updated" date in MANUAL_META. See CLAUDE.md.  │
    └─────────────────────────────────────────────────────────────────────┘
    =========================================================================== */
-const MANUAL_META={updated:'22 December 2026 — Stoma Care Connect no longer has a phone button: CommCare write by email, so New referral, the ticket’s reply box and the patient’s page record what they emailed, naming them and you. A ticket still open when CommCare stop the service can now be closed by the Stoma Care Team.'};
+const MANUAL_META={updated:'22 December 2026 — Ticking a Schedule 5 step no longer opens as the day’s Encounter, no longer turns the button green, and no longer stops a corrected review from updating the patient’s current appliance, complications and rod. The step still shows on its day in the patient’s record.'};
 
 /* ---- small picture helpers (crisp, printable, in-HTML) ------------------- */
 const MAN_TABS=[
@@ -605,7 +605,7 @@ const MANUAL_SECTIONS=[
     ${manSteps([
       `Open it with <b>🗂 Whole admission</b> at the top of the Encounter, or <b>🗂 Admission summary</b> beside an admission in the patient’s <b>Episodes</b> tab.`,
       `The top box gives the facts: admitted, ward / bed, discharged (or still in hospital), length of stay, the operation, the pre-operative siting and the nurses who reviewed.`,
-      `<b>Encounters · day by day</b> reads oldest first: the siting, the operation, then each review (its latest version) with POD, time, nurse and <b>Open encounter</b>, the days with no visit, and the discharge. <b>↓ Latest review</b> jumps to the newest.`,
+      `<b>Encounters · day by day</b> reads oldest first: the siting, the operation, then each review (its latest version) with POD, time, nurse and <b>Open encounter</b>, the Schedule 5 steps, the days with no visit, and the discharge. <b>↓ Latest review</b> jumps to the newest.`,
       `Underneath: <b>Complications during this admission</b>, the <b>Rod</b>, <b>Teaching progress</b>, <b>Support / referrals</b>, <b>Discharge preparation</b> and the <b>Appliance history</b>.`,
       `<b>🖨 Print summary</b> prints the day-by-day record with long reports shortened and the key sections. <b>🖨 Print full record</b> prints every review and section in full, with the appliance history. Every printed page repeats the patient’s name, ID and admission code, and the last line says who printed it and when.`
     ])}
@@ -983,7 +983,7 @@ const MANUAL_SECTIONS=[
         ['⚠️','Infection alert','A note with CRE / VRE / "+ve" turns the whole appliance cell red.','Handover'],
         ['🔔','Dated reminders','Rod-removal-due and other dated reminders are raised on their day in the bell.','Everywhere'],
         ['📋','Schedule V waiting in the ward','From the saved Left in ward date, the handover colour changes daily from green through yellow and orange to red on day six, then dark red from day seven. The bell starts on day six. Signed or Collected clears it; missing dates are never guessed.','Bell › Handover'],
-        ['📋','Schedule 5 steps logged to encounters','Each Schedule 5 step on the handover (Left in ward, Signed, Collected from pharmacy, each with its date) is written to the patient’s encounters — attached to the open admission when there is one, otherwise as its own note — so the controlled-drugs permit history is kept in the record and shows in the patient profile.','Handover'],
+        ['📋','Schedule 5 steps kept in the patient’s record','Each Schedule 5 step on the handover (Left in ward, Signed, Collected from pharmacy, each with its date) is written as a one-line note on its day, in the patient profile and the admission’s day-by-day record. It is a note of the step, not a review: it never opens as today’s Encounter, never turns the button green and never holds back a corrected review.','Handover; Patient profile; Admission summary'],
         ['⬛','Black box on readmission','When a patient is admitted again, a Schedule V or Done discharge letter whose dates are all before this admission turns into the black box by itself, with no dates under it. Choosing a state from the menu starts the new admission with today’s date.','Handover'],
         ['⛔','Schedule V must be collected before discharge','Discharge patient is blocked until the Schedule V permit is Collected. Not done, Left in ward or Signed all stop the discharge with a message; the Collected state, or the black box of a previous admission, lets it through.','Handover › Discharge patient'],
         ['📧','Community-care discharge gate','Answering “community care (Comcare)? Yes” on a going-home discharge flags the patient. Until the care plan is emailed to Comcare and confirmed sent, the discharge is blocked and the handover row turns amber (whatever the ward) with a 📧 Verify care plan sent to Comcare button in place of Discharge; confirming it stamps the plan-sent date and unblocks the discharge.','Handover › Discharge patient'],

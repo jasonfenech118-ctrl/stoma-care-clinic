@@ -99,6 +99,11 @@
       report:e.nursing_report||'',legacy_assessment:copy(a)}];
   }
   function currentVersion(e){return versions(e).slice(-1)[0];}
+  // The app writes a one-line entry by itself when a Schedule 5 permit step is
+  // ticked. That is a note of the event, not a review of the patient: it never
+  // opens as today's encounter, is never counted as a review and cannot be edited.
+  const PERMIT_ENTRY=/^schedule\s*(?:5|v)\s*permit\b[^\n]*$/i;
+  function autoEntry(r){const a=assessment(r);return !!r&&!a.snapshot&&!list(a.versions).length&&PERMIT_ENTRY.test(String(r.nursing_report||'').trim());}
   // ── Continuity of care: post-op day, the days with no ward visit, and the
   //    patient's whole record in date order (the Encounter's Previous reviews and
   //    the admission page). Days are 'YYYY-MM-DD'; the arithmetic runs at midday
@@ -177,10 +182,12 @@
     const eps=list(o.episodes).filter(e=>!o.episodeId||String(e.id)===String(o.episodeId));
     // On the cut-off day: everything saved so far, for a new review; for a saved one, only what was saved before it.
     const before=(d,at)=>!cut||d<cut||(d===cut&&(!current||(!!at&&String(at)<String(current.created_at||''))));
-    const reviews=list(o.rows).filter(r=>(!o.episodeId||String(r.episode_id)===String(o.episodeId))&&(!current||String(r.id)!==String(current.id)))
+    const mine=list(o.rows).filter(r=>(!o.episodeId||String(r.episode_id)===String(o.episodeId))&&(!current||String(r.id)!==String(current.id)));
+    const reviews=mine.filter(r=>!autoEntry(r))
       .map(r=>({kind:'review',date:recordDay(r),at:String(r.created_at||''),row:r,ver:currentVersion(r)})).filter(x=>x.date&&before(x.date,x.at))
       .sort((a,b)=>a.date.localeCompare(b.date)||a.at.localeCompare(b.at));
-    const items=reviews.slice(),end=cut?addDays(cut,-1):'',active=String(o.activeEpisodeId||o.episodeId||'');
+    const events=mine.filter(autoEntry).map(r=>({kind:'event',date:recordDay(r),at:String(r.created_at||''),text:'📋 '+String(r.nursing_report||'').trim().replace(/\s+on\s+[^\n]*$/i,''),by:String(r.created_by_name||'')})).filter(x=>x.date&&before(x.date,x.at));
+    const items=reviews.concat(events),end=cut?addDays(cut,-1):'',active=String(o.activeEpisodeId||o.episodeId||'');
     eps.forEach(e=>{
       const s=isoDay(e.record_date),dch=isoDay(e.discharge_date);
       if(s&&(!cut||s<=cut))items.push({kind:'admission',date:s,ep:e});
@@ -197,7 +204,7 @@
     // For one admission, the siting belongs if it was done in the six months before one of its operations.
     const sd=o.siting?sitingDay(o.siting):'';
     if(sd&&(!cut||sd<=cut)&&(!one||shown.some(op=>sd<=op.date&&daysBetween(sd,op.date)<=183)))items.push({kind:'siting',date:sd,siting:o.siting});
-    const rank={siting:0,admission:1,operation:2,quiet:3,review:4,discharge:5};
+    const rank={siting:0,admission:1,operation:2,quiet:3,review:4,event:4,discharge:5};
     items.sort((a,b)=>a.date.localeCompare(b.date)||rank[a.kind]-rank[b.kind]||String(a.at||'').localeCompare(String(b.at||'')));
     items.forEach(i=>{i.pod=i.kind==='siting'?null:podOn(i.date,ops);});
     return items;
@@ -261,6 +268,7 @@
         html='<div class="jenc-tl-sep"><span>Admitted '+esc(dayLabel(i.date))+(where?' · '+esc(where):'')+' · '+esc(episodeCodeOf(i.ep))+'</span></div>';}
       else if(i.kind==='discharge')html='<div class="jenc-tl-sep"><span>Discharged '+esc(dayLabel(i.date))+'</span></div>';
       else if(i.kind==='quiet')html='<div class="jenc-tl-quiet jenc-tl-'+i.tone+'"><span class="jenc-tl-day">'+esc(dayLabel(i.date))+(i.to!==i.date?' – '+esc(dayLabel(i.to)):'')+'</span>'+(i.to===i.date?podChip(i.pod):'')+'<span>'+esc(i.text)+'</span></div>';
+      else if(i.kind==='event')html='<div class="jenc-tl-quiet jenc-tl-event"><span class="jenc-tl-day">'+esc(dayLabel(i.date))+'</span>'+podChip(i.pod)+'<span>'+esc(i.text)+'</span><span class="jenc-meta">'+esc([timeLabel(i.at),i.by].filter(Boolean).join(' · '))+'</span></div>';
       else if(i.kind==='review'){
         const v=i.ver||{},snap=v.snapshot||{},vs=versions(i.row),who=v.author_name||v.author_email||i.row.created_by_name||i.row.created_by_email||'';
         const meta='<span class="jenc-meta">'+esc([timeLabel(v.saved_at||i.row.created_at),who].filter(Boolean).join(' · '))+'</span>'+(vs.length>1?'<span class="jenc-tl-tag">V'+esc(v.version)+'</span>':'')+(i===lastReview&&opts.tagLatest?'<span class="jenc-tl-tag jenc-tl-latest">Latest</span>':'')+(opts.episodeId&&String(i.row.episode_id)!==String(opts.episodeId)?'<span class="jenc-tl-tag">'+esc(episodeCodeOf(list(opts.episodes).find(e=>String(e.id)===String(i.row.episode_id))||{id:i.row.episode_id,episode_ref:i.row.episode_ref}))+'</span>':'');
@@ -285,7 +293,7 @@
     const items=journey({patient:ctx.patient,episodes:scoped?[ctx.episode]:ctx.episodes,rows:ctx.rows,siting:ctx.siting,cutoff,current:ctx.record,activeEpisodeId:epId,episodeId:scoped?epId:null,withLastOperation:scoped});
     const has=k=>items.some(i=>i.kind===k);
     // Reviews from the patient's other admissions, offered at the top of this one's list.
-    const others=scoped?list(ctx.rows).filter(r=>String(r.episode_id)!==String(epId)&&(!ctx.record||String(r.id)!==String(ctx.record.id))&&recordDay(r)&&recordDay(r)<=cutoff).length:0;
+    const others=scoped?list(ctx.rows).filter(r=>!autoEntry(r)&&String(r.episode_id)!==String(epId)&&(!ctx.record||String(r.id)!==String(ctx.record.id))&&recordDay(r)&&recordDay(r)<=cutoff).length:0;
     if(!has('review')&&!has('operation')&&!has('siting')&&!others)return '';
     const me=lower(ctx.who?.email),reviews=items.filter(i=>i.kind==='review'),latest=reviews[reviews.length-1];
     const mine=[...reviews].reverse().find(i=>authorsOf(i.row).includes(me));
@@ -594,11 +602,13 @@
       }
       try{if(window.EpisodeCodes)await EpisodeCodes.load(pid,{force:true});}catch(_){}
       if(token!==request)return;
+      // A permit step kept beside its admission (by its reference only) reads under it.
+      rows.forEach(r=>{if(r.episode_id||!r.episode_ref||!autoEntry(r))return;const e=episodes.find(x=>x.episode_ref===r.episode_ref);if(e)r.episode_id=String(e.id);});
       const openEpisode=episodes.find(e=>e.is_current&&!e.discharge_date);
       const ep=openEpisode||episodes.find(e=>rows.some(r=>String(r.episode_id)===String(e.id)));
       if(!ep)throw new Error('There are no saved encounters or open inpatient episodes. Open an inpatient visit from the patient record first.');
       ctx={patient:p,episode:ep,episodes,rows,who:{email:data.user.email,name:signedName({email:data.user.email})},returnScroll,returnPage,mode:'form',historyFilter:String(ep.id),compare:true,openSections:new Set()};
-      const todays=openEpisode&&rows.find(r=>String(r.episode_id)===String(openEpisode.id)&&String(r.encounter_date||'').slice(0,10)===TODAY);
+      const todays=openEpisode&&rows.find(r=>String(r.episode_id)===String(openEpisode.id)&&!autoEntry(r)&&String(r.encounter_date||'').slice(0,10)===TODAY);
       if(recordId&&rows.some(r=>String(r.id)===String(recordId))){
         // A version number may be passed to open a specific saved version (the
         // patient profile lists them newest-first); otherwise the latest opens.
@@ -634,7 +644,7 @@
   const editableToday=rec=>!!rec&&recordDay(rec)===TODAY;
   function selectRecord(id,index=null,edit=false){
     if(!ctx||!canLeave())return;const rec=ctx.rows.find(r=>String(r.id)===String(id));if(!rec)return;
-    if(edit&&!editableToday(rec))edit=false;
+    if(edit&&(!editableToday(rec)||autoEntry(rec)))edit=false;
     const vs=versions(rec),v=index===null?vs.slice(-1)[0]:vs[index];if(!v)return;
     const ep=ctx.episodes.find(e=>String(e.id)===String(rec.episode_id));if(!ep)return error('The linked episode could not be loaded.');
     ctx.episode=ep;ctx.record=rec;ctx.viewVersion=v;ctx.expectedVersion=vs.slice(-1)[0].version;ctx.editable=edit;ctx.compare=edit;ctx.mode='form';ctx.openSections=new Set();ctx.message='';
@@ -966,10 +976,11 @@
       return;
     }
     const d=ctx.draft,n=ctx.expectedVersion;
-    const editReport=rec&&!ctx.editable&&editableToday(rec)?'<button type="button" class="jenc-btn primary jenc-no-print" data-action="edit">Edit report as V'+(n+1)+'</button>':'';
+    const automatic=!!rec&&autoEntry(rec);
+    const editReport=rec&&!ctx.editable&&editableToday(rec)&&!automatic?'<button type="button" class="jenc-btn primary jenc-no-print" data-action="edit">Edit report as V'+(n+1)+'</button>':'';
     const versionBar=rec?'<div class="jenc-version"><strong>'+esc(encounterCode(rec,p,ctx.rows))+' · '+(ctx.editable?'Editing V'+(n+1):'V'+ver.version)+'</strong>'+(!ctx.editable?'<span class="jenc-state">Read only</span>':'')+'<div class="jenc-meta">Original: '+esc(stamp(rec.created_at))+'</div><div class="jenc-toolbar">'+editReport+versions(rec).map((v,i)=>'<button class="jenc-btn muted" data-action="version" data-index="'+i+'">V'+v.version+'</button>').join('')+(ctx.comparison?'<label class="jenc-meta"><input type="checkbox" data-kind="compare"'+(ctx.compare?' checked':'')+'> Show changes'+(ctx.editable?' from V'+n:' from previous version')+'</label>':'')+'</div></div>':'';
     if(rec&&!ctx.editable){
-      page.innerHTML=top+versionBar+splitHTML('<article class="jenc-document" aria-labelledby="jenc-document-title"><header><h3 id="jenc-document-title">Clinical encounter report</h3><p class="jenc-document-date">'+esc(showDay(recordDay(rec)))+' · Episode '+esc(episodeLabel)+'</p></header><div id="jenc-report" class="jenc-report"></div><footer class="jenc-signature">Signed by: '+esc(ver.author_name||ver.author_email||'')+' · '+esc(stamp(ver.saved_at))+'</footer></article><div class="jenc-actions jenc-no-print">'+(!editableToday(rec)?'<span class="jenc-locked">Recorded '+esc(recordDay(rec))+' — an encounter can be edited only on the day it was recorded.</span>':'')+'<button class="jenc-btn" data-action="print">Print / PDF</button><button class="jenc-btn muted" data-action="history">Version / encounter history</button></div>');
+      page.innerHTML=top+versionBar+splitHTML('<article class="jenc-document" aria-labelledby="jenc-document-title"><header><h3 id="jenc-document-title">Clinical encounter report</h3><p class="jenc-document-date">'+esc(showDay(recordDay(rec)))+' · Episode '+esc(episodeLabel)+'</p></header><div id="jenc-report" class="jenc-report"></div><footer class="jenc-signature">Signed by: '+esc(ver.author_name||ver.author_email||'')+' · '+esc(stamp(ver.saved_at))+'</footer></article><div class="jenc-actions jenc-no-print">'+(automatic?'<span class="jenc-locked">Written by the app when the Schedule 5 permit step was ticked — not a review. Write the review with 📝 Encounter on the Handover.</span>':!editableToday(rec)?'<span class="jenc-locked">Recorded '+esc(recordDay(rec))+' — an encounter can be edited only on the day it was recorded.</span>':'')+'<button class="jenc-btn" data-action="print">Print / PDF</button><button class="jenc-btn muted" data-action="history">Version / encounter history</button></div>');
       refreshReport();restorePreviousReviews();return;
     }
     const inf=d.infection||{status:'',organism:''};
@@ -1263,7 +1274,9 @@
       if(ctx!==savedCtx)return;
       selectRecord(data.id,null,hasLaterChanges);
       if(hasLaterChanges)ctx.draft=localDraft;
-      const success='Encounter '+encounterCode(data,ctx.patient,ctx.rows)+' saved · V'+currentVersion(data).version+'.';
+      const success='Encounter '+encounterCode(data,ctx.patient,ctx.rows)+' saved · V'+currentVersion(data).version+'.'+
+        // Never silent: the database keeps a correction as history only when the admission holds a later entry.
+        (currentVersion(data).published_current_care===false&&ctx.episode?.is_current&&!ctx.episode.discharge_date&&(updates.appliances.length||Object.keys(updates.patient_patch).length)?' ⚠️ A later entry exists in this admission, so the patient’s current appliance and alerts were not changed — check them on the Handover.':'');
       ctx.message=success+(hasLaterChanges?' Your later changes remain unsaved below. Press Save as V'+(ctx.expectedVersion+1)+' to record them.':'');render();
       hvEncounteredToday.add(String(ctx.patient.id));latestByPatient.set(String(ctx.patient.id),data);
       // Show the confirmed save immediately. Optional refreshes and the patient
@@ -1303,7 +1316,7 @@
       '<div class="jenc-handover-summary">'+(comp?'<div><strong>Complication:</strong> <span class="hv-cmp-line">'+esc(comp)+'</span></div>':'')+(rod?'<div><strong>Rod:</strong> '+esc(rod)+'</div>':'')+(text?'<div>'+esc(text)+'</div>':'')+'</div><input type="hidden" class="hv-note hv-nnote" value="'+esc(text)+'">'+
       '<button type="button" class="ncb-btn hv-enc-btn'+(hvEncounteredToday.has(String(p.id))?' is-done':'')+'" onclick="openEncounter(\''+String(p.id).replace(/[^a-z0-9-]/gi,'')+'\')">📝 Encounter'+(hvEncounteredToday.has(String(p.id))?' ✓':'')+'</button>';
   }
-  window.JasonEncounters={open,save,back,topBack,dismiss,attach,handoverCell,isJason,signedIn,versions,report,diffHTML,applianceHistoryHTML:episodeApplianceHistoryHTML,nilExclusive,changedAppliances,code:encounterCode,stomaName,patientReferrals,referralChipsHTML,normReferral,mergedReferrals,setupFields,isFistulaCol,professions:PROFESSIONS,
+  window.JasonEncounters={autoEntry,open,save,back,topBack,dismiss,attach,handoverCell,isJason,signedIn,versions,report,diffHTML,applianceHistoryHTML:episodeApplianceHistoryHTML,nilExclusive,changedAppliances,code:encounterCode,stomaName,patientReferrals,referralChipsHTML,normReferral,mergedReferrals,setupFields,isFistulaCol,professions:PROFESSIONS,
     get state(){return ctx;},colours:COLOURS,outputs:OUTPUTS,skinProblems:SKIN,healthySkin:HEALTHY_SKIN,rodCapable,options,addOption,loadOptions,isSkinProblem,skinName,
     admission:admissionHTML,admissionPrintHTML,journey,operationsOf,podOn,noVisitReason,nextReviewDue,dayLabel,teachingItems,teachingProgress,progressText,teachLevel};
   window.openEncounter=open;

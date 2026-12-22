@@ -589,6 +589,8 @@
   function reviews(c){
     const out=[],je=global.JasonEncounters,vr=global.VisitStomaReview;
     c.enc.forEach(e=>{
+      // The app's own Schedule 5 permit line is a note of the step, not a ward review.
+      if(je&&je.autoEntry&&je.autoEntry(e))return;
       let v=null;try{v=je&&je.versions?je.versions(e).slice(-1)[0]:null;}catch(_){v=null;}
       const s=(v&&v.snapshot)||{},all=arr(s.stomas);
       out.push({src:'ward',id:String(e.id),d:day(e.encounter_date||e.created_at),t:String(e.created_at||''),by:(v&&v.author_name)||e.created_by_name||'',

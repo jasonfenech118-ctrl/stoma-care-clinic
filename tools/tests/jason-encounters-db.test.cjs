@@ -72,6 +72,18 @@ test('earlier encounter corrections never replace a newer current care setup',as
   const i=impact();i.appliances=[{stoma_uid:'base',appliances:['Historical correction'],accessories:[]}];i.patient_patch={inpatient_nurse_notes:'Historical infection'};
   const v=await save(snapshot('Earlier wording corrected.'),early.id,1,i);assert.equal(v.assessment.current_version,2);assert.equal(v.assessment.versions[1].published_current_care,false);assert.deepEqual((await state()).appliances,original);
 });
+test('a Schedule 5 step ticked after the review never stops its correction from reaching the patient',async()=>{
+  // The app stores such a step beside the admission: its reference, no episode_id.
+  for(const [linked,expected] of [[false,'Corrected pouch'],[true,'Uro pouch']]){
+    await db.exec('truncate encounters');await db.query('update clinical_records set appliances=$1::jsonb where id=$2',[JSON.stringify(original),EP]);
+    const one=await save();
+    await db.query("insert into encounters(patient_id,episode_id,episode_ref,nursing_report,created_at) values($1,$2,'E03','Schedule 5 permit — Signed on 1/1/2027.',now()+interval '1 minute')",[PAT,linked?EP:null]);
+    const s=snapshot('Pouch corrected.');s.stomas[0].appliances=['Corrected pouch'];const i=impact();i.appliances=[{stoma_uid:'base',appliances:['Corrected pouch'],accessories:[]}];
+    const two=await save(s,one.id,1,i),ep=(await state()).appliances;
+    assert.equal(two.assessment.versions[1].published_current_care,!linked);
+    assert.equal(ep.at(-1).appliances[0],expected,linked?'inside the admission it would be held back (why the app keeps it beside)':'the corrected appliance is the current one');
+  }
+});
 test('closed episodes remain amendable but cannot receive a new encounter or current care changes',async()=>{
   const e=await save();await db.query('update clinical_records set is_current=false,discharge_date=current_date where id=$1',[EP]);
   await assert.rejects(save(),/admission has closed/);await save(snapshot('Historical amendment.'),e.id,1);assert.equal((await state()).count,1);

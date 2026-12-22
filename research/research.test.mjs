@@ -16,6 +16,13 @@ test('invalid numerical result and missing unit excluded',()=>assert.equal(extra
 test('valid laboratory candidate remains unverified',()=>{const r=validate(extract([lab]).candidates);assert.equal(r.review.length,1);assert.equal(r.review[0].candidate.verification,'unverified')});
 test('planned radiotherapy is only a mention',()=>{const r=validate(extract([{...lab,category:'consult',title:'Radiotherapy planned',result:''}]).candidates);assert.equal(r.review[0].candidate.code,'radiotherapy_mention');assert.ok(r.review[0].warnings.includes('confirm_actual_occurrence_and_negation'))});
 test('negated complication requires review',()=>{const r=extractClinical({...scope,clinicalRecords:[{id,patient_id:patientId,record_date:'2026-01-12',updated_at:lab.updated_at,title:'No evidence of anastomotic leak'}]});const v=validate(r.candidates);assert.equal(v.review[0].candidate.code,'anastomotic_leak_mention');assert.ok(v.review[0].warnings.includes('confirm_actual_occurrence_and_negation'))});
+test('a permit line written by the app is not counted as a nursing encounter',()=>{
+ const e=(n,report)=>({id:id.slice(0,-1)+n,patient_id:patientId,encounter_date:'2026-01-12',updated_at:lab.updated_at,nursing_report:report});
+ const count=rows=>extractClinical({...scope,encounters:rows}).candidates.filter(c=>c.code==='encounter_recorded').length;
+ assert.equal(count([e(5,'Schedule 5 permit — Signed on 12/01/2026.')]),0);
+ assert.equal(count([e(5,'Schedule 5 permit — Signed on 12/01/2026.'),e(6,'Stoma reviewed.')]),1);
+ assert.equal(count([e(6,'Schedule 5 permit — Signed on 12/01/2026.\nStoma reviewed.')]),1);
+});
 test('validation rejects foreign scope and invalid evidence',()=>{const c=extract([lab]).candidates[0];assert.equal(validate([{...c,subject_id:patientId},{...c,evidence:null}]).rejected.length,2)});
 test('validation flags unknown stoma',()=>{const c=extract([lab]).candidates[0];assert.ok(validate([{...c,stoma_uid:'DEMO'}]).review[0].warnings.includes('unknown_stoma_identifier'))});
 

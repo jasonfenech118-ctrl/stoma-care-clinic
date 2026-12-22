@@ -2,6 +2,7 @@
 const uuid=v=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 const day=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
 const rules=[['anastomotic_leak',/\banastomotic leak\b/i],['bowel_perforation',/\b(?:bowel|intestinal|small bowel) perforation\b/i],['parastomal_hernia',/\bparastomal hernia\b/i],['enterocutaneous_fistula',/\benterocutaneous fistula\b/i],['peristomal_skin_damage',/\bperistomal skin (?:damage|breakdown|deterioration)\b/i]];
+const permitEntry=/^schedule\s*(?:5|v)\s*permit\b[^\n]*$/i;
 export function extractClinical({studyId,subjectId,patientId,patient,clinicalRecords=[],encounters=[],appointments=[],asOf}){
  if(![studyId,subjectId,patientId].every(uuid)||!day(asOf))throw Error('Invalid scope');
  const rows=new Map(), conflicts=new Set();
@@ -30,6 +31,8 @@ export function extractClinical({studyId,subjectId,patientId,patient,clinicalRec
  }
  for(const r of encounters){
   if(r?.patient_id!==patientId||!day(r.encounter_date)||r.encounter_date>asOf)continue;
+  // The app's own one-line Schedule 5 permit entry is not a nursing encounter.
+  if(permitEntry.test(String(r.nursing_report||'').trim()))continue;
   add('encounters',r,'encounter_date','nursing_intervention','encounter_recorded',r.encounter_date);
   const s=typeof r.nursing_report==='string'?r.nursing_report:'';
   if(/\b(?:appliance|pouch|flange)\b/i.test(s))add('encounters',r,'nursing_report','nursing_intervention','appliance_mention',null);
