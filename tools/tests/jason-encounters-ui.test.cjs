@@ -9,7 +9,7 @@ const plain=x=>JSON.parse(JSON.stringify(x));
 const tick=()=>new Promise(r=>setTimeout(r,0));
 function setup(t){const dom=new JSDOM('<div id="app"><main class="main"><section id="page-handover" class="page active"><table><tr><td>All patients</td></tr></table></section></main></div>',{runScripts:'outside-only',url:'https://example.test'});t.after(()=>dom.window.close());boot(dom.window);dom.window.eval(script);return dom.window;}
 function change(w,selector,value){const el=w.document.querySelector(selector);assert.ok(el,selector);if(el.type==='checkbox')el.checked=value;else el.value=value;el.dispatchEvent(new w.Event('change',{bubbles:true}));}
-function notes(w,text,box='jenc-notes-0'){const el=w.document.getElementById(box);el.value=text;el.dispatchEvent(new w.Event('input',{bubbles:true}));}
+function notes(w,text,box='jenc-notes'){const el=w.document.getElementById(box);el.value=text;el.dispatchEvent(new w.Event('input',{bubbles:true}));}
 function click(w,action,extra=''){const el=w.document.querySelector('[data-action="'+action+'"]'+extra);assert.ok(el,action);el.click();}
 function fastTimeouts(w){const timer=w.setTimeout.bind(w);w.setTimeout=(fn,ms,...args)=>timer(fn,ms>=5000?10:ms,...args);}
 
@@ -435,9 +435,9 @@ test('structured saved and history reports separate each stoma, bold clinical va
 test('teaching and discharge have separate pages, preserve unsaved inputs on return and reopen saved plans',async t=>{
  const w=setup(t);await w.JasonEncounters.open(w.fixture.patient.id);notes(w,'Encounter draft stays here.');
  click(w,'add-teaching');assert.equal(w.JasonEncounters.state.mode,'teaching');assert.ok(w.document.querySelector('[data-plan-page="teaching"]'));assert.equal(w.document.querySelector('[data-step="review"]'),null);
- change(w,'[data-kind="teach"][data-field="note"]','Teaching with family');change(w,'[data-kind="teach-item"]',true);click(w,'plan-back');assert.equal(w.document.getElementById('jenc-notes-0').value,'Encounter draft stays here.');assert.equal(w.document.querySelector('[data-kind="teach-item"]'),null);
+ change(w,'[data-kind="teach"][data-field="note"]','Teaching with family');const seen=w.document.querySelector('[data-kind="teach-level"][data-index="0"][value="Seen"]');seen.checked=true;seen.dispatchEvent(new w.Event('change',{bubbles:true}));click(w,'plan-back');assert.equal(w.document.getElementById('jenc-notes').value,'Encounter draft stays here.');assert.equal(w.document.querySelector('[data-kind="teach-level"]'),null);
  click(w,'add-discharge');assert.ok(w.document.querySelector('[data-plan-page="discharge"]'));change(w,'[data-kind="discharge"][data-field="home_supply"]','Yes');change(w,'[data-kind="discharge"][data-field="comments"]','Supply ready');click(w,'plan-back');
- click(w,'add-teaching');assert.equal(w.document.querySelector('[data-kind="teach"][data-field="note"]').value,'Teaching with family');assert.equal(w.document.querySelector('[data-kind="teach-item"]').checked,true);await w.JasonEncounters.save();
+ click(w,'add-teaching');assert.equal(w.document.querySelector('[data-kind="teach"][data-field="note"]').value,'Teaching with family');assert.equal(w.document.querySelector('[data-kind="teach-level"][data-index="0"][value="Seen"]').checked,true);await w.JasonEncounters.save();assert.equal(w.fixture.calls[0].args.p_snapshot.teaching_plan.items[0].level,'Seen');assert.equal(w.fixture.calls[0].args.p_snapshot.teaching_plan.items[0].done,true);
  assert.equal(w.fixture.calls[0].args.p_snapshot.discharge_plan.comments,'Supply ready');assert.equal(w.fixture.calls[0].args.p_snapshot.teaching_plan.note,'Teaching with family');click(w,'add-discharge');assert.equal(w.document.querySelector('[data-kind="discharge"][data-field="home_supply"]').value,'Yes');assert.equal(w.document.querySelector('[data-kind="discharge"][data-field="home_supply"]').disabled,true);click(w,'plan-back');assert.equal(w.JasonEncounters.state.mode,'form');
 });
 

@@ -640,7 +640,8 @@
   // "Stoma teaching: 6 of 9 steps achieved (latest on 29/08: empty bag); still to achieve: …"
   function teachingLine(K,from,to){
     const r=K.R.filter(x=>x.src==='ward'&&x.d>=from&&x.d<=to&&x.teaching&&arr(x.teaching.items).length).pop();if(!r)return '';
-    const items=arr(r.teaching.items).filter(i=>i&&i.key),done=items.filter(i=>i.done),left=items.filter(i=>!i.done);
+    // A skill marked N/A on the teaching plan (e.g. emptying, for a closed bag) is not counted.
+    const items=arr(r.teaching.items).filter(i=>i&&i.key&&i.level!=='N/A'),done=items.filter(i=>i.done),left=items.filter(i=>!i.done);
     const short=k=>{const s=lcw(k).replace(/\s*\(.*?\)\s*/g,' ').replace(/\s+/g,' ').trim();return /^patient has seen/.test(s)?'seen the stoma and a first change':s.replace(/^able to\s+/,'');};
     const latest=done.filter(i=>isoDay(i.date)).sort((a,b)=>String(a.date).localeCompare(String(b.date))).pop();
     return 'Stoma teaching: '+B(done.length+' of '+items.length)+' steps achieved'+(latest?' (latest on '+esc(fdS(latest.date))+': '+esc(short(latest.key))+')':'')
@@ -1271,7 +1272,7 @@
         });
       }
       const tr=K.R.filter(r=>r.src==='ward'&&r.d>=cur.start&&r.teaching&&arr(r.teaching.items).length).pop();
-      if(tr){const items=arr(tr.teaching.items),done=items.filter(i=>i&&i.done).length;
+      if(tr){const items=arr(tr.teaching.items).filter(i=>i&&i.level!=='N/A'),done=items.filter(i=>i&&i.done).length;
         if(done<items.length)add('teaching','Stoma teaching '+done+' of '+items.length+' steps — '+(items.length-done)+' still to achieve before discharge.','Teaching plan, '+fdS(tr.d),'rec:encounter:'+tr.id);}
       // 9. A flange change past its due date.
       if(K.H)present.forEach(x=>{const e=(K.H.get(x.uid)||[])[0];if(e&&isoDay(e.flange_due)&&e.flange_due<t)add('flange','Flange change for the '+esc(tyOf(x))+' was due '+esc(fd(e.flange_due))+'.','Appliance set '+fdS(e.date),'panel:appliances');});
