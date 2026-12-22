@@ -10,7 +10,7 @@
    │  change, and bump the "Updated" date in MANUAL_META. See CLAUDE.md.  │
    └─────────────────────────────────────────────────────────────────────┘
    =========================================================================== */
-const MANUAL_META={updated:'22 December 2026 — Improvements behind the scenes; the steps you follow are unchanged.'};
+const MANUAL_META={updated:'22 December 2026 — Welland NDS13 is added to the one-piece appliances. Finding an appliance by its code now shows only the products that match.'};
 
 /* ---- small picture helpers (crisp, printable, in-HTML) ------------------- */
 const MAN_TABS=[

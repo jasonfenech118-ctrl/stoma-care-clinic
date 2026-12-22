@@ -850,6 +850,7 @@
       { label:"Salts NAL13", outlet:"", stomas:["colostomy","ileostomy","urostomy"], sizes:[], phrase:"Salts NAL13 one-piece pouch" },
       { label:"Salts NA13", outlet:"", stomas:["colostomy","ileostomy","urostomy"], sizes:[], phrase:"Salts NA13 one-piece pouch" },
       { label:"Welland MHCS513", outlet:"", stomas:["colostomy","ileostomy","urostomy"], sizes:[], phrase:"Welland MHCS513 one-piece pouch" },
+      { label:"Welland NDS13", outlet:"", stomas:["colostomy","ileostomy","urostomy"], sizes:[], phrase:"Welland NDS13 one-piece pouch" },
       { label:"Welland XFM535", outlet:"", stomas:["colostomy","ileostomy","urostomy"], sizes:[], phrase:"Welland XFM535 one-piece pouch" },
       { label:"Welland XMHDX213", outlet:"", stomas:["colostomy","ileostomy","urostomy"], sizes:[], phrase:"Welland XMHDX213 one-piece pouch" },
       { label:"Welland XMHCS513", outlet:"", stomas:["colostomy","ileostomy","urostomy"], sizes:[], phrase:"Welland XMHCS513 one-piece pouch" },
@@ -892,16 +893,30 @@
     ]
   };
 
+  // Products added to the default list later on. A device that keeps its own copy of the list
+  // shows them too, until its list is next saved — so one removed there stays removed.
+  var ADDED_LATER = ["Welland NDS13"];
   var CAT = loadCatalogue();
   function loadCatalogue(){
     try{
       var raw = localStorage.getItem('stomaLetterCatalogueV3');
-      if(raw){ return JSON.parse(raw); }
+      if(raw){
+        var own = JSON.parse(raw), known = String(localStorage.getItem('stomaLetterAddedProducts') || '').split('|');
+        DEFAULT_CATALOGUE.onePiece.forEach(function(item){
+          var name = item.label.toLowerCase();
+          if(!Array.isArray(own.onePiece) || ADDED_LATER.indexOf(item.label) < 0 || known.indexOf(item.label) >= 0) return;
+          if(!own.onePiece.some(function(x){ return String(x.label || '').toLowerCase().indexOf(name) >= 0; })) own.onePiece.push(clone(item));
+        });
+        return own;
+      }
     }catch(e){}
     return clone(DEFAULT_CATALOGUE);
   }
   function saveCatalogue(){
-    try{ localStorage.setItem('stomaLetterCatalogueV3', JSON.stringify(CAT)); }catch(e){}
+    try{
+      localStorage.setItem('stomaLetterCatalogueV3', JSON.stringify(CAT));
+      localStorage.setItem('stomaLetterAddedProducts', ADDED_LATER.join('|'));
+    }catch(e){}
   }
 
   // ======================= CONSULTANTS =======================
