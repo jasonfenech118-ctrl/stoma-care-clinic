@@ -1900,7 +1900,7 @@ function startServer(){
     await page.selectOption('#cx-user','demo-chn');await page.waitForSelector('.cx-home');
     if(!await noHScroll(page))bad.push('commcare home');
     const tall=await page.$$eval('.cx-home-btn',b=>b.map(x=>x.getBoundingClientRect().height));
-    assert(tall.length===2&&tall.every(h=>h>=88),'two big home buttons: '+tall);
+    assert(tall.length===3&&tall.every(h=>h>=88),'three big home buttons: '+tall);
     await page.click('.cx-home [data-act=open-ticket]');await page.fill('#cx-find-q','0000102D');await page.waitForSelector('.cx-found-card');
     if(!await noHScroll(page))bad.push('open a ticket');
     await page.click('[data-act=open-yes]');await page.waitForSelector('.cx-refer');
@@ -2054,7 +2054,7 @@ function startServer(){
     const entry=async(type,text,channel)=>{await page.selectOption('[data-form=entry] [name=type]',type);if(channel)await page.selectOption('[data-form=entry] [name=channel]',channel);
       await page.fill('[data-form=entry] [name=text]',text);await page.click('[data-form=entry] button');await page.waitForSelector('.cx-timeline >> text='+text);};
     const roles=await page.evaluate(()=>ConnectData.TEST_SCRIPT.map(t=>t.as));
-    eq(roles.length,16,'16 scenarios');
+    eq(roles.length,19,'19 scenarios');
     eq([...new Set(roles.filter(Boolean))].sort(),['demo-chn','demo-sn1'],'every scenario uses one of the two views');
     const png={name:'test.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=','base64')};
     const ymd=k=>page.evaluate(k=>{const d=new Date(Date.now()+k*86400000);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');},k);
@@ -2096,10 +2096,22 @@ function startServer(){
     await openPt('0000102D');await page.click('[data-pt]');await page.click('[data-act=plan-diff]');
     assert(await page.locator('#cx-dialog .cx-del').count()&&await page.locator('#cx-dialog .cx-add').count(),'8: removed and added lines');await page.click('#cx-dialog [data-close]');
     // 9
-    await openPt('0000107D');await page.click('[data-pt]');eq(await page.inputValue('[data-form=refer-cc] [name=service]'),'North','9: North offered first');
-    await page.fill('[data-form=refer-cc] [name=independence]','Independent');await page.click('[data-form=refer-cc] button');
-    await until(()=>main().then(t=>/Referred by/.test(t)),3000,'9: referred');
-    await cxAs(page,'demo-chn');await openTicket('0000107D');await page.waitForSelector('.cx-found-card');assert(/George/.test(await found()),'9: George now comes up for CommCare');
+    await openPt('0000107D');await page.click('[data-pt]');assert(/On the ward/.test(await main()),'9: George is on the ward');
+    await page.click('[data-act=discharge]');const dlg=()=>page.textContent('#cx-dialog');
+    assert(/Are you sure\?/.test(await dlg())&&/Does George Mockup need CommCare/.test(await dlg()),'9: are you sure, and does he need CommCare');
+    await page.click('#cx-dialog button[value=ok]');
+    await until(()=>page.textContent('#cx-dialog .cx-err').then(t=>/does George Mockup need CommCare/.test(t)),3000,'9: the CommCare question must be answered');
+    await page.check('#cx-dialog [name=cc][value=yes]');eq(await page.inputValue('#cx-dialog [name=service]'),'North','9: North offered first');
+    assert(/discharge letter will be available to CommCare North/.test(await dlg())&&/CommCare North will be notified/.test(await dlg()),'9: the letter is shared and CommCare notified');
+    eq((await page.textContent('#cx-dialog button[value=ok]')).trim(),'Discharge and refer','9: the button says what happens');
+    await page.click('#cx-dialog button[value=ok]');
+    await until(()=>page.textContent('#cx-dialog .cx-err').then(t=>/I am sure/.test(t)),3000,'9: must be sure');
+    await page.check('#cx-dialog [name=sure]');await page.click('#cx-dialog button[value=ok]');
+    await until(()=>main().then(t=>/Referred at discharge by/.test(t)),3000,'9: discharged and referred');
+    assert(!/On the ward/.test(await main()),'9: no longer on the ward');
+    await cxAs(page,'demo-chn');
+    assert(await page.evaluate(()=>{const st=ConnectUI._state();return ConnectCore.attention(st.S,st.me,Date.now()).patientsToAct.some(n=>n.kind==='referral'&&n.patientId==='dp7');}),'9: CommCare are notified');
+    await openTicket('0000107D');await page.waitForSelector('.cx-found-card');assert(/George/.test(await found()),'9: George now comes up for CommCare');
     // 10
     await page.click('#cx-nav [data-go="eps"]');
     const draft=await page.evaluate(()=>ConnectUI._state().S.episodes.find(e=>e.status==='draft'&&e.patientId==='dp3').id);
@@ -2115,13 +2127,13 @@ function startServer(){
     await cxAs(page,'demo-chn');await page.click('#cx-nav [data-go="eps"]');await page.click('[data-ep="'+draft+'"]');
     assert(!/UATSECRET/.test(await main()),'11: internal message hidden');
     // 12
-    await page.click('#cx-nav [data-go="eps"]');await page.click('[data-ep="'+leak+'"]');
+    await page.click('#cx-nav [data-go="eps"]');await page.click('[data-ep="'+draft+'"]');   // an open ticket: closed ones take no new photographs
     await page.click('.cx-addphoto summary');
     await page.setInputFiles('[data-form=photo] [name=file]',png);
     await page.evaluate(()=>{const i=document.querySelector('[data-form=photo] [name=takenAt]');i.removeAttribute('max');const d=new Date(Date.now()+86400000);i.value=new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,16);});
-    const before=await page.evaluate(id=>ConnectUI._state().S.episodes.find(e=>e.id===id).photos.length,leak);
+    const before=await page.evaluate(id=>ConnectUI._state().S.episodes.find(e=>e.id===id).photos.length,draft);
     await page.click('[data-form=photo] button');await until(()=>page.textContent('[data-form=photo] .cx-err').then(t=>/future/.test(t)),3000,'12: future photo refused');
-    eq(await page.evaluate(id=>ConnectUI._state().S.episodes.find(e=>e.id===id).photos.length,leak),before,'12: not stored');
+    eq(await page.evaluate(id=>ConnectUI._state().S.episodes.find(e=>e.id===id).photos.length,draft),before,'12: not stored');
     // 13
     await cxAs(page,'demo-sn1');await page.click('#cx-nav [data-go="eps"]');await page.click('[data-ep="'+leak+'"]');
     await page.click('#cx-nav [data-go="audit"]');const audit=await main();
@@ -2139,30 +2151,60 @@ function startServer(){
     await openTicket('0000106D');await page.waitForSelector('.cx-found-card');await page.click('[data-act=open-no]');
     eq([await page.inputValue('#cx-find-q'),(await found()).trim(),await page.evaluate(()=>document.activeElement.id)],['','','cx-find-q'],'16: nothing opened, the box is empty and ready');
     eq(await page.evaluate(()=>ConnectUI._state().S.episodes.length),n16,'16: no ticket created');
+    // 17
+    await cxAs(page,'demo-chn');await page.click('#cx-nav [data-go="eps"]');await page.click('[data-ep="'+draft+'"]');
+    await page.fill('[data-form=entry] [name=text]','CCREPLY with a picture');
+    await page.setInputFiles('[data-form=entry] [name=pics]',png);await page.waitForSelector('[data-pics] .cx-pend');
+    await page.click('[data-form=entry] .cx-send');await page.waitForSelector('.cx-timeline >> text=CCREPLY with a picture');
+    assert(await page.locator('.cx-ev.is-cc .cx-ev-pic img').count()>=1,'17: the picture shows with the CommCare reply');
+    await page.click('.cx-ev.is-cc .cx-ev-pic');await page.waitForSelector('#cx-dialog .cx-viewer img');await page.click('#cx-dialog [data-close]');
+    await cxAs(page,'demo-sn1');await page.click('#cx-nav [data-go="eps"]');await page.click('[data-ep="'+draft+'"]');
+    assert(/CCREPLY with a picture/.test(await main()),'17: the Stoma Care Team see the CommCare reply');
+    await page.fill('[data-form=entry] [name=text]','SCREPLY back');await page.setInputFiles('[data-form=entry] [name=pics]',png);await page.waitForSelector('[data-pics] .cx-pend');
+    await page.click('[data-form=entry] .cx-send');await page.waitForSelector('.cx-timeline >> text=SCREPLY back');
+    await cxAs(page,'demo-chn');await page.click('#cx-nav [data-go="eps"]');await page.click('[data-ep="'+draft+'"]');
+    assert(/SCREPLY back/.test(await main())&&await page.locator('.cx-ev.is-sc .cx-ev-pic img').count()>=1,'17: CommCare see the Stoma Care reply and its picture');
+    // 18
+    await cxAs(page,'demo-sn1');await page.click('#cx-nav [data-go="eps"]');await page.click('[data-group=closed]');await page.click('[data-ep="'+leak+'"]');
+    assert(/Referral form/.test(await main())&&/kept here for reference/.test(await main()),'18: the closed ticket can be read and is kept for reference');
+    eq(await page.locator('[data-form=entry],[data-form=photo]').count(),0,'18: no reply box and no new photographs on a closed ticket');
+    // 19
+    await cxAs(page,'demo-chn');await page.click('#cx-nav [data-go="pts"]');
+    assert(/Our patients/.test(await main())&&/Carmel/.test(await main()),'19: Carmel is on the CommCare list');
+    await page.click('[data-pt=dp6]');await page.click('[data-act=stop-service]');
+    const stopTxt=await page.textContent('#cx-dialog');
+    assert(/COM-\d{4}-\d{6}.* still open — (it stays|they stay) with the Stoma Care Team to close/.test(stopTxt),'19: the open tickets are named: '+stopTxt.slice(-200));
+    await page.check('#cx-dialog [name=reason][value=independent]');await page.click('#cx-dialog button[value=ok]');
+    await until(()=>main().then(t=>/Our patients/.test(t)&&!/Carmel/.test(t)),3000,'19: Carmel has left the CommCare list');
+    await openTicket('0000106D');await page.waitForSelector('.cx-notfound');eq(await page.locator('.cx-found-card').count(),0,'19: her number no longer comes up');
+    await cxAs(page,'demo-sn1');assert(/CommCare North stopped the service: Independent with stoma care/.test(await main()),'19: the Stoma Care Team are told under Needs you');
+    await openPt('0000106D');await page.click('[data-pt]');await page.click('[data-act=stop-noted]');
+    await until(()=>main().then(t=>/Noted by Demo Stoma Nurse A/.test(t)),3000,'19: noted');
+    eq(await page.locator('[data-act=refer-cc]').count(),1,'19: she can be referred again');
     eq(errors,[],'page errors');await ctx.close();
   });
   await test('Connect P2: the test-script page records results, survives a demo reset and exports them',async()=>{
     const {page,ctx,errors}=await openConnect();
     await page.click('#cx-nav [data-go="uat"]');
-    eq(await page.locator('.cx-uat-item').count(),16,'16 scenarios listed');
+    eq(await page.locator('.cx-uat-item').count(),19,'19 scenarios listed');
     assert(/View: CommCare/.test(await page.textContent('[data-uat="3"]'))&&/Switch to this view/.test(await page.textContent('[data-uat="3"]')),'each scenario names its view');
     await page.fill('[name=tester]','Test Tester');await page.click('[data-form=uat-tester] button');
     await page.click('[data-uat="3"] [data-act=uat-as]');
     eq(await page.inputValue('#cx-user'),'demo-chn','view switched from the scenario');
     await page.check('[data-uat="3"] [value=pass]');await page.click('[data-uat="3"] [data-form=uat] button');
     await page.check('[data-uat="4"] [value=fail]');await page.fill('[data-uat="4"] [name=comment]','Link was hard to see, "quotes", commas');await page.click('[data-uat="4"] [data-form=uat] button');
-    await until(()=>page.textContent('.cx-uat-sum').then(t=>/Pass 1/.test(t)&&/Fail 1/.test(t)&&/Not tried 14/.test(t)),3000,'summary counts');
+    await until(()=>page.textContent('.cx-uat-sum').then(t=>/Pass 1/.test(t)&&/Fail 1/.test(t)&&/Not tried 17/.test(t)),3000,'summary counts');
     page.once('dialog',d=>d.accept());await page.click('#cx-reset');await page.waitForSelector('.cx-today');
     await page.reload();await page.waitForSelector('#cx-app:not([hidden])');await page.click('#cx-nav [data-go="uat"]');
     assert(await page.isChecked('[data-uat="4"] [value=fail]'),'result kept after reset and reload');
     const txt=await page.evaluate(()=>ConnectUI._uatText());
-    assert(/Tester: Test Tester/.test(txt)&&/Pass 1 · Fail 1 · Not tried 14/.test(txt)&&/Comment: Link was hard to see/.test(txt),'copied text');
+    assert(/Tester: Test Tester/.test(txt)&&/Pass 1 · Fail 1 · Not tried 17/.test(txt)&&/Comment: Link was hard to see/.test(txt),'copied text');
     const csv=await page.evaluate(()=>ConnectUI._uatCSV());
-    eq(csv.split('\r\n').length,17,'CSV header + 16 rows');
+    eq(csv.split('\r\n').length,20,'CSV header + 19 rows');
     assert(csv.startsWith('Scenario,View,')&&csv.includes('"3","CommCare",'),'CSV names the view');
     assert(csv.includes('"Link was hard to see, ""quotes"", commas"'),'CSV quoting');
     page.once('dialog',d=>d.accept());await page.click('[data-act=uat-clear]');
-    await until(()=>page.textContent('.cx-uat-sum').then(t=>/Not tried 16/.test(t)),3000,'cleared');
+    await until(()=>page.textContent('.cx-uat-sum').then(t=>/Not tried 19/.test(t)),3000,'cleared');
     eq(errors,[],'page errors');await ctx.close();
   });
   await test('Connect: Today lists each ticket once, a Stoma Care nurse takes a ticket, search finds names, a plain-words referral keeps its guided photographs',async()=>{
@@ -2272,11 +2314,11 @@ function startServer(){
     // CommCare: Home with the two buttons side by side in the middle.
     await cxAs(page,'demo-chn');await page.waitForSelector('.cx-home');
     eq(await page.textContent('#cx-main h1'),'Home','CommCare: Home');
-    eq(await page.$$eval('#cx-nav .cx-tab',b=>b.map(x=>x.textContent).slice(0,3)),['Home','Opened tickets','Patients'],'CommCare tabs');
+    eq(await page.$$eval('#cx-nav .cx-tab',b=>b.map(x=>x.textContent).slice(0,3)),['Home','Opened tickets','Our patients'],'CommCare tabs');
     eq([await page.locator('#cx-nav [data-go="refer"]').count(),await page.locator('#cx-nav [data-go="open"]').count()],[0,1],'CommCare: ＋ Open a ticket, no patient list to pick from');
     const box=await page.evaluate(()=>{const m=document.getElementById('cx-main').getBoundingClientRect(),b=[...document.querySelectorAll('.cx-home-btn')].map(x=>x.getBoundingClientRect());
-      return {n:b.length,mid:Math.abs((b[0].left+b[b.length-1].right)/2-(m.left+m.right)/2),sameRow:b.length===2&&Math.abs(b[0].top-b[1].top)<1,tall:Math.min(...b.map(x=>x.height)),labels:[...document.querySelectorAll('.cx-home-btn b')].map(x=>x.textContent)};});
-    eq([box.n,box.sameRow,box.labels],[2,true,['Open a ticket','Opened tickets']],'two buttons on one row');
+      return {n:b.length,mid:Math.abs((b[0].left+b[b.length-1].right)/2-(m.left+m.right)/2),sameRow:b.length===3&&b.every(x=>Math.abs(x.top-b[0].top)<1),tall:Math.min(...b.map(x=>x.height)),labels:[...document.querySelectorAll('.cx-home-btn b')].map(x=>x.textContent)};});
+    eq([box.n,box.sameRow,box.labels],[3,true,['Open a ticket','Opened tickets','Our patients']],'three buttons on one row');
     assert(box.mid<2&&box.tall>=150,'centred and large: '+JSON.stringify(box));
     // Open a ticket: the cursor waits in the ID card box; nothing shows while the number is incomplete.
     await page.click('.cx-home [data-act=open-ticket]');
@@ -2386,7 +2428,7 @@ function startServer(){
     // Patients list: active only; a searched inactive number shows just its status.
     await page.click('#cx-nav [data-go="pts"]');await page.waitForSelector('#cx-idq');
     let main=await page.textContent('#cx-main');
-    assert(!/Formerdemo|Reverseddemo/.test(main)&&/only active patients/.test(main),'the list holds active patients only');
+    assert(!/Formerdemo|Reverseddemo/.test(main)&&/\(active patients only\)/.test(main),'the list holds active patients only');
     await page.fill('#cx-idq','0000108D');await page.press('#cx-idq','Enter');await page.waitForSelector('#cx-main .cx-inactive');
     main=await page.textContent('#cx-main');assert(main.includes('Deceased')&&!main.includes('Formerdemo'),'search shows just Deceased');
     // The Stoma Care Team still sees them in full.

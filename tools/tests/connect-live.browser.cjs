@@ -67,10 +67,13 @@ const ME={[JASON.id]:{role:'stoma_admin',is_owner:true,display_name:'Test Jason'
     assert.equal(f.record.firstName,undefined,'Roster details are not copied into Connect');
     await page.waitForFunction(()=>window.__DB.connect_audit.some(a=>a.action==='careplan.issued'));n++;
 
-    // 4. Refer to CommCare (needs the discharge letter on file) → version 2.
-    await page.selectOption('[data-form=refer-cc] [name=service]','North');
-    await page.fill('[data-form=refer-cc] [name=independence]','Needs help with changes');
-    await page.click('[data-form=refer-cc] button.cx-btn-primary');
+    // 4. Refer to CommCare (needs the discharge letter on file) → version 2. One dialog, no email.
+    await page.click('[data-act=refer-cc]');
+    await page.selectOption('#cx-dialog [name=service]','North');
+    assert.match(await page.textContent('#cx-dialog'),/discharge letter will be available to CommCare North/);
+    await page.click('#cx-dialog details summary');
+    await page.fill('#cx-dialog [name=independence]','Needs help with changes');
+    await page.click('#cx-dialog button[value=ok]');
     await page.waitForFunction(()=>window.__DB.connect_patient_files[0].version===2);
     f=(await DB(page,'connect_patient_files'))[0];assert.equal(f.record.referral.status,'published');assert.equal(f.record.service,'North');n++;
 

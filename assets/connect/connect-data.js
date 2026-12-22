@@ -57,13 +57,13 @@
       mk('dp4','0000104D','Paul','Example','1958-01-09','Ileostomy',{appliances:[{name:'Demo 1-piece drainable',code:'DEMO-2011'}]}),
       mk('dp5','0000105D','Rita','Placeholder','1939-05-30','Colostomy',{appliances:[{name:'Demo 1-piece closed, soft convex',code:'DEMO-1080'}]}),
       mk('dp6','0000106D','Carmel','Fictive','1970-09-17','Colostomy',{appliances:[{name:'Demo 1-piece closed',code:'DEMO-1001'}]}),
-      mk('dp7','0000107D','George','Mockup','1944-12-01','Ileostomy',{appliances:[{name:'Demo 2-piece drainable',code:'DEMO-2030'}]}),
+      mk('dp7','0000107D','George','Mockup','1944-12-01','Ileostomy',{ward:'Surgical Ward 3 · bed 12 (demo)',appliances:[{name:'Demo 2-piece drainable',code:'DEMO-2030'}]}),
       // Not active any more: CommCare sees only “Deceased” / “Reversed” for these.
       mk('dp8','0000108D','Frank','Formerdemo','1936-04-22','Colostomy',{followup:'deceased',appliances:[{name:'Demo 1-piece closed',code:'DEMO-1001'}]}),
       mk('dp9','0000109D','Lucy','Reverseddemo','1975-08-08','Ileostomy',{followup:'reversed',appliances:[{name:'Demo 1-piece drainable',code:'DEMO-2011'}]})
     ],episodes:[],audit:[]};
     const at=k=>now-k*H;
-    // Care plans and referrals (dp7 stays with the Stoma Care Team only — not referred).
+    // Care plans and referrals (dp7 is still on the ward — discharged and referred in test scenario 9).
     const refer=(pid,service,ind,ackBy,t)=>{
       C.issueCarePlan(s,sn,pid,{summary:'Initial community care plan',sections:plan('Demo appliance as listed, cut to 30 mm','Barrier film at each change')},at(t+2));
       C.referToCommCare(s,sn,pid,{service,independence:ind},at(t));
@@ -79,7 +79,7 @@
     refer('dp9','North','Independent',ccn,900);
     C.issueCarePlan(s,sn2,'dp2',{summary:'Convex added after leakage review',sections:plan('Demo 2-piece drainable, convex, cut to 32 mm\nSeal ring around the stoma','Barrier film at each change\nStoma powder on moist areas',{accessories:'Adhesive remover spray\nSeal ring'})},at(30));
     C.acknowledgeCarePlan(s,chn,'dp1',1,at(290));
-    // George Mockup: care plan ready, not yet referred (test scenario 9).
+    // George Mockup: on the ward, care plan ready, not yet referred (test scenario 9).
     C.issueCarePlan(s,sn,'dp7',{summary:'Initial community care plan',sections:plan('Demo 2-piece drainable, cut to 35 mm','Barrier film at each change')},at(10));
     const ind=(pid,by,lvl,t)=>C.recordIndependence(s,by,pid,Object.fromEntries(Object.keys(C.IND_TASKS).map((k,i)=>[k,lvl[i]||lvl[0]])),'',at(t));
     ind('dp1',ccn,['independent','independent','supervision','assistance','assistance','assistance','supervision','independent'],200);
@@ -140,14 +140,19 @@
     {n:6,as:'demo-sn1',steps:'Same ticket → Move to → Resolved.',expect:'Refused until a clinical outcome is recorded.'},
     {n:7,as:'demo-sn1',steps:'Send a “Clinical outcome” → Move to → Resolved.',expect:'The ticket closes; the conversation shows every step in order.'},
     {n:8,as:'demo-sn1',steps:'Patients → Joseph Sample → Care plan → Compare with V1.',expect:'Removed lines in red, added lines in green.'},
-    {n:9,as:'demo-sn1',steps:'Patients → George Mockup → Refer to CommCare (North), then switch to CommCare → ＋ Open a ticket → 0000107D.',expect:'George’s details now appear for CommCare.'},
+    {n:9,as:'demo-sn1',steps:'Patients → George Mockup (on the ward) → Discharge… → “Does George need CommCare?” Yes → CommCare North → tick “Yes, I am sure” → Discharge and refer; then switch to CommCare → 🔔 → ＋ Open a ticket → 0000107D.',expect:'George is discharged and referred with no email: the 🔔 shows his new discharge referral, his discharge letter can be read, and his details now appear for CommCare.'},
     {n:10,as:'demo-chn',steps:'📂 Opened tickets → Maria Testcase’s draft (Something else) → Edit the referral → answer the questions, choose the bag type and add the two photographs (test pictures only) → Save and submit.',expect:'Submitted, or a clear list of what is still missing.'},
     {n:11,as:'demo-sn1',steps:'Send an Internal message on any ticket, then switch to CommCare and open the same ticket.',expect:'CommCare does not see the internal message.'},
     {n:12,as:'demo-chn',steps:'📂 Opened tickets → any ticket → ＋ Add a photograph → upload a test picture (never a patient photograph) with “Taken” set in the future.',expect:'Refused.'},
     {n:13,as:'demo-sn1',steps:'Open any ticket, then the Audit page.',expect:'The Audit page lists every action, with who did it, their role and when.'},
     {n:14,as:'',steps:'Use the prototype on a phone.',expect:'Everything is readable and nothing is cut off.'},
     {n:15,as:'demo-chn',steps:'＋ Open a ticket → 0000106D (Carmel Fictive) → Yes, open a ticket → tick “Sore skin” → choose Two-piece, then One-piece, and watch photograph 2 → Save and submit without photographs.',expect:'Photograph 2 changes between the flange and the inspection window, each with a faint outline; the referral is kept as a draft and both photographs are listed as still missing.'},
-    {n:16,as:'demo-chn',steps:'＋ Open a ticket → 0000106D → No.',expect:'Nothing is opened; the search box is empty and ready for another number.'}
+    {n:16,as:'demo-chn',steps:'＋ Open a ticket → 0000106D → No.',expect:'Nothing is opened; the search box is empty and ready for another number.'},
+    {n:17,as:'demo-chn',steps:'📂 Opened tickets → any open ticket → write a reply → 📷 Add photographs → a test picture (never a patient photograph) → Send; then switch to the Stoma Care Team and reply on the same ticket.',expect:'Each reply shows on its own side of the conversation in plain words, with its picture (tap it to see it large); both teams see both replies.'},
+    {n:18,as:'demo-sn1',steps:'Tickets → Closed → the leakage ticket closed in scenario 7.',expect:'The referral form and the whole conversation can still be read; there is no reply box — it says the ticket is kept for reference (Move to → Reopened adds to it again).'},
+    {n:19,as:'demo-chn',steps:'👥 Our patients → Carmel Fictive → ⏹ Stop the service… → “Independent with stoma care” → Stop the service; then switch to the Stoma Care Team.',expect:'Carmel leaves the CommCare list (her number no longer comes up for CommCare); the Stoma Care Team see “CommCare North stopped the service” under Needs you, press Noted, and can refer her again.'}
   ];
-  return {USERS,VIEWS,SERVICES,TEST_SCRIPT,build,demoImage};
+  // Saved demo records from an older shape are replaced by a fresh set (fictional data only).
+  const VERSION=2;
+  return {USERS,VIEWS,SERVICES,TEST_SCRIPT,VERSION,build,demoImage};
 });

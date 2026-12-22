@@ -43,18 +43,93 @@ test('CommCare sees only referred patients of its own service, without internal 
   assert.equal(C.searchById(users.sn,s,'00000').length,2);
 });
 
-test('referral needs an approved letter, a care plan and independence; acknowledgement is separate',()=>{
+test('referral at discharge needs the CommCare service and an approved discharge letter (care plan and independence travel when there); acknowledgement is separate',()=>{
   const s=fresh();
-  assert.throws(()=>C.referToCommCare(s,users.sn,'p1',{service:'North',independence:'x'},T0),/care plan/);
-  C.issueCarePlan(s,users.sn,'p1',{summary:'v1',sections:{a:'b'}},T0);
-  assert.throws(()=>C.referToCommCare(s,users.charge,'p1',{service:'North',independence:'x'},T0),/Only the Stoma Care Team/);
-  assert.throws(()=>C.referToCommCare(s,users.sn,'p1',{service:'North'},T0),/independence/);
-  C.referToCommCare(s,users.sn,'p1',{service:'North',independence:'x'},T0);
+  assert.throws(()=>C.referToCommCare(s,users.charge,'p1',{service:'North'},T0),/Only the Stoma Care Team/);
+  assert.throws(()=>C.referToCommCare(s,users.aud,'p1',{service:'North'},T0),/Only the Stoma Care Team/);
+  assert.throws(()=>C.referToCommCare(s,users.sn,'p1',{},T0),/CommCare service/);
+  s.patients[0].dischargeLetter={approved:false};
+  assert.throws(()=>C.referToCommCare(s,users.sn,'p1',{service:'North'},T0),/discharge letter/);
+  s.patients[0].dischargeLetter={approved:true,text:'Letter'};
+  assert.equal(C.canSeePatient(users.charge,s.patients[0]),false,'not on CommCare\'s list before the referral');
+  // No care plan and no independence summary: the discharge letter is enough.
+  const r=C.referToCommCare(s,users.sn,'p1',{service:'North',atDischarge:true},T0);
+  assert.equal(r.status,'published');assert.equal(r.atDischarge,true);assert.equal(r.independenceSummary,'');
+  assert.throws(()=>C.referToCommCare(s,users.sn,'p1',{service:'North'},T0),/already been referred/);
   assert.equal(s.patients[0].referral.ackAt,null);
-  assert.ok(C.notifications(s,users.charge,T0).some(n=>n.kind==='referral'));
+  assert.ok(C.canSeePatient(users.charge,s.patients[0]),'on the North list now');
+  assert.equal(C.patientView(users.charge,s.patients[0]).dischargeLetter.text,'Letter','CommCare read the discharge letter');
+  assert.ok(C.notifications(s,users.charge,T0).some(n=>n.kind==='referral'&&/New discharge referral/.test(n.text)),'North are notified');
+  assert.ok(!C.notifications(s,users.otherCharge,T0).some(n=>n.kind==='referral'),'South are not');
+  assert.match(s.audit.slice(-1)[0].detail,/North · at discharge/);
   C.acknowledgeReferral(s,users.ccn,'p1',T0+H);
   assert.equal(s.patients[0].referral.ackByName,'Community Test');
   assert.ok(!C.notifications(s,users.charge,T0+H).some(n=>n.kind==='referral'));
+});
+
+test('CommCare stop the service: the patient leaves their list, the Stoma Care Team is told, and a new referral keeps the history',()=>{
+  const s=fresh();const day=d=>new Date(T0+d*24*H).toISOString().slice(0,10);
+  C.referToCommCare(s,users.sn,'p1',{service:'North',atDischarge:true},T0);
+  const ep=C.createEpisode(s,users.charge,{patientId:'p1',category:'leakage'},T0+H);
+  assert.throws(()=>C.stopService(s,users.sn,'p1',{reason:'independent',stoppedOn:day(1)},T0+2*H),/Only CommCare/);
+  assert.throws(()=>C.stopService(s,users.otherCharge,'p1',{reason:'independent',stoppedOn:day(1)},T0+2*H),/not on your list/);
+  assert.throws(()=>C.stopService(s,users.aud,'p1',{reason:'independent',stoppedOn:day(1)},T0+2*H),/Only CommCare/);
+  assert.throws(()=>C.stopService(s,users.ccn,'p1',{stoppedOn:day(0)},T0+2*H),/why the service stopped/);
+  assert.throws(()=>C.stopService(s,users.ccn,'p1',{reason:'other',stoppedOn:day(0)},T0+2*H),/Describe why/);
+  assert.throws(()=>C.stopService(s,users.ccn,'p1',{reason:'independent'},T0+2*H),/date the service stopped/);
+  assert.throws(()=>C.stopService(s,users.ccn,'p1',{reason:'independent',stoppedOn:day(3)},T0+2*H),/future/);
+  assert.throws(()=>C.stopService(s,users.ccn,'p1',{reason:'independent',stoppedOn:day(-5)},T0+2*H),/before the referral/);
+  const r=C.stopService(s,users.ccn,'p1',{reason:'independent',stoppedOn:day(0),note:'Managing well'},T0+2*H);
+  assert.equal(r.status,'stopped');assert.equal(r.stoppedByName,'Community Test');assert.deepEqual(r.openAtStop,[ep.ref]);
+  // Delisted: CommCare no longer see the patient, their tickets or a search result.
+  assert.equal(C.canSeePatient(users.charge,s.patients[0]),false);
+  assert.equal(C.patientView(users.ccn,s.patients[0]),null);
+  assert.deepEqual(C.searchById(users.charge,s,'0000001X'),[]);
+  assert.equal(C.episodeView(users.charge,ep,s),null,'their tickets go with the patient');
+  assert.throws(()=>C.stopService(s,users.ccn,'p1',{reason:'independent',stoppedOn:day(0)},T0+3*H),/not on your list/);
+  assert.throws(()=>C.addEvent(s,users.ccn,ep,'message',{text:'Hello'},T0+3*H),/do not have access/);
+  // The Stoma Care Team see it under Needs you, and the open ticket is theirs to close.
+  const a=C.attention(s,users.sn,T0+3*H);
+  assert.equal(a.patientsToAct.length,1);assert.match(a.patientsToAct[0].text,/CommCare North stopped the service: Independent with stoma care/);
+  const item=a.mine.find(x=>x.ep.id===ep.id);assert.ok(item,'the open ticket needs the Stoma Care Team');assert.equal(item.tags[0].kind,'stopped');
+  assert.equal(a.patients.length,0,'not listed as waiting for an acknowledgement');
+  assert.throws(()=>C.noteServiceStopped(s,users.ccn,'p1',T0+3*H),/Only the Stoma Care Team/);
+  C.noteServiceStopped(s,users.sn,'p1',T0+3*H);
+  assert.equal(C.attention(s,users.sn,T0+3*H).patientsToAct.length,0,'noted');
+  assert.throws(()=>C.noteServiceStopped(s,users.sn,'p1',T0+3*H),/Already noted/);
+  assert.ok(s.audit.some(x=>x.action==='referral.stopped'&&/Independent with stoma care · still open: COM-/.test(x.detail)));
+  // Referred again later: back on the list, with the earlier referral kept for the Stoma Care Team only.
+  C.referToCommCare(s,users.sn,'p1',{service:'North'},T0+48*H);
+  assert.equal(s.patients[0].referral.history.length,1);assert.equal(s.patients[0].referral.history[0].stopReason,'independent');
+  assert.ok(C.canSeePatient(users.charge,s.patients[0]));
+  assert.equal(C.patientView(users.charge,s.patients[0]).referral.history,undefined,'CommCare do not see earlier referrals');
+  assert.ok(s.patients[0].referral.history,'the stored record still has them');
+});
+
+test('replies: plain text from either side, photographs from either side, internal notes stay internal, closed tickets are kept read-only',()=>{
+  const s=referred();const ep=C.createEpisode(s,users.charge,{patientId:'p1',category:'leakage'},T0+H);
+  const pic=n=>({src:'data:image/jpeg;base64,AAAA'+n,takenAt:T0});
+  assert.throws(()=>C.addEvent(s,users.ccn,ep,'message',{text:'  '},T0+2*H),/Write the reply, or add a photograph/);
+  const a=C.addEvent(s,users.ccn,ep,'message',{text:'',photos:[pic(1)]},T0+2*H);
+  assert.equal(a.photoIds.length,1,'a photograph on its own is a reply');
+  const b=C.addEvent(s,users.sn,ep,'message',{text:'Cut it this size',photos:[pic(2),pic(3)]},T0+3*H);
+  const shared=ep.photos.filter(ph=>ph.eventId===b.id);
+  assert.equal(shared.length,2);assert.equal(shared[0].channel,'shared');assert.equal(shared[0].byName,'Specialist Test');assert.equal(shared[0].category,'extra');
+  const c=C.addEvent(s,users.sn,ep,'message',{text:'Internal look',channel:'internal',photos:[pic(4)]},T0+4*H);
+  const cc=C.episodeView(users.ccn,ep,s);
+  assert.ok(!cc.events.some(e=>e.id===c.id)&&!cc.photos.some(ph=>ph.eventId===c.id),'internal note and its photograph hidden from CommCare');
+  assert.ok(cc.photos.some(ph=>ph.eventId===b.id)&&cc.photos.some(ph=>ph.eventId===a.id),'both sides see the shared photographs');
+  assert.throws(()=>C.addEvent(s,users.ccn,ep,'message',{text:'x',photos:[pic(1),pic(2),pic(3),pic(4),pic(5)]},T0+5*H),/up to 4/);
+  assert.throws(()=>C.addEvent(s,users.ccn,ep,'message',{text:'x',channel:'internal'},T0+5*H),/internal notes/);
+  const later=C.addEvent(s,users.ccn,ep,'message',{text:'x',photos:[{src:'data:image/jpeg;base64,B',takenAt:T0+99*H}]},T0+5*H);
+  assert.equal(ep.photos.find(ph=>ph.eventId===later.id).takenAt,T0+5*H,'a clock ahead of ours is clamped to now');
+  assert.ok(s.audit.some(x=>x.action==='episode.message'&&/shared · 2 photographs/.test(x.detail)));
+  // Closed: kept, readable by both, nothing more can be added until reopened.
+  ep.status='resolved';
+  assert.throws(()=>C.addEvent(s,users.ccn,ep,'message',{text:'More'},T0+6*H),/closed — it stays here for reference/);
+  assert.throws(()=>C.addEvent(s,users.sn,ep,'message',{text:'More'},T0+6*H),/closed/);
+  assert.throws(()=>C.addPhoto(s,users.ccn,ep,{category:'nobag',takenAt:T0},T0+6*H),/closed/);
+  assert.ok(C.episodeView(users.ccn,ep,s).events.length>=3,'CommCare can still read the closed ticket');
 });
 
 test('episode refs are COM-YYYY-NNNNNN and a second open episode for the same problem is refused',()=>{

@@ -351,6 +351,7 @@
      nurse reported (phone / email), the entry names the CommCare nurse AND the
      Stoma Care nurse who logged it. */
   const stamp=u=>Object.assign({by:u.id,byName:u.name},u.relayedBy?{relayedBy:u.relayedBy,relayedByName:u.relayedByName,via:u.via}:{});
+  const stampAs=(u,k)=>Object.assign({[k+'By']:u.id,[k+'ByName']:u.name},u.relayedBy?{[k+'RelayedByName']:u.relayedByName,[k+'Via']:u.via}:{});
   /* A Stoma Care nurse records on behalf of a named CommCare nurse. The result acts
      with that CommCare nurse's permissions (same service rules); the audit keeps the
      real signed-in account. */
@@ -402,6 +403,8 @@
     if(!isCommCare(user))return p;
     const out={};SHARED_PATIENT.forEach(k=>{if(k in p)out[k]=p[k];});
     out.dischargeLetter=p.dischargeLetter&&p.dischargeLetter.approved?p.dischargeLetter:null;
+    // Earlier referrals (perhaps to another service) stay with the Stoma Care Team.
+    if(out.referral){out.referral={...out.referral};delete out.referral.history;}
     return out;
   }
   function eventVisible(user,ev){
@@ -422,20 +425,71 @@
   }
 
   /* ── Referral (discharge → CommCare) ───────────────────────────────── */
+  /* At discharge the nurse answers one question — does the patient need CommCare for
+     the stoma? — and picks the service. Yes makes the discharge letter readable by that
+     service and notifies them (a "New discharge referral" to acknowledge); no email.
+     A care plan and an independence summary travel with it when they exist. A patient
+     whose service was stopped can be referred again; earlier referrals are kept. */
   function referToCommCare(state,user,patientId,info,nowMs){
-    if(!isStoma(user))throw err('Only the Stoma Care Team can refer a patient to CommCare.');
+    if(!isStoma(user)||!(ROLES[user.role]||{}).canAct)throw err('Only the Stoma Care Team can refer a patient to CommCare.');
     const p=state.patients.find(x=>x.id===patientId);if(!p)throw err('Patient not found.');
     if(p.referral&&p.referral.status==='published')throw err('This patient has already been referred to CommCare.');
-    need(info&&info.service,'Choose the CommCare service.');
-    need(info&&info.independence,'Record the patient\'s level of independence.');
-    if(!p.dischargeLetter||!p.dischargeLetter.approved)throw err('Approve the discharge letter before referring.');
-    if(!(p.carePlans||[]).length)throw err('Issue a care plan before referring.');
-    p.service=info.service;
-    p.referral={status:'published',issuedBy:user.id,issuedByName:user.name,issuedAt:nowMs,independenceSummary:info.independence,
-      precautions:String(info.precautions||'').trim(),ackBy:null,ackByName:null,ackAt:null};
-    audit(state,user,'referral.published',p.id,info.service,nowMs);
+    const i=info||{};
+    need(i.service,'Choose the CommCare service.');
+    if(!p.dischargeLetter||!p.dischargeLetter.approved)throw err('Approve the discharge letter before referring — CommCare read it.');
+    const prev=p.referral&&p.referral.status==='stopped'?p.referral:null;
+    const history=prev?(prev.history||[]).concat([Object.fromEntries(Object.entries(prev).filter(([k])=>k!=='history'))]):[];
+    p.service=i.service;
+    p.referral={status:'published',issuedBy:user.id,issuedByName:user.name,issuedAt:nowMs,atDischarge:!!i.atDischarge,
+      independenceSummary:String(i.independence||'').trim(),precautions:String(i.precautions||'').trim(),
+      ackBy:null,ackByName:null,ackAt:null,history};
+    audit(state,user,'referral.published',p.id,i.service+(i.atDischarge?' · at discharge':'')+(prev?' · again':''),nowMs);
     return p.referral;
   }
+  /* Demo only: a patient still on the ward goes home (Live discharges in the Stoma Roster). */
+  function recordDischarge(state,user,patientId,nowMs){
+    if(!isStoma(user)||!(ROLES[user.role]||{}).canAct)throw err('Only the Stoma Care Team discharges a patient.');
+    const p=(state.patients||[]).find(x=>x.id===patientId);if(!p)throw err('Patient not found.');
+    if(!p.ward)throw err('This patient is not on the ward.');
+    p.dischargedFrom=p.ward;p.ward='';p.dischargedAt=nowMs;
+    audit(state,user,'patient.discharged',p.id,p.dischargedFrom,nowMs);
+    return p;
+  }
+  /* CommCare stop their stoma service for a patient (independent, carer took over,
+     declined, moved, admitted, died…). The patient leaves CommCare's list at once —
+     they no longer see the patient or the patient's tickets — and the Stoma Care Team
+     is told until a nurse marks it noted. A ticket still open stays with the Stoma
+     Care Team to close. */
+  const STOP_REASONS={independent:'Independent with stoma care',carer:'A relative or carer now does it',declined:'The patient declined the service',
+    moved:'Moved out of the service’s area',admitted:'Admitted to hospital or long-term care',died:'The patient died',other:'Other reason'};
+  function stopService(state,user,patientId,info,nowMs){
+    if(!isCommCare(user)||!(ROLES[user.role]||{}).canAct)throw err('Only CommCare can stop their service for a patient.');
+    const p=(state.patients||[]).find(x=>x.id===patientId);
+    if(!p||!canSeePatient(user,p))throw err('This patient is not on your list.');
+    const i=info||{};
+    if(!STOP_REASONS[i.reason])throw err('Choose why the service stopped.');
+    if(i.reason==='other')need(i.note,'Describe why the service stopped.');
+    const day=String(i.stoppedOn||'').trim(),dayMs=Date.parse(day+'T00:00:00');
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||!Number.isFinite(dayMs))throw err('Enter the date the service stopped.');
+    if(dayMs>nowMs)throw err('The date the service stopped cannot be in the future.');
+    const from=new Date(p.referral.issuedAt);from.setHours(0,0,0,0);
+    if(dayMs<from.getTime())throw err('The service cannot stop before the referral ('+new Date(p.referral.issuedAt).toISOString().slice(0,10)+').');
+    const open=(state.episodes||[]).filter(e=>e.patientId===p.id&&OPEN(e.status)).map(e=>e.ref);
+    Object.assign(p.referral,{status:'stopped',stoppedOn:day,stoppedAt:nowMs,...stampAs(user,'stopped'),stoppedService:p.service,
+      stopReason:i.reason,stopNote:String(i.note||'').trim(),openAtStop:open,stopNotedBy:null,stopNotedByName:null,stopNotedAt:null});
+    audit(state,user,'referral.stopped',p.id,p.service+' · '+STOP_REASONS[i.reason]+(open.length?' · still open: '+open.join(', '):''),nowMs);
+    return p.referral;
+  }
+  /* The Stoma Care Team marks a stopped service as seen (it leaves Needs you). */
+  function noteServiceStopped(state,user,patientId,nowMs){
+    if(!isStoma(user)||!(ROLES[user.role]||{}).canAct)throw err('Only the Stoma Care Team marks this as noted.');
+    const p=(state.patients||[]).find(x=>x.id===patientId);
+    if(!p||!p.referral||p.referral.status!=='stopped')throw err('CommCare have not stopped the service for this patient.');
+    if(p.referral.stopNotedAt)throw err('Already noted.');
+    Object.assign(p.referral,{stopNotedBy:user.id,stopNotedByName:user.name,stopNotedAt:nowMs});
+    audit(state,user,'referral.stop_noted',p.id,'',nowMs);
+  }
+  const stopText=r=>'CommCare '+(r.stoppedService||'')+' stopped the service: '+(STOP_REASONS[r.stopReason]||'');
   function acknowledgeReferral(state,user,patientId,nowMs){
     const p=state.patients.find(x=>x.id===patientId);
     if(!isCommCare(user)||!canSeePatient(user,p))throw err('Only the assigned CommCare service can acknowledge this referral.');
@@ -568,12 +622,16 @@
     if(!(ROLES[user.role]||{}).canAct)throw err('Read-only access.');
     const p=state.patients.find(x=>x.id===ep.patientId);
     if(!canSeePatient(user,p))throw err('You do not have access to this patient.');
+    if(!OPEN(ep.status))throw err(CLOSED_MSG);
     const d=data||{};
     const channel=d.channel==='internal'?'internal':'shared';
     if(channel==='internal'&&!isStoma(user))throw err('Only the Stoma Care Team can write internal notes.');
     const ev={id:uid('ev'),type,at:nowMs,...stamp(user),channel,text:String(d.text||'').trim()};
+    const pics=Array.isArray(d.photos)?d.photos.filter(x=>x&&String(x.src||'').trim()):[];
+    if(pics.length>REPLY_PHOTOS_MAX)throw err('Send up to '+REPLY_PHOTOS_MAX+' photographs with one reply.');
+    if(pics.length&&type==='acknowledged')throw err('Add photographs to a reply instead.');
     switch(type){
-      case 'message':need(ev.text,'Write the message.');break;
+      case 'message':if(!ev.text&&!pics.length)throw err('Write the reply, or add a photograph.');break;
       case 'instruction':
         if(!isStoma(user))throw err('Only the Stoma Care Team issues specialist instructions.');
         if(channel==='internal')throw err('Instructions are shared with CommCare.');
@@ -595,14 +653,26 @@
       default:throw err('Unknown entry.');
     }
     if(isCommCare(user)&&!ep.commcareOwner)ep.commcareOwner=user.name;
+    // Photographs sent with the reply join the ticket's photographs, linked to it.
+    if(pics.length){
+      ev.photoIds=pics.map(x=>{
+        const taken=Number(x.takenAt);
+        const ph={id:uid('ph'),patientRef:p.idCard,episodeRef:ep.ref,category:'extra',takenAt:Number.isFinite(taken)&&taken>0?Math.min(taken,nowMs):nowMs,uploadedAt:nowMs,
+          ...stamp(user),description:String(x.description||'').trim(),src:String(x.src),channel,eventId:ev.id};
+        ep.photos.push(ph);return ph.id;
+      });
+    }
     ep.events.push(ev);
-    audit(state,user,'episode.'+type,ep.ref,channel,nowMs);
+    audit(state,user,'episode.'+type,ep.ref,channel+(pics.length?' · '+pics.length+' photograph'+(pics.length===1?'':'s'):''),nowMs);
     return ev;
   }
+  const REPLY_PHOTOS_MAX=4;
+  const CLOSED_MSG='This ticket is closed — it stays here for reference. Reopen it to add to it.';
   function addPhoto(state,user,ep,photo,nowMs){
     if(!(ROLES[user.role]||{}).canAct)throw err('Read-only access.');
     const p=state.patients.find(x=>x.id===ep.patientId);
     if(!canSeePatient(user,p))throw err('You do not have access to this patient.');
+    if(!OPEN(ep.status))throw err(CLOSED_MSG);
     if(!P[photo.category])throw err('Choose what the photograph shows.');
     if(!photo.takenAt)throw err('Enter when the photograph was taken.');
     if(photo.takenAt>nowMs+60000)throw err('The photograph cannot be taken in the future.');
@@ -701,6 +771,7 @@
       const v=patientView(user,p);if(!v)return;
       if(isCommCare(user)&&!isActivePatient(p))return;   // CommCare: active patients only
       if(isCommCare(user)&&p.referral&&p.referral.status==='published'&&!p.referral.ackAt)out.push({kind:'referral',tone:'blue',patientId:p.id,text:'New discharge referral to acknowledge — '+p.idCard});
+      if(isStoma(user)&&p.referral&&p.referral.status==='stopped'&&!p.referral.stopNotedAt)out.push({kind:'stopped',tone:'orange',patientId:p.id,text:stopText(p.referral)+' — '+p.idCard});
       const cp=currentPlan(p);
       if(cp&&p.referral&&p.referral.status==='published'&&!cp.acks.length&&(isCommCare(user)||isStoma(user)))
         out.push({kind:'careplan',tone:'purple',patientId:p.id,text:'Care plan V'+cp.version+' not yet acknowledged — '+p.idCard});
@@ -752,16 +823,20 @@
     const notes=notifications(state,user,nowMs),by={};
     notes.forEach(n=>{if(n.episodeId)(by[n.episodeId]=by[n.episodeId]||[]).push(n);});
     const side=isCommCare(user)?'commcare':'stoma';
-    const out={mine:[],waiting:[],monitoring:[],patients:notes.filter(n=>!n.episodeId)};
+    const out={mine:[],waiting:[],monitoring:[],patients:notes.filter(n=>!n.episodeId&&n.kind!=='stopped'),stopped:notes.filter(n=>n.kind==='stopped')};
+    const stoppedFor=new Set(side==='stoma'?(state.patients||[]).filter(p=>p.referral&&p.referral.status==='stopped').map(p=>p.id):[]);
     (state.episodes||[]).map(e=>episodeView(user,e,state)).filter(Boolean).filter(e=>OPEN(e.status)).forEach(ep=>{
       const reasons=by[ep.id]||[];
       const overdue=reasons.some(r=>r.kind==='overdue'||r.kind==='unreviewed');
       const tone=reasons.reduce((t,r)=>(TONE_RANK[r.tone]??9)<(TONE_RANK[t]??9)?r.tone:t,'');
       const tags=reasons.map(r=>({kind:r.kind,tone:r.tone,label:TAGS[r.kind]||r.text,text:r.text}));
       if(ep.status==='draft')tags.push({kind:'draft',tone:'blue',label:'Draft — not yet submitted',text:'Draft referral: complete it and the charge nurse submits it.'});
+      // CommCare stopped the service: the ticket is the Stoma Care Team's to close.
+      const stopped=stoppedFor.has(ep.patientId);
+      if(stopped)tags.unshift({kind:'stopped',tone:'orange',label:'CommCare service stopped',text:'CommCare stopped the service for this patient — close the ticket or follow up directly.'});
       const item={ep,tone:tone||(tags[0]&&tags[0].tone)||'',overdue,tags};
       const turn=TURN[ep.status];
-      if(turn===side||(turn==='monitoring'&&overdue)||(side==='stoma'&&ep.level==='red'))out.mine.push(item);
+      if(turn===side||(turn==='monitoring'&&overdue)||(side==='stoma'&&ep.level==='red')||stopped)out.mine.push(item);
       else if(turn==='monitoring')out.monitoring.push(item);
       else out.waiting.push(item);
     });
@@ -772,7 +847,7 @@
     const order=(a,b)=>(red(a)-red(b))||((TONE_RANK[a.tone]??9)-(TONE_RANK[b.tone]??9))||(num(due(a.ep))-num(due(b.ep)))||(last(b.ep)-last(a.ep));
     out.mine.sort(order);out.waiting.sort(order);out.monitoring.sort(order);
     // Acknowledgements are CommCare's to do; the Stoma Care side only watches them.
-    out.patientsToAct=side==='commcare'?out.patients:[];
+    out.patientsToAct=side==='commcare'?out.patients:out.stopped;
     return out;
   }
   function filterEpisodes(state,user,f){
@@ -820,6 +895,7 @@
     IND_TASKS,IND_LEVELS,PHOTO_STALE_HOURS,VIA,setIdFactory,relayAs,
     isStoma,isCommCare,isAuditor,mayTransition,allowedTransitions,escalationLevel,checklistProblems,missingFields,missingPhotos,
     addWorkingMinutes,nextEpisodeRef,canSeePatient,patientView,followupOf,isActivePatient,followupLabel,episodeView,eventVisible,searchById,referToCommCare,acknowledgeReferral,
+    recordDischarge,STOP_REASONS,stopService,noteServiceStopped,stopText,REPLY_PHOTOS_MAX,
     openDuplicate,createEpisode,updateDraft,setStatus,addEvent,addPhoto,photosOutdated,issueCarePlan,currentPlan,acknowledgeCarePlan,compareCarePlans,
     recordIndependence,independenceScore,notifications,dashboard,attention,allocate,TURN,filterEpisodes,measures,audit,
     FORM_PROBLEMS,PROBLEM_ORDER,PLAIN_RED,PLAIN_AMBER,FORM_QUESTIONS:Q,FORM_ORDER,problemsOf,mainProblem,prepareForm,formMissing,
