@@ -137,7 +137,7 @@
     const {data:patient,error}=await config.db().from('patients').select('*').eq('id',patientId).maybeSingle();
     if(error||!patient)throw new Error('Could not read the selected patient record. '+(error?.message||'Refresh the registry and try again.'));
     if(!deceased(patient))throw new Error('A selected patient is no longer deceased. Refresh the registry before continuing.');
-    const tables=[['appointments','Appointments'],['clinical_records','Clinical records'],['encounters','Encounters'],['patient_communications','Community and patient communications']];
+    const tables=[['appointments','Appointments'],['clinical_records','Clinical records'],['encounters','Encounters'],['encounter_notes','Encounter addenda and days not seen'],['patient_communications','Community and patient communications']];
     const parts=await Promise.allSettled(tables.map(([table,label])=>readRows(table,q=>q.eq('patient_id',patientId),{label,optional:true})));
     const sections=[];
     parts.forEach((part,i)=>{if(part.status==='rejected')throw part.reason;sections.push({key:tables[i][0],label:tables[i][1],...part.value});});

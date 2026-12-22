@@ -88,14 +88,14 @@
     '📤':'upload','⬆':'upload','📥':'download','💾':'save','📸':'camera','📷':'camera','📦':'inventory','🔒':'lock','🔐':'lock',
     '🏷':'tag','🪪':'idCard','✅':'check','✔':'check','✓':'check','🩺':'stethoscope','🏥':'hospital','🩹':'bandage',
     '🌍':'globe','🗺':'map','🚫':'ban','⛔':'ban','❓':'help','👜':'stomaPouch','🔗':'link','🖼':'image','🏘':'home','↩':'undo','↺':'undo',
-    '⬇':'download','ℹ':'info','🧪':'flask','🎉':'check'
+    '⬇':'download','ℹ':'info','🧪':'flask','🎉':'check','📎':'paperclip','🚪':'door','✋':'hand','😴':'moon','🏠':'home','🔩':'rod'
   };
   const esc=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
   const LEAD=new RegExp('^(\\s*)('+Object.keys(ICON).sort((a,b)=>b.length-a.length).map(esc).join('|')+')\\uFE0F?[ \\u00A0]?','u');
   const QUICK=/^\s*[\u2190-\u2BFF\uD83C-\uD83E]/;
   // Where an emoji works as an icon: controls, headings, tabs, chips, labels and notes.
   const CHROME='button,a,summary,h1,h2,h3,h4,h5,h6,th,label,legend,[role=button],[role=tab],[class*=btn],[class*=title],[class*=head],'+
-    '[class*=chip],[class*=pill],[class*=badge],[class*=tag],[class*=note],[class*=banner],[class*=empty],[class*=icon],[class*=legend],[class*=label],[class*=hint]';
+    '[class*=chip],[class*=pill],[class*=badge],[class*=tag],[class*=note],[class*=banner],[class*=empty],[class*=icon],[class*=legend],[class*=label],[class*=hint],.pd-rep-h,.jenc-tl-event';
   const SKIP='input,textarea,select,option,script,style,svg,[contenteditable=""],[contenteditable=true],.wse-sr,.wse-keep';
   function iconFor(name){
     const s=window.WSIcons.svg(name,'wse-ic');
@@ -165,7 +165,7 @@
   }
   // The 2027 icon set, loaded only in this view.
   const icons=document.createElement('script');
-  icons.src='assets/workspace-2027/icons.js?v=2027.6.6';
+  icons.src='assets/workspace-2027/icons.js?v=2027.6.7';
   icons.onload=()=>{if(document.body)iconTree(document.body);};
   document.head.appendChild(icons);
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});else start();

@@ -59,7 +59,7 @@
     const p=s&&s.patient;if(!p)return null;
     const CH=global.ClinicalHistory;
     let comms=[];try{const PC=global.PatientCommunications;comms=PC&&typeof PC.historyRows==='function'?PC.historyRows().filter(r=>String(r.patient_id)===String(p.id)):[];}catch(e){comms=[];}
-    return {p,rows:s.rows||[],appts:s.appts||[],enc:s.encounters||[],comms,siting:s.siting||null,
+    return {p,rows:s.rows||[],appts:s.appts||[],enc:s.encounters||[],notes:s.encounterNotes||[],comms,siting:s.siting||null,
       hist:CH&&typeof CH.entries==='function'?CH.entries(p.id):[],
       stomas:(()=>{try{return fn('patientStomaList')?global.patientStomaList(p)||[]:[];}catch(e){return [];}})()};
   }
@@ -607,6 +607,13 @@
   }
   const reviewFindings=r=>r.stomas.map(x=>{const f=stomaFindings(x);return f?lcw(x.name)+' '+f:'';}).filter(Boolean);
   const infectionText=i=>!i||!i.status||/^not recorded$/i.test(i.status)?'':lcw([i.organism,i.status].filter(Boolean).join(' · '));
+  // What was added after a ward review was saved, or on the admission: the day it
+  // happened, where it came from and the words. One entered in error is left out.
+  function addenda(c){
+    const N=global.EncounterNotes;if(!N||!N.resolve)return [];const ids=new Set(c.enc.map(e=>String(e.id)));
+    return N.resolve(arr(c.notes)).filter(n=>n.kind==='addendum'&&!n.mark&&isoDay(n.note_date)).map(n=>({d:day(n.note_date),src:ids.has(String(n.encounter_id||''))?'rec:encounter:'+n.encounter_id:'rec:addendum:'+n.id,
+      from:N.sourceText(n),by:String(n.created_by_name||''),text:String(n.body||'')}));
+  }
   // The ward reviews in a window, told as the stoma's course: the first review
   // of each stoma in full, then only what changed since the review before (the
   // colour, the output, the skin, the rod, the infection status) and any note.
@@ -637,6 +644,7 @@
       ev.push({d:r.d,src:'rec:encounter:'+r.id,html:bits.length?on(r.d)+'the stoma nursing review'+who+' recorded '+esc(bits.join(' · '))+'.'+(note?' Noted: '+note:'')
         :on(r.d)+'the stoma nursing review'+who+' noted: '+note});
     });
+    arr(K.A).filter(n=>n.d>=from&&n.d<=to).forEach(n=>ev.push({d:n.d,src:n.src,html:on(n.d)+'an addendum'+(n.from?' ('+esc(lc1(n.from))+')':'')+' recorded: '+textMore(cap(n.text),200,true)}));
     return ev;
   }
   // "Stoma teaching: 6 of 9 steps achieved (latest on 29/08: empty bag); still to achieve: …"
@@ -763,7 +771,8 @@
     let comp=[];try{comp=fn('parseComplications')?global.parseComplications(c.p)||[]:[];}catch(e){comp=[];}
     let refs=[];try{const je=global.JasonEncounters;refs=je&&je.patientReferrals?je.patientReferrals(c.p):[];}catch(e){refs=[];}
     let R=[];try{R=reviews(c);}catch(e){R=[];}
-    return {R,H,comp,refs,series:markerSeries(c),csAsc:cases(c).slice().reverse()};
+    let A=[];try{A=addenda(c);}catch(e){A=[];}
+    return {R,A,H,comp,refs,series:markerSeries(c),csAsc:cases(c).slice().reverse()};
   }
   // What is planned next: the operation, a booked siting, the reversal, the rod,
   // correspondence follow-ups and the clinic (next / last appointment, due month).

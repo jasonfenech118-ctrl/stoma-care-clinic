@@ -85,7 +85,7 @@
   html.ws-embed:not(.ws-view-ottil) #page-roster :is(#roster-ot-bar,#roster-ot-note,#roster-til-bar,#roster-til-note,#roster-ot-list,#roster-til-list){display:none!important;}
 
   /* ---- 2027 line icons in place of emoji (assets/ws-embed.js) ---- */
-  html.ws-embed .wse-ic{width:1.05em;height:1.05em;flex:0 0 auto;vertical-align:-.16em;margin-right:.42em;stroke-width:2;}
+  html.ws-embed .wse-ic{display:inline-block;width:1.05em;height:1.05em;flex:0 0 auto;vertical-align:-.16em;margin-right:.42em;stroke-width:2;}
   html.ws-embed :is(button,[class*=btn]) .wse-ic{margin-right:.38em;}
   html.ws-embed .wse-ic:has(+ .wse-sr){margin-right:0;}   /* icon-only control */
   html.ws-embed .wse-sr{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;}
@@ -139,6 +139,16 @@
      shows as a violet outline — still green with a tick once the letter is done. */
   html.ws-embed .hv-actions-cell .hv-discharge-letters:not(.is-done){background:#fff;color:#6d28d9;box-shadow:inset 0 0 0 1.5px #a78bfa;}
   html.ws-embed .hv-actions-cell .hv-discharge-letters:not(.is-done):hover{background:#f5f3ff;}
+
+  /* ---- Encounter notes: Not seen today, Add reason, addenda and their dialogs ---- */
+  html.ws-embed .hv-notseen:not(.is-set){color:#3f4c61;border-color:#8b98ad;}
+  html.ws-embed .hv-notseen:not(.is-set):hover{background:#F7F5FC;border-color:#7864C5;color:#3b2d80;}
+  html.ws-embed .enote-reason{border-color:#d3dae6;border-radius:12px;color:#17263D;}
+  html.ws-embed .enote-reason:hover{background:#F7F5FC;border-color:#7864C5;}
+  html.ws-embed :is(.enote-pill span,.enote-quick){border-color:#c9d1df;color:#17263D;}
+  html.ws-embed :is(.enote-pill:hover span,.enote-quick:hover){border-color:#7864C5;}
+  html.ws-embed .enote-pill input:checked+span{background:#7864C5;border-color:#7864C5;color:#fff;}
+  html.ws-embed .enote-link{color:#5b46ab;}
 
   /* ---- My Profile and App Access Audit ---- */
   html.ws-embed .account-card{border-color:#E1E6EF;border-radius:16px;box-shadow:0 4px 18px rgba(20,36,61,.06);}

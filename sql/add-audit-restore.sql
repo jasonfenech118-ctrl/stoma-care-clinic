@@ -88,7 +88,7 @@ $$;
 revoke all on function clinic_private.capture_recovery() from public,anon,authenticated;
 
 do $$ declare t text; pk text; begin
- foreach t in array array['patients','appointments','assessment_options','bank_staff','bank_staff_assignments','clinic_dated_reminders','clinic_pending_tasks','clinical_records','complication_types','daily_attendance','encounters','leave_records','localities','firms','handover_snapshots','operations_no_stoma','patient_communications','public_holidays','roster','siting_images','siting_sessions','staff'] loop
+ foreach t in array array['patients','appointments','assessment_options','bank_staff','bank_staff_assignments','clinic_dated_reminders','clinic_pending_tasks','clinical_records','complication_types','daily_attendance','encounters','encounter_notes','leave_records','localities','firms','handover_snapshots','operations_no_stoma','patient_communications','public_holidays','roster','siting_images','siting_sessions','staff'] loop
   if to_regclass('public.'||t) is null then continue; end if;
   pk:=case t when 'complication_types' then 'name' when 'siting_images' then 'siting_id' else 'id' end;
   if not exists(select 1 from pg_catalog.pg_trigger where tgrelid=to_regclass('public.'||t) and tgname='clinic_audit_capture_delete') then

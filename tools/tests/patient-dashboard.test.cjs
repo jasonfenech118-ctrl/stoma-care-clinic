@@ -76,6 +76,23 @@ w.clrState.appts.push({id:'b',appt_date:'2026-12-01',status:'booked'});w.refresh
  M.get('u1')[0].by='';w.clrState.encounters=[step,review];const box=w.document.createElement('div');box.innerHTML=w.patientDashboardHistoryHTML();
  assert.match(box.querySelector('[data-rec="encounter:n"]').textContent,/Synthetic Pouch B/);assert.doesNotMatch(box.querySelector('[data-rec="encounter:s5"]').textContent,/Synthetic Pouch/);
  w.clrState.encounters=keep;w.stomaApplianceHistory=()=>new Map();}
+// Addenda: under the encounter they belong to; one on the admission is a row of
+// its own that opens the admission. Reasons for a day not seen stay with the admission.
+{const keep=w.clrState.encounters,rowsBefore=w.clrState.rows,visits=w.clrState.appts;w.clrState.appts=[];w.eval(fs.readFileSync(require('path').join(__dirname,'../../assets/encounter-notes.js'),'utf8'));
+ w.clrState.rows=[{id:'ep1',kind:'episode',record_date:'2026-10-18',title:'Admission',detail:'SW4 - 2'}];w.clrState.encounters=[{id:'n',episode_id:'ep1',encounter_date:'2026-10-20',created_at:'2026-10-20T09:00:00Z',nursing_report:'Reviewed',created_by_name:'Nurse'}];
+ const base={patient_id:'p',episode_id:'ep1',encounter_id:null,note_to:null,note_time:'',category:'',from_who:'',body:'',corrects_id:null,created_at:'2026-10-21T08:05:00Z',created_by_name:'Example Nurse',created_by_email:'example.nurse@example.test'};
+ const notes=[{...base,id:'a1',kind:'addendum',encounter_id:'n',note_date:'2026-10-21',note_time:'11:20',category:'Phone call',from_who:'registrar',body:'Scan is normal. <b>Home tomorrow</b>'},
+  {...base,id:'a2',kind:'addendum',encounter_id:'n',note_date:'2026-10-20',category:'Lab result',body:'About another patient'},{...base,id:'m2',kind:'entered_in_error',corrects_id:'a2',note_date:'2026-10-20',body:'Wrong patient'},
+  {...base,id:'a3',kind:'addendum',note_date:'2026-10-25',category:'Doctor or team',body:'Letter sent to the family doctor.'},{...base,id:'x1',kind:'not_seen',note_date:'2026-10-19',category:'In theatre'}];
+ const draw=list=>{w.clrState.encounterNotes=list;const box=w.document.createElement('div');box.innerHTML=w.patientDashboardHistoryHTML();return box;};
+ const none=draw(null);assert.equal(none.querySelectorAll('tbody tr').length,1);assert.doesNotMatch(none.textContent,/Addendum/,'nothing is claimed when the notes are not known');
+ const box=draw(notes),review=box.querySelector('[data-rec="encounter:n"]'),own=box.querySelector('[data-rec="addendum:a3"]');
+ assert.equal(box.querySelectorAll('tbody tr').length,2);assert.match(review.textContent,/Reviewed[\s\S]*Addendum · Phone call · registrar · 2026-10-21 11:20[\s\S]*Scan is normal\. <b>Home tomorrow<\/b>[\s\S]*Example Nurse/);assert.equal(review.querySelector('.enote-text b'),null,'shown as written');
+ const wrong=[...review.querySelectorAll('.is-error')];assert.equal(wrong.length,1);assert.match(wrong[0].textContent,/About another patient[\s\S]*Entered in error — Wrong patient/);
+ assert.match(own.textContent,/Letter sent to the family doctor\./);assert.match(own.textContent,/Inpatient/);assert.match(own.innerHTML,/openCareEpisode\('ep1'\)/);assert.doesNotMatch(box.textContent,/In theatre/);
+ // The review it belongs to is not in the list (not loaded): the addendum still shows.
+ w.clrState.encounters=[];assert.match(draw(notes).querySelector('[data-rec="addendum:a1"]').textContent,/Scan is normal/);
+ w.clrState.encounters=keep;w.clrState.rows=rowsBefore;w.clrState.appts=visits;w.clrState.encounterNotes=null;}
 // A community (Comcare) appointment shows as a "Tele follow-up" pathway with its feedback.
 {w.clrState.appts=[{id:'tf',patient_id:'p',appt_date:'2026-11-08',status:'booked',community_followup:true,comcare_email_sent_date:'2026-11-08',comcare_feedback:'Stoma healthy per images'}];
  const h3=w.patientDashboardHistoryHTML();

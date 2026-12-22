@@ -102,6 +102,14 @@ test('HTML export saves only selected patients with full paginated records, revi
   assert.match(html,/&lt;script&gt;bad\(\)&lt;\/script&gt;/);assert.ok(x.reads.some(r=>r.table==='appointments'&&r.start===400));
 });
 
+test('the HTML export carries the encounter addenda and the days not seen, of the selected patient only',async t=>{
+  const x=setup(t,[dead('selected'),dead('excluded')]);
+  x.tables.encounter_notes=[{id:'n1',patient_id:'selected',kind:'addendum',category:'Phone call',body:'Scan <reported> by phone'},{id:'n2',patient_id:'selected',kind:'not_seen',category:'In theatre'},{id:'n3',patient_id:'excluded',kind:'addendum',body:'EXCLUDED-ADDENDUM'}];
+  x.click('[data-select="selected"]');await x.w.DeceasedRegistry.exportSelected();assert.equal(x.downloads.length,1);
+  const doc=new JSDOM(x.downloads[0].html).window.document;t.after(()=>doc.defaultView.close());
+  assert.match(doc.body.textContent,/Encounter addenda and days not seen/);assert.match(doc.body.textContent,/Scan <reported> by phone/);assert.match(doc.body.textContent,/In theatre/);assert.doesNotMatch(x.downloads[0].html,/EXCLUDED-ADDENDUM/);assert.equal(x.writes.length,0);
+});
+
 test('a read failure aborts HTML saving; absent optional tables are explicitly identified',async t=>{
   const x=setup(t,[dead('p')]);x.click('[data-action="all"]');
   x.faults['encounters:read']={code:'42501',message:'Permission denied'};await x.w.DeceasedRegistry.exportSelected();

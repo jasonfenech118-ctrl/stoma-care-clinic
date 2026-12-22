@@ -50,15 +50,15 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <script src="assets/account.js?v=2026.12.21-1089"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.11.21-834"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.22-1097"></script>
+<script src="assets/manual.js?v=2026.12.22-1098"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.10.10-504"/>
 <script src="assets/audit-restore.js?v=2026.10.10-504"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
 <script src="assets/episode-codes.js?v=2026.11.26-895"></script>
 <script defer src="assets/op-summary.js?v=2026.12.01-955"></script>
 <script defer src="assets/clinical-history.js?v=2026.12.01-958"></script>
-<script defer src="assets/holistic-summary.js?v=2026.12.22-1097"></script>
-<script defer src="assets/holistic-summary-next.js?v=2026.12.22-1097"></script>
+<script defer src="assets/holistic-summary.js?v=2026.12.22-1098"></script>
+<script defer src="assets/holistic-summary-next.js?v=2026.12.22-1098"></script>
 <script defer src="assets/research-workspace.js?v=2026.12.02-966"></script>
 <script defer src="assets/connect-hub.js?v=2026.12.21-1089"></script>
 <link rel="stylesheet" href="assets/connect-hub.css?v=2026.12.21-1089"/>
@@ -70,11 +70,12 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <script defer src="assets/email-correspondence.js?v=2026.12.10-1006"></script>
 <script defer src="assets/email-inbox.js?v=2026.12.10-1006"></script>
 <link rel="stylesheet" href="assets/deceased-registry.css?v=2026.10.09-497"/>
-<script src="assets/deceased-registry.js?v=2026.11.01-719"></script>
-<link rel="stylesheet" href="assets/jason-encounters.css?v=2026.12.22-1097"/>
+<script src="assets/deceased-registry.js?v=2026.12.22-1098"></script>
+<link rel="stylesheet" href="assets/jason-encounters.css?v=2026.12.22-1098"/>
 <link rel="stylesheet" href="assets/documentation-status.css?v=2026.10.10-507"/>
 <script src="assets/documentation-status.js?v=2026.10.18-579"></script>
-<script defer src="assets/jason-encounters.js?v=2026.12.22-1097"></script>
+<script defer src="assets/encounter-notes.js?v=2026.12.22-1098"></script>
+<script defer src="assets/jason-encounters.js?v=2026.12.22-1098"></script>
 <script defer src="assets/proofread.js?v=2026.12.02-966"></script>
 <script defer src="assets/visit-stoma-review.js?v=2026.12.22-1093"></script>
 <style>
@@ -1933,6 +1934,14 @@ td.hv-appl-cell.hv-encountered{background:#dcfce7;}
 td.hv-appl-cell.hv-encountered .hv-appl{background:#f0fdf4;border-color:#bbf7d0;}
 .hv-enc-btn{align-self:flex-start;margin-top:6px;padding:5px 10px;font-size:11px;background:#e6f4f1;color:#0d7377;}
 .hv-enc-btn.is-done{background:#16a34a;color:#fff;}
+/* "Not seen today" beside it is quiet: a dashed outline until a reason is saved. */
+.hv-enc-acts{display:flex;flex-wrap:wrap;align-items:center;gap:6px;align-self:flex-start;margin-top:6px;}
+.hv-enc-acts .hv-enc-btn{margin-top:0;}
+.hv-notseen-slot:empty{display:none;}
+.hv-notseen{padding:5px 10px;font-size:11px;font-weight:600;background:#ffffff80;color:#33475b;border:1px dashed #7d8fa1;text-align:left;}
+.hv-notseen:hover{background:#fff;color:#15293d;}
+.hv-notseen.is-set{background:#fff7e6;color:#7a4b06;border:1px solid #f0d3a1;font-weight:700;}
+@media(max-width:640px),(pointer:coarse){.hv-enc-acts{gap:8px;}.hv-enc-acts .ncb-btn{min-height:40px;padding:8px 13px;font-size:12.5px;}}
 .hv-id-copy{display:inline-flex;align-items:center;gap:4px;margin-top:5px;padding:2px 8px;font-size:10px;font-weight:700;font-family:inherit;border:1px solid var(--border);border-radius:6px;background:#fff;color:var(--navy);cursor:pointer;line-height:1.5;transition:background .12s,border-color .12s,color .12s;}
 .hv-id-copy:hover{background:#eef2f6;border-color:#9fb4c8;}
 .hv-id-copy:active{transform:translateY(0.5px);}
@@ -2106,6 +2115,15 @@ td.hv-appl-cell.hv-encountered .hv-appl{background:#f0fdf4;border-color:#bbf7d0;
   .hv-xl .followup-actions .ncb-btn{flex:1;padding:11px 8px;font-size:13px;}
   .hv-xl .hs-btn{padding:11px 8px;font-size:13px;}
   .hv-actions-cell{padding-top:9px!important;}
+}
+/* --- Tablet, and the 2027 page beside its menu: the fixed column widths leave nothing
+   for the one free column (appliance + notes, surgery date, reason), so the columns
+   follow their content there. Paper and phone keep their own layouts. --- */
+@media screen and (min-width:641px) and (max-width:1060px){
+  #hv-table,#siting-table,#siting-cancelled-table{table-layout:auto;}
+  :is(#hv-table,#siting-table,#siting-cancelled-table) col{width:auto!important;}
+  #hv-table col:nth-child(5){width:44%!important;}
+  #siting-cancelled-table col:nth-child(7){width:30%!important;}
 }
 /* The stoma shorthand a nurse writes on the ward — Ileo, Colo, MF RUQ. */
 .stoma-short{display:inline-block;margin-right:6px;padding:1px 6px;border-radius:5px;
@@ -2737,7 +2755,7 @@ mark.pd-hit{background:#fde68a;color:inherit;padding:0 1px;border-radius:3px;}
 tr.pd-row-hit td{background:#fffbeb;}
 #page-care-episode{width:100%;min-height:calc(100vh - 180px)}.care-episode-page{width:100%;max-width:none;box-sizing:border-box;display:grid;gap:18px}.care-episode-page .psm-head{align-items:center}.care-episode-page .psm-head h2{margin:0 0 8px}.pd-admission-group>summary{cursor:pointer;font-weight:700;color:var(--teal);padding:8px 0}.psm-identity-row>.psm-btn{margin-left:8px;min-height:36px;flex:0 0 auto}
 
-.pd-history-table.pd-pathway-table th:nth-child(1){width:clamp(128px,12vw,165px)}
+.pd-history-table.pd-pathway-table th:nth-child(1){width:clamp(154px,12vw,165px)}
 .pd-history-table.pd-pathway-table td:nth-child(1){overflow-wrap:normal;word-break:normal;hyphens:none}
 .pd-history-table.pd-pathway-table td:nth-child(1) .clr-code{white-space:nowrap;display:inline-block;max-width:none}
 .pd-history-table.pd-pathway-table td button{overflow-wrap:normal;word-break:normal;hyphens:none}
@@ -2832,8 +2850,8 @@ tr.siting-dup-row td{background:#fffbeb;}
 <link rel="stylesheet" href="assets/visit-review-editor.css?v=2026.11.01-699"/>
 <script defer src="assets/discharge-archive.js?v=2026.11.30-944"></script>
 <link rel="stylesheet" href="assets/christmas.css?v=2026.11.18-817"/><script src="assets/christmas.js?v=2026.12.10-1007"></script>
-<link rel="stylesheet" href="assets/ws-embed.css?v=2026.12.21-1092" media="screen">
-<script src="assets/ws-embed.js?v=2026.12.21-1092" defer></script>
+<link rel="stylesheet" href="assets/ws-embed.css?v=2026.12.22-1098" media="screen">
+<script src="assets/ws-embed.js?v=2026.12.22-1098" defer></script>
 </head>
 <body>
 
@@ -4286,7 +4304,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.22-1097';
+const APP_BUILD='2026.12.22-1098';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -4712,7 +4730,7 @@ const CLINIC_REALTIME_TABLES=new Set([
   'roster','staff','bank_staff','bank_staff_assignments','leave_records','daily_attendance',
   'appointments','patients','siting_sessions','siting_images','operations_no_stoma','clinical_records',
   'handover_snapshots','patient_communications','public_holidays','localities','firms','complication_types',
-  'clinic_pending_tasks','clinic_dated_reminders','audit_log'
+  'clinic_pending_tasks','clinic_dated_reminders','audit_log','encounter_notes'
 ]);
 let clinicRealtimeChannel=null,clinicRealtimeTimer=null,clinicHandoverPoll=null,clinicRealtimeDirty=new Set();
 const CLINIC_ROSTER_TABLES=new Set(['roster','staff','bank_staff','bank_staff_assignments','leave_records','public_holidays']);
@@ -4746,8 +4764,10 @@ function flushClinicRealtime(){
   if(tab==='patient-record'){
     if([...tables].some(t=>['patients','appointments','clinical_records','siting_sessions','siting_images'].includes(t))&&(patientRecordTargetId||clrState.patient?.id))
       openPatientRecord(patientRecordTargetId||clrState.patient.id);
-    else if(tables.has('patient_communications')&&clrState.patient?.id)
-      loadPatientCommunications(clrState.patient).then(renderEpisodesPanel);
+    else if(clrState.patient?.id){
+      if(tables.has('patient_communications'))loadPatientCommunications(clrState.patient).then(renderEpisodesPanel);
+      if(tables.has('encounter_notes'))refreshPatientEncounterNotes();
+    }
     return;
   }
   // A data change elsewhere need not redraw the screen being used.
@@ -4763,7 +4783,7 @@ function flushClinicRealtime(){
     nostoma:new Set(['operations_no_stoma','siting_sessions']),
     stomaperformed:new Set(['siting_sessions','patients']),
     'siting-cancelled':new Set(['siting_sessions','patients']),
-    handover:new Set(['patients','clinical_records','siting_sessions','appointments']),
+    handover:new Set(['patients','clinical_records','siting_sessions','appointments','encounter_notes']),
     postop:new Set(['patients','siting_sessions']),
     snapshots:new Set(['handover_snapshots']),
     patients:new Set(['patients','clinical_records','appointments']),
@@ -20898,6 +20918,8 @@ async function openCareEpisode(episodeId,forPatientId){
     // (for "printed by") are read alongside; either may be missing.
     const knownIdCard=clrState.patient&&String(clrState.patient.id)===String(patientId)?clrState.patient.id_card:'';
     const sitingRead=typeof fetchPatientSiting==='function'?Promise.resolve(fetchPatientSiting(patientId,knownIdCard)).catch(()=>null):Promise.resolve(null);
+    // Addenda and "not seen" reasons (assets/encounter-notes.js); this read never fails the page.
+    const notesRead=window.EncounterNotes?EncounterNotes.load(patientId):Promise.resolve({state:'missing',rows:[]});
     const whoRead=typeof getCurrentUserForAudit==='function'?Promise.resolve(getCurrentUserForAudit()).catch(()=>null):Promise.resolve(null);
     const [patientResult,episodeResult,encounterResult]=await Promise.all([
       fetchPatientById(patientId),
@@ -20913,11 +20935,12 @@ async function openCareEpisode(episodeId,forPatientId){
     if(ep.episode_ref){try{const{data}=await SB.from('encounters').select('*').eq('patient_id',String(patientId)).is('episode_id',null).eq('episode_ref',ep.episode_ref);steps=linkPermitSteps(data||[],[ep]);}catch(_){steps=[];}}
     if(request!==careEpisodeRequest)return;
     const encounters=(encounterResult.rows||[]).concat(steps).filter(e=>String(e.episode_id)===String(episodeId)).slice().sort((a,b)=>String(b.encounter_date||'').localeCompare(String(a.encounter_date||''))||String(b.created_at||'').localeCompare(String(a.created_at||'')));
-    const [siting,who]=await Promise.all([sitingRead,whoRead]);
+    const [siting,who,noteRead]=await Promise.all([sitingRead,whoRead,notesRead]);
     if(request!==careEpisodeRequest)return;
     let printedBy='';try{printedBy=who&&typeof attDisplayName==='function'?attDisplayName(who):'';}catch(_){printedBy='';}
-    careEpisodeView={...careEpisodeView,data:{p,ep,encounters,siting,printedBy}};
-    page.innerHTML=careEpisodePageHTML(p,ep,encounters,{siting});
+    const extra={siting,notes:noteRead.state==='ready'?noteRead.rows:null,notesFailed:noteRead.state==='failed'};
+    careEpisodeView={...careEpisodeView,data:{p,ep,encounters,printedBy,...extra}};
+    page.innerHTML=careEpisodePageHTML(p,ep,encounters,extra);
   }catch(e){if(request===careEpisodeRequest)page.innerHTML='<button type="button" class="psm-back" onclick="backCareEpisode()">Back to patient record</button><p role="alert">'+htmlSafe(e.message||'Could not load this admission.')+'</p>';}
 }
 /* One inpatient admission. With the Encounter module loaded it reads day by day,
@@ -20931,7 +20954,7 @@ function careEpisodePageHTML(p,ep,encounters,extra){
   const notes=[ep.notes,ep.title].find(value=>value&&!/^inpatient visit$/i.test(String(value).trim()))||'';
   const date=ep.record_date?fmtShortDate(ep.record_date):'Date not recorded';
   let rich=null;
-  try{if(typeof JasonEncounters!=='undefined'&&JasonEncounters&&typeof JasonEncounters.admission==='function')rich=JasonEncounters.admission(p,ep,encounters,{siting:extra&&extra.siting,ward:ward==='Ward not recorded'?'':ward});}catch(e){console.warn('Admission summary',e);rich=null;}
+  try{if(typeof JasonEncounters!=='undefined'&&JasonEncounters&&typeof JasonEncounters.admission==='function')rich=JasonEncounters.admission(p,ep,encounters,{...extra,ward:ward==='Ward not recorded'?'':ward});}catch(e){console.warn('Admission summary',e);rich=null;}
   const printButtons=rich?'<span class="care-episode-print"><button type="button" class="psm-btn" onclick="printCareEpisode(\'summary\')" title="The day-by-day record with shortened reports, and the key sections">🖨 Print summary</button><button type="button" class="psm-btn" onclick="printCareEpisode(\'full\')" title="Every review and section in full">🖨 Print full record</button></span>':'<button type="button" class="psm-btn" onclick="printCareEpisode()">🖨 Print admission</button>';
   const list=rich?`<details class="pd-section care-episode-days" open><summary>Encounters (${rich.count}) · day by day</summary><section>
         ${rich.timeline||'<p class="report-note">No encounters recorded for this admission yet.</p>'}
@@ -21164,16 +21187,23 @@ function patientDashboardHistoryHTML(){
     });
     return out;
   };
+  // Addenda (assets/encounter-notes.js): under the encounter they belong to (day:
+  // that encounter's, not repeated); one on the admission itself is a row of its
+  // own, whose first column already says when.
+  const EN=window.EncounterNotes,addenda=EN&&Array.isArray(clrState.encounterNotes)?EN.resolve(clrState.encounterNotes).filter(n=>n.kind==='addendum'):[];
+  const encIds=new Set(encounters.map(e=>String(e.id))),addendaOf=e=>addenda.filter(n=>String(n.encounter_id||'')===String(e.id));
+  const addendumHTML=(n,day)=>`<div class="pd-rep-sec${n.mark?' is-error':''}"><div class="pd-rep-h">📎 ${esc(['Addendum',EN.sourceText(n),day?[n.note_date!==day?fmtShortDate(n.note_date):'',n.note_time].filter(Boolean).join(' '):''].filter(Boolean).join(' · '))}</div><div class="pd-rep-b"><span class="enote-text wse-keep">${esc(n.body)}</span><div class="jenc-meta">Written ${esc(EN.writtenBy(n,n.note_date))}</div>${EN.markHTML(n)}</div></div>`;
+  const addendumPlain=n=>['Addendum',EN.sourceText(n),n.body,n.created_by_name,n.mark?'Entered in error: '+n.mark.body:''].filter(Boolean).join(' · ');
   const encounterRow=(e,ep)=>{
-    const changes=changesForEncounter(e);
+    const changes=changesForEncounter(e),later=addendaOf(e);
     const report=e.nursing_report||'Clinical encounter';
     const wardLbl=wb(ep)?wb(ep)+': ':'';
     // Edited more than once: show the version number, and the wording of the
     // version before crossed out (a line through it) beside the new wording.
     const ver=encounterVersionDiff(e);
     const html=`<div class="pd-rep-sec"><div class="pd-rep-h">Encounter${ver?` <span class="pd-ver" title="Edited — version ${ver.n} of ${ver.n}">V${ver.n}</span>`:''}</div><div class="pd-rep-b">${esc(wardLbl)}${ver?ver.html:fmtText(report)}</div></div>`
-      +applianceChangeSectionHTML(changes,{ward:(changes[0]||{}).ward,by:(changes[0]||{}).by});
-    const plain=[wb(ep)?wb(ep)+':':'',report,applianceChangePlain(changes)].filter(Boolean).join('\n');
+      +applianceChangeSectionHTML(changes,{ward:(changes[0]||{}).ward,by:(changes[0]||{}).by})+later.map(n=>addendumHTML(n,dateOf(e))).join('');
+    const plain=[wb(ep)?wb(ep)+':':'',report,applianceChangePlain(changes),...later.map(addendumPlain)].filter(Boolean).join('\n');
     const baseUids=careRecordUids(p,model,'encounter:'+e.id,e,dateOf(e));
     const allUids=[...new Set(baseUids.concat(...changes.map(c=>c.linked)))];
     // A note that is only the Schedule 5 permit line (nothing written) has no picture button.
@@ -21193,6 +21223,12 @@ function patientDashboardHistoryHTML(){
     }
   });
   encounters.filter(e=>!episodes.some(ep=>String(ep.id)===String(e.episode_id))).forEach(e=>rows.push({...encounterRow(e,null),kind:'Inpatient'}));
+  // It is listed under the same stoma as its admission, and follows it if that link is changed.
+  addenda.filter(n=>!encIds.has(String(n.encounter_id||''))).forEach(n=>{
+    const own=rows.filter(r=>r.key==='episode:'+n.episode_id||(r.episodeId&&r.episodeId===String(n.episode_id)));
+    rows.push({key:'addendum:'+n.id,kind:'Inpatient',date:n.note_date,stamp:n.created_at||'',time:n.note_time||'',text:addendumPlain(n),html:addendumHTML(n),
+      action:`<button type="button" class="clr-mini" onclick="openCareEpisode('${jsSafe(String(n.episode_id))}')">Open admission</button>`,uids:[...new Set(own.flatMap(r=>r.uids||[]))],follows:true});
+  });
   // The appliance kept or changed from a correspondence (recorded on its issue),
   // shown the same way as a ward change: Before / No longer needed / Now using.
   let corrHist=new Map();try{corrHist=stomaApplianceHistory(p,clrState.rows,clrState.appts);}catch(_){}
@@ -21279,7 +21315,7 @@ function patientDashboardHistoryHTML(){
   // that has pictures (no 📷 Add picture button in these rows).
   const imgSlot=row=>window.PatientImages&&!row.s5only&&/^(episode|encounter|appointment|correspondence):/.test(row.key)
     ?PatientImages.slotHTML(row.key,[row.date?fmtShortDate(row.date):'',rowCode(row)].filter(Boolean).join(' · '),row.date,{viewOnly:true}):'';
-  const renderRow=(row,g)=>`<tr data-rec="${esc(row.key)}"><td>${esc(row.kind)}${rowCode(row)?`<div><span class="clr-code" style="margin-left:0">${esc(rowCode(row))}</span></div>`:''}<div class="pd-row-when">${esc(row.date?fmtShortDate(row.date):'Date not recorded')}${row.time?' · '+esc(String(row.time).slice(0,5)):''}</div></td><td><div class="pd-record-text">${row.html!=null?row.html:fmtText(row.text)}</div>${row.action}${imgSlot(row)}${row.uids.length?'':careLinkButton(row.key,row.uids,model)}</td></tr>`;
+  const renderRow=(row,g)=>`<tr data-rec="${esc(row.key)}"><td>${esc(row.kind)}${rowCode(row)?`<div><span class="clr-code" style="margin-left:0">${esc(rowCode(row))}</span></div>`:''}<div class="pd-row-when">${esc(row.date?fmtShortDate(row.date):'Date not recorded')}${row.time?' · '+esc(String(row.time).slice(0,5)):''}</div></td><td><div class="pd-record-text">${row.html!=null?row.html:fmtText(row.text)}</div>${row.action}${imgSlot(row)}${row.uids.length||row.follows?'':careLinkButton(row.key,row.uids,model)}</td></tr>`;
   return groups.map(g=>{
     const root=model.byUid.get(g.key)||g.stomas[0],closed=g.stomas.length&&g.stomas.every(s=>!s.present);
     const latest=g.stomas[g.stomas.length-1];
@@ -22746,6 +22782,27 @@ async function fetchPatientEncounters(patientId){
     return error?[]:(data||[]);
   }catch(e){return [];}
 }
+/* The patient's addenda and "not seen" reasons (assets/encounter-notes.js), or
+   null when they are not known. The profile shows the addenda. */
+async function fetchPatientEncounterNotes(patientId){
+  if(!window.EncounterNotes)return null;
+  const r=await EncounterNotes.load(patientId);return r.state==='ready'?r.rows:null;
+}
+// Another nurse added one: only the care history is redrawn.
+async function refreshPatientEncounterNotes(){
+  const id=clrState.patient?.id;if(!id)return;
+  const notes=await fetchPatientEncounterNotes(id);
+  if(!notes||String(clrState.patient?.id)!==String(id))return;
+  clrState.encounterNotes=notes;refreshPatientDashboardHistory();
+}
+// A note saved from an admission's page joins its day-by-day record in place; the
+// rest of the page (what is open, how far it is scrolled) stays as it is.
+window.addEventListener('encounter-note-saved',e=>{
+  const n=e.detail?.note,d=careEpisodeView?.data,box=document.querySelector('#page-care-episode.active .care-episode-days > section');
+  if(!n||!d||!box||String(n.episode_id)!==String(d.ep.id)||!Array.isArray(d.notes))return;
+  d.notes=d.notes.filter(x=>String(x.id)!==String(n.id)).concat(n);
+  try{box.innerHTML=JasonEncounters.admission(d.p,d.ep,d.encounters,d).timeline;}catch(err){console.warn('Admission summary',err);}
+});
 function episodeEncountersHTML(ep){
   const all=clrState.encounters||[],JE=window.JasonEncounters;
   if(!all.length||!JE||!ep)return '';
@@ -24137,7 +24194,7 @@ async function renderPatientRecord(patientId,opts,sequence){
   clrState.patient=pat;
   clrState.appts=appts;
   await loadPatientCommunications(pat);
-  clrState.encounters=await fetchPatientEncounters(patientId);
+  [clrState.encounters,clrState.encounterNotes]=await Promise.all([fetchPatientEncounters(patientId),fetchPatientEncounterNotes(patientId)]);
   linkPermitSteps(clrState.encounters,(clrState.rows||[]).filter(r=>r.kind==='episode'));
   // The patient's pre-operative stoma siting record, if any — linked by the
   // patient id, else matched on the id card (a siting can predate the patient).
@@ -25107,6 +25164,8 @@ async function loadHandover(){
       const{data:encs}=await SB.from('encounters').select('patient_id,nursing_report').eq('encounter_date',TODAY).in('patient_id',ids);
       (encs||[]).forEach(e=>{if(e&&e.patient_id!=null&&!isPermitEntry(e.nursing_report))hvEncounteredToday.add(String(e.patient_id));});
     }catch(e){}
+    // Today's "not seen" reasons, shown on each row (assets/encounter-notes.js).
+    if(window.EncounterNotes)await EncounterNotes.loadToday(rows.map(p=>String(p.id)));
     if(version!==handoverLoadVersion)return;
   }
   // Inpatients with a siting session still to do (today or later) or seen and
@@ -25641,7 +25700,7 @@ function handoverRowHTML(p,cls){
         <textarea class="hv-inp hv-note" rows="1" placeholder="Notes…"
           oninput="hvNoteInput(this)" onchange="saveHandoverField('${p.id}','inpatient_nurse_notes',this.value.trim())">${htmlSafe(p.inpatient_nurse_notes||'')}</textarea>${flangeDueChipHTML(p,rawAppl)}${handoverRodPrintCarrier(p)}
         ${cmpLine?`<div class="hv-cmp-line" title="Open complications, as recorded in the Encounter — its ⚠️ Complications button shows the full timeline">⚠️ ${htmlSafe(cmpLine)}</div>`:''}
-        ${encUser?`<button type="button" class="ncb-btn hv-enc-btn${encDone?' is-done':''}" onclick="openEncounter('${p.id}')" title="Stoma assessment & nursing report for this admission">📝 Encounter${encDone?' ✓':''}</button>`:''}`}
+        ${encUser?`<div class="hv-enc-acts"><button type="button" class="ncb-btn hv-enc-btn${encDone?' is-done':''}" onclick="openEncounter('${p.id}')" title="Stoma assessment & nursing report for this admission">📝 Encounter${encDone?' ✓':''}</button>${window.EncounterNotes?EncounterNotes.handoverHTML(p.id,`${p.first_name||''} ${p.surname||''}`.trim(),encDone):''}</div>`:''}`}
 
       </div></td>
     <td data-label="Discharge letter">${handoverDocButtonHTML(p,'discharge_letter')}</td>
@@ -32870,7 +32929,7 @@ function printCareEpisode(mode){
     const kind=mode==='full'?'full':'summary';
     const ward=episodeWardBed({detail:String(data.ep.detail||'').split(' · ')[0]})||'';
     let body='';
-    try{body=JasonEncounters.admissionPrintHTML(data.p,data.ep,data.encounters,{siting:data.siting,ward},kind,data.printedBy);}catch(e){console.warn('Admission print',e);body='';}
+    try{body=JasonEncounters.admissionPrintHTML(data.p,data.ep,data.encounters,{siting:data.siting,notes:data.notes,notesFailed:data.notesFailed,ward},kind,data.printedBy);}catch(e){console.warn('Admission print',e);body='';}
     if(body){openPrintDocument('Inpatient admission — '+nm,`${kind==='full'?'Full record':'Summary'} · ID ${p.id_card||'—'} · printed ${fmtShortDate(TODAY)}`,body);return;}
   }
   const root=document.querySelector('#page-care-episode .care-episode-page');

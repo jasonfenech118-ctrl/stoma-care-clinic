@@ -1602,12 +1602,93 @@ function startServer(){
       eq(got,want,pid+': rod line');
       if(SHOTS&&want)await page.locator('#page-patient-record .pd-identity-clinical').screenshot({path:path.join(SHOTS,'rod-profile-add.png')});
     }
-    // After the removal the Handover no longer shows the rod chip.
-    await page.goto(CURRENT+'?stay=1#tab=handover');
-    await until(()=>page.evaluate(()=>!!document.querySelector('#hv-table tr[data-pid="rod2"]')),20000,'handover row again');
+    // After the removal the Handover, opened again from the menu, no longer shows the rod chip.
+    await page.evaluate(()=>{document.querySelector('#hv-table tr[data-pid="rod2"]').remove();switchTab('handover');});
+    await until(()=>page.evaluate(()=>!!document.querySelector('#page-handover.active #hv-table tr[data-pid="rod2"]')),20000,'handover row again');
     eq(await page.evaluate(()=>!!document.querySelector('#hv-table tr[data-pid="rod2"] .hv-rodchip')),false,'a removed rod leaves the Handover');
     eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'no page errors');
     await ctx.close();
+  });
+
+  await test('Encounter notes in 2027: Not seen today and Undo, a day without a record, Add reason, and an addendum on a saved review',async()=>{
+    // Monday 28 Dec 2026, 09:30 in Malta. One review, on Wed 23; nothing on Thu 24; a public holiday, a Saturday with a reason and a Sunday.
+    const {page,ctx,db,errors}=await newPage({viewport:{width:1366,height:768},at:'2026-12-28T08:30:00Z',tweak:db=>{
+      const snap={stomas:[{uid:'base',number:'S1',type:'Loop Ileostomy',colour:'Healthy pink',output:['Flatus present'],skin:{status:'Healthy',problems:[]},appliances:['Test Bag 57mm'],accessories:[],complications:[],notes:''}],scope:['base'],notes:'First review.',referrals:[]},at='2026-12-23T09:05:00Z';
+      db.patients.push({id:'nt1',first_name:'Test',surname:'Noted',id_card:'7000021M',sex:'Female',date_of_birth:'1958-04-11',stoma_type:'Loop Ileostomy',surgery_date:'2026-12-22',followup_status:'active',is_inpatient:true,inpatient_ward:'SW4',inpatient_bed:'11',inpatient_since:'2026-12-21'});
+      db.clinical_records.push({id:'nte1',patient_id:'nt1',kind:'episode',record_date:'2026-12-21',is_current:true,discharge_date:null,ward:'SW4',title:'Inpatient visit'});
+      db.encounters=[{id:'ntv1',patient_id:'nt1',episode_id:'nte1',encounter_date:'2026-12-23',created_at:at,created_by_name:'Test Nurse Two',created_by_email:'two@example.test',nursing_report:'First review.',assessment:{schema:2,current_version:1,snapshot:snap,versions:[{version:1,saved_at:at,author_name:'Test Nurse Two',author_email:'two@example.test',snapshot:snap,report:'First review.'}]}}];
+      db.encounter_notes=[{id:'ntn1',patient_id:'nt1',episode_id:'nte1',encounter_id:null,kind:'not_seen',note_date:'2026-12-26',note_to:null,note_time:'',category:'Declined',from_who:'',body:'',corrects_id:null,created_at:'2026-12-26T09:15:00Z',created_by_name:'Test Nurse Two',created_by_email:'two@example.test'}];
+      db.public_holidays=[{id:'hol1',holiday_date:'2026-12-25',date:'2026-12-25',name:'Christmas Day'}];
+    }});
+    let s=5;const later=()=>ctx.clock.setFixedTime(new Date(Date.parse('2026-12-28T08:30:00Z')+(s+=5)*1000));   // the dialog ignores the second half of a double tap
+    page.on('dialog',d=>d.accept());
+    await page.goto(PAGE);await page.waitForSelector('#v2-h1');await page.goto(PAGE+'#care');await page.reload();
+    await page.waitForSelector('iframe.v2-embed-frame[src$="#tab=handover"]');
+    const f=await (await page.$('iframe.v2-embed-frame')).contentFrame();
+    const slot='.hv-notseen-slot[data-pid="nt1"]',notes=()=>f.evaluate(()=>window.__DB.encounter_notes.map(n=>[n.kind,n.note_date,n.category||'',n.encounter_id||'']));
+    await f.waitForSelector(slot+' button',{timeout:20000});
+    eq(await f.textContent(slot),'Not seen today','offered while there is no review today');
+    await f.click(slot+' button');await f.waitForSelector('#mb .enote-reasons');later();
+    eq(await f.$$eval('#mb .enote-reason svg.wse-ic',x=>x.length),7,'every reason has its 2027 line icon');
+    if(SHOTS)await shot(page,'notes-not-seen');
+    await f.click('#mb [data-reason="In theatre"]');await f.waitForSelector(slot+' .is-set');
+    assert(/Not seen: in theatre · 09:30/.test(await f.textContent(slot)),'the Handover shows the reason and the time');
+    eq((await notes()).slice(1),[['not_seen','2026-12-28','In theatre','']],'one note saved');
+    await f.click('.enote-toast button');await until(async()=>await f.textContent(slot)==='Not seen today',8000,'undone');
+    eq((await notes()).map(n=>n[0]),['not_seen','not_seen','entered_in_error'],'Undo adds a mark; nothing is removed');
+    // The Encounter: only Thu 24 is a day with no record.
+    await f.evaluate(()=>openEncounter('nt1'));await until(()=>f.evaluate(()=>/No record/.test(document.querySelector('.jenc-prev-scroll')?.textContent||'')),15000,'the pane says No record');
+    const lines=()=>f.evaluate(()=>[...document.querySelectorAll('.jenc-prev-scroll .jenc-tl-quiet')].map(x=>x.textContent.replace(/\s+/g,' ').trim()));
+    const before=(await lines()).join('\n');
+    assert(/Thu 24 Dec ?POD 2 ?No record — no review or reason saved ?Add reason/.test(before),'Thu 24: '+before);
+    eq((before.match(/No record/g)||[]).length,1,'not the holiday, the day with a reason or the Sunday');
+    await f.evaluate(()=>{const b=document.querySelector('.jenc-prev');if(!b.classList.contains('is-open'))b.querySelector('[data-action="prev-toggle"]').click();});
+    await f.click('.jenc-prev [data-enote="explain"]');await f.waitForSelector('#mb .enote-reasons');later();
+    await f.click('#mb [data-reason="Off the ward (scan, test, outpatients)"]');
+    await until(async()=>/Thu 24 Dec ?POD 2 ?.*Not seen — Off the ward/.test((await lines()).join('\n')),8000,'the reason takes the place of No record');
+    assert(!/No record/.test((await lines()).join('\n')),'no day is left without a record');
+    // The saved review: an addendum goes under it; the review itself stays as it was.
+    const saved=await f.evaluate(()=>JSON.stringify(window.__DB.encounters));
+    await f.evaluate(()=>openEncounter('nt1','ntv1'));await f.waitForSelector('#jenc-add-slot button',{timeout:15000});await f.click('#jenc-add-slot button');await f.waitForSelector('#enote-body');
+    await f.click('#mb .enote-pill:has(input[value="CT or other imaging"])');await f.fill('#enote-who','test registrar');await f.fill('#enote-body','CT: no leak.');
+    if(SHOTS)await shot(page,'notes-addendum');
+    await f.click('#enote-save');await until(()=>f.evaluate(()=>/CT or other imaging · test registrar/.test(document.querySelector('.jenc-document')?.textContent||'')),10000,'shown under the review');
+    eq((await notes()).pop(),['addendum','2026-12-28','CT or other imaging','ntv1'],'saved with the review it belongs to');
+    eq(await f.evaluate(()=>JSON.stringify(window.__DB.encounters)),saved,'the saved review is not changed');
+    // The admission page tells the whole story.
+    await f.evaluate(()=>openCareEpisode('nte1','nt1'));await until(()=>f.evaluate(()=>/CT: no leak\./.test(document.querySelector('#page-care-episode')?.textContent||'')),15000,'admission page');
+    const adm=await f.evaluate(()=>document.querySelector('#page-care-episode').textContent.replace(/\s+/g,' '));
+    for(const want of ['No visit — public holiday (Christmas Day)','Not seen — Declined','No visit — Sunday','Not seen — Off the ward','CT: no leak.'])assert(adm.includes(want),'the admission page shows: '+want);
+    eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'no page errors');
+    await ctx.close();
+  });
+  await test('Tablets: every column of the Handover, Siting Sessions and Cancelled lists can be read',async()=>{
+    const plus=n=>addDay(TODAY,n);
+    const {page,ctx}=await newPage({user:OTHER,viewport:{width:768,height:1024},tweak:db=>{db.siting_sessions.push(
+      {id:'tb1',first_name:'Test',surname:'Longsurname',id_card:'7100001M',session_date:plus(1),session_slot:'09:00',status:'booked',siting_for:'Loop ileostomy',consultant:'Mr Test A',surgery_date:plus(6)},
+      {id:'tb2',first_name:'Test',surname:'Cancelled',id_card:'7100002M',session_date:plus(-3),session_slot:'10:00',status:'cancelled',siting_for:'Colostomy',consultant:'Mr Test B',cancellation_reason:'patient_unwell',cancellation_note:'Admitted elsewhere, to be booked again when back home.',cancelled_at:TODAY+'T09:00:00Z',cancelled_by:'Test Nurse'});}});
+    const measure=(fr,sel)=>fr.evaluate(sel=>{const t=document.querySelector(sel),heads=[...t.querySelectorAll('thead tr:last-child th')].map(h=>h.textContent.trim());
+      return {cut:t.scrollWidth-t.closest('.roster-wrap').clientWidth,cols:[...t.querySelector('tbody tr:last-child').children].map((c,i)=>[heads[i]||'buttons',Math.round(c.getBoundingClientRect().width)])};},sel);
+    const readable=(r,main,min,where)=>{const w=Object.fromEntries(r.cols);assert(w[main]>=min,where+': '+main+' is '+w[main]+'px of at least '+min);
+      assert(r.cols.every(c=>c[1]>=36),where+': a column is too narrow: '+JSON.stringify(r.cols));assert(r.cut<=1,where+': '+r.cut+'px cut off on the right');};
+    await page.goto(CURRENT+'?stay=1#tab=handover');await page.waitForSelector('#hv-table tr[data-pid]',{timeout:20000});
+    for(const w of [768,820,1024]){
+      await page.setViewportSize({width:w,height:1024});
+      for(const [tab,sel,main,min] of [['handover','#hv-table','Appliance + notes',150],['siting','#siting-table','Surgery',60],['siting-cancelled','#siting-cancelled-table','Reason / note',90]]){
+        await page.evaluate(t=>switchTab(t),tab);await page.waitForSelector(sel+' tbody td',{timeout:15000});
+        readable(await measure(page,sel),main,min,tab+' at '+w);
+      }
+    }
+    // Wide screens keep the ward sheet's own column widths.
+    await page.setViewportSize({width:1366,height:768});await page.evaluate(()=>switchTab('handover'));await page.waitForSelector('#hv-table tr[data-pid]');
+    eq((await measure(page,'#hv-table')).cols.slice(0,4).map(c=>c[1]),[128,98,112,112],'unchanged on a wide screen');
+    await ctx.close();
+    // The same list beside the 2027 menu on a 1024 px tablet.
+    const n=await newPage({viewport:{width:1024,height:768}});
+    await n.page.goto(PAGE);await n.page.waitForSelector('#v2-h1');await n.page.goto(PAGE+'#care');await n.page.reload();await n.page.waitForSelector('iframe.v2-embed-frame[src$="#tab=handover"]');
+    const f=await (await n.page.$('iframe.v2-embed-frame')).contentFrame();await f.waitForSelector('#hv-table tr[data-pid]',{timeout:20000});
+    readable(await measure(f,'#hv-table'),'Appliance + notes',130,'2027 Handover at 1024');
+    await n.ctx.close();
   });
 
   await test('An inpatient booked for siting is flagged on the Handover and in the bell (two-session siting)',async()=>{
@@ -1778,20 +1859,25 @@ function startServer(){
     const source=fs.readFileSync(path.join(ROOT,'index.html'),'utf8');
     const spec=source.slice(source.indexOf('const TAB_GROUPS=['),source.indexOf('const TAB_LABELS='));
     const tabs=[...new Set(vm.runInNewContext(spec+'; TAB_GROUPS').flatMap(g=>g.pages.map(p=>p.tab)))];
-    // A fixed 390 px window (as inside the 2027 frame); phone emulation would zoom out and hide overflow.
-    const {page,ctx,errors}=await newPage({viewport:{width:390,height:844}});
     const bad=[];
-    for(const tab of tabs){
-      const before=errors.length;
-      await page.goto(BASE+'/index.html?stay=1&embed=1#tab='+tab);
-      // Measured twice: parts of a page (e.g. the siting hour picker) fill in after it opens.
-      const measure=()=>page.evaluate(()=>({ovf:document.documentElement.scrollWidth-document.documentElement.clientWidth,active:(document.querySelector('.page.active')||{}).id||''}));
-      await page.waitForTimeout(900);const r1=await measure();
-      await page.waitForTimeout(1600);const r=await measure();r.ovf=Math.max(r.ovf,r1.ovf);
-      if(r.ovf>2||!r.active||errors.length>before)bad.push(tab+': '+JSON.stringify({...r,errors:errors.slice(before)}));
-    }
-    eq(bad,[],'pages with problems');
-    await ctx.close();
+    const visit=async list=>{
+      // A fixed 390 px window (as inside the 2027 frame); phone emulation would zoom out and hide overflow.
+      const {page,ctx,errors}=await newPage({viewport:{width:390,height:844}});
+      for(const tab of list){
+        const before=errors.length;
+        // The page's name before the # too: with only the # changed the app would not load again and the first page would stay.
+        await page.goto(BASE+'/index.html?stay=1&embed=1&page='+tab+'#tab='+tab);
+        // Measured twice: parts of a page (e.g. the siting hour picker) fill in after it opens.
+        const measure=()=>page.evaluate(()=>({ovf:document.documentElement.scrollWidth-document.documentElement.clientWidth,active:(document.querySelector('.page.active')||{}).id||''}));
+        await page.waitForTimeout(900);const r1=await measure();
+        await page.waitForTimeout(1600);const r=await measure();r.ovf=Math.max(r.ovf,r1.ovf);
+        if(r.ovf>2||r.active!=='page-'+tab||errors.length>before)bad.push(tab+': '+JSON.stringify({...r,errors:errors.slice(before)}));
+      }
+      await ctx.close();
+    };
+    // Three windows side by side: nearly all of the time goes on waiting for each page to fill in.
+    await Promise.all([0,1,2].map(k=>visit(tabs.filter((_,i)=>i%3===k))));
+    eq(bad.sort(),[],'pages with problems');
   });
 
   await test('Book Siting Session fits a 390 px phone screen with the nurse picker shown',async()=>{
