@@ -25,12 +25,12 @@ const catalogue=[
 function context(){
   const c=vm.createContext({TODAY:'2026-10-01',APP_BUILD:app.match(/const APP_BUILD='([^']+)'/)[1],Date,Map,Set,URL,crypto:require('node:crypto').webcrypto,
     SUPABASE_PAGE_SIZE:2,APPLIANCE_CATALOGUE:catalogue,
-    fmtShortDate:s=>s,fixText:s=>String(s||''),initialStomaCode:s=>'STO-'+s,stomaShortType:s=>s,stomaQuadrant:()=>'',
+    fmtShortDate:s=>s,getDischargeSigner:async()=>'Test Nurse',fixText:s=>String(s||''),initialStomaCode:s=>'STO-'+s,stomaShortType:s=>s,stomaQuadrant:()=>'',
     _normType:s=>String(s||'').toLowerCase(),recCode:s=>s.id||'',alert:()=>{},registerDischargeLetterWindow:()=>{}});
   vm.runInContext(app.match(/^const RENAMED_ACCESSORIES=.*$/m)[0],c);
-  for(const name of ['parseNameList','parseStomas','parseInitialStomas','parseRefashionings','stomaOperationHistory',
+  for(const name of ['parseNameList','stomaIdDatePart','stomaIdLetter','stomaIdCode','parseStomas','parseInitialStomas','parseRefashionings','stomaOperationHistory',
     'patientStomaList','stomaTimeline','stomasPresentOn','applianceStomaUid','parseEpisodeApplianceRows',
-    'stomaApplianceHistory','parseComplications','humanList','composeApplianceSentence','dischargeLetterRodData','dischargeLetterRecord',
+    'applianceStoppedItems','stomaApplianceHistory','parseComplications','humanList','composeApplianceSentence','dischargeLetterRodData','dischargeLetterRecord',
     'fetchAllRows','createPatientDischargeLetter'])vm.runInContext(source(name),c);
   return c;
 }
@@ -65,6 +65,17 @@ function page(record,query='?record=test'){
   return {dom,w:dom.window,d:dom.window.document,alerts};
 }
 const textOf=(d,selector)=>d.querySelector(selector).textContent;
+// Next asks for every answer (wzMissing): fill in what this test does not set itself, as the nurse would.
+function answerRest(w,d){
+  const at=w.document.querySelectorAll('.wz-record-tab').length||1;
+  for(let i=0;i<at;i++){
+    if(at>1)w.recordSelectStoma(i);
+    for(const [key,value] of [['colour','healthy pink'],['function','functioning well'],['skin','intact'],['stents','no']]){
+      const field=d.querySelector('#record-'+key);if(field&&!field.value)w.recordSetAssessment(key,value);
+    }
+  }
+  if(at>1)w.recordSelectStoma(0);
+}
 
 test('latest selections are taken separately for ileostomy, colostomy and urostomy on different dates',()=>{
   const s=snapshot();assert.deepEqual(Array.from(s.stomas,x=>x.uid),['base','colo','uro']);
@@ -152,7 +163,7 @@ test('one recorded stoma opens assessment directly and Back never adds the revie
   assert.match(textOf(d,'.body'),/underwent/);
   assert.ok(d.querySelectorAll('#planList li').length>0);
   assert.match(d.querySelector('#wzTitle').textContent,/Discharge assessment/);
-  w.wzNext();assert.match(d.querySelector('#wzTitle').textContent,/Teaching/);
+  answerRest(w,d);w.wzNext();assert.match(d.querySelector('#wzTitle').textContent,/Teaching/);
   w.wzBack();assert.match(d.querySelector('#wzTitle').textContent,/Discharge assessment/);
 });
 test('multiple complication updates on the same day retain the last recorded note',()=>{
@@ -167,7 +178,7 @@ test('assessment tabs keep independent observations and Finish retains all recor
   w.recordSetAssessment('colour','pink/red');w.recordSetAssessment('function','functioning well');
   w.recordSelectStoma(1);w.recordSetAssessment('colour','healthy colostomy colour');
   w.recordSelectStoma(0);assert.equal(d.querySelector('#record-colour').value,'pink/red');
-  w.wzNext();w.WZ.teaching='yes';w.WZ.teachingWith='wife';w.wzNext();
+  answerRest(w,d);w.wzNext();w.WZ.teaching='yes';w.WZ.teachingWith='wife';w.wzNext();
   assert.equal(d.querySelectorAll('.body .record-stoma-title').length,3);
   assert.equal(d.querySelectorAll('#planList .record-plan-title').length,3);
   assert.match(textOf(d,'.body'),/pink\/red|healthy colostomy colour/);
@@ -268,6 +279,19 @@ test('opening a letter fetches fresh records and carries all history through tab
   await c.createPatientDischargeLetter('p1');assert.equal(opened,1);assert.equal(saved.size,1);
   assert.doesNotMatch(target.location.href,/Alex|Example|0000000M|appliance/);
   const data=JSON.parse(Array.from(saved.values())[0]);assert.match(data.stomas[1].appliance,/Lentell/);
+});
+test('a letter for community care opens addressed to the community nurses; any other letter as before',async()=>{
+  const open=async opts=>{
+    const c=context(),saved=new Map(),target={document:{},sessionStorage:{setItem:(k,v)=>saved.set(k,v)},location:{},close(){}};
+    c.window={open:()=>target};c.location={href:'https://clinic.test/index.html'};
+    fakeReads(c,patient(),[episode([row('base','2026-10-01',['Dansac 8080 drainable pouch'])])],[]);
+    await c.createPatientDischargeLetter('p1',opts);return JSON.parse([...saved.values()][0]);
+  };
+  const shown=record=>{const {w,d}=page(record);return [d.querySelector('.fld-salutation').value,/Dear Community Nurses,/.test(w.buildLetterHTML())];};
+  const usual=page(await open()).d.querySelector('.fld-salutation').value;
+  assert.equal('greeting' in await open(),false);
+  assert.deepEqual(shown(await open({greeting:'Dear Community Nurses,'})),['Dear Community Nurses,',true]);
+  assert.equal(shown({...await open(),greeting:'Dear Nobody,'})[0],usual,'only an opening line the letter offers');
 });
 test('failed history reads close the reserved tab and report failure without exporting a partial letter',async()=>{
   const c=context(),alerts=[],target={document:{},close(){this.closed=true;},sessionStorage:{setItem:()=>assert.fail('Unexpected snapshot')}};

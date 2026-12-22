@@ -130,6 +130,8 @@
     $('cx-main').addEventListener('submit',onSubmit);
     $('cx-main').addEventListener('change',onChange);
     $('cx-main').addEventListener('input',onInput);
+    // "toggle" does not bubble, so it is caught on the way down.
+    $('cx-main').addEventListener('toggle',e=>{if(e.target.matches('[data-letter]')){letter.open=e.target.open;fillLetter();}},true);
     $('cx-bell').onclick=showNotifications;
     enterMode(want);
   }
@@ -219,7 +221,7 @@
     return /^(acknowledged|implemented|info)$/.test(e.type)?'commcare':'stoma';
   }
 
-  function go(name,arg){view={name,arg};compareSel=[];replyPics={ep:null,list:[]};render();try{$('cx-main').focus({preventScroll:true});window.scrollTo(0,0);}catch(e){}}
+  function go(name,arg){view={name,arg};compareSel=[];replyPics={ep:null,list:[]};letter={};render();try{$('cx-main').focus({preventScroll:true});window.scrollTo(0,0);}catch(e){}}
   function nav(){
     const cc=C.isCommCare(me);
     const main=cc?[['dash','Home'],['eps','Opened tickets'],['pts','Our patients']]:[['dash','Today'],['eps','Tickets'],['pts','Patients']],extra=[];
@@ -244,6 +246,7 @@
     const v=view.name,m=$('cx-main');
     m.innerHTML=v==='eps'?episodesView():v==='ep'?episodeView(view.arg):v==='pts'?patientsView():v==='pt'?patientView(view.arg):
       v==='refer'?referView(view.arg):v==='open'?openView():v==='audit'?auditView():v==='uat'&&MODE==='demo'?uatView():v==='admin'?adminView():dashView();
+    fillLetter();
   }
 
   /* ── Today ──────────────────────────────────────────────────────────── */
@@ -546,17 +549,72 @@
       (canAct()?'<details><summary>Record an assessment</summary><form data-form="ind" class="cx-form" data-id="'+esc(p.id)+'">'+
         Object.entries(C.IND_TASKS).map(([k,l])=>'<label>'+esc(l)+'<select name="'+k+'">'+opt(C.IND_LEVELS,ind&&ind.scores[k],'Choose…')+'</select></label>').join('')+
         '<label class="cx-wide">Barriers (dexterity, vision, cognition, carer…)<input name="barriers"></label><p class="cx-err" hidden></p><button class="cx-btn">Save assessment</button></form></details>':'')+'</section>';
-    if(p.dischargeLetter)h+='<details class="cx-card cx-fold-card"'+(C.isCommCare(me)&&p.referral&&!p.referral.ackAt?' open':'')+'><summary><h2>📄 Discharge letter</h2></summary><p>'+esc(p.dischargeLetter.text||'')+'</p></details>';
+    h+=letterCard(p);
     if(C.isStoma(me)||C.isAuditor(me))h+='<section class="cx-card cx-internal"><h2>Internal — Stoma Care Team only</h2><p>'+esc(raw.internalNotes||'—')+'</p></section>';
     return h;
   }
+  /* ── the discharge letter ──
+     Both sides are shown one letter: the latest. CommCare are never told of another one; the
+     Stoma Care Team also see how many came before it, and whether a newer one is still being
+     written. A real letter is read from the Stoma Roster when the card is open, afresh each
+     time the patient is opened, and stays in this page's memory only. */
+  let letter={};   // {pid, open, x: what LIVE.latestLetter gave, or a state}
+  const shownLetter=p=>p.dischargeLetter.file?(letter.x||{}).letter:p.dischargeLetter;
+  const letterDay=l=>esc(l.date||(l.at?fmtDay(l.at):''))+(l.byName?' · '+esc(l.byName):'');
+  function letterWhen(p){
+    const l=shownLetter(p),r=p.referral;if(!l)return '';
+    return letterDay(l)+(r&&r.status==='published'&&l.at>r.issuedAt?' <span class="cx-tag cx-tag-blue">Updated since the referral</span>':'');
+  }
+  function letterCard(p){
+    if(!p.dischargeLetter)return '';
+    if(letter.pid!==p.id)letter={pid:p.id};
+    const open=letter.open==null?C.isCommCare(me)&&!!p.referral&&!p.referral.ackAt:letter.open;
+    return '<details class="cx-card cx-fold-card" data-letter'+(open?' open':'')+'><summary><h2>📄 Discharge letter</h2> <span class="cx-muted cx-small" data-letter-when>'+letterWhen(p)+'</span></summary>'+
+      '<div data-letter-body>'+letterBody(p)+'</div></details>';
+  }
+  function letterBody(p){
+    const L=p.dischargeLetter,team=!C.isCommCare(me),text=v=>'<p class="cx-letter-text">'+esc(v||'')+'</p>';
+    if(!L.file)return text(L.text)+
+      (team&&(L.earlier||[]).length?'<details><summary>Earlier letters ('+L.earlier.length+') — CommCare do not see these</summary>'+L.earlier.map(e=>'<h3 class="cx-small">'+letterDay(e)+'</h3>'+text(e.text)).join('')+'</details>':'')+
+      (C.isStoma(me)&&canAct()?'<details class="cx-issue"><summary>Write an updated letter</summary><form data-form="letter" class="cx-form cx-form-1" data-id="'+esc(p.id)+'">'+
+        '<label class="cx-wide">The updated letter<textarea name="text" rows="4">'+esc(L.text||'')+'</textarea></label>'+
+        '<p class="cx-muted cx-small">It takes the place of this one: CommCare see only the latest letter. (Demo — real letters are written in the Stoma Roster.)</p>'+
+        '<p class="cx-err" hidden></p><button class="cx-btn cx-btn-primary">Save the updated letter</button></form></details>':'');
+    const x=letter.x||{state:'loading'},l=x.letter;
+    if(x.state==='loading')return '<p class="cx-muted">Opening the letter…</p>';
+    if(x.state==='error')return '<p class="cx-warn">The letter could not be opened. Check the connection and try again.</p><button type="button" class="cx-btn cx-btn-sm" data-act="letter-again">Try again</button>';
+    if(!l)return '<p class="cx-muted">The letter is no longer in the Stoma Roster.</p>';
+    return (team&&x.newer?'<p class="cx-warn">A newer letter ('+letterDay(x.newer)+') is not finished, so CommCare still see this one. Still to fill in: '+x.newer.blanks.map(esc).join('; ')+'.</p>':'')+
+      (team&&l.blanks.length?'<p class="cx-warn">This letter is not finished. Still to fill in: '+l.blanks.map(esc).join('; ')+'.</p>':'')+
+      '<iframe class="cx-letter" title="Discharge letter (read only)" sandbox="allow-same-origin allow-modals"></iframe>'+
+      '<div class="cx-row"><button type="button" class="cx-btn cx-btn-sm" data-act="letter-print">🖨 Print</button>'+
+      (team&&x.earlier?'<span class="cx-muted cx-small">'+x.earlier+' earlier letter'+(x.earlier===1?' is':'s are')+' in the Stoma Roster. CommCare do not see '+(x.earlier===1?'it':'them')+'.</span>':'')+'</div>';
+  }
+  /* After the page is drawn: the letter goes into its frame, and is read when the card is open. */
+  function fillLetter(){
+    const f=document.querySelector('.cx-letter');if(f&&letter.x&&letter.x.letter)f.srcdoc=window.LetterView.page(letter.x.letter.html);
+    const card=document.querySelector('[data-letter]');if(card&&card.open&&!letter.x)readLetter();
+  }
+  async function readLetter(){
+    const at=letter,p=patient(at.pid),no=at.no=(at.no||0)+1;
+    if(!p||!p.dischargeLetter||!p.dischargeLetter.file||!LIVE)return;
+    const draw=()=>{const card=document.querySelector('[data-letter]'),v=C.patientView(me,p);if(!card||!v)return;
+      card.querySelector('[data-letter-when]').innerHTML=letterWhen(v);card.querySelector('[data-letter-body]').innerHTML=letterBody(v);fillLetter();};
+    if(!at.x||at.x.state==='error'){at.x={state:'loading'};draw();}
+    let x;try{x=await LIVE.latestLetter(at.pid)||{};}catch(e){x={state:'error'};}
+    // Another patient was opened meanwhile, or nothing has changed: leave the page alone.
+    if(letter!==at||at.no!==no||(at.x.letter&&(x.state==='error'||JSON.stringify(x)===JSON.stringify(at.x))))return;
+    at.x=x;draw();
+  }
+  // The letter is written in another tab: back here, look again.
+  document.addEventListener('visibilitychange',()=>{const card=document.querySelector('[data-letter]');if(!document.hidden&&card&&card.open&&letter.x)readLetter();});
   /* CommCare's part: referral (made at discharge), acknowledgement, and Stop the service. */
   function commcareCard(p,raw){
     const r=p.referral,cc=C.isCommCare(me),act=canAct(),sc=C.isStoma(me)&&act;
     let h='<section class="cx-card cx-cc-card"><h2>'+(cc?'CommCare service':'CommCare referral')+'</h2>';
     if(r&&r.status==='published'){
       h+='<p>Referred'+(r.atDischarge?' at discharge':'')+' by '+esc(r.issuedByName)+' on '+fmtShort(r.issuedAt)+' to <b>CommCare '+esc(p.service)+'</b>.'+
-        (r.independenceSummary?' Independence: '+esc(r.independenceSummary)+'.':'')+(p.dischargeLetter?' The discharge letter is shared with them.':'')+'</p>'+
+        (r.independenceSummary?' Independence: '+esc(r.independenceSummary)+'.':'')+(p.dischargeLetter&&!cc?' They see the latest discharge letter only.':'')+'</p>'+
         (r.ackAt?'<p class="cx-ok">✓ Acknowledged by '+esc(r.ackByName)+loggedBy(r.ackRelayedByName,r.ackVia)+' on '+fmt(r.ackAt)+'</p>':
           '<p class="cx-warn">Not yet acknowledged by CommCare.</p>'+(cc&&act?'<button type="button" class="cx-btn cx-btn-primary" data-act="ack-ref" data-id="'+esc(p.id)+'">Acknowledge receipt</button>':''));
       // Live: CommCare tell us by email until their nurses use their own app.
@@ -583,7 +641,7 @@
   }
   const todayISO=()=>localInput(now()).slice(0,10);
   const svcSelect=sel=>'<label>CommCare service<select name="service">'+D.SERVICES.map(x=>'<option'+(x===sel?' selected':'')+'>'+esc(x)+'</option>').join('')+'</select></label>';
-  const letterLine=p=>p.dischargeLetter&&p.dischargeLetter.approved?'<li>📄 The discharge letter will be available to <b>CommCare <span data-svc>'+esc(D.SERVICES[0])+'</span></b>.</li>':
+  const letterLine=p=>p.dischargeLetter&&p.dischargeLetter.approved?'<li>📄 The latest discharge letter will be available to <b>CommCare <span data-svc>'+esc(D.SERVICES[0])+'</span></b>.</li>':
     '<li class="cx-warn">⚠ No discharge letter on file — write it first: CommCare read it.</li>';
   const notifyLine=p=>'<li>🔔 <b>CommCare <span data-svc>'+esc(D.SERVICES[0])+'</span></b> will be notified that '+esc(p.firstName+' '+p.surname)+' is now referred to them.</li>';
   /* The service named in the lines follows the service chosen. */
@@ -1063,6 +1121,8 @@
       if(act==='ack'){const ep=S.episodes.find(x=>x.id===view.arg);C.addEvent(S,me,ep,'acknowledged',{},now());save();render();return say('Instructions acknowledged.');}
       if(act==='ack-ref'){C.acknowledgeReferral(S,me,b.dataset.id,now());save();render();return say('Referral acknowledged.');}
       if(act==='unpic'){replyPics.list.splice(+b.dataset.i,1);const box=b.closest('[data-pics]');if(box)box.innerHTML=picsHTML(replyPics.list);return say('Photograph removed.');}
+      if(act==='letter-again')return readLetter();
+      if(act==='letter-print'){const w=document.querySelector('.cx-letter').contentWindow;w.focus();return w.print();}
       if(act==='discharge')return dischargeDialog(b.dataset.id);
       if(act==='refer-cc')return referDialog(b.dataset.id);
       if(act==='stop-service')return stopDialog(b.dataset.id);
@@ -1184,6 +1244,9 @@
       if(kind==='plan'){
         const sections={};for(const [k,v] of fd)if(k.startsWith('sec-'))sections[k.slice(4)]=String(v);
         const v=C.issueCarePlan(S,me,f.dataset.id,{summary:fd.get('summary'),sections},now());save();render();return say('Care plan V'+v.version+' issued — CommCare is notified to acknowledge it.');
+      }
+      if(kind==='letter'){
+        C.updateLetter(S,me,f.dataset.id,{text:fd.get('text')},now());save();render();return say('Updated letter saved — CommCare see only this one.');
       }
       if(kind==='ind'){
         const scores={};Object.keys(C.IND_TASKS).forEach(k=>scores[k]=fd.get(k));

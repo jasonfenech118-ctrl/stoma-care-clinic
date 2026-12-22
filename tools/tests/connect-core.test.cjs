@@ -67,6 +67,23 @@ test('referral at discharge needs the CommCare service and an approved discharge
   assert.ok(!C.notifications(s,users.charge,T0+H).some(n=>n.kind==='referral'));
 });
 
+test('CommCare read one discharge letter, the latest: an updated letter takes the place of the one before, which only the Stoma Care Team can still read',()=>{
+  const s=fresh(),p=s.patients[0];p.dischargeLetter={approved:true,text:'Letter',at:T0-H,byName:'Specialist Test'};
+  C.referToCommCare(s,users.sn,'p1',{service:'North',atDischarge:true},T0);
+  for(const who of [users.charge,users.ccn,users.aud])assert.throws(()=>C.updateLetter(s,who,'p1',{text:'Not theirs to write'},T0+H),/Only the Stoma Care Team writes/);
+  assert.throws(()=>C.updateLetter(s,users.sn,'p1',{text:'  '},T0+H),/Write the letter/);
+  assert.throws(()=>C.updateLetter(s,users.sn,'p1',{text:'Letter'},T0+H),/Nothing has changed/);
+  C.updateLetter(s,users.sn,'p1',{text:'Second letter'},T0+H);C.updateLetter(s,users.admin,'p1',{text:'Third letter'},T0+2*H);
+  assert.deepEqual(p.dischargeLetter.earlier.map(l=>[l.text,l.at]),[['Second letter',T0+H],['Letter',T0-H]],'kept for the Stoma Care Team, newest first');
+  for(const who of [users.charge,users.ccn]){
+    const seen=C.patientView(who,p);
+    assert.deepEqual([seen.dischargeLetter.text,seen.dischargeLetter.at,seen.dischargeLetter.byName],['Third letter',T0+2*H,'Admin Test']);
+    assert.doesNotMatch(JSON.stringify(seen),/Second letter|earlier/,'nothing of an earlier letter reaches CommCare');
+  }
+  assert.equal(C.patientView(users.sn,p).dischargeLetter.earlier.length,2);
+  assert.deepEqual(s.audit.slice(-2).map(a=>[a.action,a.target]),[['letter.updated','p1'],['letter.updated','p1']]);
+});
+
 test('CommCare stop the service: the patient leaves their list, the Stoma Care Team is told, and a new referral keeps the history',()=>{
   const s=fresh();const day=d=>new Date(T0+d*24*H).toISOString().slice(0,10);
   C.referToCommCare(s,users.sn,'p1',{service:'North',atDischarge:true},T0);

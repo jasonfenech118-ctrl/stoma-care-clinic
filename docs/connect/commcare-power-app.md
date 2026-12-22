@@ -97,8 +97,9 @@ and colour is used only for the level (red, amber, green) and status.
    same ID card search narrows the list.
 6. **Patient** — the patient's tickets, then the current care plan (acknowledge
    it), the referral (acknowledge it), stoma and appliances with product codes,
-   precautions, independence (record an assessment) and the approved discharge
-   letter. **＋ Open a ticket for this patient** goes to the same question as
+   precautions, independence (record an assessment) and the discharge letter:
+   **one letter only, the latest finished one** (§8), with its date and who
+   signed it. **＋ Open a ticket for this patient** goes to the same question as
    screen 2, with the ID card filled in. **Stop the service…** asks why, the
    date and a note (needed for "Other reason"). The patient and their tickets
    leave this service's view at once, and the Stoma Care Team is told
@@ -292,6 +293,11 @@ it:
 - a closed ticket takes no entry or photograph until it is reopened;
 - once a service is stopped, that service can no longer read the patient or
   their tickets; earlier referrals (`referral.history`) are never sent to CommCare;
+- CommCare can read one discharge letter per patient, the newest finished one.
+  An updated letter takes the place of the one before; a letter with parts still
+  to be filled in does not count until it is finished. Earlier and unfinished
+  letters are never sent to CommCare, and the app never mentions them
+  (`patientView` in `connect-core.js`, `latestLetter` in `connect-live.js`);
 - RED escalates at once;
 - one open ticket per patient and problem;
 - photographs cannot be dated in the future;

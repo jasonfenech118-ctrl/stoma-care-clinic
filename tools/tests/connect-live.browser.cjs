@@ -282,6 +282,45 @@ const ME={[JASON.id]:{role:'stoma_admin',is_owner:true,display_name:'Test Jason'
       await page.waitForFunction(()=>window.__DB.connect_episodes[0].status==='resolved');
       assert.match(await page.textContent('.cx-closed'),/kept here for reference/);assert.match(await page.textContent('.cx-next'),/Family manage well/);
       assert.deepEqual(errors,[]);n++;await ctx.close();}
+    // 15. The discharge letter itself: one letter, the newest finished one, read from the Stoma Roster only when opened.
+    {const packed=html=>'GZ:'+require('node:zlib').gzipSync(html).toString('base64');
+      const doc=t=>'<html><head><title>Letter</title></head><body><div class="WordSection1"><p>Dear Community Nurses,</p><p>'+t+'</p></div></body></html>';
+      const row=(id,day,text,by)=>({id,patient_id:PT,created_at:'2026-12-'+day+'T10:00:00Z',letter_date:day+' December 2026',created_by_name:by,letter_html:packed(doc(text))});
+      const letters=[row('l1','10','FIRSTLETTER 28 mm','Test Nurse'),row('l3','21','THIRDLETTER [stoma size]','Test Nurse'),row('l2','20','SECONDLETTER 32 mm','Other Nurse')];
+      const seed={patient_discharge_letters:letters,connect_patient_files:[{patient_id:PT,version:1,record:{service:'North',referral:{status:'published',issuedBy:JASON.id,issuedByName:'Test Jason',issuedAt:Date.parse('2026-12-12T10:00:00Z'),
+        atDischarge:true,independenceSummary:'',precautions:'',ackBy:null,ackByName:null,ackAt:null,history:[]},carePlans:[]}}]};
+      const {page,ctx,errors}=await open(JASON,'live','#pt='+PT,seed);
+      const card=page.locator('[data-letter]'),shown=()=>page.frameLocator('.cx-letter').locator('body').innerText(),says=re=>page.waitForFunction(r=>new RegExp(r).test((document.querySelector('[data-letter]')||{}).textContent||''),re.source);
+      await inLive(page);await card.waitFor();
+      assert.equal(await card.evaluate(d=>d.open),false);assert.match(await page.textContent('.cx-cc-card'),/They see the latest discharge letter only/);
+      const reads=()=>page.evaluate(()=>window.__queries.filter(q=>q.table==='patient_discharge_letters').length),before=await reads();
+      await card.locator('summary').click();await page.waitForSelector('.cx-letter');
+      assert.match(await shown(),/SECONDLETTER 32 mm/);assert.ok(await reads()>before,'read when opened');
+      let t=await card.textContent();
+      assert.match(t,/20 December 2026 · Other Nurse/);assert.match(t,/Updated since the referral/);
+      assert.match(t,/A newer letter \(21 December 2026 · Test Nurse\) is not finished, so CommCare still see this one\. Still to fill in: stoma size\./);
+      assert.match(t,/1 earlier letter is in the Stoma Roster\. CommCare do not see it\./);
+      assert.match(await page.getAttribute('.cx-letter','sandbox'),/^allow-same-origin allow-modals$/,'read only: no scripts');n++;
+      // The nurse finishes the newer letter in its own tab and comes back: it takes over.
+      await page.evaluate(h=>{window.__DB.patient_discharge_letters.find(l=>l.id==='l3').letter_html=h;document.dispatchEvent(new Event('visibilitychange'));},packed(doc('THIRDLETTER 30 mm')));
+      await says(/2 earlier letters are in the Stoma Roster/);assert.match(await shown(),/THIRDLETTER 30 mm/);assert.doesNotMatch(await card.textContent(),/not finished/);n++;
+      // Something else is recorded on the page: the letter stays open, and never goes into Connect's records.
+      await page.click('.cx-issue summary');await page.fill('[name="sec-appliance"]','Test appliance');await page.fill('[name=summary]','Plan');await page.click('[data-form=plan] button.cx-btn-primary');
+      await page.waitForFunction(()=>window.__DB.connect_patient_files[0].version===2);
+      assert.equal(await card.evaluate(d=>d.open),true);assert.match(await shown(),/THIRDLETTER 30 mm/);
+      assert.doesNotMatch(await page.evaluate(()=>JSON.stringify([window.__DB.connect_patient_files,window.__DB.connect_audit,Object.values(localStorage)])),/LETTER|WordSection1/);n++;
+      // The connection fails: it says so, and trying again works.
+      await page.click('#cx-nav [data-go="pts"]');await page.evaluate(()=>{window.__FAIL={patient_discharge_letters:1};});
+      await page.click('[data-pt="'+PT+'"]');await card.locator('summary').click();await says(/The letter could not be opened\. Check the connection and try again\./);
+      await page.click('[data-act=letter-again]');await page.waitForSelector('.cx-letter');assert.match(await shown(),/THIRDLETTER 30 mm/);n++;
+      // Jason tries this patient in the demo as CommCare: one letter, and no word of another; nothing is kept in the browser.
+      await page.evaluate(h=>{window.__DB.patient_discharge_letters.push({id:'l4',patient_id:window.__DB.patients[0].id,created_at:'2026-12-22T08:00:00Z',letter_date:'',created_by_name:'Test Nurse',letter_html:h});},packed(doc('FOURTHLETTER [stoma size]')));
+      await page.selectOption('#cx-mode','demo');await page.selectOption('#cx-user','demo-chn');await page.click('.cx-home [data-act=open-ticket]');
+      await page.fill('#cx-find-q','9000701L');await page.click('[data-act=open-yes]');await page.click('#cx-nav [data-go="pts"]');await page.click('[data-pt="'+PT+'"]');
+      await page.waitForSelector('.cx-letter');t=await card.textContent();
+      assert.match(await shown(),/THIRDLETTER 30 mm/);assert.doesNotMatch(t,/newer|earlier|not finished|FOURTH/i,'CommCare are not told of another letter: '+t);
+      assert.doesNotMatch(await page.evaluate(()=>JSON.stringify(Object.values(localStorage))),/LETTER|Liveone/);
+      assert.deepEqual(errors,[]);n++;await ctx.close();}
     console.log('connect-live: '+n+' checks passed');
   }finally{await browser.close();server.kill();}
 })().catch(e=>{console.error(e);process.exit(1);});

@@ -47,7 +47,7 @@
     const sn=U['demo-sn1'],sn2=U['demo-sn2'],chn=U['demo-chn'],ccn=U['demo-ccn'],chs=U['demo-chs'],ccs=U['demo-ccs'];
     const mk=(id,idCard,first,last,dob,stomaType,extra)=>Object.assign({id,idCard,firstName:first,surname:last,dob,service:'',
       stomas:[{code:'STO-'+idCard+'-A',type:stomaType,formed:new Date(now-40*D).toISOString().slice(0,10)}],
-      dischargeLetter:{approved:true,text:'DEMO discharge letter for '+first+' '+last+'. Fictional content for testing only.'},
+      dischargeLetter:{approved:true,text:'DEMO discharge letter for '+first+' '+last+'. Fictional content for testing only.',at:now-10*H,byName:sn.name},
       carePlans:[],appliances:[],precautions:'',independence:[],referral:null,
       internalNotes:'Internal Stoma Care note (never shown to CommCare).',encounters:['Demo ward review'],handover:'Demo handover text'},extra||{});
     const s={patients:[
@@ -66,6 +66,7 @@
     // Care plans and referrals (dp7 is still on the ward — discharged and referred in test scenario 9).
     const refer=(pid,service,ind,ackBy,t)=>{
       C.issueCarePlan(s,sn,pid,{summary:'Initial community care plan',sections:plan('Demo appliance as listed, cut to 30 mm','Barrier film at each change')},at(t+2));
+      s.patients.find(p=>p.id===pid).dischargeLetter.at=at(t+3);
       C.referToCommCare(s,sn,pid,{service,independence:ind},at(t));
       if(ackBy)C.acknowledgeReferral(s,ackBy,pid,at(t-1));
     };
@@ -78,6 +79,8 @@
     refer('dp8','North','Independent',ccn,800);
     refer('dp9','North','Independent',ccn,900);
     C.issueCarePlan(s,sn2,'dp2',{summary:'Convex added after leakage review',sections:plan('Demo 2-piece drainable, convex, cut to 32 mm\nSeal ring around the stoma','Barrier film at each change\nStoma powder on moist areas',{accessories:'Adhesive remover spray\nSeal ring'})},at(30));
+    // Seen again after the leakage: the updated letter takes the place of the first one (test scenario 20).
+    C.updateLetter(s,sn2,'dp2',{text:'DEMO updated discharge letter for Joseph Sample, after the leakage review.\nDemo 2-piece drainable pouch, convex, cut to 32 mm, with a seal ring. Fictional content for testing only.'},at(30));
     C.acknowledgeCarePlan(s,chn,'dp1',1,at(290));
     // George Mockup: on the ward, care plan ready, not yet referred (test scenario 9).
     C.issueCarePlan(s,sn,'dp7',{summary:'Initial community care plan',sections:plan('Demo 2-piece drainable, cut to 35 mm','Barrier film at each change')},at(10));
@@ -150,9 +153,10 @@
     {n:16,as:'demo-chn',steps:'＋ Open a ticket → 0000106D → No.',expect:'Nothing is opened; the search box is empty and ready for another number.'},
     {n:17,as:'demo-chn',steps:'📂 Opened tickets → any open ticket → write a reply → 📷 Add photographs → a test picture (never a patient photograph) → Send; then switch to the Stoma Care Team and reply on the same ticket.',expect:'Each reply shows on its own side of the conversation in plain words, with its picture (tap it to see it large); both teams see both replies.'},
     {n:18,as:'demo-sn1',steps:'Tickets → Closed → the leakage ticket closed in scenario 7.',expect:'The referral form and the whole conversation can still be read; there is no reply box — it says the ticket is kept for reference (Move to → Reopened adds to it again).'},
-    {n:19,as:'demo-chn',steps:'👥 Our patients → Carmel Fictive → ⏹ Stop the service… → “Independent with stoma care” → Stop the service; then switch to the Stoma Care Team.',expect:'Carmel leaves the CommCare list (her number no longer comes up for CommCare); the Stoma Care Team see “CommCare North stopped the service” under Needs you, press Noted, and can refer her again. Her open ticket has “Close this ticket…”, because CommCare can no longer act on it.'}
+    {n:19,as:'demo-chn',steps:'👥 Our patients → Carmel Fictive → ⏹ Stop the service… → “Independent with stoma care” → Stop the service; then switch to the Stoma Care Team.',expect:'Carmel leaves the CommCare list (her number no longer comes up for CommCare); the Stoma Care Team see “CommCare North stopped the service” under Needs you, press Noted, and can refer her again. Her open ticket has “Close this ticket…”, because CommCare can no longer act on it.'},
+    {n:20,as:'demo-chn',steps:'👥 Our patients → Joseph Sample → 📄 Discharge letter; then switch to the Stoma Care Team and open the same card.',expect:'CommCare see one letter only, the latest, marked “Updated since the referral”. The Stoma Care Team also see “Earlier letters (1)”, and when they write an updated letter CommCare see that one instead.'}
   ];
   // Saved demo records from an older shape are replaced by a fresh set (fictional data only).
-  const VERSION=2;
+  const VERSION=3;
   return {USERS,VIEWS,SERVICES,TEST_SCRIPT,VERSION,build,demoImage};
 });

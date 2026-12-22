@@ -84,6 +84,9 @@ function prefillRecordedLetter(){
       return {record:stoma,wizard:WZ};
     });
     WZ=master;
+    // A letter for community care opens already addressed to the community nurses.
+    var greet=document.querySelector('.fld-salutation');
+    if(greet&&data.greeting&&[].some.call(greet.options,function(o){return o.value===data.greeting;}))greet.value=data.greeting;
     var hint=document.querySelector('.toolbar .hint');
     if(hint)hint.textContent='Review each recorded stoma, complete its discharge assessment and teaching details, then save or print.';
     applyRecordedLetter();

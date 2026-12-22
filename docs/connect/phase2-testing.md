@@ -64,6 +64,7 @@ Open the prototype, press **Reset demo data**, then open **Test script**: it lis
 | 17 | CommCare, then Stoma Care Team | Open any ticket → write a reply → 📷 Add photographs (a test picture) → Send; switch to the Stoma Care Team and reply to it | Both replies show in the conversation with the picture (tap it to see it large); the referral form is at the top of the ticket for both | |
 | 18 | Stoma Care Team | Tickets → **Closed** → open one | The form, every reply and every photograph can be read; there is no reply box until it is reopened | |
 | 19 | CommCare, then Stoma Care Team | 👥 Our patients → Carmel Fictive → ⏹ Stop the service… → *Independent with stoma care*; switch to the Stoma Care Team | Carmel leaves the CommCare list and her number no longer comes up; the Stoma Care Team see it under Needs you, press Noted, can refer her again, and can close her open ticket | |
+| 20 | CommCare, then Stoma Care Team | 👥 Our patients → Joseph Sample → 📄 Discharge letter; switch to the Stoma Care Team and open the same card | CommCare see one letter only, the latest, marked *Updated since the referral*; the Stoma Care Team also see *Earlier letters (1)*, and when they write an updated letter CommCare see that one instead | |
 
 The other roles the engine knows (CommCare community nurses, CommCare South, the auditor) are no longer offered in the demo picker. Their rules are still covered by the unit tests in `tools/tests/connect-core.test.cjs` and by the browser suite, which reaches them through a demo-only test hook.
 

@@ -54,7 +54,7 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <script src="assets/account.js?v=2026.12.21-1089"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.11.21-834"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.22-1099"></script>
+<script src="assets/manual.js?v=2026.12.22-1100"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.10.10-504"/>
 <script src="assets/audit-restore.js?v=2026.10.10-504"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -64,7 +64,7 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <script defer src="assets/holistic-summary.js?v=2026.12.22-1098"></script>
 <script defer src="assets/holistic-summary-next.js?v=2026.12.22-1098"></script>
 <script defer src="assets/research-workspace.js?v=2026.12.02-966"></script>
-<script defer src="assets/connect-hub.js?v=2026.12.21-1089"></script>
+<script defer src="assets/connect-hub.js?v=2026.12.22-1100"></script>
 <link rel="stylesheet" href="assets/connect-hub.css?v=2026.12.21-1089"/>
 <script defer src="assets/poyc16.js?v=2026.11.28-926"></script>
 <script defer src="assets/patient-communications.js?v=2026.12.05-980"></script>
@@ -2854,11 +2854,15 @@ html:not(.ws-embed) #page-handover.hv-manual #hv-table :is(td,th,input,textarea,
 <link rel="stylesheet" href="assets/clinic-visuals.css?v=2026.10.09-479" media="screen">
 <link rel="stylesheet" href="assets/handover-look.css?v=2026.12.22-1099"/>
 <script defer src="assets/handover-sheet-2027.js?v=2026.12.22-1099"></script>
+<!-- The discharge steps of Stoma Roster 2027; the current version keeps its own discharge window. -->
+<link rel="stylesheet" href="assets/discharge-steps.css?v=2026.12.22-1100"/>
+<script defer src="assets/letter-view.js?v=2026.12.22-1100"></script>
+<script defer src="assets/discharge-steps.js?v=2026.12.22-1100"></script>
 <link rel="stylesheet" href="assets/visit-review-editor.css?v=2026.11.01-699"/>
 <script defer src="assets/discharge-archive.js?v=2026.11.30-944"></script>
 <link rel="stylesheet" href="assets/christmas.css?v=2026.11.18-817"/><script src="assets/christmas.js?v=2026.12.10-1007"></script>
 <link rel="stylesheet" href="assets/ws-embed.css?v=2026.12.22-1099" media="screen">
-<script src="assets/ws-embed.js?v=2026.12.22-1098" defer></script>
+<script src="assets/ws-embed.js?v=2026.12.22-1100" defer></script>
 </head>
 <body>
 
@@ -4311,7 +4315,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.22-1099';
+const APP_BUILD='2026.12.22-1100';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -23954,7 +23958,8 @@ function dischargeLetterRecord(p,records,appointments){
 }
 /* Reserve the tab during the nurse's click, then read fresh, complete records.
    The snapshot travels in that tab's session storage rather than a long URL. */
-async function createPatientDischargeLetter(patientId){
+// opts.greeting: the opening line to choose ("Dear Community Nurses,"); it can be changed on the letter.
+async function createPatientDischargeLetter(patientId,opts){
   const target=window.open('about:blank','_blank');
   if(!target){alert('Allow pop-ups to open the discharge letter, then try again.');return;}
   try{
@@ -23970,6 +23975,7 @@ async function createPatientDischargeLetter(patientId){
     const snapshot=dischargeLetterRecord(result.data,episodes.rows,appointments.rows);
     if(!snapshot.stomas.length)throw Error('No current stoma is recorded for this patient.');
     snapshot.signer={name:await getDischargeSigner()};   // the letter is signed by whoever is signed in
+    if(opts&&opts.greeting)snapshot.greeting=String(opts.greeting);
     if(target.closed)return;
     const token=crypto.randomUUID();
     registerDischargeLetterWindow(token,patientId,target,snapshot);
@@ -25711,8 +25717,11 @@ function handoverRowHTML(p,cls){
   const nameArg=jsSafe(`${p.first_name||''} ${p.surname||''}`.trim());
   // Community-care gate: a patient going home with Comcare whose care plan has not
   // yet been emailed to Comcare cannot be discharged — the row is flagged amber and
-  // the Discharge button is replaced by "Verify care plan sent to Comcare".
-  const commPending=String(p.community_care||'').trim().toLowerCase()==='yes'&&!p.comcare_plan_sent_date;
+  // the Discharge button is replaced by "Verify care plan sent to Comcare". Not in
+  // Stoma Roster 2027: the row keeps its own colour and its Discharge button, and
+  // community care is one of the discharge steps (assets/discharge-steps.js).
+  const commPending=String(p.community_care||'').trim().toLowerCase()==='yes'&&!p.comcare_plan_sent_date
+    &&!document.documentElement.classList.contains('ws-embed');
   return `<tr class="${cls||''}${fistula?' hv-fistula':''}${isBaggingPatient(p)?' hv-bagging':''}${commPending?' hv-comm-pending':''}" data-pid="${p.id}">
     <td class="hv-wb" data-label="Ward" style="${wardBlockStyle(p.inpatient_ward)}" title="${htmlSafe(wardBlockTitle(p.inpatient_ward))}"><div class="hv-wbin"><input type="text" class="hv-inp hv-ward" value="${htmlSafe(p.inpatient_ward||'')}" placeholder="Ward"
       oninput="this.value=this.value.toUpperCase();fitWardBed(this)" onchange="recolourWardCell(this);saveHandoverField('${p.id}','inpatient_ward',this.value.trim().toUpperCase())"/><span
@@ -26259,6 +26268,8 @@ async function openDischargeModal(patientId,name){
   const nm=name||`${p.first_name||''} ${p.surname||''}`.trim()||'this patient';
   // Gate: no discharge until the Schedule V permit has been collected.
   if(!scheduleFiveCollected(p)){dischargeCtx=null;renderScheduleVBlock(p,nm);openMo();return;}
+  // Stoma Roster 2027 asks one question at a time (assets/discharge-steps.js).
+  if(document.documentElement.classList.contains('ws-embed')&&window.DischargeSteps){dischargeCtx=null;DischargeSteps.open(p,nm);return;}
   dischargeCtx={patient:p,name:nm,choice:null,i:0,community:null,planSent:false,letterOk:undefined,ack:false,copyPreset:'',copyName:'',emailDraft:''};
   const ctxNow=dischargeCtx;   // who is signed in decides webmail vs Outlook for the email step
   getCurrentUserForAudit().then(u=>{if(dischargeCtx===ctxNow)ctxNow.who=u;}).catch(()=>{});
@@ -26731,22 +26742,39 @@ async function confirmDischargeModal(patientId){
      if(copyLabel)extra.care_plan_copy_with=copyLabel;
      try{await updatePatientTolerant(patientId,extra);}catch(e){}
    }}
+  const done=await dischargeCommit(patientId,name,v,before);
+  if(done.error){if(btn){btn.disabled=false;btn.textContent='Discharge patient';}alert('Could not discharge: '+done.error);return;}
+  closeModal();
+  await loadHandover();
+  try{await refreshReminders();}catch(e){}
+  if(typeof finishStatusAppointmentChange==='function')finishStatusAppointmentChange(done.statusAppointmentChange);
+}
+/* The discharge itself, for the steps of both versions: the patient leaves the
+   Handover, the admission closes, the audit entry is written, and the one-time Undo
+   is armed with the fields as they were (`before`). `extra` holds patient fields to
+   save in the same write — the Stoma Roster 2027 steps save the community care
+   answer with it, so it is never recorded for a patient who stayed on the ward.
+   Returns {error} in words, or {label,listNote,statusAppointmentChange,dropped}. */
+async function dischargeCommit(patientId,name,v,before,extra){
+  const leaveWard=()=>extra?updatePatientTolerant(patientId,{is_inpatient:false,...extra})
+    :SB.from('patients').update({is_inpatient:false}).eq('id',patientId);
   const snapFields={};
   ['is_inpatient','followup_status','followup_status_effective_date','discharged_gozo_date','relocated_overseas_date','discharge_date','extra_stomas'].forEach(k=>{if(before&&k in before)snapFields[k]=before[k];});
+  if(before)Object.keys(extra||{}).forEach(k=>{snapFields[k]=before[k]??null;});
   let epSnap=null;
   try{const{data:eps}=await SB.from('clinical_records').select('id,is_current,status,discharge_date')
       .eq('patient_id',patientId).eq('kind','episode').eq('is_current',true).order('record_date',{ascending:false}).limit(1);
     if(eps&&eps[0])epSnap={id:eps[0].id,is_current:eps[0].is_current,status:eps[0].status,discharge_date:eps[0].discharge_date};}catch(e){}
-  let label='',listNote='',statusAppointmentChange=null;
+  let label='',listNote='',statusAppointmentChange=null,dropped=[];
   try{
     if(v==='postop'){
       label='Postop discharge';listNote='They are on the Postop Discharges list to be booked for follow-up.';
-      const{error}=await SB.from('patients').update({is_inpatient:false}).eq('id',patientId);if(error)throw error;
+      const saved=await leaveWard();if(saved.error)throw saved.error;dropped=saved.dropped||[];
       await closeOpenInpatientEpisode(patientId,{postop:true});
       await stampPostopDischargeDate(patientId,TODAY);
     }else if(v==='old'){
       label='Discharge (old case)';listNote='They are off the handover. This was not a postop discharge.';
-      const{error}=await SB.from('patients').update({is_inpatient:false}).eq('id',patientId);if(error)throw error;
+      const saved=await leaveWard();if(saved.error)throw saved.error;dropped=saved.dropped||[];
       await closeOpenInpatientEpisode(patientId,{postop:false});
     }else{
       const isGozo=v==='discharged_gozo';
@@ -26754,22 +26782,20 @@ async function confirmDischargeModal(patientId){
       listNote=isGozo?'Their care continues in Gozo.':'Their follow-up is paused while they are overseas.';
       const dateCol=isGozo?'discharged_gozo_date':'relocated_overseas_date';
       const otherCol=isGozo?'relocated_overseas_date':'discharged_gozo_date';
-      const result=await updatePatientTolerant(patientId,{is_inpatient:false,followup_status:v,followup_status_effective_date:TODAY,[dateCol]:TODAY,[otherCol]:null});
-      const{error,dropped}=result;statusAppointmentChange=result.statusAppointmentChange;
-      if(error)throw error;
-      if(dropped&&dropped.includes('followup_status'))throw new Error('the follow-up status column is not in the database yet');
+      const result=await updatePatientTolerant(patientId,{is_inpatient:false,followup_status:v,followup_status_effective_date:TODAY,[dateCol]:TODAY,[otherCol]:null,...extra});
+      statusAppointmentChange=result.statusAppointmentChange;
+      if(result.error)throw result.error;
+      dropped=result.dropped||[];
+      if(dropped.includes('followup_status'))throw new Error('the follow-up status column is not in the database yet');
       await closeOpenInpatientEpisode(patientId,{postop:false});
     }
-  }catch(e){if(btn){btn.disabled=false;btn.textContent='Discharge patient';}alert('Could not discharge: '+(e&&e.message||e));return;}
+  }catch(e){return {error:String(e&&e.message||e)};}
   try{logAudit({action:'update',entity:'patient',entity_id:String(patientId),patient_id:String(patientId),
     patient_name:name,summary:'Discharged from handover ('+label+')',details:{status:v,date:TODAY}});}catch(e){}
   // Arm the one-time Undo banner shown at the top of the handover.
   hvRecentDischarge={patientId:String(patientId),name,status:v,label,listNote,
     patientBefore:snapFields,episodeBefore:epSnap};
-  closeModal();
-  await loadHandover();
-  try{await refreshReminders();}catch(e){}
-  if(typeof finishStatusAppointmentChange==='function')finishStatusAppointmentChange(statusAppointmentChange);
+  return {label,listNote,statusAppointmentChange,dropped};
 }
 /* The one-time Undo banner: after a discharge it sits above the handover list,
    naming who left and how, with an Undo that puts them back exactly. It is held

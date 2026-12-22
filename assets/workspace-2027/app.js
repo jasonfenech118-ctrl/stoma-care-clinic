@@ -446,14 +446,16 @@
       h('span',{class:'v2-nav-label'},'CommCare communication'),badge);
     return h('div',{class:'v2-area-group v2-connect-group',style:'--area-color:#c026d3',hidden:true},button);
   }
-  // Pages embedded here (Connect, and the classic pages' 💬 buttons) ask the 2027 page
-  // to open Connect or a patient file. Same origin and one of our own frames only.
+  // Pages embedded here (Connect, the classic pages' 💬 buttons, the discharge steps) ask the
+  // 2027 page to open Connect, a patient file or one of its pages. Same origin and one of
+  // our own frames only.
   window.addEventListener('message',e=>{
     if(e.origin!==location.origin||!e.data||typeof e.data!=='object')return;
     const fromOurFrame=[...document.querySelectorAll('#workspace iframe')].some(f=>f.contentWindow===e.source);
     if(!fromOurFrame)return;
     if(e.data.type==='connect-open'&&connectReady)connectReady.then(ok=>{if(ok)openConnect(e.data.at);});
     else if(e.data.type==='connect-patient'&&/^[A-Za-z0-9_-]{1,80}$/.test(String(e.data.pid||''))){closeOverlays();open('patient',{pid:String(e.data.pid)});}
+    else if(e.data.type==='page-open'&&Object.hasOwn(PAGE_LABEL,String(e.data.tab))){closeOverlays();open('page',{tab:String(e.data.tab)});}
   });
   function startConnect(u){
     const btn=$('v2-connect');if(!btn||!window.ConnectHub){connectReady=Promise.resolve(false);return;}

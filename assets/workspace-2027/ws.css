@@ -406,8 +406,8 @@ dialog.v2-palette[open]{animation:v2-pop var(--t-drawer) var(--ease)}
 }
 /* A page of the current version running inside 2027 (same data, same saving). */
 .v2-embed{margin-top:var(--s2);overflow:hidden}
-.v2-embed-frame{display:block;width:100%;height:calc(100vh - 190px);min-height:560px;border:0;background:#F5F7FB}
-@media(max-width:760px){.v2-embed-frame{height:calc(100vh - 230px)}}
+.v2-embed-frame{display:block;width:100%;height:calc(100vh - 190px);min-height:560px;border:0;background:#F5F7FB;scroll-margin:8px 0}
+@media(max-width:760px){.v2-embed-frame{height:calc(100vh - 230px);scroll-margin-bottom:76px}} /* clear of the bottom bar */
 /* Side menu buttons take their area's colour (the coloured line beside its
    pages) when pressed: the open area, the page you are on, and a press/hover. */
 /* One look for every pressed button: an area's button and its pages turn that area's

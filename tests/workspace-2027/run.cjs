@@ -931,6 +931,9 @@ function startServer(){
     eq(await page.evaluate(()=>!!document.getElementById('roster-2027-switch')),false,'no switch button');
     eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'no page errors');await ctx.close();
   });
+  // [discharge pages in Help, the old automation card, the 2027 one]: a nurse reads only about the version in use.
+  const HELP_DISCHARGE=()=>{const all=manualAllPages().map(x=>x.pg),auto=all.find(p=>p.id==='catalogue').html;
+    return [all.map(p=>p.id).filter(id=>/^discharge(-2027)?$/.test(id)),/Community-care discharge gate/.test(auto),/Discharge steps go on by themselves/.test(auto)];};
   await test('Classic Help hides 2027 and testing features from the team; the administrator flag (Jacqueline) gives only the preview switch',async()=>{
     for(const user of [OTHER,{...OTHER,app_metadata:{clinic_admin:true}}]){
       const {page,ctx}=await newPage({user,at:BEFORE_LAUNCH});await page.goto(CURRENT+'?stay=1');
@@ -943,6 +946,7 @@ function startServer(){
       await page.evaluate(()=>{openManualDock();manualSearch('2027');});
       assert(!/Stoma Roster 2027 preview|Research workspace/.test(await page.textContent('#manual-dock-body')),'no private Help entries or results');
       eq(await page.evaluate(()=>[manualAllPages().some(x=>x.pg.id==='handover-2027'),/2027/.test(MANUAL_META.updated)]),[false,false],'how the 2027 Handover works is not in their Help, nor in its footer');
+      eq(await page.evaluate(HELP_DISCHARGE),[['discharge'],true,false],'the discharge page and card of the version they use');
       await page.evaluate(()=>manualGo('start','roster-2027'));
       assert(!/Switch to Stoma Roster 2027/.test(await page.textContent('#man-main')),'private Help page cannot be opened');
       await ctx.close();
@@ -1267,6 +1271,7 @@ function startServer(){
     const t=await page.textContent('#manual-dock-body');
     assert(/Stoma Roster 2027/.test(t)&&!/Stoma Roster 2027 preview|Research workspace/.test(t),'public 2027 Help only');
     eq(await page.evaluate(()=>manualAllPages().some(x=>x.pg.id==='handover-2027')),true,'with the page about the 2027 Handover');
+    eq(await page.evaluate(HELP_DISCHARGE),[['discharge-2027'],false,true],'and the 2027 discharge steps in place of the old ones');
     await ctx.close();
   });
   await test('launch: 2027 is official — no Return button, and an earlier "current" choice does not hold anyone back',async()=>{
@@ -1664,6 +1669,73 @@ function startServer(){
     eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'no page errors');
     await ctx.close();
   });
+  await test('Discharge in 2027: one question at a time, the Comcare letter first when it is needed, then Postop Discharges; Undo; nothing behind the phone’s bottom bar',async()=>{
+    const dc=more=>({surname:'Borg-Example',first_name:'Mary',sex:'Female',date_of_birth:'1958-04-11',stoma_type:'Loop Ileostomy',stoma_location:'RIF',surgery_date:'2026-12-21',inpatient_since:'2026-12-20',followup_status:'active',
+      is_inpatient:true,inpatient_ward:'SW4',inpatient_bed:'11',consultant:'Mr. Alex Example',procedure_performed:'Test resection with loop ileostomy',schedule_five_permit:'collected',discharge_date:null,extra_stomas:null,...more});
+    const people=db=>{
+      db.patients.push(dc({id:'dc1',id_card:'7000031M',community_care:'yes',comcare_plan_sent_date:null}),dc({id:'dc2',id_card:'7000032M',surname:'Letterdone',inpatient_bed:'12',community_care:'no',community_care_date:'2026-11-02'}));
+      ['dc1','dc2'].forEach(id=>db.clinical_records.push({id:'dce-'+id,patient_id:id,kind:'episode',record_date:'2026-12-20',is_current:true,discharge_date:null,status:'Admitted',ward:'SW4',title:'Inpatient visit',
+        appliances:JSON.stringify([{stoma_uid:'base',appliances:['Hollister 25300','Hollister 25760'],accessories:[],flange_due:'2026-12-31'}])}));
+      db.patient_discharge_letters=[{id:'dcl2',patient_id:'dc2',created_at:'2026-12-27T09:00:00Z',created_by_name:'Test Nurse Two',letter_date:'27th December 2026',filename:'x',stoma_uids:['base'],
+        letter_html:'<html><head></head><body><div class="WordSection1"><p>Dear Community Nurses,</p><p>Synthetic letter.</p></div></body></html>'}];
+    };
+    const start=async size=>{
+      const o=await newPage({...size,at:'2026-12-28T08:30:00Z',tweak:people});let s=0;
+      const later=()=>o.ctx.clock.setFixedTime(new Date(Date.parse('2026-12-28T08:30:00Z')+(s+=5)*1000));   // the steps ignore the second half of a double tap
+      o.page.on('dialog',d=>d.accept());
+      await o.page.goto(PAGE);await o.page.waitForSelector('#v2-h1');await o.page.goto(PAGE+'#page=handover');await o.page.reload();
+      await o.page.waitForSelector('iframe.v2-embed-frame[src$="#tab=handover"]');
+      const f=await (await o.page.$('iframe.v2-embed-frame')).contentFrame(),row=id=>'#hv-table tr[data-pid="'+id+'"]';
+      await f.waitForSelector(row('dc1')+' .hv-discharge-patient',{timeout:20000});
+      const says=(want,ms)=>until(()=>f.evaluate(w=>document.querySelector('#mo.open #mb .ds-body')?.innerText.replace(/\s+/g,' ').includes(w),want),ms||6000,'the window says: '+want);
+      const tap=async act=>{await later();await f.click('#mb [data-ds="'+act+'"]');};
+      const rec=id=>f.evaluate(id=>{const p=window.__DB.patients.find(x=>x.id===id),e=window.__DB.clinical_records.find(x=>x.id==='dce-'+id);return [p.is_inpatient,p.community_care,p.community_care_date||null,p.discharge_date||null,e.is_current];},id);
+      return {...o,f,row,says,tap,rec};
+    };
+    const a=await start({viewport:{width:1366,height:768}}),{f,page,ctx}=a;
+    const look=await f.evaluate(sel=>{const tr=document.querySelector(sel);return [/hv-comm-pending/.test(tr.className),/Comcare/.test(tr.textContent)];},a.row('dc1'));
+    eq(look,[false,false],'a community care patient keeps their own row colour, with no flag and no Verify button');
+    eq(await f.evaluate(HELP_DISCHARGE),[['discharge-2027'],false,true],'Help inside 2027 describes these steps only');
+    await f.click(a.row('dc1')+' .hv-discharge-patient');await a.says('How is Mary Borg-Example leaving?');
+    if(SHOTS)await shot(page,'discharge-1');
+    await a.tap('pick:postop');await a.says('Are you sure you want to discharge Mary Borg-Example?');
+    await a.tap('to:care');await a.says('Is a community care referral needed?');
+    const [letter]=await Promise.all([ctx.waitForEvent('page'),a.tap('care:yes')]);letter.on('dialog',d=>d.accept());
+    await a.says('A Comcare discharge letter is needed first');
+    await letter.waitForSelector('#record-colour',{timeout:15000});
+    eq(await letter.inputValue('.fld-salutation'),'Dear Community Nurses,','the letter is addressed to the community nurses');
+    await a.says('The Comcare discharge letter is not finished yet',15000);await a.says('Peristomal skin');
+    if(SHOTS)await shot(page,'discharge-2-letter');
+    await letter.evaluate(()=>{recordSetAssessment('colour','healthy pink');recordSetAssessment('function','functioning well');recordSetAssessment('skin','intact');WZ.teaching='yes';WZ.teachingWith='patient';applyRecordedLetter();
+      document.querySelector('.fld-salutation').dispatchEvent(new Event('change',{bubbles:true}));});
+    await a.says('signed by Test Jason',15000);await a.says('Are you sure you want to discharge Mary Borg-Example?');
+    if(SHOTS)await shot(page,'discharge-3-sure');
+    eq(await a.rec('dc1'),[true,'yes',null,null,true],'nothing is recorded before the last Yes');
+    await a.tap('commit');await a.says('Mary Borg-Example is now in Postop Discharges',15000);
+    if(SHOTS)await shot(page,'discharge-4-done');
+    eq(await a.rec('dc1'),[false,'yes','2026-12-28','2026-12-28',false],'discharged, with the community care answer');
+    eq(await f.evaluate(sel=>!!document.querySelector(sel),a.row('dc1')),false,'off the Handover');
+    eq(await f.evaluate(()=>postopNotListedReason('dc1')===''),true,'and really on that list');
+    await a.tap('postop');
+    await until(()=>page.evaluate(()=>document.querySelector('#v2-h1').textContent==='Postop Discharges'),6000,'the 2027 page opens Postop Discharges');
+    await page.waitForSelector('iframe.v2-embed-frame[src$="#tab=postop"]',{timeout:8000});   // each frame of a test starts with its own copy of the records
+    eq(a.errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'no page errors');await ctx.close();
+    // On a phone: every button of the window can be reached, and Undo puts everything back.
+    const b=await start({viewport:{width:390,height:844},touch:true,mobile:true});
+    const clear=async(name)=>{const box=await (await b.f.waitForSelector('#mb .ds-acts button:last-child')).boundingBox(),bar=await b.page.locator('#v2-bottom').boundingBox();
+      assert(box&&bar&&box.y>=0&&box.y+box.height<=bar.y,name+': the last button is above the bottom bar ('+JSON.stringify([box,bar])+')');};
+    await b.f.evaluate(sel=>document.querySelector(sel).click(),b.row('dc2')+' .hv-discharge-patient');await b.says('How is Mary Letterdone leaving?');
+    await b.tap('pick:old');await b.says('Are you sure');await clear('Are you sure');
+    await b.tap('to:care');await b.says('community care referral');
+    await b.tap('care:yes');await b.says('signed by Test Nurse Two');await clear('last question');   // the letter is already there: no stop
+    eq(b.ctx.pages().length,1,'no letter opened');
+    await b.tap('commit');await b.says('This was not a postop discharge',15000);await clear('done');
+    eq(await b.rec('dc2'),[false,'yes','2026-12-28',null,false]);
+    await b.tap('undo');await until(()=>b.f.evaluate(sel=>!document.querySelector('#mo.open')&&!!document.querySelector(sel),b.row('dc2')),15000,'back on the Handover');
+    eq(await b.rec('dc2'),[true,'no','2026-11-02',null,true],'as before the discharge');
+    eq(b.errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'no page errors on the phone');await b.ctx.close();
+  });
+
   await test('The Handover in the 2027 look: same rows, words and colour coding; its own tab and its printed sheet; the current version keeps its own',async()=>{
     // One patient for each colour code, and a ward name too long for its column.
     const seed=db=>{
@@ -2205,7 +2277,7 @@ function startServer(){
     const entry=async(type,text,channel)=>{await page.selectOption('[data-form=entry] [name=type]',type);if(channel)await page.selectOption('[data-form=entry] [name=channel]',channel);
       await page.fill('[data-form=entry] [name=text]',text);await page.click('[data-form=entry] button');await page.waitForSelector('.cx-timeline >> text='+text);};
     const roles=await page.evaluate(()=>ConnectData.TEST_SCRIPT.map(t=>t.as));
-    eq(roles.length,19,'19 scenarios');
+    eq(roles.length,20,'20 scenarios');
     eq([...new Set(roles.filter(Boolean))].sort(),['demo-chn','demo-sn1'],'every scenario uses one of the two views');
     const png={name:'test.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=','base64')};
     const ymd=k=>page.evaluate(k=>{const d=new Date(Date.now()+k*86400000);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');},k);
@@ -2336,30 +2408,41 @@ function startServer(){
     await page.click('.cx-card [data-ep]:has(.cx-st-red)');await page.click('[data-act=close-stopped]');
     await page.fill('#cx-dialog [name=outcome]','Reviewed in clinic (demo)');await page.click('#cx-dialog button[value=ok]');
     await until(()=>main().then(t=>/Reviewed in clinic \(demo\)/.test(t)&&/kept here for reference/.test(t)),3000,'19: the ticket is closed and kept');
+    // 20
+    const letterCard=page.locator('[data-letter]'),letterOf=async who=>{await cxAs(page,who);await page.click('#cx-nav [data-go="pts"]');await page.click('[data-pt=dp2]');await letterCard.locator(':scope > summary').click();return letterCard.textContent();};
+    let ltr=await letterOf('demo-chn');
+    assert(/Demo Stoma Nurse B/.test(ltr)&&/Updated since the referral/.test(ltr)&&/updated discharge letter for Joseph Sample, after the leakage review/.test(ltr),'20: CommCare read the latest letter: '+ltr);
+    assert(!/Earlier|DEMO discharge letter|Write an updated/.test(ltr),'20: and are not told of another one: '+ltr);
+    ltr=await letterOf('demo-sn1');
+    assert(/Earlier letters \(1\) — CommCare do not see these/.test(ltr)&&/DEMO discharge letter for Joseph Sample/.test(ltr),'20: the Stoma Care Team can still read the first one');
+    await letterCard.locator('.cx-issue > summary').click();await page.fill('[data-form=letter] [name=text]','THIRDLETTER after today’s visit');await page.click('[data-form=letter] button');
+    await until(()=>letterCard.textContent().then(t=>/Earlier letters \(2\)/.test(t)&&/Demo Stoma Nurse A/.test(t)),3000,'20: the updated letter is the one shown');
+    ltr=await letterOf('demo-chn');
+    assert(/THIRDLETTER/.test(ltr)&&!/leakage review|Earlier/.test(ltr),'20: CommCare see that one instead: '+ltr);
     eq(errors,[],'page errors');await ctx.close();
   });
   await test('Connect P2: the test-script page records results, survives a demo reset and exports them',async()=>{
     const {page,ctx,errors}=await openConnect();
     await page.click('#cx-nav [data-go="uat"]');
-    eq(await page.locator('.cx-uat-item').count(),19,'19 scenarios listed');
+    eq(await page.locator('.cx-uat-item').count(),20,'20 scenarios listed');
     assert(/View: CommCare/.test(await page.textContent('[data-uat="3"]'))&&/Switch to this view/.test(await page.textContent('[data-uat="3"]')),'each scenario names its view');
     await page.fill('[name=tester]','Test Tester');await page.click('[data-form=uat-tester] button');
     await page.click('[data-uat="3"] [data-act=uat-as]');
     eq(await page.inputValue('#cx-user'),'demo-chn','view switched from the scenario');
     await page.check('[data-uat="3"] [value=pass]');await page.click('[data-uat="3"] [data-form=uat] button');
     await page.check('[data-uat="4"] [value=fail]');await page.fill('[data-uat="4"] [name=comment]','Link was hard to see, "quotes", commas');await page.click('[data-uat="4"] [data-form=uat] button');
-    await until(()=>page.textContent('.cx-uat-sum').then(t=>/Pass 1/.test(t)&&/Fail 1/.test(t)&&/Not tried 17/.test(t)),3000,'summary counts');
+    await until(()=>page.textContent('.cx-uat-sum').then(t=>/Pass 1/.test(t)&&/Fail 1/.test(t)&&/Not tried 18/.test(t)),3000,'summary counts');
     page.once('dialog',d=>d.accept());await page.click('#cx-reset');await page.waitForSelector('.cx-today');
     await page.reload();await page.waitForSelector('#cx-app:not([hidden])');await page.click('#cx-nav [data-go="uat"]');
     assert(await page.isChecked('[data-uat="4"] [value=fail]'),'result kept after reset and reload');
     const txt=await page.evaluate(()=>ConnectUI._uatText());
-    assert(/Tester: Test Tester/.test(txt)&&/Pass 1 · Fail 1 · Not tried 17/.test(txt)&&/Comment: Link was hard to see/.test(txt),'copied text');
+    assert(/Tester: Test Tester/.test(txt)&&/Pass 1 · Fail 1 · Not tried 18/.test(txt)&&/Comment: Link was hard to see/.test(txt),'copied text');
     const csv=await page.evaluate(()=>ConnectUI._uatCSV());
-    eq(csv.split('\r\n').length,20,'CSV header + 19 rows');
+    eq(csv.split('\r\n').length,21,'CSV header + 20 rows');
     assert(csv.startsWith('Scenario,View,')&&csv.includes('"3","CommCare",'),'CSV names the view');
     assert(csv.includes('"Link was hard to see, ""quotes"", commas"'),'CSV quoting');
     page.once('dialog',d=>d.accept());await page.click('[data-act=uat-clear]');
-    await until(()=>page.textContent('.cx-uat-sum').then(t=>/Not tried 19/.test(t)),3000,'cleared');
+    await until(()=>page.textContent('.cx-uat-sum').then(t=>/Not tried 20/.test(t)),3000,'cleared');
     eq(errors,[],'page errors');await ctx.close();
   });
   await test('Connect: Today lists each ticket once, a Stoma Care nurse takes a ticket, search finds names, a plain-words referral keeps its guided photographs',async()=>{

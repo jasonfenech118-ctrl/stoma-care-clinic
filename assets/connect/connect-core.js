@@ -402,7 +402,9 @@
     if(!canSeePatient(user,p))return null;
     if(!isCommCare(user))return p;
     const out={};SHARED_PATIENT.forEach(k=>{if(k in p)out[k]=p[k];});
-    out.dischargeLetter=p.dischargeLetter&&p.dischargeLetter.approved?p.dischargeLetter:null;
+    // One letter: the latest. Those before it stay with the Stoma Care Team.
+    const L=p.dischargeLetter;
+    out.dischargeLetter=L&&L.approved?{approved:true,text:L.text,at:L.at,byName:L.byName,file:L.file}:null;
     // Earlier referrals (perhaps to another service) stay with the Stoma Care Team.
     if(out.referral){out.referral={...out.referral};delete out.referral.history;}
     return out;
@@ -422,6 +424,21 @@
     if(q.length<3)return [];
     return (state.patients||[]).filter(p=>String(p.idCard).toUpperCase()===q||(!isCommCare(user)&&String(p.idCard).toUpperCase().includes(q)))
       .map(p=>patientView(user,p)).filter(Boolean);
+  }
+
+  /* The Stoma Care Team saw the patient again and wrote an updated letter: it takes the place
+     of the one before, which only they can still read (patientView). Demo: in Live the
+     letters are written in the Stoma Roster and read from there. */
+  function updateLetter(state,user,patientId,info,nowMs){
+    if(!isStoma(user)||!(ROLES[user.role]||{}).canAct)throw err('Only the Stoma Care Team writes the discharge letter.');
+    const p=(state.patients||[]).find(x=>x.id===patientId);if(!p)throw err('Patient not found.');
+    const text=String((info||{}).text||'').trim(),was=p.dischargeLetter&&p.dischargeLetter.approved?p.dischargeLetter:null;
+    need(text,'Write the letter.');
+    if(was&&was.text===text)throw err('Nothing has changed in the letter.');
+    p.dischargeLetter={approved:true,text,at:nowMs,by:user.id,byName:user.name,
+      earlier:was?[{text:was.text,at:was.at,byName:was.byName}].concat(was.earlier||[]):[]};
+    audit(state,user,'letter.updated',p.id,was?'takes the place of the letter before':'',nowMs);
+    return p.dischargeLetter;
   }
 
   /* ── Referral (discharge → CommCare) ───────────────────────────────── */
@@ -912,7 +929,7 @@
   return {ROLES,STATUSES,TRANSITIONS,CATEGORIES,FIELDS:F,PHOTO_TYPES:P,RED_FLAGS,AMBER_FLAGS,LEVELS,CHECKLIST,SERVICE_HOURS,RESPONSE_MINUTES,
     IND_TASKS,IND_LEVELS,PHOTO_STALE_HOURS,setIdFactory,relayAs,serviceStopped,closeStopped,
     isStoma,isCommCare,isAuditor,mayTransition,allowedTransitions,escalationLevel,checklistProblems,missingFields,missingPhotos,
-    addWorkingMinutes,nextEpisodeRef,canSeePatient,patientView,followupOf,isActivePatient,followupLabel,episodeView,eventVisible,searchById,referToCommCare,acknowledgeReferral,
+    addWorkingMinutes,nextEpisodeRef,canSeePatient,patientView,followupOf,isActivePatient,followupLabel,episodeView,eventVisible,searchById,updateLetter,referToCommCare,acknowledgeReferral,
     recordDischarge,STOP_REASONS,stopService,noteServiceStopped,stopText,REPLY_PHOTOS_MAX,
     openDuplicate,createEpisode,updateDraft,setStatus,addEvent,addPhoto,photosOutdated,issueCarePlan,currentPlan,acknowledgeCarePlan,compareCarePlans,
     recordIndependence,independenceScore,notifications,dashboard,attention,allocate,TURN,filterEpisodes,measures,audit,

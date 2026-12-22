@@ -7,13 +7,15 @@
    - Connect's own details per patient (care plans, independence, referral, notes)
      live in connect_patient_files; episodes in connect_episodes; every action is
      appended to connect_audit.
+   - The discharge letter is READ from the Stoma Roster (patient_discharge_letters) when
+     somebody opens it, and is never kept in Connect's records (latestLetter).
    - Each row carries a version; a save that lost a race is refused by the database
      and reported as a conflict, so nobody overwrites a colleague's entry.
    - UUIDs are generated here and kept, so the records can move to Dataverse later. */
 (function(root,factory){
-  const api=factory();
+  const api=factory(root.LetterView||(typeof require==='function'?require('../letter-view.js'):null));
   if(typeof module==='object'&&module.exports)module.exports=api;else root.ConnectLive=api;
-})(typeof self!=='undefined'?self:this,function(){
+})(typeof self!=='undefined'?self:this,function(LetterView){
   'use strict';
   const FILE_KEYS=['service','carePlans','appliances','precautions','independence','referral','internalNotes'];
   const PATIENT_COLS='id,first_name,surname,id_card,date_of_birth,stoma_type,surgery_date,followup_status,deceased_date';
@@ -25,7 +27,7 @@
   function basePatient(row,letterAt){
     return {id:row.id,idCard:String(row.id_card||''),firstName:row.first_name||'',surname:row.surname||'',dob:row.date_of_birth||null,
       stomas:row.stoma_type?[{code:'',type:row.stoma_type,formed:row.surgery_date||''}]:[],
-      dischargeLetter:letterAt?{approved:true,text:'A discharge letter is on file in the Stoma Roster ('+String(letterAt).slice(0,10)+'). Open it from the patient record there.'}:null,
+      dischargeLetter:letterAt?{approved:true,file:true}:null,   // on file; its text is read by latestLetter
       // A recorded date of death counts as deceased whatever the status says.
       followup:row.deceased_date?'deceased':String(row.followup_status||'active'),
       service:'',carePlans:[],appliances:[],precautions:'',independence:[],referral:null,internalNotes:''};
@@ -49,6 +51,26 @@
       const {data}=await SB.from('patient_discharge_letters').select('patient_id,created_at').in('patient_id',ids);
       (data||[]).forEach(r=>{if(!out[r.patient_id]||r.created_at>out[r.patient_id])out[r.patient_id]=r.created_at;});
       return out;
+    }
+    /* The one letter that counts for a patient: the newest finished one. A newer letter with
+       parts still to be filled in is being written, so it takes the place of the last one only
+       when it is finished; when none is finished, the newest is given with what is missing.
+       newer (that unfinished one) and earlier (how many came before) are for the Stoma Care
+       Team only. Resolves to null when the patient has no letter. */
+    async function latestLetter(patientId){
+      const from=cols=>SB.from('patient_discharge_letters').select(cols).eq('patient_id',patientId);
+      const {data,error}=await from('id,created_at,created_by_name,letter_date').order('created_at',{ascending:false});
+      if(error)throw new Error('Could not read the discharge letter: '+error.message);
+      const rows=data||[];let newest=null;
+      for(let i=0;i<Math.min(rows.length,6);i++){
+        const r=rows[i],{data:full,error:bad}=await from('letter_html').eq('id',r.id).limit(1);
+        if(bad||!full||!full.length)throw new Error('Could not read the discharge letter: '+(bad?bad.message:'it is no longer there.'));
+        const html=await LetterView.unpack(full[0].letter_html);
+        const L={id:r.id,at:Date.parse(r.created_at)||null,date:String(r.letter_date||'').trim(),byName:String(r.created_by_name||'').trim(),html,blanks:LetterView.blanksIn(html)};
+        if(!L.blanks.length)return {letter:L,newer:newest&&{at:newest.at,date:newest.date,byName:newest.byName,blanks:newest.blanks},earlier:rows.length-1-i};
+        newest=newest||L;
+      }
+      return newest&&{letter:newest,newer:null,earlier:rows.length-1};
     }
     async function patientsFor(ids){
       if(!ids.length)return [];
@@ -170,7 +192,7 @@
       const {error}=await SB.from('connect_members').update(patch).eq('user_id',userId);
       if(error)throw new Error('Could not update the member: '+error.message);
     }
-    return {me,load,save,findPatients,addPatient,lookupIdCard,setRollout,addMember,updateMember,newId:()=>uuid(),_snap:()=>snap};
+    return {me,load,save,findPatients,addPatient,lookupIdCard,latestLetter,setRollout,addMember,updateMember,newId:()=>uuid(),_snap:()=>snap};
   }
 
   /* Dataverse-ready export: the same UUIDs, Dataverse-style stoma_ column names.

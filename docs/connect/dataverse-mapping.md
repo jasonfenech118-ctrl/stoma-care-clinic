@@ -41,6 +41,9 @@ Notes for the Power Platform team:
   with who referred and acknowledged it; a stopped one also has the date, the
   reason (`STOP_REASONS`), who recorded it and who noted it. `history` keeps
   earlier referrals and is for the Stoma Care Team only.
+- Discharge letters are not in the export. They stay in the Stoma Roster
+  (`patient_discharge_letters`); CommCare may be given only the newest finished
+  one (see `docs/connect/commcare-power-app.md` §8).
 - Internal-channel events (`stoma_channel = internal`) must be hidden from
   CommCare security roles in Dataverse: put them in their own table that
   CommCare roles cannot read (see `docs/connect/commcare-power-app.md` §6).

@@ -10,7 +10,7 @@
    │  change, and bump the "Updated" date in MANUAL_META. See CLAUDE.md.  │
    └─────────────────────────────────────────────────────────────────────┘
    =========================================================================== */
-const MANUAL_META={updated:'22 December 2026 — A saved day in Archived Handover opens and downloads with the right ✔ and ■ marks. On the Handover, Not seen today now also appears when the connection is slow.'};
+const MANUAL_META={updated:'22 December 2026 — Improvements behind the scenes; the steps you follow are unchanged.'};
 
 /* ---- small picture helpers (crisp, printable, in-HTML) ------------------- */
 const MAN_TABS=[
@@ -43,6 +43,11 @@ function manWhen(t){return `<div class="man-when"><span>💡</span><div><b>When 
 function manSteps(items){return `<ol class="man-steps">${items.map(i=>`<li>${i}</li>`).join('')}</ol>`;}
 function manNote(kind,ic,t){return `<div class="man-note ${kind}"><span class="man-note-ic">${ic}</span><div>${t}</div></div>`;}
 function manH2(ic,t){return `<div class="man-h2">${ic?`<span>${ic}</span>`:''}${t}</div>`;}
+
+/* Stoma Roster 2027 is what this reader uses: its pages are open, or it is live for everyone.
+   Pages and automation cards marked for2027 / until2027 describe only that version / only this one. */
+const manIn2027=()=>document.documentElement.classList.contains('ws-embed')||window.RosterVersion?.launched?.()===true;
+const manThisVersion=mark=>!mark||(mark==='for2027')===manIn2027();
 
 /* ---- Help content -------------------------------------------------- */
 const MANUAL_SECTIONS=[
@@ -170,13 +175,14 @@ const MANUAL_SECTIONS=[
       `The referral form (<b>＋ New referral</b> for the Stoma Care Team, or <b>Yes</b> after the ID search for CommCare) is one page in plain words, filled in by the CommCare (home care) nurse from what the Healthmark nurse reports — messages always go Stoma Care ↔ CommCare ↔ Healthmark: 1 Patient (<b>Change patient</b> searches again), 2 <b>Is it urgent?</b> (any box raises the ticket as Escalated at once, nothing else needed), 3 <b>What has been noticed?</b> (tick all that apply, <b>Describe what was noticed</b> — required — and <b>When was it noticed?</b>), 4 Output and leaks (how often it leaks), 5 <b>One-piece or two-piece bag</b> (chosen for you from the patient’s bag on file; change it if the bag has changed), 6 <b>Photographs</b> (the second outline follows that bag: the one-piece bag on, or the two-piece flange on), 7 Anything else; then <b>Save draft</b>, or <b>Save and submit</b> for the charge nurse.`,
       `Two photographs are needed every time, each matched to a <b>faint outline</b>: the stoma with the bag off, and the new bag on showing the cut hole (one-piece: through the inspection window; two-piece: the flange, before the bag is clipped on). Add more if they help (skin close up, tummy from the side, the back of the removed bag). What is still missing is listed before you send.`,
       `<b>Patients</b>: search by ID card. A patient’s page lists their tickets first, then the care plan (issue, compare, acknowledge), the CommCare referral, stoma and appliances, independence and the discharge letter. In Live, name, ID card, date of birth and stoma come from the Stoma Roster and are never changed from Connect.`,
-      `<b>Referral at discharge</b> (Stoma Care Team; no email): a patient still on the ward has <b>Discharge…</b> (demo patient George Mockup) — it asks <b>Are you sure?</b> and <b>Does the patient need CommCare (home care) for the stoma?</b> <b>Yes</b> + the CommCare service makes the <b>discharge letter</b> available to that service and <b>notifies them</b> (🔔 New discharge referral, to acknowledge); <b>No</b> just discharges. A patient already at home has <b>Refer to CommCare…</b>. The discharge letter must be on file. In the Stoma Roster itself the discharge still emails CommCare until CommCare use Connect.`,
+      `<b>📄 Discharge letter</b> on a patient’s page opens the letter itself, read only, with <b>Print</b>. CommCare see <b>one letter only, the latest finished one</b>: when you see the patient again and finish an updated letter, it takes the place of the one before. Only the Stoma Care Team are told how many earlier letters there are, or that a newer one is not finished yet. In Demo, <b>Write an updated letter</b> lets you try it (Joseph Sample already has one).`,
+      `<b>Referral at discharge</b> (Stoma Care Team; no email): a patient still on the ward has <b>Discharge…</b> (demo patient George Mockup) — it asks <b>Are you sure?</b> and <b>Does the patient need CommCare (home care) for the stoma?</b> <b>Yes</b> + the CommCare service makes the <b>latest discharge letter</b> available to that service and <b>notifies them</b> (🔔 New discharge referral, to acknowledge); <b>No</b> just discharges. A patient already at home has <b>Refer to CommCare…</b>. The discharge letter must be on file. In the Stoma Roster itself the letter still goes to CommCare by email until CommCare use Connect.`,
       `<b>👥 Our patients</b> (CommCare; also a big button on Home) lists the active patients referred to their service for stoma care, with when they were referred and whether the referral is acknowledged. If a patient stops the service, open them and press <b>⏹ Stop the service…</b>: choose why, the date and a note if needed. The patient <b>leaves CommCare’s list</b> at once (their tickets and ID search go too); a ticket still open stays with the Stoma Care Team, who see <b>CommCare stopped the service</b> under <b>Needs you</b>, press <b>Noted</b>, and can <b>Refer to CommCare again…</b> later (earlier referrals are kept). On that ticket <b>Close this ticket…</b> asks how it ended and closes it, as CommCare can no longer act on it.`,
       `<b>Records: Demo / Live</b> (top bar) switches between the fictional demo and live records. In Live you act as yourself, every entry is saved with its version, and if a colleague changed the same record first you are told and the latest copy loads — nothing is overwritten.`,
       `<b>CommCare’s emails</b> (Live, Stoma Care nurses). CommCare always write by email, so put what they emailed where it belongs: <b>＋ New referral</b> asks for the <b>CommCare nurse who emailed</b>, and <b>Save and submit</b> opens the ticket for them; on a ticket, choose <b>As → From a CommCare email</b> (what they wrote, instructions acknowledged or carried out, the information asked for, the outcome) and press <b>Add</b>; on the patient’s page use the <b>✉️</b> buttons (referral or care plan acknowledged, the service has stopped). Each entry names them and you: <i>by email, logged by …</i>.`,
       `<b>Members &amp; rollout</b> (Live, Jason only): add a member by their Stoma Roster sign-in email, mark them <b>Pilot</b> or remove them, and choose who may use live records — <b>Only me</b>, <b>Pilot</b> or <b>All members</b>. <b>Download Dataverse export</b> saves every live record with the same IDs and <code>stoma_</code> names for the Power Platform move (logged).`,
       `<b>💬 CommCare communication</b> (Live accounts) opens the Connect ticket list: in the classic top bar it opens a <b>new tab</b>; in the <b>Stoma Roster 2027 left sidebar</b> it opens <b>inside the 2027 page</b> (use the sidebar or Back to leave). Its red count is how many tickets need review. On a patient profile it shows that patient’s tickets under <b>Needs review</b>, <b>Pending</b> and <b>Closed</b> (a new tab in the classic version, inside the page in 2027), and <b>🪪 Patient profile</b> in Connect goes back to the profile.`,
-      `<b>Test script</b> (Demo): work through the 19 clinical scenarios (<b>Switch to this view</b> picks Stoma Care Team or CommCare), mark each Pass / Fail with a comment, then <b>Copy results</b> or <b>Download results (CSV)</b>. Results survive a demo reset.`
+      `<b>Test script</b> (Demo): work through the 20 clinical scenarios (<b>Switch to this view</b> picks Stoma Care Team or CommCare), mark each Pass / Fail with a comment, then <b>Copy results</b> or <b>Download results (CSV)</b>. Results survive a demo reset.`
     ])}
     ${manNote('tip','📱','<b>CommCare nurses will use a Microsoft Power App</b> (decided 20 December 2026): the same plain-words form on Dataverse, with the same urgent boxes and guided photographs. Until it is live they write by email, and you add it to the ticket (see <b>CommCare’s emails</b> above).')}
     ${manNote('auto','🔔','<b>Live ticket alerts.</b> While the app is open, a new ticket or a change made by someone else pops up at the bottom right and stays until you dismiss it. Your own changes and tickets already seen on this device do not alert.')}
@@ -557,11 +563,27 @@ const MANUAL_SECTIONS=[
     ${manWhen('You open or print the Handover from Stoma Roster 2027. Everything saves and works as on the next page; only the look is new.')}
     ${manSteps([
       `The table has larger letters, a light header and a stronger line where the ward changes. The order of the patients and every colour code are unchanged: ward colours, red infection cell, orange note, blue appliance, green once reviewed, yellow tick columns.`,
+      `A patient who needs community care keeps the normal colour of their row. Community care is asked when you discharge them (see <b>Discharge a patient in Stoma Roster 2027</b>).`,
       `<b>A−</b>, <b>A+</b> and <b>Auto</b> change the size of the whole table. A long ward name takes smaller letters, or puts the bed on a second line, so it never covers the ID number.`,
       `<b>Open handover page</b> opens the same sheet in a tab of its own, which stays on the Handover.`,
       `<b>Print / PDF</b> makes the same two pages (Care Handover and Surgical Details) in the 2027 look, with the same columns, order and words. Each mark is a drawn box: a tick is done, a small black square is a permit left in the ward, a large one is collected or from a previous admission, an empty box is not done.`
     ])}
     ${manNote('auto','💾','The daily copy in <b>Archived Handover</b> is shared by every nurse, so it keeps the current look until 1 January 2027.')}
+  `},
+  {id:'discharge-2027',for2027:true,title:'Discharge a patient in Stoma Roster 2027',keywords:'stoma roster 2027 discharge patient handover steps one question at a time are you sure postop discharge old case gozo relocated overseas community care referral comcare discharge letter email undo postop discharges off ward schedule v permit collected',html:`
+    ${manMap('handover')}
+    ${manWhen('A patient is leaving the ward. You answer one question at a time, and nothing is recorded before the last <b>Yes</b>.')}
+    ${manSteps([
+      `Press ${manBtn('Discharge patient','#7864C5','#fff')} on the patient’s row and choose the type: <b>Postop discharge</b>, <b>Discharge (old case)</b>, <b>Discharged to Gozo</b> or <b>Relocated overseas</b>. The Schedule V permit must be <b>Collected</b> first.`,
+      `<b>Are you sure you want to discharge …?</b> Check the name, the ID number and the type, then press <b>Yes</b>.`,
+      `<b>Is a community care referral needed?</b> <b>No</b> goes to the last question; <b>Yes</b> needs the <b>Comcare discharge letter</b> of this admission.`,
+      `If there is no letter yet, it opens in another tab, addressed to the community nurses. Finish it and come back: the next question appears by itself.`,
+      `<b>Are you sure you want to discharge …?</b> <b>Yes, discharge</b> takes the patient off the Handover and says where they are now, with <b>Open Postop Discharges</b> after a postop discharge.`
+    ])}
+    ${manNote('tip','📧','Comcare cannot open Stoma Roster yet, so after a referral press <b>Email the letter to Comcare</b> on the last screen. The email is prepared with the letter as a PDF; you check it and press Send.')}
+    ${manNote('tip','↩️','<b>Undo</b>, in the same window or above the table, puts back the ward, the admission and the community care answer. It works once, straight away.')}
+    ${manNote('tip','🩹','A <b>fistula</b> or <b>bagging-advice</b> patient has their own <b>Discharge patient</b> window: it asks whether the case resolved or stays open. They never join Postop Discharges.')}
+    ${manNote('auto','⚙️','Today’s date is filled in and the admission is closed by itself. A postop discharge also stamps the operation’s discharge date; Gozo and overseas stamp the outcome date.')}
   `},
   {id:'sheet',title:'Reading the handover sheet',keywords:'handover not seen today reason flange due per stoma two stomas separate dates ward inpatient sheet phone tablet mobile editable automatic save profile appliance notes encounter keep same appliance modify appliance set appliance picker latest Lentell duplicate closed stoma legacy links flange due rod loop stoma end ileostomy end colostomy urostomy removal date removed discharge letter complications button infection cre vre chip urgency reminders schedule 5 permit bell green yellow orange red daily colour foyer block level floor walking order samoc oncology mamo hospital sort',html:`
     ${manMap('handover')}
@@ -703,7 +725,7 @@ const MANUAL_SECTIONS=[
     </ul>
     ${manNote('auto','⚙️','All three appear <b>automatically</b> on the day, and drop off once you record the outcome or admit the patient.')}
   `},
-  {id:'discharge',title:'Discharge a patient from the handover',keywords:'discharge handover postop old case overseas gozo relocated abroad off ward date automatic hidden already discharged no surgery new operation review modal confirm consequence undo revert',html:`
+  {id:'discharge',until2027:true,title:'Discharge a patient from the handover',keywords:'discharge handover postop old case overseas gozo relocated abroad off ward date automatic hidden already discharged no surgery new operation review modal confirm consequence undo revert',html:`
     ${manMap('handover')}
     ${manWhen('A patient is leaving the ward.')}
     ${manH2('🏷️','One "Discharge patient" button')}
@@ -1022,7 +1044,8 @@ const MANUAL_SECTIONS=[
         ['📋','Schedule 5 steps kept in the patient’s record','Each Schedule 5 step on the handover (Left in ward, Signed, Collected from pharmacy, each with its date) is written as a one-line note on its day, in the patient profile and the admission’s day-by-day record. It is a note of the step, not a review: it never opens as today’s Encounter, never turns the button green and never holds back a corrected review.','Handover; Patient profile; Admission summary'],
         ['⬛','Black box on readmission','When a patient is admitted again, a Schedule V or Done discharge letter whose dates are all before this admission turns into the black box by itself, with no dates under it. Choosing a state from the menu starts the new admission with today’s date.','Handover'],
         ['⛔','Schedule V must be collected before discharge','Discharge patient is blocked until the Schedule V permit is Collected. Not done, Left in ward or Signed all stop the discharge with a message; the Collected state, or the black box of a previous admission, lets it through.','Handover › Discharge patient'],
-        ['📧','Community-care discharge gate','Answering “community care (Comcare)? Yes” on a going-home discharge flags the patient. Until the care plan is emailed to Comcare and confirmed sent, the discharge is blocked and the handover row turns amber (whatever the ward) with a 📧 Verify care plan sent to Comcare button in place of Discharge; confirming it stamps the plan-sent date and unblocks the discharge.','Handover › Discharge patient'],
+        ['📧','Community-care discharge gate','Answering “community care (Comcare)? Yes” on a going-home discharge flags the patient. Until the care plan is emailed to Comcare and confirmed sent, the discharge is blocked and the handover row turns amber (whatever the ward) with a 📧 Verify care plan sent to Comcare button in place of Discharge; confirming it stamps the plan-sent date and unblocks the discharge.','Handover › Discharge patient','until2027'],
+        ['📧','Discharge steps go on by themselves','When community care is needed and the Comcare discharge letter is missing, it opens for you, already addressed to the community nurses. Once it is finished the next question appears by itself, and the answer is saved together with the discharge.','Handover › Discharge patient','for2027'],
         ['📋','Schedule V items from the appliance','The 📋 Schedule 5 page works the pharmacy quantities out from the stoma’s current appliance — one-piece vs two-piece, drainable (30/month) vs closed (60/month) read from the product code, urostomy pouch (30/month) with night drainage bags (4/month), the actual flange named on the two-piece appliance line, the flange type for adhesive remover (one-piece shows 2/month plus a separate extra-box-every-4-months line), and the accessories (belt, hydrocolloid, protective wipes — one-piece 30/month, two-piece 15/month; powder is left out). A post-operative appliance (e.g. Lentell 201108-1) is flagged, not priced, since a patient is never discharged on it. Paediatric keeps its fixed list. Nothing is saved; every quantity is editable and items can be added before printing.','Patient profile › Schedule 5'],
         ['🩹','Flange change due','Saving a two-piece appliance updates its next-change date on the handover and in the bell together. The bell shows it when due or overdue. Later handover date edits remain authoritative.','Bell › Handover'],
         ['✍️','Discharge letter signature','The letter automatically uses the signed-in nurse’s profile name, including print, Word and email copies.','Discharge letter'],
@@ -1043,7 +1066,7 @@ const MANUAL_SECTIONS=[
         ['🏥','Saved appliances kept on readmission','A current stoma’s newest saved ward or attended-clinic appliance and accessories are kept when pressing Admit, including separate setups for multiple stomas. Cleared selections, closed stomas and new/refashioned identities are respected. The saved history is checked again before admission.','Registry › Patient record › Episodes'],
         ['🗂️','Patient records status','The “Patient records” label (Electronic notes from surgery, Check for earlier paper notes, Electronic history incomplete, Surgery date missing or History not checked) is worked out automatically from the dates on file — it is never a manual flag. A <b>deceased</b> patient is a closed case, so it is <b>not shown</b> for them at all (and a specific “Patient records” filter never lists deceased records). For everyone else it is looked up in batches, so the whole registry stays reliable no matter how many patients there are; a patient briefly showing History not checked is just the lookup still running — refresh to re-check.','Registry'],
         ['🔖','Auto codes','Stoma IDs (STO-ID card-date formed-type, e.g. STO-123456M-20260117-U) and admission references (EP-…) are generated for you. A corrected ID card, date or type updates the Stoma ID at once, and nothing linked to the stoma is lost.','Registry']
-      ].map(a=>`<div class="man-auto"><h4>${a[0]} ${a[1]}</h4><p>${a[2]}</p><span class="man-auto-where">${a[3]}</span></div>`).join('')}
+      ].filter(a=>manThisVersion(a[4])).map(a=>`<div class="man-auto"><h4>${a[0]} ${a[1]}</h4><p>${a[2]}</p><span class="man-auto-where">${a[3]}</span></div>`).join('')}
     </div>
   `}
 ]},
@@ -1070,10 +1093,10 @@ let manualState={sec:null,pg:null};
 function manualVisibleSections(){
   const showPreview=window.ClinicAccount?.isJason?.()===true;
   const live=window.RosterVersion?.launched?.()===true;
-  // for2027: how a page works in Stoma Roster 2027 — read inside it, by Jason, and by everyone once it is live.
-  const next=live||showPreview||document.documentElement.classList.contains('ws-embed');
+  // Jason also reads the 2027 pages in the current version.
+  const in2027=manIn2027(),next=in2027||showPreview;
   return MANUAL_SECTIONS.filter(s=>showPreview||!s.previewOnly)
-    .map(s=>({...s,pages:s.pages.filter(p=>(showPreview||!p.previewOnly)&&(live||!p.launchOnly)&&(next||!p.for2027))}));
+    .map(s=>({...s,pages:s.pages.filter(p=>(showPreview||!p.previewOnly)&&(live||!p.launchOnly)&&(next||!p.for2027)&&!(in2027&&p.until2027))}));
 }
 function manualResetAccount(){
   manualState={sec:null,pg:null};

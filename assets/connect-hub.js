@@ -198,5 +198,5 @@
     tick=setInterval(read,POLL_MS);
     await read();return b;
   }
-  window.ConnectHub={init,refresh,openPanel,patientButton,_state:()=>({eps,known})};
+  window.ConnectHub={init,refresh,openPanel,patientButton,has:db=>access(db).then(Boolean),_state:()=>({eps,known})};
 })();

@@ -13,7 +13,9 @@
       from either version.
    2. Icons: an emoji at the start of a button, heading, tab, chip or note is
       shown as a 2027 line icon. An icon-only control keeps its emoji as hidden
-      text, so what a screen reader announces does not change. */
+      text, so what a screen reader announces does not change.
+   3. Windows: when one opens, the 2027 page scrolls just enough to show this whole
+      frame, so its buttons are never below the screen or behind the phone's bottom bar. */
 (function(){
   'use strict';
   const root=document.documentElement;
@@ -168,6 +170,15 @@
   icons.src='assets/workspace-2027/icons.js?v=2027.6.7';
   icons.onload=()=>{if(document.body)iconTree(document.body);};
   document.head.appendChild(icons);
+
+  /* ---------- 3. windows ---------- */
+  function watchWindows(){
+    const seen=new MutationObserver(ms=>{
+      if(ms.some(m=>m.target.classList.contains('open')))try{window.frameElement&&window.frameElement.scrollIntoView({block:'nearest'});}catch(e){}
+    });
+    ['mo','mo2'].forEach(id=>{const el=document.getElementById(id);if(el)seen.observe(el,{attributes:true,attributeFilter:['class']});});
+  }
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',watchWindows,{once:true});else watchWindows();
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});else start();
   window.addEventListener('load',allSheets,{once:true});
 })();
