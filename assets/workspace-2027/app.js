@@ -541,10 +541,10 @@
   async function buildIndex(){
     const items=navItems().map(n=>({kind:'Page',label:n.label,text:(n.label+' '+n.keys).toLowerCase(),go:()=>open(n.id,{})}));
     const [p,a,s]=await Promise.all([WSData.patients().catch(()=>({rows:[]})),WSData.appointments().catch(()=>({rows:[]})),WSData.staff().catch(()=>({rows:[]}))]);
-    p.rows.forEach(x=>items.push({kind:'Patient',label:x._name+(x.id_card?' · '+x.id_card:''),text:x._search,go:()=>ctx.openPatient(x.id)}));
+    p.rows.forEach(x=>items.push({kind:'Patient',label:[x._name,x.id_card,x._kind].filter(Boolean).join(' · '),text:(x._search+' '+x._kind).toLowerCase(),go:()=>ctx.openPatient(x.id)}));
     const U=WSData.util,t=U.today(),pb=new Map(p.rows.map(x=>[String(x.id),x]));
     a.rows.filter(x=>U.iso(x.appt_date)>=t&&x.status!=='cancelled').slice(0,400).forEach(x=>{const pt=pb.get(String(x.patient_id));if(!pt)return;
-      items.push({kind:'Appointment',label:U.fmt(x.appt_date)+' '+String(x.appt_slot||'').slice(0,5)+' · '+pt._name,text:(pt._search+' '+x.appt_date+' '+U.fmt(x.appt_date)).toLowerCase(),go:()=>open('appointments',{date:U.iso(x.appt_date)})});});
+      items.push({kind:'Appointment',label:U.fmt(x.appt_date)+' '+WSViews.timeOf(x)+' · '+pt._name,text:(pt._search+' '+x.appt_date+' '+U.fmt(x.appt_date)).toLowerCase(),go:()=>open('appointments',{date:U.iso(x.appt_date)})});});
     s.rows.forEach(x=>{const n=x.full_name||x.name;if(n)items.push({kind:'Staff',label:n,text:String(n).toLowerCase(),go:()=>open('roster',{})});});
     const O=window.ClinicOrdering;if(O)[].concat(O.PART1||[],O.PART2||[]).forEach(x=>{if(x.code)items.push({kind:'Product',label:x.code+' · '+x.desc,text:(x.code+' '+x.desc).toLowerCase(),go:()=>open('inventory',{q:x.code,part:(O.PART2||[]).includes(x)?2:1})});});
     return items;

@@ -19,8 +19,6 @@ window.WSViews2=(()=>{
     const run=()=>{host.replaceChildren(skel());make().then(v=>host.replaceChildren(...[].concat(draw(v)))).catch(e=>{if(!stale(e))host.replaceChildren(fail(e));});};
     host.__retry=run;run();return host;
   }
-  function flangeDue(recs,pid){let due='';recs.filter(r=>String(r.patient_id)===String(pid)).forEach(r=>U().J(r.stoma_appliances).forEach(s=>{const d=U().iso(s&&s.flange_due);if(d&&(!due||d<due))due=d;}));return due;}
-  function doubles(A){const t=U().today(),m=new Map();A.filter(x=>x.status!=='cancelled'&&U().iso(x.appt_date)>=t).forEach(x=>{const w=x.staff_id||x.bank_staff_id;if(!w||!x.appt_slot)return;const k=U().iso(x.appt_date)+'|'+x.appt_slot+'|'+w;m.set(k,(m.get(k)||[]).concat(x));});return [...m.values()].filter(v=>v.length>1);}
   const thisMonth=()=>{const t=U().today();return {y:+t.slice(0,4),m:+t.slice(5,7)-1};};
   const isoLong=d=>{const x=new Date(d+'T12:00:00');return x.toLocaleDateString('en-MT',{weekday:'long',day:'numeric',month:'long',year:'numeric',timeZone:'Europe/Malta'});};
 
@@ -29,28 +27,33 @@ window.WSViews2=(()=>{
   // worklists (follow-ups to book, postop discharges) use the current
   // version's own rules, so the numbers match its pages.
   const maltaNow=()=>new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Malta',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date());
-  const slotOf=a=>String(a.appt_slot||'').slice(0,5);
+  // The time of a clinic visit; none for a tele follow-up, which has no time to wait for.
+  const slotOf=a=>WSData.isTele(a)?'':String(a.appt_slot||'').slice(0,5);
   const bySlot=(a,b)=>slotOf(a).localeCompare(slotOf(b));
   async function figures(ctx){
     const [{rows:P},{rows:A},{rows:S},{rows:B}]=await Promise.all([WSData.patients(),WSData.appointments(),
       WSData.staff().catch(e=>{if(stale(e))throw e;return {rows:[]};}),(WSData.bankStaff?WSData.bankStaff():Promise.resolve({rows:[]})).catch(e=>{if(stale(e))throw e;return {rows:[]};})]);
-    const t=U().today(),inp=P.filter(p=>p.is_inpatient);
-    let recs=[];try{recs=inp.length?(await WSData.records(inp.map(p=>String(p.id)))).rows:[];}catch(e){if(stale(e))throw e;}
+    const t=U().today();
+    // The patients on the Handover with their next flange change. If the admissions
+    // cannot be read, say so instead of showing that nothing is due.
+    let ward=null;try{ward=(await WSData.ward()).rows;}catch(e){if(stale(e))throw e;}
+    const inp=ward?ward.map(x=>x.p):P.filter(p=>p.is_inpatient&&!p._offWard);
     let duty=null;try{const {y,m}=thisMonth();const md=await WSData.rosterMonth(y,m);duty=WSRoster.onDuty(WSRoster.month(y,m,md,{isAdmin:ctx.isAdmin}),t);}catch(e){if(stale(e))throw e;}
     let fu=null;try{fu=await WSData.followupWorklist();}catch(e){if(stale(e))throw e;}
     const live=a=>a.status!=='cancelled';
     const today=A.filter(a=>U().iso(a.appt_date)===t&&live(a)).sort(bySlot);
     const sched5=inp.filter(p=>!String(p.schedule_five_permit||'').trim()),letters=inp.filter(p=>!String(p.discharge_letter||'').trim());
-    const flange=inp.map(p=>({p,due:flangeDue(recs,p.id)})).filter(x=>x.due&&x.due<=t);
+    const flange=ward?ward.filter(x=>x.due&&x.due<=t):null;
     const now=maltaNow();
     // Booked for today, time already passed, not yet marked Attended or Did not attend.
     const unmarked=today.filter(a=>a.status==='booked'&&/^\d{2}:\d{2}$/.test(slotOf(a))&&slotOf(a)<now);
-    return {P,A,S,B,t,now,inp,recs,today,unmarked,fu,sched5,letters,flange,doubles:doubles(A),duty};
+    return {P,A,S,B,t,now,inp,today,unmarked,fu,sched5,letters,flange,doubles:WSData.doubleBookings(A),duty};
   }
   function alerts(ctx){
     return figures(ctx).then(f=>{
       const out=[];
-      f.flange.forEach(x=>out.push({tone:x.due<f.t?'bad':'warn',title:'Flange change '+(x.due<f.t?'overdue':'due today'),text:x.p._name+' · due '+U().fmt(x.due),go:()=>ctx.openPatient(x.p.id)}));
+      if(!f.flange)out.push({tone:'warn',title:'Flange changes not checked',text:'The admissions could not be read — look at the Handover',go:ctx.openHandover});
+      (f.flange||[]).forEach(x=>out.push({tone:x.due<f.t?'bad':'warn',title:'Flange change '+(x.due<f.t?'overdue':'due today'),text:x.p._name+' · due '+U().fmt(x.due),go:()=>ctx.openPatient(x.p.id)}));
       if(f.sched5.length)out.push({tone:'warn',title:'Schedule V permit not done',text:f.sched5.length+' inpatient'+(f.sched5.length===1?'':'s'),go:ctx.openHandover});
       if(f.letters.length)out.push({tone:'warn',title:'Discharge letter not done',text:f.letters.length+' inpatient'+(f.letters.length===1?'':'s'),go:ctx.openHandover});
       if(f.doubles.length)out.push({tone:'bad',title:'Possible double booking',text:f.doubles.length+' slot'+(f.doubles.length===1?'':'s')+' with two appointments for one nurse',go:()=>ctx.open('appointments',{section:'doubles'})});
@@ -58,6 +61,10 @@ window.WSViews2=(()=>{
       return out;
     });
   }
+
+  // Open complications of the patients in the Registry; nobody has to act on one
+  // of a patient who has died.
+  const openComplications=P=>P.filter(p=>p._registered&&p._status!=='Deceased').flatMap(p=>p._comp.filter(c=>c.status==='open').map(c=>({p,c})));
 
   /* ---------- Today ---------- */
   const dayName=d=>new Date(d+'T12:00:00').toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',timeZone:'Europe/Malta'});
@@ -87,7 +94,7 @@ window.WSViews2=(()=>{
       const live=a=>a.status!=='cancelled';
       const tomorrowList=f.A.filter(a=>U().iso(a.appt_date)===tomorrow&&live(a)).sort(bySlot);
       const upcoming=f.today.filter(a=>a.status==='booked'&&/^\d{2}:\d{2}$/.test(slotOf(a))&&slotOf(a)>=f.now);
-      const flags=p=>{const x=f.flange.find(y=>String(y.p.id)===String(p.id)),out=[];
+      const flags=p=>{const x=(f.flange||[]).find(y=>String(y.p.id)===String(p.id)),out=[];
         if(x)out.push(V.chip(x.due<f.t?'Flange overdue':'Flange due today',x.due<f.t?'bad':'warn'));
         if(f.sched5.includes(p))out.push(V.chip('Schedule V not done','warn'));
         if(f.letters.includes(p))out.push(V.chip('Letter not done','warn'));
@@ -114,10 +121,10 @@ window.WSViews2=(()=>{
       const line=(id,label,n,tone,go,note)=>h('button',{type:'button',class:'ws-btn v2-today-action',dataset:{todo:id},onclick:go,'aria-label':label+': '+n+(note?'. '+note:'')},
         h('span',null,label,note?h('small',null,note):null),h('span',{class:'v2-tag'+(tone?' is-'+tone:'')},String(n)),I('chevronRight'));
       const sitingOn=d=>sit?sit.rows.filter(x=>U().iso(x.session_date)===d&&x.status!=='cancelled').length:0;
-      const openComp=f.P.reduce((n,p)=>n+p._comp.filter(c=>c.status==='open').length,0);
+      const openComp=openComplications(f.P).length;
       const lines=[
         ['doubles','Possible double bookings',f.doubles.length,'bad',()=>ctx.open('appointments',{section:'doubles'})],
-        ['flange','Flange changes due or overdue',f.flange.length,f.flange.some(x=>x.due<f.t)?'bad':'warn',ctx.openHandover],
+        ['flange','Flange changes due or overdue',f.flange?f.flange.length:0,f.flange&&f.flange.some(x=>x.due<f.t)?'bad':'warn',ctx.openHandover],
         ['unmarked','Today’s appointments not marked yet',f.unmarked.length,'warn',()=>ctx.open('appointments',{date:f.t}),'Time passed — mark Attended or Did not attend'],
         ['sched5','Schedule V permits not done',f.sched5.length,'warn',ctx.openHandover],
         ['letters','Discharge letters not done',f.letters.length,'warn',ctx.openHandover],
@@ -126,6 +133,7 @@ window.WSViews2=(()=>{
         ['siting-tomorrow','Siting sessions tomorrow',sitingOn(tomorrow),'',()=>ctx.open('page',{tab:'siting'})],
         ['complications','Open complications',openComp,'',()=>ctx.open('care',{tab:'complications'})]
       ].filter(x=>x[2]>0).map(x=>line(...x));
+      if(!f.flange)lines.unshift(line('flange','Flange changes due or overdue','—','warn',ctx.openHandover,'Could not be checked here — look at the Handover'));
       if(!postop)lines.push(line('postop','Postop discharges','—','',()=>ctx.open('page',{tab:'postop'}),'Could not be counted here — open the list'));
       const fuBox=h('div',{class:'v2-today-fu'});
       const drawFu=()=>{
@@ -146,7 +154,7 @@ window.WSViews2=(()=>{
 
       /* clinic: today until the last booking has passed, then tomorrow */
       const row=a=>{const p=byId.get(String(a.patient_id));return h('div',{class:'v2-item v2-appt'},
-        h('span',{class:'v2-appt-time'},slotOf(a)||'—'),
+        h('span',{class:'v2-appt-time'},V.timeOf(a)||'—'),
         h('span',{class:'v2-appt-who'},p?patientBtn(p):h('span',null,'Patient not found'),h('span',{class:'v2-appt-nurse'},V.apptNurse(a,f.S,f.B))),
         V.chip(STATUS[a.status]||String(a.status||''),TONE[a.status]||''));};
       const list=(rows,max)=>[rows.slice(0,max).map(row),rows.length>max?h('details',{class:'v2-today-earlier'},h('summary',null,'Show '+(rows.length-max)+' more'),rows.slice(max).map(row)):null];
@@ -188,7 +196,7 @@ window.WSViews2=(()=>{
     // Open complications has its own page; Handover, Postop Discharges and
     // Surgical Rotation open the current version's own pages.
     const body=load(h('div'),()=>WSData.patients(),({rows})=>{
-      const list=rows.flatMap(p=>p._comp.filter(c=>c.status==='open').map(c=>({p,c}))).sort((a,b)=>String(b.c.date).localeCompare(String(a.c.date)));
+      const list=openComplications(rows).sort((a,b)=>String(b.c.date).localeCompare(String(a.c.date)));
       return list.length?h('div',{class:'ws-table-wrap'},h('table',{class:'ws-table'},h('thead',null,h('tr',null,['Patient','Complication','Since','Status'].map(c=>h('th',{scope:'col'},c)))),
         h('tbody',null,list.map(({p,c})=>h('tr',null,h('td',null,h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:()=>ctx.openPatient(p.id)},p._name)),h('td',null,c.text),h('td',null,c.date?U().fmt(c.date):'—'),h('td',null,chip('Open','bad')))))))
         :h('p',{class:'ws-empty'},'No open complications recorded.');});
@@ -196,6 +204,8 @@ window.WSViews2=(()=>{
   }
 
   /* ---------- Staff roster ---------- */
+  // The words of the Daily Attendance page (assets/daily-attendance.js); "not recorded" is a dash.
+  const ATTENDANCE={present:'Present',sick:'Sick',absent:'Absent',late:'Present (late)',left_early:'Present (left early)',off_leave:'Off / leave'};
   function roster(ctx,state){
     const tm=thisMonth();
     const st=Object.assign({view:matchMedia('(max-width:760px)').matches?'day':'month',y:tm.y,m:tm.m,day:U().today()},state||{});
@@ -230,7 +240,7 @@ window.WSViews2=(()=>{
         const duty=WSRoster.onDuty(merged,st.day),all=[...merged.core,...merged.otRows,...merged.tilRows];
         const att=h('div');
         load(att,()=>WSData.attendance(st.day),r=>r.missing||!r.rows.length?h('p',{class:'ws-note'},'No daily attendance saved for this day.'):h('div',{class:'ws-table-wrap'},h('table',{class:'ws-table'},h('thead',null,h('tr',null,h('th',{scope:'col'},'Staff'),h('th',{scope:'col'},'Attendance'))),
-          h('tbody',null,r.rows.map(x=>h('tr',null,h('td',null,x.staff_name||''),h('td',null,String(x.status||x.code||x.attendance||'').toUpperCase()||'—')))))));
+          h('tbody',null,r.rows.map(x=>h('tr',null,h('td',null,x.staff_name||''),h('td',null,ATTENDANCE[x.attendance_status]||'—')))))));
         return [h('p',{class:'ws-note',role:'status'},duty.length+' on duty'),h('div',{class:'v2-daycards'},all.map(r=>{const c=r.cells.find(x=>x.date===st.day)||{};return h('div',{class:'v2-daycard',dataset:{staff:r.name}},h('span',null,h('strong',null,r.name),h('br'),h('span',{class:'ws-note'},(c.label||'Not rostered')+(c.times?' · '+c.times:''))),codeEl(c));})),
           V.h('details',{class:'ws-section'},h('summary',null,'Daily attendance'),h('div',{class:'ws-body'},att))];
       });

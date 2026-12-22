@@ -12,7 +12,7 @@ const ROOT=path.resolve(__dirname,'../..');
 const PORT=Number(process.env.WS_TEST_PORT||8790);
 const BASE='http://127.0.0.1:'+PORT;
 const STUB=path.join(__dirname,'sbstub.js');
-const fixtures=require('./fixtures.js');
+const fixtures=require('./fixtures.js'),{SCHEMA,BEFORE_SQL,unknown}=require('./schema.js');
 const localToday=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
 const TODAY=localToday();
 const JASON={id:'dd084e24-e851-4243-883d-f6404299585c',email:'jason.test@example.test',user_metadata:{full_name:'Test Jason'}};
@@ -24,15 +24,16 @@ const ROUTES=['overview','patients','appointments','care','roster','inventory','
 const SHOTS=process.env.WS_SHOTS||'';
 
 /* ---------- tiny harness ---------- */
-const results=[];let browser,server;
+const results=[];let browser,server,refused=[];
 const only=process.env.WS_ONLY?new RegExp(process.env.WS_ONLY,'i'):null;
 // WS_SHARD=1/4 … 4/4 runs every fourth test: start the parts together, each with its own WS_TEST_PORT.
 const [shard,shards]=(process.env.WS_SHARD||'1/1').split('/').map(Number);let seen=0;
 async function test(name,fn){
   if(only&&!only.test(name))return;
   if(seen++%shards!==shard-1)return;
-  const t0=Date.now();
-  try{await fn();results.push({name,ok:true});console.log('PASS',name,'('+(Date.now()-t0)+' ms)');}
+  const t0=Date.now();refused=[];
+  // The 2027 page may ask only for columns the real tables have: a wrong name is an empty list to the nurse.
+  try{await fn();if(refused.length)throw new Error([...new Set(refused)].join('; '));results.push({name,ok:true});console.log('PASS',name,'('+(Date.now()-t0)+' ms)');}
   catch(e){results.push({name,ok:false,err:e});console.log('FAIL',name,'\n   ',String(e&&e.stack||e).split('\n').slice(0,4).join('\n    '));}
 }
 function assert(c,msg){if(!c)throw new Error(msg||'assertion failed');}
@@ -45,22 +46,25 @@ async function newPage(opt={}){
   await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/,r=>{const u=r.request().url();if(/supabase-js/.test(u))return r.fulfill({path:STUB,contentType:'text/javascript'});return r.abort();});
   const db=fixtures(TODAY);
   if(opt.tweak)opt.tweak(db);   // extra synthetic records for one test
-  await ctx.addInitScript(([db,user,delay,first])=>{
+  const wrong=unknown(db);if(wrong.length)throw new Error('The made-up records use columns the real tables do not have: '+wrong.join(', '));
+  await ctx.addInitScript(([db,user,delay,first,schema])=>{
     window.__DB=db;
+    if(/\/workspace-2027\.html$/.test(location.pathname))window.__SCHEMA=schema;
     // The signed-in account survives reloads within a test (like a real session).
     let u;try{const s=sessionStorage.getItem('__testUser');u=s?JSON.parse(s):undefined;}catch(e){}
     window.__AUTH={user:u===undefined?user:u};
     window.__DELAY=delay||0;
     if(first)for(const [k,v] of Object.entries(first)){try{if(!sessionStorage.getItem('__seeded'))localStorage.setItem(k,v);}catch(e){}}
     try{sessionStorage.setItem('__seeded','1');}catch(e){}
-  },[db,opt.user===undefined?JASON:opt.user,opt.delay||0,opt.storage||null]);
+  },[db,opt.user===undefined?JASON:opt.user,opt.delay||0,opt.storage||null,SCHEMA]);
   // Launch (1 Jan 2027 00:01 Malta): tests about who may use 2027 pin the clock
   // before or after it, so they keep meaning the same thing on any date.
   if(opt.at)await ctx.clock.setFixedTime(new Date(opt.at));
   const page=await ctx.newPage();
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
-  page.on('console',m=>{if(m.type()==='error'&&!/Failed to load resource|net::ERR/.test(m.text()))errors.push('console: '+m.text());});
+  page.on('console',m=>{if(m.type()==='error'&&/^refused: column /.test(m.text()))refused.push(m.text());
+    if(m.type()==='error'&&!/Failed to load resource|net::ERR/.test(m.text()))errors.push('console: '+m.text());});
   return {ctx,page,errors,db};
 }
 async function openWs(page,url){
@@ -114,6 +118,8 @@ function expectedFollowups(db,today){
   return db.patients.filter(p=>(p.followup_status||'active')==='active'&&p.followup_due_month&&p.followup_year&&p.followup_year*100+p.followup_due_month<=now&&!booked.has(p.id))
     .map(p=>({id:p.id,owner:p.followup_owner||'Common',overdue:p.followup_year*100+p.followup_due_month<now}));
 }
+// Open complications a nurse still has to act on: not of a patient who has died.
+const openComplications=db=>db.patients.filter(p=>p.followup_status!=='deceased'&&!p.deceased_date&&p.complications).flatMap(p=>JSON.parse(p.complications).filter(c=>c.status==='open'));
 function rosterModule(){const ctx={window:{}};vm.runInNewContext(fs.readFileSync(path.join(ROOT,'assets/workspace-2027/roster.js'),'utf8'),ctx);return ctx.window.WSRoster;}
 
 /* ---------- server ---------- */
@@ -331,8 +337,8 @@ function startServer(){
     await until(()=>page.$$eval('[data-widget="clinic"] .v2-appt',r=>r.map(x=>[x.querySelector('.v2-appt-time').textContent,x.querySelector('.v2-today-name').textContent,x.querySelector('.v2-appt-nurse').textContent]))
       .then(r=>JSON.stringify(r)===JSON.stringify([['09:00','Test Person08','Test Nurse One'],['09:30','Test Person09','Test Nurse Two']])),5000,'each booking: time, patient and its nurse');
     eq(await page.evaluate(()=>{const S=[{id:'s1',full_name:'Test Nurse One'}],B=[{id:'b1',full_name:'Test Bank Nurse'}];
-      return [WSViews.apptNurse({assigned_to:'s1'},S,B),WSViews.apptNurse({staff_id:'s1'},S,B),WSViews.apptNurse({bank_staff_id:'b1'},S,B),WSViews.apptNurse({},S,B),WSViews.apptNurse({assigned_to:'zz'},S,B)];}),
-      ['Test Nurse One','Test Nurse One','Test Bank Nurse','Common','Assigned nurse'],'nurse from staff, bank staff or the Common list');
+      return [WSViews.apptNurse({assigned_to:'s1'},S,B),WSViews.apptNurse({bank_staff_id:'b1'},S,B),WSViews.apptNurse({},S,B),WSViews.apptNurse({assigned_to:'zz'},S,B)];}),
+      ['Test Nurse One','Test Bank Nurse','Common','Assigned nurse'],'nurse from staff, bank staff or the Common list');
     assert(await page.isVisible('#v2-search'),'the one search box is there on the phone too');
     await page.click('#v2-search');await page.waitForSelector('#v2-palette[open]');
     await page.fill('#v2-q','9000005T');await until(()=>page.textContent('#v2-results').then(t=>/Test Person05/.test(t)),3000,'patient found by ID card');
@@ -346,8 +352,8 @@ function startServer(){
   });
   await test('Today shows upcoming bookings in order, then tomorrow’s clinic once the last one has passed',async()=>{
     const tomorrow=addDay(TODAY,1);
-    const {page,ctx}=await newPage({tweak:db=>{db.appointments.push({id:'a-tm1',patient_id:'p30',appt_date:tomorrow,appt_slot:'10:30',staff_id:'s2',status:'booked'},
-      {id:'a-tm2',patient_id:'p31',appt_date:tomorrow,appt_slot:'09:00',staff_id:'s1',status:'booked'},{id:'a-tm3',patient_id:'p33',appt_date:tomorrow,appt_slot:'11:00',staff_id:'s1',status:'cancelled'});}});
+    const {page,ctx}=await newPage({tweak:db=>{db.appointments.push({id:'a-tm1',patient_id:'p30',appt_date:tomorrow,appt_slot:'10:30',assigned_to:'s2',status:'booked'},
+      {id:'a-tm2',patient_id:'p31',appt_date:tomorrow,appt_slot:'09:00',assigned_to:'s1',status:'booked'},{id:'a-tm3',patient_id:'p33',appt_date:tomorrow,appt_slot:'11:00',assigned_to:'s1',status:'cancelled'});}});
     await page.clock.setFixedTime(new Date(TODAY+'T06:30:00Z'));await openWs(page);
     const clinic=page.locator('[data-widget="clinic"]');
     eq(await clinic.locator('h2').textContent(),'Today’s clinic','today first');
@@ -376,7 +382,7 @@ function startServer(){
       db.patients.push({id:'p62',first_name:'Test',surname:'Carried',id_card:'9000062T',followup_status:'active',followup_due_month:+d(-70).slice(5,7),followup_year:+d(-70).slice(0,4),followup_owner:'Lorraine'});
       db.clinical_records.push({id:'r5',patient_id:'p21',kind:'episode',record_date:d(-9),discharge_date:d(-6),is_current:false,updated_at:d(-6)+'T10:00:00Z'},
         {id:'r6',patient_id:'p22',kind:'episode',record_date:d(-5),discharge_date:d(-3),is_current:false,updated_at:d(-3)+'T10:00:00Z'});
-      db.appointments.push({id:'a-po',patient_id:'p22',appt_date:d(12),appt_slot:'11:30',staff_id:'s2',status:'booked',created_at:d(-2)+'T09:00:00Z'});
+      db.appointments.push({id:'a-po',patient_id:'p22',appt_date:d(12),appt_slot:'11:30',assigned_to:'s2',status:'booked',created_at:d(-2)+'T09:00:00Z'});
       db.siting_sessions.push({id:'ss2',first_name:'Test',surname:'SitingToday',session_date:TODAY,status:'booked'},
         {id:'ss3',first_name:'Test',surname:'SitingTomorrow',session_date:d(1),status:'booked'},{id:'ss4',first_name:'Test',surname:'SitingOff',session_date:d(1),status:'cancelled'});
     };
@@ -393,7 +399,7 @@ function startServer(){
     eq(await tag('letters'),inp.filter(p=>!p.discharge_letter).length,'discharge letters not done');
     eq(await tag('postop'),1,'postop: one waiting; the other was booked after the discharge');
     eq(await tag('siting-today'),1,'siting today');eq(await tag('siting-tomorrow'),1,'siting tomorrow (the cancelled one is not counted)');
-    eq(await tag('complications'),db.patients.reduce((k,p)=>k+(p.complications?JSON.parse(p.complications).filter(c=>c.status==='open').length:0),0),'open complications');
+    eq(await tag('complications'),openComplications(db).length,'open complications (not those of patients who have died)');
     // Follow-ups to book: overdue months and this month, by nurse owner.
     const fu=expectedFollowups(db,TODAY),split=rows=>[rows.filter(r=>r.overdue).length,rows.filter(r=>!r.overdue).length];
     const shown=async()=>[await tag('fu-overdue'),await tag('fu-month')];
@@ -450,7 +456,7 @@ function startServer(){
     const {page,ctx}=await newPage({at:new Date(t0).toISOString()});await openWs(page);
     const n=()=>page.textContent('[data-metric="appointments"] strong');
     eq(await n(),'2','two today');
-    const add=(id,pid,slot)=>page.evaluate(([id,pid,slot,d])=>window.__DB.appointments.push({id,patient_id:pid,appt_date:d,appt_slot:slot,staff_id:'s1',status:'booked'}),[id,pid,slot,TODAY]);
+    const add=(id,pid,slot)=>page.evaluate(([id,pid,slot,d])=>window.__DB.appointments.push({id,patient_id:pid,appt_date:d,appt_slot:slot,assigned_to:'s1',status:'booked'}),[id,pid,slot,TODAY]);
     await add('a-new','p40','14:00');
     await ctx.clock.setFixedTime(new Date(t0+2*60e3));await page.evaluate(()=>{WS2027._changed();WS2027._autoTick();});
     await page.waitForTimeout(400);eq(await n(),'2','not within 3 minutes of the last read');
@@ -559,6 +565,149 @@ function startServer(){
   });
 
   /* ===== workspaces (read-only, synthetic) ===== */
+  /* ===== 2027 reads what the current version saves (build 1101) ===== */
+  await test('the made-up records and the stand-in database use the real columns, and every 2027 view asks only for those',async()=>{
+    // The columns no SQL file adds are the ones the current version itself reads or saves.
+    const text=[fs.readFileSync(path.join(ROOT,'index.html'),'utf8'),...fs.readdirSync(path.join(ROOT,'assets')).filter(f=>f.endsWith('.js')).map(f=>fs.readFileSync(path.join(ROOT,'assets',f),'utf8'))].join('\n');
+    for(const [t,cols] of Object.entries(BEFORE_SQL)){
+      const near=[...text.matchAll(new RegExp("from\\(['\"]"+t+"['\"]\\)",'g'))].map(m=>text.slice(m.index,m.index+700).split(/\n\s*\n/)[0]).join('\n')
+        +(t==='bank_staff_assignments'?[...text.matchAll(/saveBankStaffDayAssignment\([^)]*\)/g)].map(m=>m[0]).join('\n'):'');
+      eq(cols.filter(c=>!new RegExp('\\b'+c+'\\b').test(near)),[],t+': columns the current version uses');
+    }
+    // A wrong name is refused, as by the real database, so it can never pass as "nothing recorded" again.
+    const {page,ctx,errors}=await newPage();await openWs(page);
+    const r=await page.evaluate(async()=>{const c=window.supabase.createClient(),out=[];
+      for(const q of [c.from('appointments').select('id,staff_id'),c.from('clinical_records').select('*').order('ward'),c.from('patients').select('*').eq('phone','1'),c.from('appointments').select('id,assigned_to').gte('appt_date','2000-01-01').limit(1),c.from('leave_records').select('*, staff(full_name)').limit(1)])out.push(await q.then(x=>x.error?x.error.message:'read'));
+      window.__refused.length=0;return out;});
+    eq(r,['column appointments.staff_id does not exist','column clinical_records.ward does not exist','column patients.phone does not exist','read','read'],'unknown columns are refused');
+    refused=[];errors.length=0;
+    // Every analytics category, the service page and the roster's attendance; the other tests open the rest.
+    await go(page,'analytics');await page.waitForSelector('.ws-metric');
+    for(const cat of await page.$$eval('[role=tab][data-cat]',t=>t.map(x=>x.dataset.cat))){
+      await page.click('[role=tab][data-cat="'+cat+'"]');await until(()=>page.evaluate(()=>!!document.querySelector('.ws-metric,.ws-inactive')&&!document.querySelector('.ws-loading,.v2-skel')),5000,cat+' shown');
+      eq(await page.$$eval('.ws-metric .ws-note',n=>n.map(x=>x.textContent).filter(x=>/could not be/i.test(x))),[],cat+': every figure could be worked out');
+    }
+    eq(await page.evaluate(()=>window.__refused),[],'nothing refused');eq(errors,[],'page errors');await ctx.close();
+  });
+  await test('2027 follows the current version’s own rules for stomas, the Handover list and flange changes (600 made-up patients)',async()=>{
+    const {page,ctx}=await newPage();await page.goto(BASE+'/index.html?stay=1');
+    await page.waitForFunction(()=>typeof patientStomaList==='function'&&typeof buildHandoverDueReminders==='function',null,{timeout:20000});
+    await page.addScriptTag({url:BASE+'/assets/workspace-2027/data.js'});await page.addScriptTag({url:BASE+'/assets/workspace-2027/views.js'});
+    const r=await page.evaluate(first=>{
+      let seed=first;const rnd=()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return ((t^t>>>14)>>>0)/4294967296;};
+      const pick=a=>a[Math.floor(rnd()*a.length)],some=p=>rnd()<p,n=k=>Math.floor(rnd()*k);
+      const day=k=>new Date(Date.parse(TODAY+'T12:00:00Z')+k*864e5).toISOString().slice(0,10),past=()=>day(-1-n(500)),near=()=>day(n(9)-6);
+      const TYPES=['Loop Ileostomy','End Colostomy','Urostomy','End Ileostomy',''],TWO=['Stomahesive Flange 57mm','Hollister 25300','Drainable Bag 45mm','Microporous 57mm','Deep Convexity 45/22mm'],ONE=['Salts XND1352','Test One Piece','Hollister 3778','Test Pouch'];
+      const people=[];
+      for(let i=0;i<600;i++){
+        const p={id:'rp'+i,first_name:'Test',surname:'Random'+i,id_card:'8'+String(100000+i)+'T',followup_status:pick(['active','active','active','active','active','reversed','deceased','discharged_gozo','paused',null]),is_inpatient:some(.8)};
+        if(some(.9)){p.surgery_date=some(.95)?past():day(5);p.stoma_type=pick(TYPES);p.stoma_location=pick(['LIF','RIF','']);}
+        if(some(.15))p.reversal_date=some(.85)?day(-n(200)):day(3);
+        if(some(.08))p.stoma_superseded_date=past();
+        if(some(.05))p.deceased_date=past();
+        if(some(.05))p.extra_statuses=JSON.stringify([pick(['deceased','reversed','relocated_overseas'])]);
+        const first=[];if(some(.2))first.push({...(some(.8)?{uid:'in'+i}:{}),type:pick(TYPES),location:'MID',...(some(.3)?{mucus_fistula:true}:{}),...(some(.2)?{reversal_date:past()}:{}),...(some(.15)?{superseded_date:past()}:{})});
+        if(first.length)p.initial_stomas=some(.5)?JSON.stringify(first):first;
+        const later=[];if(some(.25))later.push({...(some(.85)?{uid:'ne'+i}:{}),type:pick(TYPES),location:'LUQ',formed_date:some(.9)?past():null,...(some(.2)?{reversal_date:past()}:{}),...(some(.15)?{superseded_date:past()}:{})});
+        if(later.length)p.extra_stomas=JSON.stringify(later);
+        const named=['base',...first.map(s=>s.uid),...later.map(s=>s.uid)].filter(Boolean),ref=[];
+        for(let k=n(3);k>0&&some(.5);k--)ref.push({...(some(.85)?{uid:'rf'+i+'-'+k}:{}),...(some(.6)?{target_uid:pick(named)}:{}),type:some(.7)?pick(TYPES):'',formed_date:some(.9)?past():null,...(some(.15)?{closure_date:past()}:{}),...(some(.1)?{superseded_date:past()}:{})});
+        if(ref.length)p.extra_refashionings=JSON.stringify(ref);
+        if(!ref.length&&some(.08)){p.refashion_formed_date=past();if(some(.3))p.refashion_closure_date=past();}
+        if(!later.length&&some(.08)){p.newstoma_formed_date=past();p.newstoma_location='LIF';if(some(.3))p.newstoma_closure_date=past();}
+        const uids=[...named,...ref.map(s=>s.uid)].filter(Boolean);
+        // Not with a stoma from before ids were kept: once an operation is recorded the current version's bell
+        // no longer finds that stoma, while 2027 still shows its flange change (the safe side).
+        const ids=![...first,...later,...ref].some(s=>!s.uid)&&!p.refashion_formed_date&&!p.newstoma_formed_date;
+        if(ids&&some(.2))p.stoma_operation_history=JSON.stringify([{id:'op'+i,date:some(.7)?past():null,...(some(.3)?{date_unknown:true}:{}),affected:uids.filter(()=>some(.6)).map(uid=>({uid,state:pick(['present','reversed','refashioned','replaced'])}))}]);
+        if(some(.06)){p.patient_kind='fistula';p.fistula_category=pick(['fistula','bagging']);p.fistula_operation_date=past();if(some(.8)){p.surgery_date=null;p.stoma_type='';p.initial_stomas=p.extra_stomas=p.extra_refashionings=p.stoma_operation_history=null;}uids.push('fistula','fistula');}
+        if(some(.85))p.flange_due=near();
+        p.inpatient_notes=pick(['','',pick(TWO)+' - flange due 12/12/2026',pick(ONE),pick(TWO)+', Test Paste','Patient reviewed']);
+        const eps=[];for(let k=n(3);k>0;k--){const rec=day(-n(20)-1),rows=[];for(let q=n(4);q>0;q--)rows.push({...(some(.9)?{stoma_uid:pick([...uids,...uids,'unassigned','ref:'+(ref[0]&&ref[0].formed_date||'#0')])}:{}),appliances:some(.12)?[]:[pick(some(.6)?TWO:ONE)],accessories:some(.4)?['Test Paste']:[],...(some(.8)?{changed_on:day(-n(20))}:{})});
+          eps.push({id:'re'+i+'-'+k,patient_id:p.id,kind:'episode',record_date:rec,is_current:true,discharge_date:null,appliances:some(.5)?JSON.stringify(rows):rows});}
+        people.push({p,eps});
+      }
+      const D=window.WSData,out={stomas:[],until:[],leave:[],flange:[],n:0,due:0,left:0,closed:0},same=(list,a,b,who)=>{if(JSON.stringify(a)!==JSON.stringify(b))list.push({who,now:a,page:b});};
+      people.forEach(({p,eps})=>{
+        const clone=JSON.parse(JSON.stringify(p)),mine=D._norm(clone),order=eps.slice().sort((a,b)=>a.record_date.localeCompare(b.record_date)||a.id.localeCompare(b.id));
+        const list=patientStomaList(p).map(s=>[s.formed_date||'',s.number,!!s.present]),time=stomaTimeline(p).filter(s=>s.origin!=='fistula').map(s=>[s.uid,String(s.ended||''),String(s.type||'').trim()&&!s.mf?String(s.type).trim():s.mf?'Mucus Fistula':'']);
+        same(out.stomas,list,mine._stomas.map(s=>[s.formed,s.number,s.present]),p);
+        same(out.until,time,mine._stomas.map(s=>[s.uid,s.until,s.type]),p);
+        const leave=handoverShouldAutoLeave(p);same(out.leave,leave,mine._offWard,p);
+        const bell=buildHandoverDueReminders([p],eps).some(x=>x.kind==='flange'),due=D._flangeDue(mine,order),on=(p.is_inpatient||eps.length>0)&&!mine._offWard&&!!due&&due<=TODAY;
+        same(out.flange,bell,on,{p,eps});
+        out.n++;if(bell)out.due++;if(leave)out.left++;out.closed+=list.filter(s=>!s[2]).length;
+      });
+      return {...out,two:[[...TWO_PIECE_NAMES].sort(),[...D._TWO_PIECE].sort()],renamed:[RENAMED_ACCESSORIES,D._RENAMED],
+        cancelled:[Object.fromEntries(Object.entries(CANCELLATION_REASONS).filter(([k])=>k!=='unknown').map(([k,v])=>[k,Object.fromEntries(v)])),window.WSViews._CANCELLED],
+        tele:[true,false,null,undefined,'true'].map(v=>[isTeleAppointment({community_followup:v}),D.isTele({community_followup:v})])};
+    },+(process.env.WS_SEED||20270101));   // WS_SEED=… tries other made-up patients
+    for(const k of ['stomas','until','leave','flange'])assert(!r[k].length,k+': '+r[k].length+' of '+r.n+' differ, e.g. '+JSON.stringify(r[k][0]));
+    assert(r.due>40&&r.left>60&&r.closed>150,'the made-up patients cover the rules: '+JSON.stringify([r.due,r.left,r.closed]));
+    console.log('    same as the current version for '+r.n+' made-up patients: '+r.due+' flange changes due, '+r.left+' off the Handover, '+r.closed+' stomas no longer present');
+    eq(r.two[1],r.two[0],'the two-piece products are the same list');eq(r.renamed[1],r.renamed[0],'the renamed accessories too');
+    eq(r.cancelled[1],r.cancelled[0],'and the cancellation reasons');r.tele.forEach(([a,b])=>eq(b,!!a,'tele follow-ups'));
+    await ctx.close();
+  });
+  await test('2027 counts and names the same patients as the current version: Handover, Registry, tele follow-ups; what cannot be read is said',async()=>{
+    const d=n=>addDay(TODAY,n);
+    const tweak=db=>{
+      const p=(id,more)=>({id,first_name:'Test',surname:id,id_card:'81000'+id.slice(2)+'T',sex:'Female',date_of_birth:'1950-01-01',stoma_type:'End Colostomy',surgery_date:d(-30),followup_status:'active',created_at:d(-30)+'T10:00:00Z',...more});
+      db.patients.push(
+        p('mx01',{phone_number:'2100 0001'}),                                                        // an admission still open, no ward mark: on the Handover
+        p('mx02',{is_inpatient:true,deceased_date:d(-1),followup_status:'deceased'}),                 // the Handover takes this one off by itself
+        p('mx03',{is_inpatient:true,inpatient_ward:'W9',patient_kind:'fistula',fistula_category:'fistula',stoma_type:null,surgery_date:null}),   // on the Handover, not a stoma patient
+        p('mx04',{archived:true,archived_at:d(-3)+'T10:00:00Z',complications:JSON.stringify([{text:'Test problem',date:d(-9),status:'open'}])}),
+        p('mx05',{patient_kind:'fistula',fistula_category:'bagging',stoma_type:null,surgery_date:null}));
+      db.clinical_records.push({id:'mxe1',patient_id:'mx01',kind:'episode',title:'Inpatient visit',detail:'Ward W8, Bed 3',status:'Admitted',record_date:d(-4),is_current:true});
+      db.appointments.push({id:'mxt1',patient_id:'p30',appt_date:TODAY,appt_slot:'06:41:09',status:'booked',community_followup:true},
+        {id:'mxt2',patient_id:'p31',appt_date:d(-3),appt_slot:'06:41:09',status:'attended',community_followup:true},
+        {id:'mxc1',patient_id:'p32',appt_date:d(-2),appt_slot:'10:00',status:'cancelled',cancellation_source:'clinic',cancellation_reason:'staff_unavailable'},
+        {id:'mxc2',patient_id:'p33',appt_date:d(-2),appt_slot:'10:30',status:'cancelled'});
+    };
+    const {page,ctx,db,errors}=await newPage({tweak,at:TODAY+'T12:00:00Z'});await openWs(page);await page.waitForSelector('[data-widget="priority"] [data-todo]');
+    // The Handover of the current version is the measure.
+    await page.click('[data-metric="inpatients"]');const f=page.frameLocator('iframe.v2-embed-frame');
+    const names=await until(()=>f.locator('#hv-body').evaluate(b=>{const t=b.innerText;return /Person01|PERSON01/.test(t)?t.toUpperCase():'';}),15000,'the Handover is shown');
+    const on=db.patients.filter(p=>names.includes((p.surname||'').toUpperCase())&&/^(p[1-4]|mx0\d)$/.test(p.id)).map(p=>p.id).sort();
+    eq(on,['mx01','mx03','p1','p2','p3','p4'],'who the current version has on the Handover');
+    await page.goBack();await page.waitForSelector('[data-widget="priority"] [data-todo]');
+    eq(await page.textContent('[data-metric="inpatients"] strong'),String(on.length),'Today: the same number of inpatients');
+    const ward=await page.textContent('[data-widget="inpatients"]');assert(/Test mx01/.test(ward)&&/Test mx03/.test(ward)&&!/Test mx02/.test(ward),'and the same people');
+    eq(Number(await page.locator('[data-todo="complications"] .v2-tag').textContent()),openComplications(db).filter(c=>c.text!=='Test problem').length,'open complications: not of an archived record');
+    // A tele follow-up has no time to wait for: listed as Tele, never "still to come" or "not marked".
+    eq(await page.textContent('[data-metric="appointments"] strong'),'3','two clinic visits and the tele follow-up');
+    assert(/None still to come/.test(await page.textContent('[data-metric="appointments"]')),'nobody to wait for');
+    eq(await page.locator('[data-todo="unmarked"] .v2-tag').textContent(),'2','only the two clinic visits need marking');
+    await page.click('[data-widget="clinic"] details summary');
+    eq(await page.locator('[data-widget="clinic"] details .v2-appt-time').allTextContents(),['Tele','09:00','09:30'],'Tele in place of a time');
+    // Why a clinic visit was cancelled, in the words of the current version.
+    await page.evaluate(()=>WS2027._openSummary('appointments'));await page.waitForSelector('summary:has-text("Cancelled in the last 30 days")');
+    await page.click('summary:has-text("Cancelled in the last 30 days")');
+    const cancelled=await page.locator('details:has(summary:has-text("Cancelled in the last 30 days")) li').allTextContents();
+    const why=name=>(cancelled.find(t=>t.includes(name))||'').split(' — ')[1];
+    eq([why('Person32'),why('Person33'),why('Person03')],['cancelled by the clinic · Staff unavailable','cancelled Reason not recorded','cancelled by the patient · Transport difficulty · Test note'],'who cancelled and why');
+    // Analytics: stoma patients of the Registry, inpatients of the Handover, clinic visits without the tele follow-up.
+    await go(page,'analytics');
+    const metric=label=>page.locator('.ws-metric',{has:page.locator('h3',{hasText:new RegExp('^'+label+'$')})});
+    const value=async(cat,label)=>{await page.click('[role=tab][data-cat="'+cat+'"]');await metric(label).locator('.ws-value').waitFor();return metric(label).locator('.ws-value').textContent();};
+    eq(await value('overview','Registered patients'),String(db.patients.length-3),'registered: without the archived record and the two fistula / bagging patients');
+    eq(await value('service','Inpatients now'),String(on.length),'inpatients');
+    eq(await value('overview','Clinic attendances'),String(db.appointments.filter(a=>a.status==='attended'&&!a.community_followup&&a.appt_date>addDay(TODAY,-364)).length),'attendances');
+    const rec=async label=>Number(await metric('Ward and clinic activity').locator('.ws-bar',{hasText:label}).locator('strong').textContent());
+    await value('nursing','Ward and clinic activity');
+    eq([await rec('Admission'),await rec('Encounter')],[db.clinical_records.length,db.encounters.filter(e=>!/^Schedule/.test(e.nursing_report)).length],'admissions and reviews are counted');
+    // Search: by telephone too; an archived or fistula record says so.
+    const find=async q=>{await page.keyboard.press('Control+k');await page.waitForSelector('#v2-palette[open]');await page.fill('#v2-q',q);let t=[];await until(async()=>{t=await page.locator('#v2-results [role=option]').allTextContents();return t.length&&t.every(x=>/Test mx/.test(x));},4000,'search '+q);await page.keyboard.press('Escape');return t;};
+    eq((await find('2100 0001')).length,1,'found by telephone');
+    eq([await find('mx04'),await find('mx05'),await find('mx03')],[['Test mx04 · 8100004T · ArchivedPatient'],['Test mx05 · 8100005T · Bagging advicePatient'],['Test mx03 · 8100003T · Fistula patientPatient']],'labelled');
+    // The admissions cannot be read: said on Today and in Alerts, never shown as "nothing due".
+    await page.evaluate(()=>{WSData.init(window.supabase.createClient(),'x');window.__FAIL={clinical_records:99};});
+    await page.evaluate(()=>WS2027._openSummary('overview'));
+    await until(()=>page.locator('[data-todo="flange"]').textContent().then(t=>/Could not be checked here/.test(t)),5000,'Today says so');
+    await page.click('#v2-alerts');await until(()=>page.textContent('#v2-alerts-drawer').then(t=>/Flange changes not checked/.test(t)),4000,'Alerts say so');
+    eq(errors,[],'page errors');await ctx.close();
+  });
   await test('analytics: figures match the records, drill-down lists the right patients',async()=>{
     const {page,ctx,db}=await newPage();await openWs(page);await go(page,'analytics');
     const metric=label=>page.locator('.ws-metric',{has:page.locator('h3',{hasText:new RegExp('^'+label+'$')})});
@@ -676,8 +825,7 @@ function startServer(){
     await page.click('#v2-nav [data-area-page="complications"]');await page.waitForSelector('#workspace .ws-table');
     eq(await page.textContent('#v2-h1'),'Open complications','its own page');
     eq(await page.$$eval('#workspace .v2-seg',b=>b.length),0,'no shared tab strip');
-    const open=db.patients.filter(p=>p.complications&&JSON.parse(p.complications).some(c=>c.status==='open')).length;
-    eq(await page.$$eval('#workspace .ws-table tbody tr',r=>r.length),open,'open complications');
+    eq(await page.$$eval('#workspace .ws-table tbody tr',r=>r.length),openComplications(db).length,'open complications');
     await shot(page,'desktop-clinical-care');await ctx.close();
   });
   await test('appointments: clinic day, double booking and awaiting list',async()=>{
@@ -696,12 +844,27 @@ function startServer(){
     assert(/Stomas and operations \(2\)/.test(t),'two stomas');assert(/Mucus Fistula/.test(t),'later stoma');
     assert(/Discharge letter/.test(t)&&/Test letter to GP/.test(t),'letters and correspondence');
     assert(/loop ileostomy/i.test(t),'operation note in the clinic wording');
+    assert(/Episode Inpatient visit · Admitted · Ward W3 · bed 7 → discharged /.test(t.replace(/\s+/g,' ')),'the ward of the admission');
+    assert(/Test review of the new stoma — Test Nurse Two/.test(t),'the review is on the timeline');
+    assert(/Test stoma · W3 — Test Bag 57mm, Test Belt/.test(t),'appliance history');
     eq(await page.getAttribute('text=Open the full record','href'),'../index.html?stay=1#patient=p5','link to the full record');
     await page.selectOption('select[aria-label="Show in the timeline"]','Stoma');
     const items=await page.$$eval('.ws-timeline li',l=>l.map(x=>x.textContent));assert(items.length&&items.every(x=>/Stoma/.test(x)),'timeline filter');
     await page.click('.v2-fav');eq(await page.getAttribute('.v2-fav','aria-pressed'),'true','starred');
     await go(page,'overview');await until(()=>page.textContent('[data-widget="recent"]').then(t=>/Test Person05 \(favourite\)/.test(t)),3000,'favourite on the overview');
     eq(await page.locator('[data-widget="recent"] button',{hasText:'Test Person05'}).locator('[data-icon="star"]').count(),1,'marked with a star');
+    // Reviews with their versions and nurse; a Schedule 5 step is not a review.
+    const see=async id=>{await page.goto('about:blank');await page.goto(PAGE+'#holistic='+id);await page.waitForSelector('text=Open the full record');return (await wsText(page)).replace(/\s+/g,' ');};
+    const one=await see('p1');
+    assert(/1 episode, 1 review\)/.test(one)&&/version 2 · Test Nurse One/.test(one),'one review, second version');
+    assert(/Schedule 5 Schedule 5 permit — Signed/.test(one)&&/Encounter Stoma: Pink and healthy — version 2/.test(one),'the timeline tells them apart');
+    // A refashioned stoma is not shown as present; its number stays with the new one.
+    const re=await see('p23');
+    assert(/Stoma 1 · [^·]+ · LIF Refashioned/.test(re)&&/Stoma 1 · End Ileostomy Present/.test(re),'refashioned: '+re.slice(0,600));
+    // A part that cannot be read is named, never shown as "none".
+    await page.evaluate(()=>{WSData.init(window.supabase.createClient(),'x');window.__FAIL={encounters:99};});
+    await page.evaluate(()=>WS2027._openSummary('patient',{pid:'p1'}));
+    await until(()=>wsText(page).then(t=>/could not be read: Encounters/.test(t)),4000,'names what is missing');
     await ctx.close();
   });
   await test('staff roster: every cell matches the current version; week and day views; legend in words',async()=>{
@@ -743,7 +906,7 @@ function startServer(){
     await page.click('.v2-seg [data-view="day"]');await page.waitForSelector('.v2-daycard');
     eq(await colours(),{legend:classicFills,mismatches:[]},'day badges match');
     assert(/on duty/.test(await wsText(page)),'on duty count');
-    await page.click('summary:has-text("Daily attendance")');await until(()=>wsText(page).then(t=>/SL/.test(t)),3000,'daily attendance');
+    await page.click('summary:has-text("Daily attendance")');await until(()=>wsText(page).then(t=>/Test Nurse OnePresent/.test(t)&&/Test Nurse TwoSick/.test(t)),3000,'daily attendance');
     assert(await page.getAttribute('a:has-text("Edit the roster")','href')==='../index.html?stay=1#tab=roster','edit link');
     await ctx.close();
   });
@@ -906,7 +1069,7 @@ function startServer(){
     await ctx.addInitScript(()=>{
       const base=window.__DB.patients[0],T=Date.now(),d=n=>new Date(T+n*864e5).toISOString().slice(0,10);
       const P=[];for(let i=0;i<4000;i++)P.push(Object.assign({},base,{id:'q'+i,surname:'Load'+i,id_card:String(8000000+i)+'T',surgery_date:d(-(i%2000)),reversal_date:i%7?null:d(-(i%2000)+60),is_inpatient:i<20}));
-      const A=[];for(let i=0;i<20000;i++)A.push({id:'b'+i,patient_id:'q'+(i%4000),appt_date:d(-(i%700)+30),appt_slot:'09:00',staff_id:'s1',status:['attended','booked','cancelled','did_not_attend'][i%4]});
+      const A=[];for(let i=0;i<20000;i++)A.push({id:'b'+i,patient_id:'q'+(i%4000),appt_date:d(-(i%700)+30),appt_slot:'09:00',assigned_to:'s1',status:['attended','booked','cancelled','did_not_attend'][i%4]});
       window.__DB.patients=P;window.__DB.appointments=A;
     });
     const t0=Date.now();await openWs(page);const dash=Date.now()-t0;
@@ -1622,10 +1785,10 @@ function startServer(){
     const {page,ctx,db,errors}=await newPage({viewport:{width:1366,height:768},at:'2026-12-28T08:30:00Z',tweak:db=>{
       const snap={stomas:[{uid:'base',number:'S1',type:'Loop Ileostomy',colour:'Healthy pink',output:['Flatus present'],skin:{status:'Healthy',problems:[]},appliances:['Test Bag 57mm'],accessories:[],complications:[],notes:''}],scope:['base'],notes:'First review.',referrals:[]},at='2026-12-23T09:05:00Z';
       db.patients.push({id:'nt1',first_name:'Test',surname:'Noted',id_card:'7000021M',sex:'Female',date_of_birth:'1958-04-11',stoma_type:'Loop Ileostomy',surgery_date:'2026-12-22',followup_status:'active',is_inpatient:true,inpatient_ward:'SW4',inpatient_bed:'11',inpatient_since:'2026-12-21'});
-      db.clinical_records.push({id:'nte1',patient_id:'nt1',kind:'episode',record_date:'2026-12-21',is_current:true,discharge_date:null,ward:'SW4',title:'Inpatient visit'});
+      db.clinical_records.push({id:'nte1',patient_id:'nt1',kind:'episode',record_date:'2026-12-21',is_current:true,discharge_date:null,title:'Inpatient visit',detail:'Ward SW4, Bed 11'});
       db.encounters=[{id:'ntv1',patient_id:'nt1',episode_id:'nte1',encounter_date:'2026-12-23',created_at:at,created_by_name:'Test Nurse Two',created_by_email:'two@example.test',nursing_report:'First review.',assessment:{schema:2,current_version:1,snapshot:snap,versions:[{version:1,saved_at:at,author_name:'Test Nurse Two',author_email:'two@example.test',snapshot:snap,report:'First review.'}]}}];
       db.encounter_notes=[{id:'ntn1',patient_id:'nt1',episode_id:'nte1',encounter_id:null,kind:'not_seen',note_date:'2026-12-26',note_to:null,note_time:'',category:'Declined',from_who:'',body:'',corrects_id:null,created_at:'2026-12-26T09:15:00Z',created_by_name:'Test Nurse Two',created_by_email:'two@example.test'}];
-      db.public_holidays=[{id:'hol1',holiday_date:'2026-12-25',date:'2026-12-25',name:'Christmas Day'}];
+      db.public_holidays=[{holiday_date:'2026-12-25',name:'Christmas Day'}];
     }});
     let s=5;const later=()=>ctx.clock.setFixedTime(new Date(Date.parse('2026-12-28T08:30:00Z')+(s+=5)*1000));   // the dialog ignores the second half of a double tap
     page.on('dialog',d=>d.accept());
@@ -1674,7 +1837,7 @@ function startServer(){
       is_inpatient:true,inpatient_ward:'SW4',inpatient_bed:'11',consultant:'Mr. Alex Example',procedure_performed:'Test resection with loop ileostomy',schedule_five_permit:'collected',discharge_date:null,extra_stomas:null,...more});
     const people=db=>{
       db.patients.push(dc({id:'dc1',id_card:'7000031M',community_care:'yes',comcare_plan_sent_date:null}),dc({id:'dc2',id_card:'7000032M',surname:'Letterdone',inpatient_bed:'12',community_care:'no',community_care_date:'2026-11-02'}));
-      ['dc1','dc2'].forEach(id=>db.clinical_records.push({id:'dce-'+id,patient_id:id,kind:'episode',record_date:'2026-12-20',is_current:true,discharge_date:null,status:'Admitted',ward:'SW4',title:'Inpatient visit',
+      ['dc1','dc2'].forEach(id=>db.clinical_records.push({id:'dce-'+id,patient_id:id,kind:'episode',record_date:'2026-12-20',is_current:true,discharge_date:null,status:'Admitted',title:'Inpatient visit',detail:'Ward SW4, Bed 11',
         appliances:JSON.stringify([{stoma_uid:'base',appliances:['Hollister 25300','Hollister 25760'],accessories:[],flange_due:'2026-12-31'}])}));
       db.patient_discharge_letters=[{id:'dcl2',patient_id:'dc2',created_at:'2026-12-27T09:00:00Z',created_by_name:'Test Nurse Two',letter_date:'27th December 2026',filename:'x',stoma_uids:['base'],
         letter_html:'<html><head></head><body><div class="WordSection1"><p>Dear Community Nurses,</p><p>Synthetic letter.</p></div></body></html>'}];
@@ -1745,7 +1908,7 @@ function startServer(){
         ['Fistula','SW4','14',{patient_kind:'fistula',stoma_type:null,fistula_category:'fistula',schedule_five_permit:'collected',schedule_five_collected_date:'2026-12-27'}],['Farward','WONDERLAND','12',{}]];
       db.patients=list.map(([surname,ward,bed,more],i)=>({...base,id:'lk'+i,first_name:'Test',surname,id_card:String(7200000+i)+'M',inpatient_ward:ward,inpatient_bed:bed,...more})).concat(
         {...base,id:'lkr',first_name:'Test',surname:'Reversal',id_card:'7200020M',is_inpatient:false,inpatient_since:null,proposed_reversal_date:'2026-12-28',surgery_date:'2026-03-02'});
-      db.clinical_records=list.map((x,i)=>({id:'lke'+i,patient_id:'lk'+i,kind:'episode',record_date:'2026-12-20',is_current:true,discharge_date:null,ward:x[1],title:'Inpatient visit',appliances:i%2?'[]':JSON.stringify([{stoma_uid:'base',appliances:['Test Bag 57mm'],accessories:[],flange_due:''}])}));
+      db.clinical_records=list.map((x,i)=>({id:'lke'+i,patient_id:'lk'+i,kind:'episode',record_date:'2026-12-20',is_current:true,discharge_date:null,title:'Inpatient visit',detail:'Ward '+x[1]+', Bed '+x[2],appliances:i%2?'[]':JSON.stringify([{stoma_uid:'base',appliances:['Test Bag 57mm'],accessories:[],flange_due:''}])}));
       db.encounters=[{id:'lkv',patient_id:'lk3',episode_id:'lke3',encounter_date:'2026-12-28',created_at:'2026-12-28T07:40:00Z',nursing_report:'Reviewed.',assessment:{}}];db.siting_sessions=[];
     };
     const opt={viewport:{width:1366,height:900},at:'2026-12-28T08:30:00Z',tweak:seed};
@@ -1916,7 +2079,7 @@ function startServer(){
     await page.waitForSelector('#sit-slot-avail td[data-sit-nurse] button.sit-pick',{timeout:15000});
     // Pick a free hour under the SECOND free nurse of that row (not the first, which auto-placement would take).
     const pick=await page.evaluate(()=>{for(const tr of document.querySelectorAll('#sit-slot-avail tr')){const free=[...tr.querySelectorAll('td[data-sit-nurse]')];
-      if(free.length>=2)return{nurse:free[1].dataset.sitNurse,row:[...tr.parentNode.children].indexOf(tr)};}return null;});
+      if(free.length>=2)return{nurse:free[1].dataset.sitNurse,other:free[0].dataset.sitNurse,row:[...tr.parentNode.children].indexOf(tr)};}return null;});
     assert(pick,'an hour with two free nurses');
     await page.locator('#sit-slot-avail tr').nth(pick.row).locator('td[data-sit-nurse="'+pick.nurse+'"] button').click();
     await until(()=>page.evaluate(n=>sitingChosenNurse===n&&!!document.querySelector('#sit-slot-avail td[data-sit-nurse="'+n+'"] button')?.textContent.includes('✓'),pick.nurse),5000,'nurse picked');
@@ -1930,8 +2093,8 @@ function startServer(){
     eq([String(row.nurse_id),row.session_slot],[pick.nurse,slot],'nurse and hour saved');
     await page.evaluate(()=>loadAppts());
     await until(()=>page.evaluate(k=>!!(window._dailyClinicPrint&&window._dailyClinicPrint.sitingHost[k]),pick.nurse+'|'+slot),8000,'siting in the chosen nurse column: '+pick.nurse+'|'+slot);
-    // A second siting the same hour with another nurse shows too (one per nurse).
-    const other=await page.evaluate(([n,sl])=>{const d=window._dailyClinicPrint;return (d.nurses.find(x=>String(x.id)!==n&&!['absent','ot-booked'].includes(x.type))||{}).id;},[pick.nurse,slot]);
+    // A second siting the same hour with the other nurse who is free then shows too (one per nurse).
+    const other=pick.other;
     await page.evaluate(([o,sl,d])=>{window.__DB.siting_sessions.push({id:'sit2',id_card:'7000003M',first_name:'Second',surname:'Siting',session_date:d,session_slot:sl,status:'booked',nurse_id:String(o)});return loadAppts();},[other,slot,TODAY]);
     await until(()=>page.evaluate(([a,b])=>{const h=window._dailyClinicPrint.sitingHost;return h[a]&&h[b]&&h[b].id==='sit2';},[pick.nurse+'|'+slot,String(other)+'|'+slot]),8000,'both sitings shown');
     await ctx.close();

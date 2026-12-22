@@ -37,14 +37,16 @@ window.WSMetrics=(()=>{
   }
   const allStomas=D=>D.patients.flatMap(p=>p._stomas.map(s=>Object.assign({pid:p.id},s)));
   const cohort=(D,r)=>r.all?D.patients:D.patients.filter(p=>p._stomas.some(s=>inR(s.formed,r)));
-  const apptsIn=(D,r)=>D.appointments.filter(a=>inR(U().iso(a.appt_date),r));
+  // Clinic appointments: a tele follow-up is handled by email with the community
+  // team, so it is not counted, as in the Annual Report.
+  const apptsIn=(D,r)=>D.appointments.filter(a=>inR(U().iso(a.appt_date),r)&&!WSData.isTele(a));
   const normId=v=>String(v||'').toUpperCase().replace(/\s+/g,'').replace(/^0+/,'');
 
   /* ---------- the categories ---------- */
   const M=(id,label,def,needs,compute)=>({id,label,def,needs,compute});
   const CATS=[
     {id:'overview',label:'Overview',metrics:[
-      M('registered','Registered patients','Every patient in the registry, whatever their status. Split by follow-up status.',['patients'],
+      M('registered','Registered patients','Every patient in the Registry, whatever their status (fistula and archived records are not counted). Split by follow-up status.',['patients'],
         D=>({value:D.patients.length,series:groupBy(D.patients,p=>p._status,p=>p.id)})),
       M('active','In active follow-up','Patients whose follow-up status is Active (or not set) and who are not recorded as deceased.',['patients'],
         D=>{const a=D.patients.filter(p=>p._status==='Active follow-up');return {value:a.length,ids:a.map(p=>p.id)};}),
@@ -52,7 +54,7 @@ window.WSMetrics=(()=>{
         (D,r)=>{const s=allStomas(D).filter(x=>inR(x.formed,r));return {value:s.length,series:groupBy(s,x=>tidyType(x.type),x=>x.pid,12)};}),
       M('closed','Stomas closed / reversed','Stomas whose closure / reversal date falls in the period, by stoma type.',['patients'],
         (D,r)=>{const s=allStomas(D).filter(x=>inR(x.reversal,r));return {value:s.length,series:groupBy(s,x=>tidyType(x.type),x=>x.pid,12)};}),
-      M('attended','Clinic attendances','Appointments marked Attended in the period. Appointments are read from the last 25 months.',['appointments'],
+      M('attended','Clinic attendances','Clinic appointments marked Attended in the period (tele follow-ups not counted). Appointments are read from the last 25 months.',['appointments'],
         (D,r)=>{const a=apptsIn(D,r).filter(x=>x.status==='attended');return {value:a.length,ids:[...new Set(a.map(x=>String(x.patient_id)))],note:r.all?'Appointments older than 25 months are not loaded.':''};})
     ]},
     {id:'demographics',label:'Demographics',metrics:[
@@ -70,9 +72,9 @@ window.WSMetrics=(()=>{
         (D,r)=>{const s=allStomas(D).filter(x=>inR(x.formed,r));return {value:s.length,series:groupBy(s,x=>tidyType(x.type),x=>x.pid)};}),
       M('byconsultant','By consultant / firm','Patients with a stoma formed in the period, by the consultant recorded on the patient.',['patients'],
         (D,r)=>{const c=r.all?D.patients.filter(p=>p._stomas.length):cohort(D,r);return {value:c.length,unit:'patients',series:groupBy(c,p=>String(p.consultant||'').trim()||'Not recorded',p=>p.id,15)};}),
-      M('reversalshare','Closed so far','Of the stomas formed in the period, how many are closed / reversed, replaced or still present today.',['patients'],
-        (D,r)=>{const s=allStomas(D).filter(x=>inR(x.formed,r));const closed=s.filter(x=>x.reversal).length;
-          return {value:s.length?pct(closed,s.length)+'%':'—',sub:closed+' of '+s.length,series:groupBy(s,x=>x.reversal?'Closed / reversed':x.superseded?'Replaced':'Present',x=>x.pid)};}),
+      M('reversalshare','Closed so far','Of the stomas formed in the period, how many are closed / reversed, refashioned, replaced by a new stoma or still present today.',['patients'],
+        (D,r)=>{const s=allStomas(D).filter(x=>inR(x.formed,r)),end={reversed:'Closed / reversed',refashioned:'Refashioned',replaced:'Replaced'};const closed=s.filter(x=>!x.present&&x.endedBy==='reversed').length;
+          return {value:s.length?pct(closed,s.length)+'%':'—',sub:closed+' of '+s.length,series:groupBy(s,x=>x.present?'Present':end[x.endedBy]||'Closed / reversed',x=>x.pid)};}),
       M('timetoreversal','Time to closure','Median days from formation to closure for stomas closed in the period with both dates recorded.',['patients'],
         (D,r)=>{const d=allStomas(D).filter(x=>inR(x.reversal,r)&&x.formed).map(x=>U().days(x.formed,x.reversal)).filter(n=>n!=null&&n>=0);
           return {value:d.length?median(d)+' days':'—',sub:d.length+' stoma'+(d.length===1?'':'s')+' with both dates'};})
@@ -86,10 +88,8 @@ window.WSMetrics=(()=>{
         (D,r)=>{const k=D.patients.flatMap(p=>p._comp.filter(x=>r.all||inR(x.date,r)).map(x=>Object.assign({pid:p.id},x)));return {value:k.length,series:groupBy(k,x=>x.status==='resolved'?'Resolved':'Open',x=>x.pid)};})
     ]},
     {id:'appliances',label:'Appliances',metrics:[
-      M('products','Appliances and accessories used','Product names recorded in ward and clinic appliance records dated in the period, counted once per record (records from the last 25 months).',['appliances'],
-        (D,r)=>{const items=[];D.appliances.filter(x=>inR(U().iso(x.record_date),r)).forEach(rec=>{const seen=new Set();
-            U().J(rec.stoma_appliances).forEach(s=>{[].concat(s&&s.appliances||[],s&&s.accessories||[]).flatMap(v=>Array.isArray(v)?v:String(v||'').split(/[;,\n]+/)).map(v=>String(v).trim()).filter(Boolean).forEach(n=>seen.add(n));});
-            seen.forEach(n=>items.push({n,pid:rec.patient_id}));});
+      M('products','Appliances and accessories used','Product names recorded on the ward, in correspondence and at attended clinic visits, dated in the period; each product counted once per admission or visit (records from the last 25 months).',['records','appointments'],
+        (D,r)=>{const items=D.records.concat(D.appointments).flatMap(rec=>WSData.productsOf(rec,r.from,r.to).map(n=>({n,pid:rec.patient_id})));
           return {value:items.length,unit:'mentions',series:groupBy(items,x=>x.n,x=>x.pid,15)};})
     ]},
     {id:'investigations',label:'Investigations',metrics:[
@@ -101,20 +101,22 @@ window.WSMetrics=(()=>{
     ]},
     {id:'oncology',label:'Oncology',inactive:'Not available. The registry has no structured diagnosis or oncology field. Indications in pasted operation notes are free text and are not turned into statistics until a coding rule is agreed and validated.'},
     {id:'nursing',label:'Nursing outcomes',metrics:[
-      M('records','Ward and clinic records','Clinical records (episodes, encounters, visits …) dated in the period, by kind (records from the last 25 months).',['appliances'],
-        (D,r)=>{const x=D.appliances.filter(y=>inR(U().iso(y.record_date),r));return {value:x.length,series:groupBy(x,y=>String(y.kind||'record').replace(/^./,c=>c.toUpperCase()),y=>y.patient_id)};}),
+      M('records','Ward and clinic activity','Admissions, Encounters (each patient once a day; the automatic Schedule 5 notes are not counted) and attended clinic visits dated in the period (records from the last 25 months).',['records','encounters','appointments'],
+        (D,r)=>{const x=[...D.records.filter(y=>y.kind==='episode'&&inR(U().iso(y.record_date),r)).map(y=>['Admission',y.patient_id]),
+            ...D.encounters.filter(y=>inR(U().iso(y.encounter_date),r)).map(y=>['Encounter',y.patient_id]),...apptsIn(D,r).filter(y=>y.status==='attended').map(y=>['Clinic visit',y.patient_id])];
+          return {value:x.length,series:groupBy(x,y=>y[0],y=>y[1])};}),
       M('dna','Did not attend','Share of attended + did-not-attend appointments in the period that were not attended.',['appointments'],
         (D,r)=>{const a=apptsIn(D,r),att=a.filter(x=>x.status==='attended').length,dna=a.filter(x=>x.status==='did_not_attend');
           return {value:att+dna.length?pct(dna.length,att+dna.length)+'%':'—',sub:dna.length+' of '+(att+dna.length),ids:[...new Set(dna.map(x=>String(x.patient_id)))]};})
     ]},
     {id:'qol',label:'Quality of life',inactive:'Not available. No validated patient-reported outcome measure (e.g. a stoma quality-of-life questionnaire) is recorded in the registry yet, so no score is shown.'},
     {id:'service',label:'Service management',metrics:[
-      M('apptstatus','Appointments by outcome','Appointments dated in the period by status.',['appointments'],
+      M('apptstatus','Appointments by outcome','Clinic appointments dated in the period by status (tele follow-ups not counted).',['appointments'],
         (D,r)=>{const a=apptsIn(D,r);const lab={attended:'Attended',did_not_attend:'Did not attend',cancelled:'Cancelled',booked:'Booked'};return {value:a.length,series:groupBy(a,x=>lab[x.status]||String(x.status||'Not recorded'),x=>x.patient_id)};}),
-      M('apptmonth','Appointments per month','Appointments dated in the period, by month.',['appointments'],
+      M('apptmonth','Appointments per month','Clinic appointments dated in the period, by month (tele follow-ups not counted).',['appointments'],
         (D,r)=>{const a=apptsIn(D,r);const s=groupBy(a,x=>U().iso(x.appt_date).slice(0,7),x=>x.patient_id).sort((x,y)=>x.label.localeCompare(y.label));return {value:a.length,series:s.slice(-24)};}),
-      M('inpatients','Inpatients now','Patients currently marked as inpatients.',['patients'],
-        D=>{const c=D.patients.filter(p=>p.is_inpatient);return {value:c.length,ids:c.map(p=>p.id)};}),
+      M('inpatients','Inpatients now','Patients on the Handover now.',['ward'],
+        D=>({value:D.ward.length,ids:D.ward.map(x=>x.p.id)})),
       M('newpatients','New registrations','Patients added to the registry in the period (date the record was created).',['patients'],
         (D,r)=>{const c=D.patients.filter(p=>inR(U().iso(p.created_at),r));return {value:c.length,ids:c.map(p=>p.id)};})
     ]},

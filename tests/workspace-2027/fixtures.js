@@ -1,7 +1,7 @@
 // Synthetic test records for the Stoma Roster 2027 browser tests.
 // Every name begins with "Test" and every ID card ends in "T": nothing here is
 // or resembles a real patient. Dates are relative to "today" so the tests do
-// not age.
+// not age. Only columns the real tables have may be used (schema.js).
 module.exports=function fixtures(todayIso){
   const T=new Date(todayIso+'T12:00:00Z');
   const d=n=>new Date(T.getTime()+n*864e5).toISOString().slice(0,10);
@@ -21,8 +21,11 @@ module.exports=function fixtures(todayIso){
       ...(due=>due?{followup_due_month:+due.slice(5,7),followup_year:+due.slice(0,4)}:{followup_due_month:null,followup_year:null})(i%4===0?d(-40):i%7===0?todayIso:i%9===0?d(60):''),
       followup_owner:['Jason','Lorraine','Tracey','Common','Jacqueline'][i%5],complications:i%6===0?JSON.stringify([{text:i%12===0?'Parastomal hernia':'Skin irritation',date:d(-20*i),status:i%12===0?'open':'resolved',resolved_date:i%12===0?null:d(-10)}]):null};
     if(i<=4){p.is_inpatient=true;p.inpatient_ward='W'+(i%2+1);p.inpatient_bed=String(i);p.inpatient_since=d(-i);
-      p.schedule_five_permit=i===1?'signed':'';p.discharge_letter=i===2?'done':'';}
+      p.schedule_five_permit=i===1?'signed':'';p.discharge_letter=i===2?'done':'';
+      p.flange_due=i===1?d(-1):i===2?d(4):null;}   // the flange chip on the Handover
     if(i===5)p.extra_stomas=JSON.stringify([{uid:'x5',type:'Mucus Fistula',location:'Midline',formed_date:d(-140),discharge_date:d(-130)}]);
+    // Refashioned: the first stoma is no longer there, its number stays with the new one.
+    if(i===23)p.extra_refashionings=JSON.stringify([{uid:'rf23',target_uid:'base',type:'End Ileostomy',formed_date:d(-300)}]);
     patients.push(p);
   }
   // A duplicate ID card (spacing and a leading zero differ).
@@ -31,28 +34,38 @@ module.exports=function fixtures(todayIso){
     // first names only, to exercise the current roster's shift patterns
     {id:'s3',full_name:'Jason',role:'Nurse Manager',is_active:true},{id:'s4',full_name:'Lorraine',role:'Staff Nurse',is_active:true},
     {id:'s5',full_name:'Test Erikson',role:'Senior Staff Nurse',is_active:true},{id:'s6',full_name:'Test Tracey',role:'Senior Staff Nurse',is_active:true},
-    {id:'s7',full_name:'Test Former',role:'Staff Nurse',is_active:false},{id:'s8',full_name:'Test Helper',role:'Bank',is_active:true,core:false}];
+    {id:'s7',full_name:'Test Former',role:'Staff Nurse',is_active:false},{id:'s8',full_name:'Test Helper',role:'Bank',is_active:true}];
   const appointments=[];let a=0;
   const st=['attended','did_not_attend','cancelled','attended','attended'];
-  for(let i=1;i<=40;i++)appointments.push({id:'a'+(++a),patient_id:'p'+(1+i%60),appt_date:d(-i*7),appt_slot:'09:00',staff_id:'s'+(1+i%2),status:st[i%st.length]});
-  appointments.push({id:'a'+(++a),patient_id:'p8',appt_date:todayIso,appt_slot:'09:00',staff_id:'s1',status:'booked'});
-  appointments.push({id:'a'+(++a),patient_id:'p9',appt_date:todayIso,appt_slot:'09:30',staff_id:'s2',status:'booked'});
+  for(let i=1;i<=40;i++)appointments.push({id:'a'+(++a),patient_id:'p'+(1+i%60),appt_date:d(-i*7),appt_slot:'09:00',assigned_to:'s'+(1+i%2),status:st[i%st.length],
+    ...(i===2?{cancellation_source:'patient',cancellation_reason:'transport',cancellation_note:'Test note'}:{})});
+  appointments.push({id:'a'+(++a),patient_id:'p8',appt_date:todayIso,appt_slot:'09:00',assigned_to:'s1',status:'booked'});
+  appointments.push({id:'a'+(++a),patient_id:'p9',appt_date:todayIso,appt_slot:'09:30',assigned_to:'s2',status:'booked'});
   // A double booking: same day, slot and nurse.
-  appointments.push({id:'a'+(++a),patient_id:'p11',appt_date:d(3),appt_slot:'10:00',staff_id:'s1',status:'booked'});
-  appointments.push({id:'a'+(++a),patient_id:'p13',appt_date:d(3),appt_slot:'10:00',staff_id:'s1',status:'booked'});
-  appointments.push({id:'a'+(++a),patient_id:'p12',appt_date:d(5),appt_slot:'11:00',staff_id:'s2',status:'booked'});
+  appointments.push({id:'a'+(++a),patient_id:'p11',appt_date:d(3),appt_slot:'10:00',assigned_to:'s1',status:'booked'});
+  appointments.push({id:'a'+(++a),patient_id:'p13',appt_date:d(3),appt_slot:'10:00',assigned_to:'s1',status:'booked'});
+  appointments.push({id:'a'+(++a),patient_id:'p12',appt_date:d(5),appt_slot:'11:00',assigned_to:'s2',status:'booked'});
+  // An admission: "Ward …, Bed …" in its detail, and one appliance entry per stoma per change.
+  const worn=(items,extras,on,more)=>JSON.stringify([{stoma_uid:'base',stoma_type:'Test stoma',appliances:items,accessories:extras,changed_on:on,...more}]);
   const clinical_records=[
-    {id:'r1',patient_id:'p1',kind:'episode',record_date:d(-1),is_current:true,ward:'W2',stoma_appliances:JSON.stringify([{appliances:['Test Bag 57mm'],accessories:['Test Paste'],flange_due:d(-1)}])},
-    {id:'r2',patient_id:'p2',kind:'episode',record_date:d(-2),is_current:true,ward:'W1',stoma_appliances:JSON.stringify([{appliances:['Test Bag 45mm'],accessories:[],flange_due:d(4)}])},
-    {id:'r3',patient_id:'p1',kind:'encounter',record_date:d(-1),title:'Ward review',detail:'Stoma pink and healthy'},
-    {id:'r4',patient_id:'p5',kind:'episode',record_date:d(-140),discharge_date:d(-130),stoma_appliances:JSON.stringify([{appliances:'Test Bag 57mm; Test Belt',accessories:''}])}];
+    {id:'r1',patient_id:'p1',kind:'episode',title:'Inpatient visit',detail:'Ward W2, Bed 1',status:'Admitted',record_date:d(-1),is_current:true,
+      appliances:worn(['Stomahesive Flange 57mm','Closed Bag 57mm'],['Test Paste'],d(-1),{flange_due:d(-1),ward:'W2',bed:'1'})},
+    {id:'r2',patient_id:'p2',kind:'episode',title:'Inpatient visit',detail:'Ward W1, Bed 2',status:'Admitted',record_date:d(-2),is_current:true,
+      appliances:worn(['Stomahesive Flange 45mm','Drainable Bag 45mm'],[],d(-2),{flange_due:d(4),ward:'W1',bed:'2'})},
+    {id:'r4',patient_id:'p5',kind:'episode',title:'Inpatient visit',detail:'Ward W3, Bed 7',status:'Discharged',record_date:d(-140),discharge_date:d(-130),is_current:false,
+      appliances:worn(['Test Bag 57mm'],['Test Belt'],d(-138),{ward:'W3',bed:'7'})}];
+  // Reviews, and the one-line note the app writes when a Schedule 5 step is ticked.
+  const encounters=[
+    {id:'e1',patient_id:'p1',episode_id:'r1',encounter_date:d(-1),nursing_report:'**Stoma:** Pink and healthy',created_by_name:'Test Nurse One',created_at:d(-1)+'T09:00:00Z',assessment:{versions:[{version:1},{version:2}]}},
+    {id:'e2',patient_id:'p1',episode_id:'r1',encounter_date:d(-1),nursing_report:'Schedule 5 permit — Signed',created_by_name:'Test Nurse One',created_at:d(-1)+'T10:00:00Z',assessment:null},
+    {id:'e3',patient_id:'p5',episode_id:'r4',encounter_date:d(-138),nursing_report:'Test review of the new stoma',created_by_name:'Test Nurse Two',created_at:d(-138)+'T09:00:00Z',assessment:{versions:[{version:1}]}}];
   const patient_history_entries=[
     {id:'h1',patient_id:'p5',category:'consult',entry_date:d(-140),title:'Lap anterior resection',result:'§ Indications\nTest indication\n§ Procedure\nDefunctioning loop ileostomy fashioned in RIF.'},
     {id:'h2',patient_id:'p5',category:'lab',entry_date:d(-139),title:'CRP',result:'12'},
     {id:'h3',patient_id:'p6',category:'lab',entry_date:d(-20),title:'Hb',result:'120'},
     {id:'h4',patient_id:'p5',category:'case',entry_date:d(-141),title:'Test admission',result:'§ Dates\nAdmitted · Discharged'}];
   const siting_sessions=[{id:'ss1',first_name:'Test',surname:'Siting',session_date:d(2),status:'booked',siting_for:'Ileostomy'}];
-  return {patients,staff,appointments,clinical_records,patient_history_entries,siting_sessions,
+  return {patients,staff,appointments,clinical_records,encounters,patient_history_entries,siting_sessions,
     patient_discharge_letters:[{id:'l1',patient_id:'p5',created_at:d(-129)+'T10:00:00Z',created_by_name:'Test Nurse One'}],
     patient_communications:[{id:'c1',patient_id:'p5',communication_date:d(-100),subject:'Test letter to GP',status:'Completed'}],
     audit_log:[],localities:[],firms:[],complication_types:[],public_holidays:[],
@@ -78,7 +91,8 @@ function rosterData(todayIso){
       {id:'b2',bank_staff_id:'bs2',work_date:day(16),shift_end:'13:00',status:'active',notes:'TIL-In',bank_staff:{full_name:'Test Nurse One'}},
       {id:'b3',bank_staff_id:'bs1',work_date:day(17),shift_end:'15:00',status:'cancelled',notes:'',bank_staff:{full_name:'Test Bank Nurse'}}],
     bank_staff:[{id:'bs1',full_name:'Test Bank Nurse'},{id:'bs2',full_name:'Test Nurse One'}],
-    daily_attendance:[{id:'da1',attendance_date:todayIso,staff_name:'Test Nurse One',status:'P'},{id:'da2',attendance_date:todayIso,staff_name:'Test Nurse Two',status:'SL'}],
+    daily_attendance:[{id:'da1',attendance_date:todayIso,person_key:'core:s1',staff_id:'s1',staff_name:'Test Nurse One',attendance_status:'present'},
+      {id:'da2',attendance_date:todayIso,person_key:'core:s2',staff_id:'s2',staff_name:'Test Nurse Two',attendance_status:'sick'}],
     surgical_rotation_current:[{id:1,updated_at:todayIso+'T08:00:00Z',data:{title:'Test rotation',columns:['Consultants','Resident Specialist','HSTs','BSTs','FYs'],
       sections:[{name:'Firm Test A',contact:'Secretary 0000',rows:[['Mr Test A','Dr Test R','Dr Test H','Dr Test B','Dr Test F 0001']]},{name:'Firm Test B',contact:'',rows:[['Ms Test B','','Dr Test K','','Dr Test G 0002']]}]}}],
     clinic_orders:[]

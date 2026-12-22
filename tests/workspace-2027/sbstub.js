@@ -3,17 +3,21 @@
 // signed-in account, sign-out, an expired session and an account switch:
 //   window.__AUTH = {user:{id,email,user_metadata}|null, expired:false, offline:false}
 //   window.__authEmit(event, session)  — fire onAuthStateChange listeners
+//   window.__SCHEMA = {table:[columns]}  — like the real database, refuse a read
+//     that names a column the table does not have (listed in window.__refused)
 (function(){
   const DB=window.__DB=window.__DB||{};
   const AUTH=window.__AUTH=window.__AUTH||{user:null};
   const tbl=n=>(DB[n]=DB[n]||[]);
-  window.__queries=[];
+  window.__queries=[];window.__refused=[];
   let uid=1;const newId=()=>'00000000-0000-4000-8000-'+String(uid++).padStart(12,'0');
   function builder(name){
     let op='select',payload=null,filters=[],single=false,maybe=false,lim=null,rng=null,orders=[],returning=false,onConflict=null;
+    const known=window.__SCHEMA&&window.__SCHEMA[name];let unknown='';
+    const check=k=>{const c=String(k).trim().replace(/^.*:/,'').split('->')[0];if(known&&!unknown&&c&&c!=='*'&&!known.includes(c))unknown=c;};
     const val=(r,k)=>r[k];
     const api={
-      select(){if(op!=='select')returning=true;return api;},
+      select(list){if(op!=='select')returning=true;String(list||'*').split(/,(?![^(]*\))/).filter(c=>!c.includes('(')).forEach(check);return api;},
       insert(p){op='insert';payload=p;return api;},update(p){op='update';payload=p;return api;},
       upsert(p,o){op='upsert';payload=p;onConflict=o&&o.onConflict;return api;},delete(){op='delete';return api;},
       eq(k,v){filters.push(r=>{const a=val(r,k);return (a!==null&&typeof a==="object"?JSON.stringify(a):String(a))===(v!==null&&typeof v==="object"?JSON.stringify(v):String(v));});return api;},
@@ -26,14 +30,17 @@
       is(k,v){filters.push(r=>(val(r,k)??null)===v);return api;},
       not(k,o,v){if(o==='is')filters.push(r=>(val(r,k)??null)!==v);return api;},
       or(){return api;},contains(){return api;},filter(){return api;},match(o){Object.entries(o).forEach(([k,v])=>api.eq(k,v));return api;},
-      order(k,o){orders.push([k,!(o&&o.ascending===false)]);return api;},
+      order(k,o){check(k);orders.push([k,!(o&&o.ascending===false)]);return api;},
       limit(n){lim=n;return api;},range(a,b){rng=[a,b];return api;},
       single(){single=true;return api;},maybeSingle(){maybe=true;return api;},
       abortSignal(){return api;},
       then(res,rej){return new Promise(r=>setTimeout(r,window.__DELAY||0)).then(run).then(res,rej);}
     };
+    ['eq','neq','in','ilike','gte','lte','gt','lt','is','not'].forEach(f=>{const go=api[f];api[f]=(k,...a)=>{check(k);return go(k,...a);};});
     function run(){
       window.__queries.push({table:name,op});
+      if(unknown){window.__refused.push(name+'.'+unknown);console.error('refused: column '+name+'.'+unknown+' does not exist');
+        return {data:null,error:{code:'42703',message:'column '+name+'.'+unknown+' does not exist'}};}
       if(!AUTH.user)return {data:null,error:{message:'JWT expired',status:401}};
       // Simulated failures (tests only): window.__FAIL = {table: count of failures left}.
       if(window.__FAIL&&window.__FAIL[name]>0){window.__FAIL[name]--;return {data:null,error:{message:'Simulated network failure',status:503}};}

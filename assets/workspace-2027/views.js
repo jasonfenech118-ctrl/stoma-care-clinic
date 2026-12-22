@@ -28,41 +28,32 @@ window.WSViews=(()=>{
   const dl=pairs=>h('dl',{class:'ws-dl'},pairs.filter(p=>p[1]!=null&&p[1]!=='').map(([k,v])=>[h('dt',null,k),h('dd',null,v)]));
   // Fill `host` when the promise resolves (or show the error).
   function later(host,promise,draw){host.replaceChildren(loading());promise.then(v=>{host.replaceChildren(...[].concat(draw(v)));}).catch(e=>{if(String(e&&e.message)==='stale')return;host.replaceChildren(fail(e));});return host;}
-  const stomaChips=p=>p._stomas.length?p._stomas.map(s=>chip((s.type||'Type not recorded')+(s.present?'':s.superseded?' · replaced':' · closed'),s.present?'accent':'')):[chip('No stoma recorded')];
+  // How a stoma that is no longer there ended.
+  const ENDED={reversed:'Closed / reversed',replaced:'Replaced',refashioned:'Refashioned'};
+  const stomaChips=p=>p._stomas.length?p._stomas.map(s=>chip((s.type||'Type not recorded')+(s.present?'':' · '+(s.endedBy==='reversed'?'closed':s.endedBy||'closed')),s.present?'accent':'')):[chip('No stoma recorded')];
   const latestFormed=p=>p._stomas.reduce((a,s)=>s.formed>a?s.formed:a,'');
   const staffName=(list,id)=>{const s=list.find(x=>String(x.id)===String(id));return s?(s.full_name||s.name||''):'';};
   /* The nurse an appointment is booked with: a staff nurse (assigned_to), a bank
      nurse (bank_staff_id), or the Common list when neither is set. */
-  const apptNurse=(a,S,B)=>{const id=a.assigned_to||a.staff_id;if(id)return staffName(S||[],id)||'Assigned nurse';
+  const apptNurse=(a,S,B)=>{if(a.assigned_to)return staffName(S||[],a.assigned_to)||'Assigned nurse';
     if(a.bank_staff_id){const b=(B||[]).find(x=>String(x.id)===String(a.bank_staff_id));return b&&b.full_name||'Bank nurse';}return 'Common';};
   const APPT={attended:['Attended','good'],did_not_attend:['Did not attend','bad'],cancelled:['Cancelled','warn'],booked:['Booked','accent']};
   const apptChip=s=>{const a=APPT[s]||[String(s||'—'),''];return chip(a[0],a[1]);};
+  // A tele follow-up is handled by email: its time is only a placeholder.
+  const timeOf=a=>WSData.isTele(a)?'Tele':String(a.appt_slot||'').slice(0,5);
+  // Who cancelled an appointment and why, in the words of the current version
+  // (assets/cancellations.js; a test keeps them the same).
+  const CANCELLED={patient:{unavailable:'Unable to attend',unwell:'Unwell',transport:'Transport difficulty',personal:'Personal / family commitments',not_given:'Reason not provided',other:'Other'},
+    clinic:{availability:'Clinic availability',staff_unavailable:'Staff unavailable',clinic_closed:'Clinic closed',schedule_change:'Schedule change',deceased:'Deceased',reversed:'Reversed',discharged_gozo:'Discharged to Gozo',relocated_overseas:'Relocated Overseas',other:'Other'}};
+  function cancelText(a){
+    const by=CANCELLED[a.cancellation_source],why=by&&by[a.cancellation_reason],note=String(a.cancellation_note||'').trim();
+    return [by?'by '+(a.cancellation_source==='patient'?'the patient':'the clinic'):'',why||(by?'Reason not recorded':''),note].filter(Boolean).join(' · ')||'Reason not recorded';
+  }
   const patientLink=(ctx,p)=>h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:()=>ctx.openPatient(p.id),'aria-label':'Open the patient workspace for '+p._name},p._name);
   const currentLink=(ctx,label,hash)=>h('a',{class:'ws-link',href:ctx.currentUrl(hash)},label);
   // Review month as the current version stores it: a month number plus a year.
   const MONTH_NAMES=['January','February','March','April','May','June','July','August','September','October','November','December'];
   const dueText=p=>{const m=Number(p&&p.followup_due_month),y=Number(p&&p.followup_year);return m>=1&&m<=12&&y>2000?MONTH_NAMES[m-1]+' '+y:m>=1&&m<=12?MONTH_NAMES[m-1]:'';};
-
-  /* ---------- dashboard cards ---------- */
-  const CARDS={
-    registry:{icon:'👥',title:'Patient registry',meta:'Every patient, their stomas and follow-up status.',
-      stats:async()=>{const {rows}=await WSData.patients();return [['Patients',rows.length],['Active follow-up',rows.filter(p=>p._status==='Active follow-up').length],['Stoma present',rows.filter(p=>p._stomas.some(s=>s.present)).length]];}},
-    handover:{icon:'🏥',title:'Clinical handover',meta:'Inpatients, ward and bed, outstanding nursing actions.',
-      stats:async()=>{const {rows}=await WSData.patients();const inp=rows.filter(p=>p.is_inpatient);
-        return [['Inpatients',inp.length],['Schedule 5 not done',inp.filter(p=>!String(p.schedule_five_permit||'').trim()).length],['Letter not done',inp.filter(p=>!String(p.discharge_letter||'').trim()).length]];}},
-    appointments:{icon:'📅',title:'Appointments',meta:'Clinic day, awaiting appointments, cancellations, sitings.',
-      stats:async()=>{const {rows}=await WSData.appointments();const t=U().today(),wk=U().addDays(t,7);
-        return [['Today',rows.filter(a=>U().iso(a.appt_date)===t&&a.status!=='cancelled').length],['Next 7 days',rows.filter(a=>{const d=U().iso(a.appt_date);return d>t&&d<=wk&&a.status!=='cancelled';}).length]];}},
-    intelligence:{icon:'📊',title:'Clinical Intelligence & Research',meta:'13 categories with defined metrics, filters and drill-down.',
-      stats:async()=>{const {rows}=await WSData.patients();const y=String(new Date().getFullYear());const st=rows.flatMap(p=>p._stomas);
-        return [['Formed '+y,st.filter(s=>s.formed.startsWith(y)).length],['Closed '+y,st.filter(s=>s.reversal.startsWith(y)).length]];}},
-    holistic:{icon:'🩺',title:'Holistic patient summary',meta:'One patient: stomas, timeline, episodes, appliances, letters, follow-up.',
-      stats:async ctx=>[['Recently opened',ctx.recent().length]]},
-    service:{icon:'🧭',title:'Service management',meta:'Workload today and this week, waiting and data quality.',
-      stats:async()=>{const [{rows:pt},{rows:ap}]=await Promise.all([WSData.patients(),WSData.appointments()]);const t=U().today(),from=U().addDays(t,-30);
-        const a=ap.filter(x=>{const d=U().iso(x.appt_date);return d>=from&&d<=t;});const att=a.filter(x=>x.status==='attended').length,dna=a.filter(x=>x.status==='did_not_attend').length;
-        return [['Inpatients',pt.filter(p=>p.is_inpatient).length],['DNA 30 days',att+dna?Math.round(100*dna/(att+dna))+'%':'—']];}}
-  };
 
   /* ---------- 1. Patient registry ---------- */
   function registry(ctx,state){
@@ -89,7 +80,7 @@ window.WSViews=(()=>{
     const upd=()=>{st.q=q.value;st.status=status.value;st.stoma=stoma.value;st.consultant=cons.value;st.sort=sort.value;st.page=0;draw();};
     [q,status,stoma,cons,sort].forEach(el=>el.addEventListener(el===q?'input':'change',upd));
     const body=h('div',null,loading('Loading the registry…'));
-    WSData.patients().then(({rows:r})=>{rows=r;[...new Set(r.map(p=>String(p.consultant||'').trim()).filter(Boolean))].sort().forEach(c=>cons.append(h('option',{value:c,selected:st.consultant===c},c)));body.replaceChildren(count,list,pager);draw();})
+    WSData.registered().then(({rows:r})=>{rows=r;[...new Set(r.map(p=>String(p.consultant||'').trim()).filter(Boolean))].sort().forEach(c=>cons.append(h('option',{value:c,selected:st.consultant===c},c)));body.replaceChildren(count,list,pager);draw();})
       .catch(e=>{if(String(e.message)!=='stale')body.replaceChildren(fail(e));});
     return {state:st,el:h('div',null,h('p',{class:'ws-note'},currentLink(ctx,'Add or edit patients','tab=patients')),h('div',{class:'ws-filters'},q,status,stoma,cons,sort),body)};
   }
@@ -97,25 +88,21 @@ window.WSViews=(()=>{
   /* ---------- 2. Clinical handover ---------- */
   const DOC5={'':['Not done','bad'],in_ward:['Left in ward','warn'],signed:['Signed','good'],collected:['Collected','good'],archived:['Archived','']};
   const DOCL={'':['Not done','bad'],done:['Done','good'],collected:['Done','good']};
-  function flangeDue(recs,pid){
-    let due='';recs.filter(r=>String(r.patient_id)===String(pid)).forEach(r=>U().J(r.stoma_appliances).forEach(s=>{const d=U().iso(s&&s.flange_due);if(d&&(!due||d<due))due=d;}));return due;
-  }
   function handover(ctx){
     const body=h('div',null,loading('Loading inpatients…'));
-    WSData.patients().then(async({rows})=>{
-      const inp=rows.filter(p=>p.is_inpatient).sort((a,b)=>(String(a.inpatient_ward||'')+String(a.inpatient_bed||'').padStart(4,'0')).localeCompare(String(b.inpatient_ward||'')+String(b.inpatient_bed||'').padStart(4,'0')));
+    WSData.ward().then(({rows})=>{
+      const due=new Map(rows.map(x=>[x.p,x.due])),inp=rows.map(x=>x.p).sort((a,b)=>(String(a.inpatient_ward||'')+String(a.inpatient_bed||'').padStart(4,'0')).localeCompare(String(b.inpatient_ward||'')+String(b.inpatient_bed||'').padStart(4,'0')));
       if(!inp.length){body.replaceChildren(empty('No inpatients at the moment.'));return;}
-      let recs=[];try{recs=(await WSData.records(inp.map(p=>String(p.id)))).rows;}catch(e){if(String(e.message)==='stale')return;}
       const t=U().today(),actions=[];
       const cards=inp.map(p=>{
         const s5=DOC5[String(p.schedule_five_permit||'').trim()]||[String(p.schedule_five_permit),''],dl2=DOCL[String(p.discharge_letter||'').trim()]||[String(p.discharge_letter),''];
-        const fd=flangeDue(recs,p.id),since=U().iso(p.inpatient_since);
+        const fd=due.get(p),since=U().iso(p.inpatient_since);
         if(s5[0]==='Not done')actions.push([p,'Schedule 5 permit not done']);
         if(dl2[0]==='Not done')actions.push([p,'Discharge letter not done']);
         if(fd&&fd<=t)actions.push([p,'Flange change due '+U().fmt(fd)+(fd<t?' (overdue)':'')]);
         return h('article',{class:'ws-stoma'},h('div',{class:'ws-panel-nav'},patientLink(ctx,p),chip((p.inpatient_ward?'Ward '+p.inpatient_ward:'Ward not recorded')+(p.inpatient_bed?' · Bed '+p.inpatient_bed:''))),
           dl([['Admitted',since?U().fmt(since)+' · day '+(U().days(since,t)+1):'Not recorded'],['Stomas',h('span',null,stomaChips(p))],['Schedule 5 permit',chip(s5[0],s5[1])],['Discharge letter',chip(dl2[0],dl2[1])],
-            ['Flange change due',fd?U().fmt(fd):'Not recorded'],['Ward notes',p.inpatient_notes||'']]));
+            ['Flange change due',fd?U().fmt(fd):'No date set'],['Ward notes',p.inpatient_notes||'']]));
       });
       body.replaceChildren(
         section('Outstanding nursing actions ('+actions.length+')',actions.length?h('ul',null,actions.map(([p,a])=>h('li',null,h('strong',null,p._name),' — ',a))):empty('Nothing outstanding.')),
@@ -137,7 +124,7 @@ window.WSViews=(()=>{
       const c=k=>list.filter(a=>a.status===k).length;
       dayBox.replaceChildren(h('p',{class:'ws-note',role:'status'},U().fmt(st.date)+': '+list.length+' appointment'+(list.length===1?'':'s')+' · attended '+c('attended')+' · did not attend '+c('did_not_attend')+' · cancelled '+c('cancelled')),
         list.length?h('div',{class:'ws-table-wrap'},h('table',{class:'ws-table'},h('thead',null,h('tr',null,['Time','Patient','Nurse','Status'].map(x=>h('th',{scope:'col'},x)))),
-          h('tbody',null,list.map(a=>{const p=pById(a.patient_id);return h('tr',null,h('td',null,String(a.appt_slot||'').slice(0,5)),h('td',null,p?patientLink(ctx,p):'—'),h('td',null,apptNurse(a,S,B)),h('td',null,apptChip(a.status)));})))):empty('No appointments on this day.'));
+          h('tbody',null,list.map(a=>{const p=pById(a.patient_id);return h('tr',null,h('td',null,timeOf(a)),h('td',null,p?patientLink(ctx,p):'—'),h('td',null,apptNurse(a,S,B)),h('td',null,apptChip(a.status)));})))):empty('No appointments on this day.'));
     }
     const shift=n=>{st.date=U().addDays(st.date,n);date.value=st.date;drawDay();};
     date.addEventListener('change',()=>{if(date.value){st.date=date.value;drawDay();}});
@@ -147,8 +134,7 @@ window.WSViews=(()=>{
       // The Follow-up Planning booking worklist (same rules as the current version).
       const awaiting=fu?fu.rows:[];
       const cancelled=A.filter(x=>x.status==='cancelled'&&U().iso(x.appt_date)>=U().addDays(t,-30)).sort((x,y)=>U().iso(y.appt_date).localeCompare(U().iso(x.appt_date)));
-      const slots=new Map();A.filter(x=>x.status!=='cancelled'&&U().iso(x.appt_date)>=t).forEach(x=>{const who=x.staff_id||x.bank_staff_id;if(!who||!x.appt_slot)return;const k=U().iso(x.appt_date)+'|'+x.appt_slot+'|'+who;slots.set(k,(slots.get(k)||[]).concat([x]));});
-      const doubles=[...slots.values()].filter(v=>v.length>1);
+      const doubles=WSData.doubleBookings(A);
       const sit=si.rows.filter(x=>U().iso(x.session_date)>=t&&x.status!=='cancelled').sort((x,y)=>U().iso(x.session_date).localeCompare(U().iso(y.session_date)));
       const row=(x,extra)=>h('li',null,(()=>{const p=pById(x.patient_id);return p?patientLink(ctx,p):h('span',null,'Patient not found');})(),' · ',extra);
       // A clash names the nurse and patients, and opens that day's Daily Clinic to fix it.
@@ -157,7 +143,7 @@ window.WSViews=(()=>{
         btn('Open that day’s Daily Clinic',()=>ctx.open('page',{tab:'appointments',date:d}),'ws-btn-sm'));};
       const secs={awaiting:section('Awaiting an appointment ('+(fu?awaiting.length:'—')+')',[h('p',{class:'ws-note'},'Active follow-up, review month this month or carried over from an earlier month, and no booked appointment from today on — the Follow-up Planning booking list for this month. ',currentLink(ctx,'Open Follow-up Planning','tab=staff-audit')),
           !fu?empty('Could not be counted here — open Follow-up Planning.'):awaiting.length?h('ul',null,awaiting.slice(0,100).map(x=>h('li',null,patientLink(ctx,x.p),' · due '+dueText(x.p)+' · '+x.owner+(x.overdue?' · ':''),x.overdue?chip('Overdue','bad'):null))):empty('Nobody is waiting.')],st.section==='awaiting'),
-        cancelled:section('Cancelled in the last 30 days ('+cancelled.length+')',cancelled.length?h('ul',null,cancelled.slice(0,100).map(x=>row(x,U().fmt(x.appt_date)+(x.cancel_reason?' — '+x.cancel_reason:'')))):empty('No cancellations.'),st.section==='cancelled'),
+        cancelled:section('Cancelled in the last 30 days ('+cancelled.length+')',cancelled.length?h('ul',null,cancelled.slice(0,100).map(x=>row(x,U().fmt(x.appt_date)+' — cancelled '+cancelText(x)))):empty('No cancellations.'),st.section==='cancelled'),
         doubles:section('Possible double bookings ('+doubles.length+')',doubles.length?[h('p',{class:'ws-note'},'Two or more booked appointments at the same time for the same nurse, from today on.'),h('ul',null,doubles.map(clash))]:empty('None found from today on.'),doubles.length>0)};
       body.replaceChildren(
         section('Clinic day',[h('div',{class:'ws-filters'},btn('‹ Previous day',()=>shift(-1),'ws-btn-sm'),date,btn('Next day ›',()=>shift(1),'ws-btn-sm'),btn('Today',()=>{st.date=U().today();date.value=st.date;drawDay();},'ws-btn-sm')),dayBox]),
@@ -177,7 +163,10 @@ window.WSViews=(()=>{
     const tabs=h('div',{class:'ws-tabs',role:'tablist','aria-label':'Analytics category'});
     const period=h('select',{'aria-label':'Reporting period'},WSMetrics.periods().map(p=>h('option',{value:p.id,selected:p.id===st.period},p.label)));
     const grid=h('div',{role:'tabpanel'}),drill=h('div',{class:'ws-drill',hidden:true,'aria-live':'polite'});
-    const needs={patients:()=>WSData.patients().then(r=>r.rows),appointments:()=>WSData.appointments().then(r=>r.rows),history:()=>WSData.historyIndex().then(r=>r.rows),appliances:()=>WSData.applianceIndex().then(r=>r.rows)};
+    // Records that cannot be read leave their own figures blank, never at zero.
+    let failed=null;
+    const rowsOf=k=>()=>WSData[k]().then(r=>r.missing?null:r.rows,e=>{if(String(e.message)==='stale')throw e;failed=e;return null;});
+    const needs={patients:rowsOf('registered'),ward:rowsOf('ward'),appointments:rowsOf('appointments'),history:rowsOf('historyIndex'),records:rowsOf('recordIndex'),encounters:rowsOf('encounterIndex')};
     let token=0;
     function showDrill(title,ids){
       drill.hidden=false;
@@ -194,9 +183,10 @@ window.WSViews=(()=>{
       const want=[...new Set(cat.metrics.flatMap(m=>m.needs))];
       Promise.all(want.map(k=>needs[k]())).then(vals=>{
         if(my!==token)return;
-        const D={patients:[],appointments:[],history:[],appliances:[]};want.forEach((k,i)=>{D[k]=vals[i];});
+        if(failed&&!vals.some(Boolean)){const e=failed;failed=null;throw e;}
+        const D={};want.forEach((k,i)=>{D[k]=vals[i];});
         grid.replaceChildren(h('div',{class:'ws-metric-grid'},cat.metrics.map(m=>{
-          let v;try{v=m.compute(D,r);}catch(e){v={value:'—',note:'Could not be calculated: '+e.message};}
+          let v;try{v=m.needs.every(k=>D[k])?m.compute(D,r):{value:'—',note:'The records behind this figure could not be read. Press Refresh data to try again.'};}catch(e){v={value:'—',note:'Could not be calculated: '+e.message};}
           const max=Math.max(1,...(v.series||[]).map(s=>s.value));
           return h('article',{class:'ws-metric'},h('h3',null,m.label),
             h('div',{class:'ws-value'},String(v.value==null?'—':v.value)),
@@ -237,17 +227,21 @@ window.WSViews=(()=>{
       ctx.setTitle(p._name);ctx.addRecent(p.id);
       const t=U().today();
       const appts=d.appts.slice().sort((a,b)=>U().iso(b.appt_date).localeCompare(U().iso(a.appt_date)));
-      const next=appts.filter(a=>U().iso(a.appt_date)>=t&&a.status==='booked').pop();
-      const last=appts.find(a=>a.status==='attended');
-      const eps=d.records.filter(r=>r.kind==='episode'),encs=d.records.filter(r=>r.kind!=='episode');
-      const appl=[];d.records.forEach(r=>U().J(r.stoma_appliances).forEach(s=>{const items=[].concat(s&&s.appliances||[],s&&s.accessories||[]).flatMap(v=>Array.isArray(v)?v:String(v||'').split(/[;,\n]+/)).map(v=>String(v).trim()).filter(Boolean);if(items.length)appl.push({d:U().iso(r.record_date),items,stoma:s.stoma_type||s.label||''});}));
+      const next=appts.filter(a=>U().iso(a.appt_date)>=t&&a.status==='booked'&&!WSData.isTele(a)).pop();
+      const last=appts.find(a=>a.status==='attended'&&!WSData.isTele(a));
+      const eps=d.records.filter(r=>r.kind==='episode'),reviews=d.encounters.filter(e=>!e.permit);
+      // Older entries of the records table; an appliance change made from a letter is under Appliance history.
+      const others=d.records.filter(r=>r.kind!=='episode'&&r.kind!=='appliance'),appl=d.appliances;
+      const admitted=r=>'Admitted'+(WSData.wardOf(r)?' · Ward '+WSData.wardOf(r):'')+(r.discharge_date?' → discharged '+U().fmt(r.discharge_date):(r.is_current?' (current)':''));
+      const review=e=>(e.versions>1?'version '+e.versions+' · ':'')+(e.by||'');
       // One timeline, newest first.
       const tl=[];
       p._stomas.forEach(s=>{if(s.formed)tl.push([s.formed,'Stoma','Stoma '+s.number+' '+(s.type||'')+' formed'+(s.operation?' — '+s.operation:'')]);
-        if(s.reversal)tl.push([s.reversal,'Stoma','Stoma '+s.number+' '+(s.type||'')+' closed / reversed']);if(s.superseded)tl.push([s.superseded,'Stoma','Stoma '+s.number+' replaced']);});
-      eps.forEach(r=>tl.push([U().iso(r.record_date),'Episode','Admitted'+(r.ward?' · '+r.ward:'')+(r.discharge_date?' → discharged '+U().fmt(r.discharge_date):(r.is_current?' (current)':''))]));
-      encs.forEach(r=>tl.push([U().iso(r.record_date),'Encounter',(r.title||r.kind||'Record')+(r.detail?' — '+String(r.detail).slice(0,120):'')]));
-      appts.forEach(a=>tl.push([U().iso(a.appt_date),'Appointment','Clinic '+(APPT[a.status]?APPT[a.status][0].toLowerCase():a.status||'')]));
+        if(!s.present&&s.endedBy)tl.push([s.reversal||s.until,'Stoma','Stoma '+s.number+' '+(s.type||'')+' '+ENDED[s.endedBy].toLowerCase()]);});
+      eps.forEach(r=>tl.push([U().iso(r.record_date),'Episode',admitted(r)]));
+      d.encounters.forEach(e=>tl.push([e.date,e.permit?'Schedule 5':'Encounter',e.permit?e.text:[e.text.length>220?e.text.slice(0,219)+'…':e.text,review(e)].filter(Boolean).join(' — ')||'Review']));
+      others.forEach(r=>tl.push([U().iso(r.record_date),'Record',[r.title||r.kind,String(r.detail||'').slice(0,120)].filter(Boolean).join(' — ')]));
+      appts.forEach(a=>tl.push([U().iso(a.appt_date),'Appointment',(WSData.isTele(a)?'Tele follow-up ':'Clinic ')+(APPT[a.status]?APPT[a.status][0].toLowerCase():a.status||'')+(a.status==='cancelled'?' '+cancelText(a):'')]));
       d.letters.forEach(l=>tl.push([U().iso(l.created_at),'Letter','Discharge letter'+(l.created_by_name?' — '+l.created_by_name:'')]));
       d.comms.forEach(c=>tl.push([U().iso(c.communication_date||c.created_at),'Correspondence',(c.subject||c.kind||'Correspondence')+(c.status?' · '+c.status:'')]));
       d.history.filter(e=>['surgery','consult','case','imaging'].includes(e.category)).forEach(e=>{const s=e.category==='consult'||e.category==='surgery'?(window.OpSummary?OpSummary.analyse(e).sentence:'')||e.title:e.title;
@@ -259,14 +253,18 @@ window.WSViews=(()=>{
       const drawTl=()=>{st.filter=filter.value;const rows2=tl.filter(x=>!st.filter||x[1]===st.filter);tlBox.replaceChildren(...rows2.slice(0,200).map(x=>h('li',null,h('strong',null,x[0]?U().fmt(x[0]):'No date'),' · ',chip(x[1]),' ',x[2])));if(!rows2.length)tlBox.replaceChildren(h('li',{class:'ws-empty'},'Nothing recorded.'));};
       filter.addEventListener('change',drawTl);
       body.replaceChildren(
-        h('div',{class:'ws-panel-nav'},h('a',{class:'ws-btn ws-btn-primary',href:ctx.currentUrl('patient='+encodeURIComponent(p.id))},'Open the full record'),chip(p._status,p._status==='Active follow-up'?'good':'')),
-        section('Patient',dl([['Name',p._name],['ID card',p.id_card||''],['Date of birth',p.date_of_birth?U().fmt(p.date_of_birth)+(p._age!=null?' ('+p._age+' years)':''):''],['Sex',p.sex||''],['Locality',p.locality||''],['Address',p.address||''],['Telephone',p.telephone||p.phone||''],['Consultant',p.consultant||'']])),
+        d.unread.length?h('p',{class:'ws-alert',role:'alert'},'Not shown, because it could not be read: '+d.unread.join(', ')+'. Open the full record, or press Refresh data.'):'',
+        h('div',{class:'ws-panel-nav'},h('a',{class:'ws-btn ws-btn-primary',href:ctx.currentUrl('patient='+encodeURIComponent(p.id))},'Open the full record'),chip(p._status,p._status==='Active follow-up'?'good':''),p._kind?chip(p._kind,'warn'):''),
+        section('Patient',dl([['Name',p._name],['ID card',p.id_card||''],['Date of birth',p.date_of_birth?U().fmt(p.date_of_birth)+(p._age!=null?' ('+p._age+' years)':''):''],['Sex',p.sex||''],['Locality',p.locality||''],['Address',p.address||''],['Telephone',p.phone_number||''],['Consultant',p.consultant||'']])),
         section('Stomas and operations ('+p._stomas.length+')',p._stomas.length?p._stomas.map(s=>h('div',{class:'ws-stoma'+(s.present?'':' is-closed')},
-          h('strong',null,'Stoma '+s.number+' · '+(s.type||'Type not recorded')+(s.location?' · '+s.location:'')),' ',chip(s.present?'Present':s.superseded?'Replaced':'Closed',s.present?'accent':''),
-          dl([['Formed',s.formed?U().fmt(s.formed):'Date not recorded'],['Operation',s.operation],['Discharged',s.discharge?U().fmt(s.discharge):''],['Closed / reversed',s.reversal?U().fmt(s.reversal):''],['Replaced',s.superseded?U().fmt(s.superseded):'']]))):empty('No stoma recorded.')),
+          h('strong',null,'Stoma '+s.number+' · '+(s.type||'Type not recorded')+(s.location?' · '+s.location:'')),' ',chip(s.present?'Present':ENDED[s.endedBy]||'Closed',s.present?'accent':''),
+          dl([['Formed',s.formed?U().fmt(s.formed):'Date not recorded'],['Operation',s.operation],['Discharged',s.discharge?U().fmt(s.discharge):''],[ENDED[s.endedBy]||'Closed',s.present?'':U().fmt(s.reversal||s.until)||'Date not recorded']]))):empty('No stoma recorded.')),
         section('Clinical timeline ('+tl.length+')',[h('div',{class:'ws-filters'},filter),tlBox]),
-        section('Episodes and encounters ('+eps.length+' episodes, '+encs.length+' other records)',d.records.length?h('ul',null,d.records.slice(0,80).map(r=>h('li',null,h('strong',null,U().fmt(r.record_date)),' · ',chip(r.kind||'record'),' ',r.title||'',r.ward?' · '+r.ward:'',r.discharge_date?' → '+U().fmt(r.discharge_date):'',Array.isArray(r.versions)&&r.versions.length>1?' · '+r.versions.length+' versions':''))):empty('No episodes or encounters.'),false),
-        section('Appliance history ('+appl.length+')',appl.length?h('ul',null,appl.slice(0,60).map(a=>h('li',null,h('strong',null,U().fmt(a.d)),a.stoma?' · '+a.stoma:'',' — ',a.items.join(', ')))):empty('No appliances recorded.'),false),
+        section('Episodes and encounters ('+eps.length+' episode'+(eps.length===1?'':'s')+', '+reviews.length+' review'+(reviews.length===1?'':'s')+')',eps.length+reviews.length+others.length?[
+          h('ul',null,eps.map(r=>h('li',null,h('strong',null,U().fmt(r.record_date)||'No date'),' · ',chip('Episode'),' ',r.title||'',' · ',admitted(r)))),
+          h('ul',null,reviews.slice(0,80).map(e=>h('li',null,h('strong',null,U().fmt(e.date)||'No date'),' · ',chip('Encounter'),' ',review(e)))),
+          others.length?h('ul',null,others.slice(0,40).map(r=>h('li',null,h('strong',null,U().fmt(r.record_date)||'No date'),' · ',chip('Record'),' ',[r.title,r.detail].filter(Boolean).join(' — ')))):null]:empty('No episodes or encounters.'),false),
+        section('Appliance history ('+appl.length+')',appl.length?h('ul',null,appl.slice(0,60).map(a=>h('li',null,h('strong',null,U().fmt(a.d)||'No date'),a.stoma?' · '+a.stoma:'',' · '+a.where,' — ',a.items.join(', ')))):empty('No appliances recorded.'),false),
         section('Complications ('+p._comp.length+')',p._comp.length?h('ul',null,p._comp.map(k=>h('li',null,k.text,k.date?' · since '+U().fmt(k.date):'',' ',chip(k.status==='resolved'?'Resolved'+(k.resolved?' '+U().fmt(k.resolved):''):'Open',k.status==='resolved'?'good':'warn')))):empty('No complications recorded.'),false),
         section('Correspondence and discharge letters ('+(d.comms.length+d.letters.length)+')',(d.comms.length+d.letters.length)?h('ul',null,
           d.letters.map(l=>h('li',null,U().fmt(l.created_at),' · Discharge letter',l.created_by_name?' — '+l.created_by_name:'')),
@@ -281,7 +279,8 @@ window.WSViews=(()=>{
   /* ---------- 6. Service management ---------- */
   function service(ctx){
     const body=h('div',null,loading('Loading service activity…'));
-    Promise.all([WSData.patients(),WSData.appointments(),WSData.sitings().catch(()=>({rows:[]})),WSData.followupWorklist().catch(e=>{if(String(e.message)==='stale')throw e;return null;})]).then(([{rows:P},{rows:A},{rows:S},fu])=>{
+    Promise.all([WSData.ward(),WSData.appointments(),WSData.sitings().catch(()=>({rows:[]})),WSData.followupWorklist().catch(e=>{if(String(e.message)==='stale')throw e;return null;})]).then(([{rows:W},{rows:all},{rows:S},fu])=>{
+      const A=all.filter(a=>!WSData.isTele(a));
       const t=U().today(),wk=U().addDays(t,7),m30=U().addDays(t,-30);
       const live=A.filter(a=>a.status!=='cancelled');
       const today=live.filter(a=>U().iso(a.appt_date)===t),week=live.filter(a=>{const d=U().iso(a.appt_date);return d>=t&&d<=wk;});
@@ -290,7 +289,7 @@ window.WSViews=(()=>{
       const sit=S.filter(s=>{const d=U().iso(s.session_date);return d>=t&&d<=U().addDays(t,14)&&s.status!=='cancelled';}).length;
       const k=(label,value,go)=>h('div',{class:'ws-kpi'},h('b',null,String(value)),h('span',null,label),go?h('div',null,btn('Open',go,'ws-btn-sm')):null);
       body.replaceChildren(
-        section('Today and this week',h('div',{class:'ws-kpis'},k('Inpatients now',P.filter(p=>p.is_inpatient).length,()=>ctx.open('handover')),k('Clinic today',today.length,()=>ctx.open('appointments')),
+        section('Today and this week',h('div',{class:'ws-kpis'},k('Inpatients now',W.length,()=>ctx.open('handover')),k('Clinic today',today.length,()=>ctx.open('appointments')),
           k('Clinic next 7 days',week.length,()=>ctx.open('appointments')),k('Sitings next 14 days',sit,()=>ctx.open('appointments')),k('Awaiting appointment',awaiting,()=>ctx.open('appointments')),
           k('Did not attend (30 days)',att+dna?Math.round(100*dna/(att+dna))+'%':'—'))),
         section('Reports and data quality',[h('p',{class:'ws-note'},'Activity, outcomes and data-quality checks with their definitions are in the Clinical Intelligence & Research Centre.'),
@@ -301,5 +300,5 @@ window.WSViews=(()=>{
   }
 
   const VIEWS={registry,handover,appointments,intelligence,holistic,service};
-  return {h,btn,chip,CARDS,VIEWS,later,apptNurse};
+  return {h,btn,chip,VIEWS,later,apptNurse,timeOf,cancelText,_CANCELLED:CANCELLED};
 })();
