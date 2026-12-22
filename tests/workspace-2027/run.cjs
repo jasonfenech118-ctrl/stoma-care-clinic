@@ -630,13 +630,13 @@ function startServer(){
     eq([r.screen,r.print],[true,true],'screen rules recoloured, print-only rules untouched (paper copies look the same)');
     eq(r.rewritten,[['save'],'Save list'],'a rewritten label gets one fresh icon');
     eq(r.plain,[0,'Saved'],'and none when the new label has no emoji');
-    // Handover: ward-sheet codes kept; the two purple actions stay apart.
+    // Handover: the light 2027 header, with the ward-sheet codes kept; the two purple actions stay apart.
     fr=await embedFrame('handover',()=>!!document.querySelector('.hv-xl thead th.icon')&&!!document.querySelector('.hv-discharge-letters.is-done')&&!!document.querySelector('.hv-discharge-letters:not(.is-done)'));
     const ho=await fr.evaluate(()=>{const c=s=>getComputedStyle(document.querySelector(s));
       return {tick:c('.hv-xl thead th.icon').backgroundColor,head:c('.hv-xl thead tr:not(.hv-bannerrow) th:not(.icon)').backgroundColor,
         done:c('.hv-discharge-letters.is-done').backgroundColor,letters:c('.hv-discharge-letters:not(.is-done)').backgroundColor,
         discharge:c('.hv-actions-cell .hv-discharge-patient').backgroundColor};});
-    eq(ho,{tick:'rgb(255, 213, 74)',head:'rgb(20, 36, 61)',done:'rgb(21, 128, 61)',letters:'rgb(255, 255, 255)',discharge:'rgb(120, 100, 197)'},
+    eq(ho,{tick:'rgb(255, 213, 74)',head:'rgb(240, 243, 248)',done:'rgb(21, 128, 61)',letters:'rgb(255, 255, 255)',discharge:'rgb(120, 100, 197)'},
       'yellow tick columns and the green done letter kept; Discharge letters (outline) apart from Discharge patient (purple)');
     // Overtime Follow-ups: each nurse keeps her own caseload colour.
     fr=await embedFrame('ot-followup',()=>document.querySelectorAll('.otf-owner').length>=5);
@@ -942,6 +942,7 @@ function startServer(){
       assert(await page.isHidden('#sr-testing-banner'),'no banner');
       await page.evaluate(()=>{openManualDock();manualSearch('2027');});
       assert(!/Stoma Roster 2027 preview|Research workspace/.test(await page.textContent('#manual-dock-body')),'no private Help entries or results');
+      eq(await page.evaluate(()=>[manualAllPages().some(x=>x.pg.id==='handover-2027'),/2027/.test(MANUAL_META.updated)]),[false,false],'how the 2027 Handover works is not in their Help, nor in its footer');
       await page.evaluate(()=>manualGo('start','roster-2027'));
       assert(!/Switch to Stoma Roster 2027/.test(await page.textContent('#man-main')),'private Help page cannot be opened');
       await ctx.close();
@@ -1265,6 +1266,7 @@ function startServer(){
     await page.evaluate(()=>{openManualDock();manualSearch('2027');});
     const t=await page.textContent('#manual-dock-body');
     assert(/Stoma Roster 2027/.test(t)&&!/Stoma Roster 2027 preview|Research workspace/.test(t),'public 2027 Help only');
+    eq(await page.evaluate(()=>manualAllPages().some(x=>x.pg.id==='handover-2027')),true,'with the page about the 2027 Handover');
     await ctx.close();
   });
   await test('launch: 2027 is official — no Return button, and an earlier "current" choice does not hold anyone back',async()=>{
@@ -1661,6 +1663,66 @@ function startServer(){
     for(const want of ['No visit — public holiday (Christmas Day)','Not seen — Declined','No visit — Sunday','Not seen — Off the ward','CT: no leak.'])assert(adm.includes(want),'the admission page shows: '+want);
     eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'no page errors');
     await ctx.close();
+  });
+  await test('The Handover in the 2027 look: same rows, words and colour coding; its own tab and its printed sheet; the current version keeps its own',async()=>{
+    // One patient for each colour code, and a ward name too long for its column.
+    const seed=db=>{
+      const base={followup_status:'active',is_inpatient:true,inpatient_since:'2026-12-20',surgery_date:'2026-12-21',sex:'Female',date_of_birth:'1958-04-11',consultant:'Mr. Alex Example',procedure_performed:'Synthetic operation with loop ileostomy',stoma_type:'Loop Ileostomy'};
+      const list=[['Orange','MAU1','3',{inpatient_nurse_notes:'For discharge after review. Daughter visits at four.'}],['Red','SAU1','12',{schedule_five_permit:'in_ward',schedule_five_left_date:'2026-12-20'}],
+        ['Infected','SW2','4',{inpatient_nurse_notes:'MRSA +ve, side room',discharge_letter:'done',discharge_letter_done_date:'2026-12-27'}],['Reviewed','SW4','11',{schedule_five_permit:'signed',schedule_five_left_date:'2026-12-20',schedule_five_signed_date:'2026-12-23'}],
+        ['Fistula','SW4','14',{patient_kind:'fistula',stoma_type:null,fistula_category:'fistula',schedule_five_permit:'collected',schedule_five_collected_date:'2026-12-27'}],['Farward','WONDERLAND','12',{}]];
+      db.patients=list.map(([surname,ward,bed,more],i)=>({...base,id:'lk'+i,first_name:'Test',surname,id_card:String(7200000+i)+'M',inpatient_ward:ward,inpatient_bed:bed,...more})).concat(
+        {...base,id:'lkr',first_name:'Test',surname:'Reversal',id_card:'7200020M',is_inpatient:false,inpatient_since:null,proposed_reversal_date:'2026-12-28',surgery_date:'2026-03-02'});
+      db.clinical_records=list.map((x,i)=>({id:'lke'+i,patient_id:'lk'+i,kind:'episode',record_date:'2026-12-20',is_current:true,discharge_date:null,ward:x[1],title:'Inpatient visit',appliances:i%2?'[]':JSON.stringify([{stoma_uid:'base',appliances:['Test Bag 57mm'],accessories:[],flange_due:''}])}));
+      db.encounters=[{id:'lkv',patient_id:'lk3',episode_id:'lke3',encounter_date:'2026-12-28',created_at:'2026-12-28T07:40:00Z',nursing_report:'Reviewed.',assessment:{}}];db.siting_sessions=[];
+    };
+    const opt={viewport:{width:1366,height:900},at:'2026-12-28T08:30:00Z',tweak:seed};
+    const read=fr=>fr.evaluate(()=>{
+      const say=el=>[...el.querySelectorAll('input,textarea')].reduce((t,x)=>t+' '+x.value,el.textContent).replace(/\p{Extended_Pictographic}|\uFE0F/gu,'').replace(/\s+/g,' ').trim();
+      const paint=(tr,sel)=>{const el=tr.querySelector(sel);if(!el)return null;const c=getComputedStyle(el);return [c.backgroundColor,c.color].join(' / ');};
+      const t=document.getElementById('hv-table'),h=t.querySelector('thead tr:not(.hv-bannerrow) th'),c=getComputedStyle(h),bin=t.querySelector('tr[data-pid="lk5"] .hv-wbin');
+      return {heads:[...t.querySelectorAll('thead tr:not(.hv-bannerrow) th')].map(say),rows:[...t.querySelectorAll('tbody tr')].map(tr=>[...tr.children].map(say)),
+        codes:[...t.querySelectorAll('tbody tr')].map(tr=>[tr.className,getComputedStyle(tr.children[0]).backgroundColor,getComputedStyle(tr.children[0]).boxShadow,tr.querySelector('.hv-inf')&&getComputedStyle(tr.querySelector('.hv-inf')).backgroundColor,paint(tr,'.hv-appl'),paint(tr,'.hv-note:not(:placeholder-shown)'),paint(tr,'.hs-btn'),paint(tr,'td:nth-child(7) .hs-btn'),paint(tr,'.hv-await-badge'),paint(tr,'.fistula-tag')]),
+        tick:getComputedStyle(t.querySelector('th.icon')).backgroundColor,look:{letters:getComputedStyle(t).fontFamily.split(',')[0],head:c.backgroundColor},
+        ward:[bin,...bin.children].every(x=>x.scrollWidth<=x.clientWidth+1)};});
+    const now=await newPage({...opt,user:OTHER});await now.page.goto(CURRENT+'?stay=1#tab=handover');await now.page.waitForSelector('#hv-table tr[data-pid="lk5"]',{timeout:20000});await now.page.waitForTimeout(400);
+    const a=await read(now.page);
+    eq(a.look,{letters:'Inter',head:'rgb(0, 0, 0)'},'the current version keeps its black header');
+    const paper=await now.page.evaluate(()=>handoverSheetDocHTML({autoPrint:false,look:document.documentElement.classList.contains('ws-embed')?'2027':''}));
+    assert(/font-family:Arial/.test(paper)&&!/Inter/.test(paper.split('</style>')[0])&&!/class="hv-mark/.test(paper),'and its own printed sheet');
+    await now.ctx.close();
+    const {page,ctx,errors}=await newPage(opt);await page.goto(PAGE+'#page=handover');
+    const f=await (await page.waitForSelector('iframe.v2-embed-frame',{timeout:15000})).contentFrame();await f.waitForSelector('#hv-table tr[data-pid="lk5"]',{timeout:20000});await page.waitForTimeout(400);
+    const b=await read(f);
+    eq(b.look,{letters:'Inter',head:'rgb(240, 243, 248)'},'the 2027 look');
+    eq([b.heads,b.rows],[a.heads,a.rows],'the same columns and patients, in the same order, with the same words');
+    eq([b.codes,b.tick],[a.codes,a.tick],'the same colour coding');
+    eq(b.ward,true,'a long ward name stays inside its cell');
+    if(SHOTS)await shot(page,'handover-2027');
+    // "Open handover page": a tab of its own that stays on the Handover, in the same look (also for the person who is sent to 2027).
+    const [tab]=await Promise.all([ctx.waitForEvent('page'),f.click('button[onclick="openHandoverInNewTab()"]')]);
+    await tab.waitForURL(/index\.html\?stay=1&look=2027#handover$/,{timeout:15000});await tab.waitForSelector('#hv-table tr[data-pid="lk5"]',{timeout:20000});await tab.waitForTimeout(400);
+    const own=await read(tab);eq([own.look,own.rows,own.codes],[b.look,b.rows,b.codes],'the same table in its own tab');
+    eq(await tab.evaluate(()=>[document.documentElement.className.includes('ws-own-tab'),document.documentElement.scrollWidth<=innerWidth,document.body.classList.contains('ho-only')]),[true,true,true],'the sheet only, with nothing cut off');
+    // The printed sheet: two pages, both sides line up, and nothing is cut.
+    const sheet=await tab.evaluate(async()=>handoverSheetDocHTML({autoPrint:false,rotation:await window.SurgicalRotation?.handoverDirectory?.(SB),look:'2027'}));
+    await ctx.route(BASE+'/sheet-2027.html',r=>r.fulfill({body:sheet,contentType:'text/html; charset=utf-8'}));
+    const p=await ctx.newPage();await p.goto(BASE+'/sheet-2027.html');await p.waitForFunction(()=>document.documentElement.dataset.handoverReady==='1',null,{timeout:15000});
+    if(SHOTS)await p.screenshot({path:path.join(SHOTS,'handover-2027-sheet.png'),fullPage:true});
+    await p.emulateMedia({media:'print'});
+    const print=await p.evaluate(()=>{
+      const pages=[...document.querySelectorAll('.handover-page')],tops=pg=>{const t=pg.querySelector('table').getBoundingClientRect().top;return [...pg.querySelectorAll('tbody tr')].map(tr=>tr.getBoundingClientRect().bottom-t);},[x,y]=pages.map(tops);
+      return {pages:pages.length,apart:Math.max(...x.map((v,i)=>Math.abs(v-y[i]))),inside:pages.every(pg=>pg.querySelector('.handover-content').getBoundingClientRect().bottom<=pg.getBoundingClientRect().bottom+1),
+        cut:[...document.querySelectorAll('tbody td')].filter(c=>c.scrollWidth>c.clientWidth+1).map(c=>c.textContent.trim()),rows:[...pages[0].querySelectorAll('tbody tr:not(.wgblank)')].map(tr=>tr.children[2].textContent.replace(/\s+/g,' ').trim())};});
+    eq([print.pages,print.inside,print.cut],[2,true,[]],'one sheet, two sides, no word cut off');assert(print.apart<1,'a patient is on the same line on both sides: '+print.apart);
+    eq(print.rows,['Reversal','Orange','Red','Infected','Reviewed','Fistula FISTULA','Farward'],'in the order of the screen');
+    eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'no page errors');
+    await ctx.close();
+    // From the launch an old bookmark of handover.html opens the same page for every nurse; before it, the current look.
+    for(const [at,cls] of [[BEFORE_LAUNCH,false],[AFTER_LAUNCH,true]]){
+      const n=await newPage({...opt,user:OTHER,at});await n.page.goto(BASE+'/handover.html');await n.page.waitForSelector('#page-handover.active #hv-table tr[data-pid="lk5"]',{timeout:20000});
+      eq(await n.page.evaluate(()=>[location.hash,document.documentElement.classList.contains('ws-embed')]),['#handover',cls],'a bookmarked Handover at '+at);await n.ctx.close();
+    }
   });
   await test('Tablets: every column of the Handover, Siting Sessions and Cancelled lists can be read',async()=>{
     const plus=n=>addDay(TODAY,n);

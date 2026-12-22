@@ -12,11 +12,15 @@
   maintain, not two — but it gives the ward a clean URL to bookmark or pin, and
   its own tab titled "Inpatients Handover".
 -->
+<script src="assets/roster-version.js?v=2026.12.21-1090"></script>
 <script>
   // Land on the standalone handover next to this file, keeping the same origin
   // and folder so it works the same on GitHub Pages or a local copy.
+  // Opened from Stoma Roster 2027 (look=2027), or once 2027 is the official version,
+  // the sheet has the 2027 look; stay=1 keeps the tab on the Handover.
   var base=location.pathname.replace(/[^/]*$/,'');
-  location.replace(location.origin+base+'index.html#handover');
+  var look2027=/[?&]look=2027(&|$)/.test(location.search)||!!(window.RosterVersion&&RosterVersion.launched());
+  location.replace(location.origin+base+'index.html'+(look2027?'?stay=1&look=2027':'')+'#handover');
 </script>
 <style>
   html,body{height:100%;margin:0;}

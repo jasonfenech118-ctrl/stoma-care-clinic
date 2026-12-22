@@ -22,7 +22,7 @@ let seq=0;
 const note=(kind,more={})=>({id:'aaaaaaaa-0000-4000-8000-'+String(++seq).padStart(12,'0'),patient_id:PID,episode_id:EP,encounter_id:null,kind,note_date:'2026-10-02',note_to:null,note_time:'',category:'',from_who:'',body:'',corrects_id:null,created_at:'2026-10-02T08:05:00Z',created_by_email:COLLEAGUE,created_by_name:'Example Nurse',...more});
 const markOf=(n,body,more={})=>note('entered_in_error',{note_date:n.note_date,note_to:n.note_to,encounter_id:n.encounter_id,corrects_id:n.id,body,created_at:'2026-10-05T07:00:00Z',...more});
 
-function setup(t,{records=[],notes=[],siting=null}={}){
+function setup(t,{records=[],notes=[],siting=null,row=''}={}){
   const dom=new JSDOM('<div id="app"><main class="main"><section id="page-handover" class="page active"><table><tr id="hv-row"><td></td></tr></table></section></main></div><div id="mo"><div id="mb" class="mb"></div></div>',{runScripts:'outside-only',url:'https://example.test'});
   t.after(()=>dom.window.close());const w=dom.window;boot(w);
   w.stomaTimeline=()=>[{uid:'stoma-one',code:'S1',type:'Loop ileostomy',typeLabel:'Loop ileostomy',shortLabel:'Ileo',origin:'initial',formed:'2026-09-30'}];
@@ -32,6 +32,7 @@ function setup(t,{records=[],notes=[],siting=null}={}){
   // The clock is the test's: 5 October 2026, 14:05 in Malta.
   w.eval("(()=>{const D=Date;let now=D.parse('2026-10-05T12:05:00Z');window.moveClock=ms=>{now+=ms;};window.Date=class extends D{constructor(...a){super(...(a.length?a:[now]));}static now(){return now;}};})();");
   if(siting)w.fetchPatientSiting=async()=>plain(siting);
+  $(w,'#hv-row td').innerHTML=row;   // the Handover as it is drawn before this file arrives
   w.eval(notesJS);w.eval(encJS);w.EncounterNotes.since='2026-10-01';return w;
 }
 const tick=async(n=6)=>{for(let i=0;i<n;i++)await new Promise(r=>setTimeout(r,0));};
@@ -55,6 +56,17 @@ test('Handover: "Not seen today" appears only when it can be used, and never bes
   assert.equal(text(await handover(w,true)),'','a review is saved today');
   w.TODAY='2026-10-04';assert.equal(text(await handover(w)),'','no ward visit on a Sunday');
   w.TODAY='2026-10-05';w.fixture.enabled=false;assert.equal(text(await handover(w)),'');
+});
+
+test('Handover drawn before this file arrived (a slow connection): the places it left are filled, and the button works',async t=>{
+  const place=(pid,done)=>'<span class="hv-notseen-slot" data-pid="'+pid+'" data-name="Alex Sample"'+(done?' data-done="1"':'')+'></span>',OTHER='33333333-3333-4333-8333-333333333333',THIRD='44444444-4444-4444-8444-444444444444';
+  const w=setup(t,{row:place(PID)+place(OTHER,true)+place(THIRD),notes:[note('not_seen',{patient_id:THIRD,note_date:'2026-10-05',category:'Declined',created_at:'2026-10-05T07:00:00Z'})]});await tick();
+  assert.deepEqual($$(w,'.hv-notseen-slot').map(text),['Not seen today','','🚫 Not seen: declined · 09:00'],'nothing beside a saved review');
+  press(w,'.hv-notseen-slot button');assert.match(text($(w,'#mb')),/Alex Sample/);reason(w,'In theatre');await tick();
+  assert.equal(text($(w,'.hv-notseen-slot')),'🚫 Not seen: in theatre · 14:05');
+  // Places that are already filled are not asked for again.
+  $(w,'#hv-row td').querySelectorAll('.hv-notseen-slot')[1].remove();const reads=w.fixture.noteReads;assert.ok(reads>0);
+  await w.EncounterNotes.fillHandover();assert.equal(w.fixture.noteReads,reads);
 });
 
 test('Handover: two taps save the reason; the server signs it; Undo marks it as entered in error',async t=>{

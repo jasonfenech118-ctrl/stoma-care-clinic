@@ -6,7 +6,7 @@ function boot(w) {
   const episode = {id:'22222222-2222-4222-8222-222222222222',patient_id:patient.id,kind:'episode',record_date:'2026-10-01',episode_ref:'EP-DEMO',is_current:true,discharge_date:null,appliances:[{stoma_uid:'stoma-one',changed_on:'2026-10-02',appliances:['Drainable pouch'],accessories:['Barrier ring']},{stoma_uid:'stoma-two',changed_on:'2026-10-02',appliances:['Urostomy pouch'],accessories:['Night drainage bag']}]};
   const f = w.fixture = {patient,episode,records:[],calls:[],reads:0,email:'jason.fenech@gov.mt',enabled:true,failSave:false,
     // Encounter notes: undefined = the table is not in the database yet; an array once it is.
-    notes:undefined,notesError:null,noteClock:'2026-10-05T12:05:00Z',noteWrites:[],onNoteInsert:null};
+    notes:undefined,notesError:null,noteClock:'2026-10-05T12:05:00Z',noteWrites:[],noteReads:0,onNoteInsert:null};
   w.TODAY='2026-10-05';w.isEncounterUser=()=>f.enabled;w.attDisplayName=()=> 'Jason Fenech';
   w.APPLIANCE_CATALOGUE=[{name:'Drainable pouch',system:'one',part:'bag'},{name:'Urostomy pouch',system:'one',part:'bag'},{name:'Convex drainable pouch',system:'one',part:'bag'},{name:'Baseplate 57 mm',system:'two',part:'flange',coupling:'57'},{name:'Two-piece pouch 57 mm',system:'two',part:'bag',coupling:'57'}];
   w.complicationCatalogue=[{name:'Mucocutaneous separation',scope:'all',active:true},{name:'Retraction',scope:'all',active:true}];
@@ -26,6 +26,7 @@ function boot(w) {
       eq:(k,v)=>{const was=rows;rows=()=>was().filter(r=>String(r[k]??'')===String(v));return q;},in:(k,v)=>{const was=rows;rows=()=>was().filter(r=>v.map(String).includes(String(r[k])));return q;},
       limit:x=>{n=x;return q;},insert:row=>{insert=clone(row);return q;},then:(a,b)=>run().then(a,b)};
     const run=async()=>{
+      if(!insert)f.noteReads++;
       if(f.notes===undefined)return {data:null,error:{code:'PGRST205',message:"Could not find the table 'public.encounter_notes' in the schema cache"}};
       if(!insert)return f.notesError?{data:null,error:f.notesError}:{data:clone(rows().slice(0,n)),error:null};
       f.noteWrites.push(clone(insert));if(f.onNoteInsert){const r=await f.onNoteInsert(insert,save);if(r)return r;}

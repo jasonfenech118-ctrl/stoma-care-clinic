@@ -110,6 +110,13 @@
   }
   const handoverHTML=(pid,name,done)=>'<span class="hv-notseen-slot" data-pid="'+esc(pid)+'" data-name="'+esc(name)+'"'+(done?' data-done="1"':'')+'>'+slotHTML(pid,name,done)+'</span>';
   function refreshHandover(pid){document.querySelectorAll('.hv-notseen-slot').forEach(el=>{if(el.dataset.pid===String(pid))el.innerHTML=slotHTML(el.dataset.pid,el.dataset.name||'',!!el.dataset.done);});}
+  /* On a slow connection this file can arrive after the Handover was drawn. The rows
+     keep a place for the button, filled here as soon as today's reasons are read. */
+  async function fillHandover(){
+    const ids=[...new Set([...document.querySelectorAll('.hv-notseen-slot:empty')].map(el=>el.dataset.pid))];
+    if(!ids.length)return;
+    await loadToday(ids);ids.forEach(refreshHandover);
+  }
 
   // ── Saving ──
   function bounded(build,ms){
@@ -288,7 +295,8 @@
   });
   // Nothing about a patient stays in memory after signing out.
   try{SB.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'){known.clear();ready=null;view=null;}});}catch(_){}
-  window.EncounterNotes={load,loadToday,resolve,todays,covers,lastDay,reasonText,shortReason,writtenBy,localStamp,sourceText,markHTML,errorButton,addendumHTML,addButton,explainButton,handoverHTML,refreshHandover,openNotSeen,openAddendum,openError,
+  window.EncounterNotes={load,loadToday,resolve,todays,covers,lastDay,reasonText,shortReason,writtenBy,localStamp,sourceText,markHTML,errorButton,addendumHTML,addButton,explainButton,handoverHTML,refreshHandover,fillHandover,openNotSeen,openAddendum,openError,
     reasons:REASONS.map(r=>r[0]),sources:SOURCES.slice(),available:()=>ready===true,
     get since(){return since;},set since(v){since=isoDay(v)||since;}};
+  fillHandover();
 })();

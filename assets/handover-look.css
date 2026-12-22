@@ -1,0 +1,178 @@
+/* The Handover table in Stoma Roster 2027 (html.ws-embed: inside its page, or in a
+   tab opened from there): Inter, roomier text, a light header, thin lines between
+   patients and a stronger one between wards. The current version is not touched.
+
+   What this file must never change: the order of the columns and rows, and the
+   colour coding — the ward colours, the amber / blue / violet waiting rows, the
+   red infection cell, the orange typed note, the blue appliance, the green
+   "reviewed today", the flange and rod chips, the document buttons and the
+   yellow tick columns. Those colours stay in index.html, untouched.
+   The printed sheet has its own styles (assets/handover-sheet-2027.js). */
+@media screen{
+  /* Every size follows --hv-fs, so A− and A+ make the whole table smaller or larger. */
+  html.ws-embed #page-handover{--hv-fs:14px;}
+  html.ws-embed #page-handover.hv-manual{--hv-fs:var(--handover-manual-font);}
+
+  html.ws-embed #page-handover .roster-wrap{border:1px solid #E1E6EF;border-radius:16px;background:#fff;box-shadow:0 4px 18px rgba(20,36,61,.06);}
+  html.ws-embed #page-handover #hv-table{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;font-size:var(--hv-fs);
+    color:#17263D;border:0;border-collapse:separate;border-spacing:0;box-shadow:none;background:transparent;}
+
+  /* The day and the counts: a quiet band, read from the left. */
+  html.ws-embed #page-handover #hv-table .hv-bannerrow th{text-align:left;background:#F3F9EE;color:#17263D;padding:13px 18px;border:0;border-bottom:1px solid #E1E6EF;}
+  html.ws-embed #page-handover #hv-table .hv-date{font-size:calc(var(--hv-fs) + 4px);font-weight:700;letter-spacing:-.2px;color:#17263D;}
+  html.ws-embed #page-handover #hv-table .hv-count{display:inline-block;margin:0 0 0 14px;padding:4px 12px;border-radius:12px;background:#DDEED0;
+    font-size:calc(var(--hv-fs) - 1.5px);font-weight:600;line-height:1.4;vertical-align:2px;}
+
+  /* Column names: small grey capitals on a light bar. The yellow tick columns keep their yellow. */
+  html.ws-embed #page-handover #hv-table thead tr:not(.hv-bannerrow) th{padding:10px 8px;border:0;border-bottom:1px solid #D5DCE7;
+    font-size:calc(var(--hv-fs) - 2.5px);font-weight:700;letter-spacing:.04em;line-height:1.3;}
+  html.ws-embed #page-handover #hv-table thead tr:not(.hv-bannerrow) th:not(.icon){background:#F0F3F8;color:#55627A;}
+  html.ws-embed #page-handover #hv-table thead tr:not(.hv-bannerrow) th.icon{padding:10px 6px;letter-spacing:.02em;}
+  html.ws-embed #page-handover #hv-table thead tr:not(.hv-bannerrow) th:first-child{padding-left:14px;}
+  html.ws-embed #page-handover #hv-table thead th.icon+th.icon{box-shadow:inset 1px 0 0 rgba(23,38,61,.14);}
+
+  /* Patients: no box lines, only a thin line under each and a stronger one where the ward changes. */
+  html.ws-embed #page-handover #hv-table tbody td{padding:8px;border:0;border-bottom:1px solid #E1E6EF;line-height:1.4;}
+  html.ws-embed #page-handover #hv-table tbody tr:last-child td{border-bottom:0;}
+  html.ws-embed #page-handover #hv-table tbody tr:is(.wg-even+.wg-odd,.wg-odd+.wg-even,.hv-awaiting+.wg-odd) td{border-top:2px solid #C3CCDA;}
+  html.ws-embed #page-handover #hv-table tbody tr.wg-odd td{background:#F5F7FB;}
+  html.ws-embed #page-handover #hv-table tbody td[data-label="Surname"] strong{font-weight:700;letter-spacing:-.1px;}
+  html.ws-embed #page-handover #hv-table tbody td[data-label="First name"]{font-weight:500;}
+  html.ws-embed #page-handover #hv-table tbody td[data-label="ID number"]{font-family:inherit!important;font-size:calc(var(--hv-fs) - .5px)!important;font-weight:600;font-variant-numeric:tabular-nums;}
+  html.ws-embed #page-handover #hv-table .fistula-tag{display:block;width:fit-content;margin:4px 0 0;}
+
+  /* Ward and bed: clear of the ward's colour bar, in soft boxes that show they can be typed in. */
+  html.ws-embed #page-handover #hv-table tbody td.hv-wb{padding:8px 4px 8px 13px;}
+  html.ws-embed #page-handover #hv-table .hv-wbin{max-width:100%;}
+  html.ws-embed #page-handover #hv-table .hv-wbin.hv-wb-2{flex-wrap:wrap;}
+  html.ws-embed #page-handover #hv-table .hv-wb .hv-inp{padding:4px;border:1px solid transparent;border-radius:8px;background:rgba(255,255,255,.6);
+    font-size:var(--hv-wb-fs,var(--hv-fs));color:#17263D;}   /* fitWardBed() sets --hv-wb-fs for a long ward name, so ward and bed stay on one line */
+  html.ws-embed #page-handover #hv-table .hv-wb .hv-inp:hover{border-color:#9aa6b2;background:#fff;}
+  html.ws-embed #page-handover #hv-table .hv-wb .hv-inp:focus{border-color:#0369a1;background:#fff;}
+  html.ws-embed #page-handover #hv-table .hv-wb .hv-bed{font-weight:600;}
+  html.ws-embed #page-handover #hv-table .hv-ward-hosp{margin-top:5px;font-size:calc(var(--hv-fs) - 3.5px);line-height:1.3;}
+  html.ws-embed #page-handover #hv-table tbody tr.hv-awaiting td:first-child{padding-left:13px;}
+  html.ws-embed #page-handover #hv-table .hv-await-badge{padding:4px 9px;border-radius:12px;font-size:calc(var(--hv-fs) - 2.5px);line-height:1.3;white-space:normal;}
+  html.ws-embed #page-handover #hv-table .hv-id-copy{margin-top:5px;padding:3px 9px;border-radius:999px;font-size:calc(var(--hv-fs) - 3px);font-weight:600;font-family:inherit;}
+
+  /* Appliance and notes across the cell; the smaller chips and the Encounter
+     buttons follow on one line where there is room, so a row stays short. */
+  html.ws-embed #page-handover #hv-table .hv-applwrap{flex-flow:row wrap;align-items:center;gap:6px 8px;}
+  html.ws-embed #page-handover #hv-table .hv-applwrap>*{margin:0;}
+  html.ws-embed #page-handover #hv-table .hv-applwrap>:is(.hv-siting-badge,.hv-appl,.hv-note){flex:1 1 100%;min-width:0;}
+  html.ws-embed #page-handover #hv-table .hv-applwrap>:is(.hv-flangebox,.hv-flange-multi,.hv-cmp-line,.hv-enc-acts){flex:0 1 auto;}
+  html.ws-embed #page-handover #hv-table .hv-appl{padding:6px 12px;border-radius:10px;font-size:var(--hv-fs);font-weight:700;line-height:1.4;}
+  html.ws-embed #page-handover #hv-table .hv-note{padding:6px 12px;border-radius:10px;font-size:var(--hv-fs);line-height:1.4;}
+  html.ws-embed #page-handover #hv-table .hv-note:placeholder-shown{border:1px solid #D5DCE7;background:#fff;}
+  html.ws-embed #page-handover #hv-table .hv-siting-badge{padding:5px 12px;border-radius:10px;font-size:calc(var(--hv-fs) - 1px);}
+  html.ws-embed #page-handover #hv-table .hv-flangebox{box-sizing:border-box;min-height:32px;margin:0;padding:3px 10px;border-radius:10px;font-size:calc(var(--hv-fs) - 1.5px);gap:3px 7px;}
+  html.ws-embed #page-handover #hv-table .hv-flangebox .hv-flange-date{width:auto;padding:2px 6px;border-radius:7px;font-size:calc(var(--hv-fs) - 1.5px);}
+  html.ws-embed #page-handover #hv-table .hv-flangebox .hv-flange-note{font-size:calc(var(--hv-fs) - 2px);}
+  html.ws-embed #page-handover #hv-table .hv-cmp-line{box-sizing:border-box;min-height:32px;padding:6px 10px;border-radius:10px;font-size:calc(var(--hv-fs) - 1.5px);}
+  html.ws-embed #page-handover #hv-table .hv-enc-acts{gap:6px 8px;}
+  html.ws-embed #page-handover #hv-table .hv-enc-acts .ncb-btn{min-height:32px;padding:5px 11px;border-radius:10px;font-size:calc(var(--hv-fs) - 1.5px);}
+  /* An infected patient reviewed today: the cell stays red, so the appliance keeps the red
+     and white it has before the review (the pale green of a reviewed cell hid its white words). */
+  html.ws-embed #page-handover #hv-table td.hv-appl-cell.hv-inf .hv-appl{background:#ff2b2b;border-color:#fff;color:#fff;}
+
+  html.ws-embed #page-handover #hv-table td.hv-appl-cell.hv-inf .hv-notseen{background:#fff;}
+
+  /* Document buttons and the buttons of the row. */
+  html.ws-embed #page-handover #hv-table .hs-btn{min-height:34px;padding:7px 6px;border-radius:10px;font-size:calc(var(--hv-fs) - 2px);font-weight:700;}
+  html.ws-embed #page-handover #hv-table .hs-date{margin-top:2px;font-size:calc(var(--hv-fs) - 3px);font-weight:600;line-height:1.35;text-wrap:balance;}
+  html.ws-embed #page-handover #hv-table td.hv-actions-cell{padding:8px 10px 8px 4px;}
+  html.ws-embed #page-handover #hv-table .followup-actions{gap:5px;}
+  html.ws-embed #page-handover #hv-table .followup-actions .ncb-btn{min-height:29px;padding:4px 5px;border-radius:10px;font-size:calc(var(--hv-fs) - 2px);line-height:1.2;}
+  html.ws-embed #page-handover #hv-table .hv-dl-tick{width:17px;height:17px;margin-right:1px;font-size:12.5px;}
+  /* The buttons carry line icons: one under the other, so they line up. */
+  html.ws-embed #page-handover #hv-table .followup-actions .ncb-btn{justify-content:flex-start;padding-left:9px;text-align:left;}
+  html.ws-embed #page-handover #hv-table .hv-enc-acts .ncb-btn{gap:0;}
+}
+@media screen and (min-width:901px){
+  html.ws-embed #page-handover #hv-table col:nth-child(6){width:112px!important;}
+  html.ws-embed #page-handover #hv-table col:nth-child(8){width:118px!important;}
+}
+/* A laptop, or a page beside its menu: slimmer side columns leave the notes more room. */
+@media screen and (min-width:1061px) and (max-width:1250px){
+  html.ws-embed #page-handover #hv-table col:nth-child(1){width:122px!important;}
+  html.ws-embed #page-handover #hv-table col:nth-child(2){width:92px!important;}
+  html.ws-embed #page-handover #hv-table col:nth-child(3){width:114px!important;}
+  html.ws-embed #page-handover #hv-table col:nth-child(4){width:92px!important;}
+  html.ws-embed #page-handover #hv-table col:nth-child(6){width:102px!important;}
+  html.ws-embed #page-handover #hv-table col:nth-child(7){width:106px!important;}
+  html.ws-embed #page-handover #hv-table col:nth-child(8){width:112px!important;}
+}
+/* Fingers need more room than a mouse. */
+@media screen and (pointer:coarse){
+  html.ws-embed #page-handover #hv-table :is(.hv-flangebox,.hv-cmp-line){min-height:40px;}
+  html.ws-embed #page-handover #hv-table .hv-enc-acts .ncb-btn{min-height:40px;padding:8px 14px;}
+  html.ws-embed #page-handover #hv-table .followup-actions .ncb-btn{min-height:40px;}
+  html.ws-embed #page-handover #hv-table .hs-btn{min-height:42px;}
+  html.ws-embed #page-handover #hv-table .hv-id-copy{padding:6px 11px;}
+}
+
+/* Tablet upright, and the 2027 page beside its menu on a tablet: eight columns do not
+   fit, so the buttons go on a line of their own under the patient. Same order. */
+@supports (grid-template-columns:subgrid){
+  @media screen and (min-width:641px) and (max-width:900px){
+    html.ws-embed #page-handover #hv-table{display:grid;grid-template-columns:fit-content(122px) max-content fit-content(112px) fit-content(88px) minmax(0,1fr) 78px 94px;}
+    html.ws-embed #page-handover #hv-table :is(thead,tbody){display:contents;}
+    html.ws-embed #page-handover #hv-table colgroup{display:none;}
+    html.ws-embed #page-handover #hv-table tr{display:grid;grid-column:1/-1;grid-template-columns:subgrid;}
+    html.ws-embed #page-handover #hv-table .hv-bannerrow{display:block;}
+    html.ws-embed #page-handover #hv-table .hv-bannerrow th{display:block;width:auto;}
+    html.ws-embed #page-handover #hv-table thead tr:not(.hv-bannerrow) th{display:flex;flex-direction:column;justify-content:center;padding:9px 5px;
+      font-size:calc(var(--hv-fs) - 3px);letter-spacing:.02em;overflow-wrap:normal;}
+    html.ws-embed #page-handover #hv-table thead tr:not(.hv-bannerrow) th.icon{display:block;padding:9px 3px;letter-spacing:0;}
+    html.ws-embed #page-handover #hv-table thead tr:not(.hv-bannerrow) th:first-child{padding-left:13px;}
+    html.ws-embed #page-handover #hv-table thead tr:not(.hv-bannerrow) th:nth-child(8){display:none;}
+    html.ws-embed #page-handover #hv-table tbody tr{border-bottom:1px solid #D5DCE7;}
+    html.ws-embed #page-handover #hv-table tbody tr:last-child{border-bottom:0;}
+    html.ws-embed #page-handover #hv-table tbody tr:is(.wg-even+.wg-odd,.wg-odd+.wg-even,.hv-awaiting+.wg-odd){border-top:2px solid #C3CCDA;}
+    html.ws-embed #page-handover #hv-table tbody tr:is(.wg-even+.wg-odd,.wg-odd+.wg-even,.hv-awaiting+.wg-odd) td{border-top:0;}
+    html.ws-embed #page-handover #hv-table tbody tr td{display:flex;flex-direction:column;justify-content:center;align-items:stretch;min-width:0;padding:9px 5px;border:0;}
+    html.ws-embed #page-handover #hv-table tbody tr td:first-child{grid-row:1/span 2;align-items:flex-start;padding:9px 4px 9px 13px;}
+    html.ws-embed #page-handover #hv-table tbody td[data-label="ID number"]{align-items:flex-start;}
+    html.ws-embed #page-handover #hv-table tbody td[data-label="ID number"] br{display:none;}
+    html.ws-embed #page-handover #hv-table .hs-btn .hs-ic{display:none;}
+    html.ws-embed #page-handover #hv-table .hs-btn{padding:7px 4px;}
+    html.ws-embed #page-handover #hv-table tbody tr td.hv-actions-cell{grid-column:2/-1;padding:0 10px 10px 5px;}
+    /* The buttons must not widen the columns above them. */
+    html.ws-embed #page-handover #hv-table .hv-actions-cell .followup-actions{width:0;min-width:100%;flex-flow:row wrap;justify-content:flex-end;gap:8px;}
+    html.ws-embed #page-handover #hv-table .hv-actions-cell .followup-actions .ncb-btn{flex:0 1 auto;padding:7px 14px;}
+  }
+}
+
+/* Phone: each patient is a card of their own. */
+@media screen and (max-width:640px){
+  html.ws-embed #page-handover:not(.hv-manual){--hv-fs:15px;}
+  html.ws-embed #page-handover .roster-wrap{border:0;border-radius:0;background:transparent;box-shadow:none;overflow:visible;}
+  html.ws-embed #page-handover #hv-table .hv-bannerrow th{border:1px solid #E1E6EF;border-radius:16px;margin-bottom:12px;padding:13px 16px;}
+  html.ws-embed #page-handover #hv-table .hv-date{display:block;font-size:calc(var(--hv-fs) + 2px);}
+  html.ws-embed #page-handover #hv-table .hv-count{margin:8px 0 0;}
+  html.ws-embed #page-handover #hv-table tbody tr{border:1px solid #E1E6EF;border-radius:16px;margin:0 0 12px;padding:0;overflow:hidden;
+    background:#fff;box-shadow:0 4px 18px rgba(20,36,61,.06);}
+  html.ws-embed #page-handover #hv-table tbody tr td,html.ws-embed #page-handover #hv-table tbody tr:is(.wg-even+.wg-odd,.wg-odd+.wg-even,.hv-awaiting+.wg-odd) td{
+    padding:8px 16px;border:0;}
+  html.ws-embed #page-handover #hv-table tbody tr:is(.wg-odd,.wg-even) td{background:transparent;}
+  html.ws-embed #page-handover #hv-table tbody td::before{font-family:inherit;font-size:calc(var(--hv-fs) - 3.5px);font-weight:700;letter-spacing:.03em;color:#55627A;}
+  html.ws-embed #page-handover #hv-table tbody tr td.hv-wb{padding:11px 16px 11px 18px;margin:0 0 4px;border-bottom:1px solid #E1E6EF;}
+  html.ws-embed #page-handover #hv-table .hv-wb .hv-inp{font-size:calc(var(--hv-fs) + 2px);padding:5px 8px;}
+  html.ws-embed #page-handover #hv-table tbody tr.hv-awaiting td:first-child{padding-left:16px;}
+  html.ws-embed #page-handover #hv-table tbody td[data-label="Surname"] strong{font-size:calc(var(--hv-fs) + 1px);}
+  html.ws-embed #page-handover #hv-table .fistula-tag{flex:0 0 auto;margin:0;}
+  /* The appliance and notes take the full width of the card, under their name. */
+  html.ws-embed #page-handover #hv-table tbody td.hv-appl-cell{flex-direction:column;align-items:stretch;gap:8px;padding:11px 16px;}
+  html.ws-embed #page-handover #hv-table tbody td.hv-appl-cell::before{flex:0 0 auto;max-width:none;}
+  html.ws-embed #page-handover #hv-table tbody td.hv-appl-cell.hv-inf::before{color:#fff;}
+  /* 16px keeps an iPhone from zooming the page when the note is tapped. */
+  html.ws-embed #page-handover #hv-table .hv-note{font-size:max(16px,var(--hv-fs));}
+  html.ws-embed #page-handover #hv-table .hv-note:not(:placeholder-shown){background:#ff9f1c;border-color:#e07b00;}
+  html.ws-embed #page-handover #hv-table .hs-btn{font-size:calc(var(--hv-fs) - 1.5px);min-height:44px;}
+  html.ws-embed #page-handover #hv-table .hs-date{font-size:calc(var(--hv-fs) - 3px);}
+  html.ws-embed #page-handover #hv-table tbody tr td.hv-actions-cell{padding:8px 16px 14px!important;}
+  html.ws-embed #page-handover #hv-table .followup-actions{gap:8px;}
+  html.ws-embed #page-handover #hv-table .followup-actions .ncb-btn{font-size:calc(var(--hv-fs) - 1.5px);min-height:44px;}
+  html.ws-embed #page-handover #hv-table .hv-id-copy{flex:0 0 auto;margin:0;}
+  html.ws-embed #page-handover #hv-table .hv-await-badge{flex:0 0 auto;}
+}

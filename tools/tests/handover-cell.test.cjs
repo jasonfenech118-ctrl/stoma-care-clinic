@@ -53,3 +53,10 @@ test('open complications from the Encounter show on the row as a read-only line'
   assert.match(line.getAttribute('title'),/Encounter/);
   assert.equal(row(true,false).querySelector('.hv-cmp-line'),null,'no line without an open complication');
 });
+
+test('when the notes file has not arrived yet the row keeps a place for "Not seen today", with the patient it belongs to',()=>{
+  const place=done=>row(true,done).querySelector('.hv-enc-acts .hv-notseen-slot');
+  assert.deepEqual([{...place(false).dataset},place(false).textContent],[{pid:'p1',name:'Saviour Ciantar'},'']);
+  assert.equal(place(true).dataset.done,'1','a saved review is remembered');
+  assert.equal(row(false).querySelector('.hv-notseen-slot'),null);
+});

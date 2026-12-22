@@ -13,6 +13,7 @@
   html.ws-embed body,html.ws-embed body:has(#app){background:#F5F7FB!important;background-image:none!important;color:#17263D;}
   html.ws-embed #xmas-corners{display:none!important;}
   html.ws-embed .main{padding:6px 4px 32px!important;}
+  html.ws-own-tab .main{padding:16px 20px 32px!important;}   /* the Handover in its own tab: no 2027 page around it */
 
   /* Page header: the 2027 frame already shows the title, so only the page's own
      buttons stay, sitting flat on the canvas. */

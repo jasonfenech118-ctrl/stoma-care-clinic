@@ -4,8 +4,11 @@
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <!-- Inside Stoma Roster 2027 (an iframe with ?embed=1) this page drops its own
-     top bars and takes the 2027 look; 2027 provides the navigation around it. -->
-<script>try{if(/[?&]embed=1(&|$)/.test(location.search)&&window.top!==window){document.documentElement.classList.add('ws-embed');if(/^#tab=[a-z0-9-]+(&date=\d{4}-\d{2}-\d{2}(&print=1)?)?$/.test(location.hash)){document.documentElement.classList.add('ws-deep-pending');setTimeout(function(){document.documentElement.classList.remove('ws-deep-pending');},15000);}if(/[?&]view=ottil(&|$)/.test(location.search))document.documentElement.classList.add('ws-view-ottil');}}catch(e){}</script>
+     top bars and takes the 2027 look; 2027 provides the navigation around it.
+     The Handover opened from there in a tab of its own (handover.html?look=2027)
+     takes the same look. -->
+<script>try{if(/[?&]look=2027(&|$)/.test(location.search)&&location.hash==='#handover'&&window.top===window)document.documentElement.classList.add('ws-embed','ws-own-tab');
+if(/[?&]embed=1(&|$)/.test(location.search)&&window.top!==window){document.documentElement.classList.add('ws-embed');if(/^#tab=[a-z0-9-]+(&date=\d{4}-\d{2}-\d{2}(&print=1)?)?$/.test(location.hash)){document.documentElement.classList.add('ws-deep-pending');setTimeout(function(){document.documentElement.classList.remove('ws-deep-pending');},15000);}if(/[?&]view=ottil(&|$)/.test(location.search))document.documentElement.classList.add('ws-view-ottil');}}catch(e){}</script>
 <style>
 html.ws-embed .topbar,html.ws-embed .tabs,html.ws-embed .subtabs,html.ws-embed .mob-drawer,html.ws-embed .mob-drawer-overlay,
 html.ws-embed #sr-testing-banner,html.ws-embed #new-build-bar,html.ws-embed .page>.phdr>div:first-child{display:none!important;}
@@ -13,6 +16,7 @@ html.ws-embed .page>.phdr{justify-content:flex-end;}
 #dc-print-btn.dc-print-ready{outline:3px solid #7864C5!important;outline-offset:3px;box-shadow:0 0 0 7px rgba(120,100,197,.28)!important}
 html.ws-embed body{background:#F5F7FB;color:#17263D;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;}
 html.ws-embed .main{padding:14px 18px 32px!important;}
+html.ws-own-tab #new-build-bar{display:flex!important;}
 html.ws-embed .card,html.ws-embed .tw,html.ws-embed .report-card{border-radius:16px;border-color:#E1E6EF;box-shadow:0 4px 18px rgba(20,36,61,.06);}
 html.ws-embed input,html.ws-embed select,html.ws-embed textarea{border-radius:10px;}
 html.ws-embed{--navy:#14243D;--teal:#7864C5;}
@@ -50,7 +54,7 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <script src="assets/account.js?v=2026.12.21-1089"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.11.21-834"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.22-1098"></script>
+<script src="assets/manual.js?v=2026.12.22-1099"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.10.10-504"/>
 <script src="assets/audit-restore.js?v=2026.10.10-504"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -74,7 +78,7 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <link rel="stylesheet" href="assets/jason-encounters.css?v=2026.12.22-1098"/>
 <link rel="stylesheet" href="assets/documentation-status.css?v=2026.10.10-507"/>
 <script src="assets/documentation-status.js?v=2026.10.18-579"></script>
-<script defer src="assets/encounter-notes.js?v=2026.12.22-1098"></script>
+<script defer src="assets/encounter-notes.js?v=2026.12.22-1099"></script>
 <script defer src="assets/jason-encounters.js?v=2026.12.22-1098"></script>
 <script defer src="assets/proofread.js?v=2026.12.02-966"></script>
 <script defer src="assets/visit-stoma-review.js?v=2026.12.22-1093"></script>
@@ -2774,8 +2778,9 @@ tr.pd-row-hit td{background:#fffbeb;}
 tr.siting-dup-row td{background:#fffbeb;}
 </style>
 <style id="followup-design-review">
-#page-handover.hv-manual #hv-table,
-#page-handover.hv-manual #hv-table :is(td,th,input,textarea,.hv-appl,.hv-note,.hv-wbin,.hs-btn,.hs-date-line){font-size:var(--handover-manual-font)!important;}
+/* The size chosen with A− and A+; the 2027 Handover has its own rule (assets/handover-look.css). */
+html:not(.ws-embed) #page-handover.hv-manual #hv-table,
+html:not(.ws-embed) #page-handover.hv-manual #hv-table :is(td,th,input,textarea,.hv-appl,.hv-note,.hv-wbin,.hs-btn,.hs-date-line){font-size:var(--handover-manual-font)!important;}
 /* Follow-up Planning review: screen-only presentation, scoped to this page. */
 @media screen{
   #page-staff-audit{max-width:1480px;margin:0 auto;color:#19334a;}
@@ -2847,10 +2852,12 @@ tr.siting-dup-row td{background:#fffbeb;}
 }
 </style>
 <link rel="stylesheet" href="assets/clinic-visuals.css?v=2026.10.09-479" media="screen">
+<link rel="stylesheet" href="assets/handover-look.css?v=2026.12.22-1099"/>
+<script defer src="assets/handover-sheet-2027.js?v=2026.12.22-1099"></script>
 <link rel="stylesheet" href="assets/visit-review-editor.css?v=2026.11.01-699"/>
 <script defer src="assets/discharge-archive.js?v=2026.11.30-944"></script>
 <link rel="stylesheet" href="assets/christmas.css?v=2026.11.18-817"/><script src="assets/christmas.js?v=2026.12.10-1007"></script>
-<link rel="stylesheet" href="assets/ws-embed.css?v=2026.12.22-1098" media="screen">
+<link rel="stylesheet" href="assets/ws-embed.css?v=2026.12.22-1099" media="screen">
 <script src="assets/ws-embed.js?v=2026.12.22-1098" defer></script>
 </head>
 <body>
@@ -4304,7 +4311,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.22-1098';
+const APP_BUILD='2026.12.22-1099';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -24949,7 +24956,9 @@ function hvFitNote(el){
   el._hvW=el.offsetWidth;
 }
 const hvNoteRO=typeof ResizeObserver!=='undefined'?new ResizeObserver(es=>{
-  es.forEach(e=>{const el=e.target;if(el.offsetWidth&&el.offsetWidth!==el._hvW)hvFitNote(el);});
+  let moved=false;
+  es.forEach(e=>{const el=e.target;if(el.offsetWidth&&el.offsetWidth!==el._hvW){hvFitNote(el);moved=true;}});
+  if(moved)fitAllWardBed();                  // the ward column may have changed width too
 }):null;
 function hvFitAllNotes(){
   document.querySelectorAll('#hv-table textarea.hv-note').forEach(el=>{
@@ -24957,7 +24966,7 @@ function hvFitAllNotes(){
     if(hvNoteRO&&!el._hvObs){hvNoteRO.observe(el);el._hvObs=1;}
   });
   // Fonts finishing loading can change line wrapping: measure once more then.
-  if(document.fonts&&document.fonts.ready)document.fonts.ready.then(()=>document.querySelectorAll('#hv-table textarea.hv-note').forEach(hvFitNote));
+  if(document.fonts&&document.fonts.ready)document.fonts.ready.then(()=>{fitAllWardBed();document.querySelectorAll('#hv-table textarea.hv-note').forEach(hvFitNote);});
 }
 function hvNoteInput(el){
   hvFitNote(el);
@@ -25158,6 +25167,7 @@ async function loadHandover(){
   // Which on-ward patients have an encounter saved TODAY, so their
   // Appliance+notes cell reads green. Degrades quietly if the table is absent.
   hvEncounteredToday=new Set();
+  let notesRead=true;
   if(isEncounterUser()&&rows.length){
     try{
       const ids=rows.map(p=>String(p.id));
@@ -25165,7 +25175,8 @@ async function loadHandover(){
       (encs||[]).forEach(e=>{if(e&&e.patient_id!=null&&!isPermitEntry(e.nursing_report))hvEncounteredToday.add(String(e.patient_id));});
     }catch(e){}
     // Today's "not seen" reasons, shown on each row (assets/encounter-notes.js).
-    if(window.EncounterNotes)await EncounterNotes.loadToday(rows.map(p=>String(p.id)));
+    notesRead=!!window.EncounterNotes;
+    if(notesRead)await EncounterNotes.loadToday(rows.map(p=>String(p.id)));
     if(version!==handoverLoadVersion)return;
   }
   // Inpatients with a siting session still to do (today or later) or seen and
@@ -25206,6 +25217,8 @@ async function loadHandover(){
   const printPatients=[...awaiting,...revDue,...surgDue,...rows];
   body.querySelectorAll('#hv-table tbody tr').forEach((tr,i)=>{tr._handoverPrintPatient=printPatients[i];});
   fitAllWardBed();hvFitAllNotes();
+  // On a slow connection the notes file can arrive while the rows are being drawn.
+  if(!notesRead&&window.EncounterNotes)EncounterNotes.fillHandover();
 }
 /* The sheet prints at one fixed size — it has to match the ward's paper copy. */
 const HANDOVER_FONT_PX=13;
@@ -25219,7 +25232,11 @@ function setHandoverFont(value){
   document.getElementById('hv-font-value').textContent=handoverManualFont===null?'Auto':handoverManualFont+' px';
   fitAllWardBed();hvFitAllNotes();
 }
-function changeHandoverFont(delta){setHandoverFont((handoverManualFont??HANDOVER_FONT_PX)+delta);}
+function changeHandoverFont(delta){
+  // The letters are larger in the 2027 look (html.ws-embed), so A− and A+ start from the size on the screen.
+  const now=document.documentElement.classList.contains('ws-embed')?Math.round(parseFloat(getComputedStyle(document.getElementById('hv-table')||document.body).fontSize)):0;
+  setHandoverFont((handoverManualFont??(now||HANDOVER_FONT_PX))+delta);
+}
 /* How many rows fit on one A4 landscape sheet at that size, title, date banner,
    column header and footer taken off. The printed sheet is padded out to this
    and never past it. */
@@ -25228,25 +25245,39 @@ const HANDOVER_ROWS_PER_PAGE=16;
    wide as what is typed in it rather than a fixed share of the column. */
 // Size a ward/bed box to its own text (measured in its font), so "ORTHO 2" is
 // never cut short and carries no spare space, so ward - bed stay on one line.
+// 2027: a long ward name takes slightly smaller letters; a very long one gives the
+// bed a line of its own, so neither runs into the ID number.
 function fitWardBed(el){
+  const bin=el.closest('.hv-wbin'),boxes=[...bin.querySelectorAll('.hv-inp')];
+  const letters=px=>{if(px)bin.style.setProperty('--hv-wb-fs',px+'px');else bin.style.removeProperty('--hv-wb-fs');boxes.forEach(sizeWardBedBox);};
+  const over=()=>bin.clientWidth>0&&[bin,...boxes].some(x=>x.scrollWidth>x.clientWidth+1);
+  bin.classList.remove('hv-wb-2');letters(0);
+  if(!document.documentElement.classList.contains('ws-embed')||!over())return;
+  const full=parseFloat(getComputedStyle(boxes[0]).fontSize)||14;
+  for(let px=full-.5;px>=full*.8;px-=.5){letters(px);if(!over())return;}
+  bin.classList.add('hv-wb-2');letters(0);
+  for(let px=full-.5;over()&&px>=9;px-=.5)letters(px);
+}
+function sizeWardBedBox(el){
   const n=Math.max(2,String(el.value||'').length);
   el.style.width='calc('+(n*1.1+1.4).toFixed(2)+'ch + 10px)';
   try{
     const cs=getComputedStyle(el);
-    const c=fitWardBed._c||(fitWardBed._c=document.createElement('canvas').getContext('2d'));
+    const c=sizeWardBedBox._c||(sizeWardBedBox._c=document.createElement('canvas').getContext('2d'));
     c.font=cs.fontWeight+' '+cs.fontSize+' '+cs.fontFamily;
     const txt=cs.textTransform==='uppercase'?String(el.value||'').toUpperCase():String(el.value||'');
     const pad=parseFloat(cs.paddingLeft)+parseFloat(cs.paddingRight)+parseFloat(cs.borderLeftWidth)+parseFloat(cs.borderRightWidth);
     el.style.width=Math.ceil(c.measureText(txt||'00').width+pad+2)+'px';
   }catch(e){}
 }
-function fitAllWardBed(){document.querySelectorAll('#hv-table .hv-wb .hv-inp').forEach(fitWardBed);}
+function fitAllWardBed(){document.querySelectorAll('#hv-table .hv-wb .hv-ward').forEach(fitWardBed);}
 function openHandoverStandalone(){document.body.classList.add('ho-only');switchTab('handover');if(location.hash!=='#handover')history.replaceState(null,'','#handover');}
 /* A tab of its own for the ward screen: the sheet and nothing else, so it can
    be left open on the ward's machine without the rest of the app around it. */
 function openHandoverInNewTab(){
   const base=location.pathname.replace(/[^/]*$/,'');
-  const w=window.open(location.origin+base+'handover.html','_blank');
+  // From Stoma Roster 2027 the sheet keeps that look in its own tab.
+  const w=window.open(location.origin+base+'handover.html'+(document.documentElement.classList.contains('ws-embed')?'?look=2027':''),'_blank');
   if(!w)alert('The new tab was blocked. Allow pop-ups for this site and try again.');
 }
 
@@ -25700,7 +25731,8 @@ function handoverRowHTML(p,cls){
         <textarea class="hv-inp hv-note" rows="1" placeholder="Notes…"
           oninput="hvNoteInput(this)" onchange="saveHandoverField('${p.id}','inpatient_nurse_notes',this.value.trim())">${htmlSafe(p.inpatient_nurse_notes||'')}</textarea>${flangeDueChipHTML(p,rawAppl)}${handoverRodPrintCarrier(p)}
         ${cmpLine?`<div class="hv-cmp-line" title="Open complications, as recorded in the Encounter — its ⚠️ Complications button shows the full timeline">⚠️ ${htmlSafe(cmpLine)}</div>`:''}
-        ${encUser?`<div class="hv-enc-acts"><button type="button" class="ncb-btn hv-enc-btn${encDone?' is-done':''}" onclick="openEncounter('${p.id}')" title="Stoma assessment & nursing report for this admission">📝 Encounter${encDone?' ✓':''}</button>${window.EncounterNotes?EncounterNotes.handoverHTML(p.id,`${p.first_name||''} ${p.surname||''}`.trim(),encDone):''}</div>`:''}`}
+        ${encUser?`<div class="hv-enc-acts"><button type="button" class="ncb-btn hv-enc-btn${encDone?' is-done':''}" onclick="openEncounter('${p.id}')" title="Stoma assessment & nursing report for this admission">📝 Encounter${encDone?' ✓':''}</button>${window.EncounterNotes?EncounterNotes.handoverHTML(p.id,`${p.first_name||''} ${p.surname||''}`.trim(),encDone)
+          :`<span class="hv-notseen-slot" data-pid="${htmlSafe(p.id)}" data-name="${htmlSafe(`${p.first_name||''} ${p.surname||''}`.trim())}"${encDone?' data-done="1"':''}></span>`}</div>`:''}`}
 
       </div></td>
     <td data-label="Discharge letter">${handoverDocButtonHTML(p,'discharge_letter')}</td>
@@ -29266,6 +29298,8 @@ async function closeOpenInpatientEpisode(pid,opts){
 function handoverSheetDocHTML(opts){
   opts=opts||{};
   const autoPrint=opts.autoPrint!==false;
+  // Printed from Stoma Roster 2027, the same sheet in its look (assets/handover-sheet-2027.js).
+  const next=opts.look==='2027'&&window.HandoverSheet2027||null;
   const table=document.getElementById('hv-table');
   if(!table)return null;
   // Pair operation wording with its own date; never label a planned operation
@@ -29307,6 +29341,7 @@ function handoverSheetDocHTML(opts){
   // black-and-white printout: a tick for done/signed, a filled square for a permit
   // left in the ward, an empty box for not done.
   const box={'':'☐','done':'✔','signed':'✔','in_ward':'■','collected':'▉','archived':'▉'};
+  const mark=c=>next?next.mark(c):c, dated=t=>next?next.dates(htmlSafe(t)):htmlSafe(t);
   // Bold the "flange due …" and "rod due/out …" notes the way the ward sheet does.
   const notes=t=>htmlSafe(t)
     // An infection marker — "<organism> +ve", or CRE/VRE — prints bold, red and
@@ -29380,7 +29415,7 @@ function handoverSheetDocHTML(opts){
     const ward=iv('.hv-ward')||txt(0), bed=iv('.hv-bed');
     if(prevWard===null||ward!==prevWard){wg++;prevWard=ward;}
     const cls=(wg%2)?'wg-odd':'wg-even';
-    const wb=htmlSafe(ward)+(bed?' - '+htmlSafe(bed):'');
+    const wb=htmlSafe(ward)+(!bed?'':next?next.bed(htmlSafe(bed)):' - '+htmlSafe(bed));
     // A signed Schedule 5 permit shows its "Signed …" date instead of a tick, so
     // the mark is dropped once it is signed; if the date is missing the word
     // stands in so the cell is never blank.
@@ -29398,13 +29433,13 @@ function handoverSheetDocHTML(opts){
     // Read the ID from its own span so the on-screen "⧉ Copy" button never
     // prints as part of the ID number.
     const idText=(()=>{const c=cell(1);if(!c)return '';const s=c.querySelector('.hv-id-text');return ((s?s.innerText:c.innerText)||'').trim();})();
-    const start=`<tr class="${cls}${fis?' pfisrow':''}"><td class="cwb"><span class="hv-fit-text">${wb}</span></td><td><span class="hv-fit-text hv-id-value">${htmlSafe(idText)}</span></td>
+    const start=`<tr class="${cls}${fis?' pfisrow':''}"><td class="cwb"><span class="hv-fit-text hv-ward-value">${wb}</span></td><td><span class="hv-fit-text hv-id-value">${htmlSafe(idText)}</span></td>
       <td><span class="hv-fit-text hv-name-value hv-surname-value">${htmlSafe(surname)}</span>${fis?` <span class="pfis">${htmlSafe(fisTag)}</span>`:''}</td><td><span class="hv-fit-text hv-name-value hv-firstname-value">${htmlSafe(txt(3))}</span></td>`;
     const surgery=surgeryDetails(tr);
     const contacts=teamContacts(surgery.firm);
     return {
       front:start+`<td class="capp${inf?' capp-inf':''}">${notes(appText)}</td>
-        <td class="cbx">${box[val(5)]||'☐'}${docDate(5)?`<div class="cbx-d">${htmlSafe(docDate(5))}</div>`:''}</td><td class="cbx">${s5Mark}${s5Body?`<div class="cbx-d">${htmlSafe(s5Body)}</div>`:''}</td></tr>`,
+        <td class="cbx">${mark(box[val(5)]||'☐')}${docDate(5)?`<div class="cbx-d">${dated(docDate(5))}</div>`:''}</td><td class="cbx">${mark(s5Mark)}${s5Body?`<div class="cbx-d">${dated(s5Body)}</div>`:''}</td></tr>`,
       reverse:start+`<td class="cop"><div class="hv-operation-cell"><div class="hv-operation-text">${htmlSafe(surgery.operation)}</div><div class="hv-contacts-bottom">${contacts.team}</div></div></td><td><div class="hv-firm-name"><b class="hv-consultant-name">${htmlSafe(surgery.firm)}</b></div>${contacts.consultant}</td><td><span class="hv-fit-text hv-date-value">${htmlSafe(surgery.date)}</span></td></tr>`
     };
   });
@@ -29417,23 +29452,26 @@ function handoverSheetDocHTML(opts){
     '<tr class="wgblank"><td class="cwb"></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>'
   ).join('');
   const fpx=handoverManualFont??(HANDOVER_FONT_PX+1);
+  // Column widths in %: ward, ID, surname, first name, the wide column and two narrow ones.
+  const widths={front:next?.front||[5.5,5.5,7.2,7.2,61.1,5.5,8],back:next?.back||[5.5,5.5,7.2,7.2,53.6,13.5,7.5]};
+  const cols=reverse=>widths[reverse?'back':'front'].map(w=>`<col style="width:${w}%">`).join('');
   const pageHTML=reverse=>`<section class="handover-page ${reverse?'handover-reverse':'handover-front'}" data-side="${reverse?'reverse':'front'}">
-    <div class="handover-content"><table><colgroup>
-      <col style="width:5.5%"><col style="width:5.5%"><col style="width:7.2%"><col style="width:7.2%">
-      ${reverse?'<col style="width:53.6%"><col style="width:13.5%"><col style="width:7.5%">':'<col style="width:61.1%"><col style="width:5.5%"><col style="width:8%">'}
-    </colgroup><thead>
+    <div class="handover-content">${next?'<div class="handover-card">':''}<table><colgroup>${cols(reverse)}</colgroup><thead>
       <tr class="hdate"><td colspan="7"><div class="hv-title-date"><h1>${reverse?'Surgical Details':'Care Handover'}</h1><span class="hv-print-date">${htmlSafe(fmtLabel(TODAY))}</span></div></td></tr>
       <tr class="cols"><th><span class="hv-fit-text">Ward</span></th><th><span class="hv-fit-text">ID: No</span></th><th><span class="hv-fit-text">Surname</span></th><th><span class="hv-fit-text">First Name</span></th>
         ${reverse?'<th>Performed operation</th><th>Surgeon / firm</th><th><span class="hv-fit-text">Surgery date</span></th>':'<th>Appliance + notes</th><th class="icon" title="Care discharge letter">DL</th><th class="icon" title="Schedule 5 permit">S5</th>'}
-      </tr></thead><tbody>${rows.map(row=>reverse?row.reverse:row.front).join('')}${blanks}</tbody></table>
+      </tr></thead><tbody>${rows.map(row=>reverse?row.reverse:row.front).join('')}${blanks}</tbody></table>${next?'</div>':''}
     ${reverse?'':`<div class="hv-legend"><b class="hv-page-label">Care Handover · Sheet 1 of 1</b> &nbsp;|&nbsp;
-      <b>DL</b> = care discharge letter &nbsp; <b>S5</b> = Schedule 5 permit &nbsp;|&nbsp; ✔ done &nbsp; ■ permit left in ward &nbsp; ▉ previous admission &nbsp; ☐ not done · signed permits show their Signed date
+      <b>DL</b> = care discharge letter &nbsp; <b>S5</b> = Schedule 5 permit &nbsp;|&nbsp; ${next?next.legend:'✔ done &nbsp; ■ permit left in ward &nbsp; ▉ previous admission &nbsp; ☐ not done · signed permits show their Signed date'}
     </div>`}</div>
   </section>`;
   // Serialized into every saved sheet, so its PDF print button works without
   // the main app being open. Patient data stays in this browser throughout.
   function handoverDuplexPdfClient(){
     const loading={};let busy=false;
+    // The 2027 sheet's letters (Inter), ready before anything is measured or drawn.
+    const letters=window.handoverLetters=doc=>Promise.all([400,600,700,800].map(w=>
+      doc.fonts.load(w+' 14px Inter',document.getElementById('sheet').textContent)));
     function library(name,src,ready){
       if(ready())return Promise.resolve();
       if(loading[name])return loading[name];
@@ -29470,11 +29508,14 @@ function handoverSheetDocHTML(opts){
         const canvas=await window.html2canvas(pages[i],{
           backgroundColor:'#ffffff',scale:3,logging:false,useCORS:true,
           windowWidth:Math.ceil(287*96/25.4),scrollX:0,scrollY:0,
-          onclone:clone=>clone.querySelectorAll('.handover-reverse').forEach(page=>{
-            page.style.setProperty('display','block','important');
-            page.style.setProperty('position','static','important');
-            page.style.setProperty('visibility','visible','important');
-          })
+          onclone:clone=>{
+            clone.querySelectorAll('.handover-reverse').forEach(page=>{
+              page.style.setProperty('display','block','important');
+              page.style.setProperty('position','static','important');
+              page.style.setProperty('visibility','visible','important');
+            });
+            if(document.getElementById('hv-letters'))return letters(clone);
+          }
         });
         const height=canvas.width?canvas.height*width/canvas.width:0;
         if(!height||height>pdf.internal.pageSize.getHeight()-2*margin+0.1)
@@ -29510,7 +29551,7 @@ function handoverSheetDocHTML(opts){
   }
   // Every front is followed by its compulsory reverse. The screen and archived
   // document view hide reverses; the print stylesheet always includes them.
-  return `<!DOCTYPE html><html><head><title>Inpatients Handover ${htmlSafe(TODAY)}</title><style>
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Inpatients Handover ${htmlSafe(TODAY)}</title><style>${next?next.style(fpx):`
     @page{size:A4 landscape;margin:5mm}*{-webkit-print-color-adjust:exact;print-color-adjust:exact;}
     *{box-sizing:border-box}
     :root{--fs:${fpx}px;}
@@ -29575,7 +29616,7 @@ function handoverSheetDocHTML(opts){
     tbody tr.wg-even td{background:#fff;}
     tbody tr.wgblank td{background:#fff;height:calc(var(--fs) * 2.6);}
     .hv-legend{margin-top:calc(var(--fs) * 0.45);font-size:calc(var(--fs) * 0.85);color:#333;}
-  </style></head><body>
+  `}</style></head><body>
     <div class="hv-print-controls" data-html2canvas-ignore="true">
       <button type="button" id="hv-pdf-button" onclick="handoverPdf.print()">Print / PDF</button>
       <button type="button" id="hv-basic-print" onclick="window.print()" hidden>Use printer dialog</button>
@@ -29585,6 +29626,10 @@ function handoverSheetDocHTML(opts){
     <script>
     (${handoverDuplexPdfClient.toString()})();
     (function(){
+      // How this look is fitted: which columns follow their text, which labels may take a second line, its letters.
+      var S=${JSON.stringify({next:!!next,first:next?[]:[5.5],wrap:next?.wrap||['hv-name-value','hv-date-value'],font:next?.font||'',
+        fit:next?.fit||[['.hv-id-value',4.5,5.5],['.hv-surname-value',5.5,7.2],['.hv-firstname-value',5.5,7.2]],
+        front:widths.front.slice(5),back:widths.back.slice(5)})};
       var PXMM=96/25.4, budgetH=(199-2*2)*PXMM-2;
       var root=document.documentElement, sheet=document.getElementById('sheet');
       var front=sheet.querySelector('.handover-front'), back=sheet.querySelector('.handover-reverse');
@@ -29594,15 +29639,15 @@ function handoverSheetDocHTML(opts){
       function columns(){
         var width=front.querySelector('table').getBoundingClientRect().width;
         if(!width)return;
-        var fs=${fpx}, widths=[5.5];
-        [['.hv-id-value',4.5,5.5],['.hv-surname-value',5.5,7.2],['.hv-firstname-value',5.5,7.2]].forEach(function(spec){
+        var fs=${fpx}, widths=S.first.slice();
+        S.fit.forEach(function(spec){
           var natural=Math.max.apply(null,Array.from(front.querySelectorAll(spec[0])).map(function(el){return el.getBoundingClientRect().width;}));
           widths.push(Math.max(spec[1],Math.min(spec[2],100*(natural+fs*0.6+1)/width)));
         });
         var used=widths.reduce(function(n,value){return n+value;},0);
         [front,back].forEach(function(page,i){
-          var cols=page.querySelectorAll('col');
-          widths.concat(i?[100-used-13.5-7.5,13.5,7.5]:[100-used-5.5-8,5.5,8]).forEach(function(value,j){cols[j].style.width=value+'%';});
+          var cols=page.querySelectorAll('col'), side=i?S.back:S.front;
+          widths.concat([100-used-side[0]-side[1]],side).forEach(function(value,j){cols[j].style.width=value+'%';});
         });
       }
       // Keep IDs and headings on one line. Names/date text may wrap at a
@@ -29611,11 +29656,17 @@ function handoverSheetDocHTML(opts){
         var spans=Array.from(sheet.querySelectorAll('.hv-fit-text'));
         spans.forEach(function(el){el.style.fontSize='';el.style.whiteSpace='nowrap';el.style.display='inline-block';});
         var sizes=spans.map(function(el){
+          var full=S.next&&parseFloat(getComputedStyle(el).fontSize)||fs;
           var natural=el.getBoundingClientRect().width, width=el.parentElement.getBoundingClientRect().width-fs*0.6-1;
           var ratio=natural>0&&width>0?Math.min(1,width/natural):1;
-          var wrap=(el.classList.contains('hv-name-value')||el.classList.contains('hv-date-value'))&&ratio<0.85;
-          return {el:el,size:fs*(wrap?0.85:ratio),wrap:wrap};
+          var wrap=ratio<0.85&&S.wrap.some(function(name){return el.classList.contains(name);});
+          return {el:el,size:full*(wrap?0.85:ratio),wrap:wrap,full:full,line:ratio,room:width};
         });
+        // 2027: a word is never cut in two; the letters shrink until the longest word fits.
+        var split=S.next?sizes.filter(function(item){return item.wrap;}):[];
+        split.forEach(function(item){item.el.style.whiteSpace='normal';item.el.style.width='min-content';});
+        split.forEach(function(item){item.word=item.el.getBoundingClientRect().width;});
+        split.forEach(function(item){item.el.style.width='';if(item.word>0)item.size=item.full*Math.max(item.line,Math.min(0.85,item.room/item.word));});
         sizes.forEach(function(item){
           item.el.style.fontSize=Math.max(0.1,Math.floor(item.size*100)/100)+'px';
           if(item.wrap){item.el.style.whiteSpace='normal';item.el.style.display='block';}
@@ -29641,7 +29692,8 @@ function handoverSheetDocHTML(opts){
         var fs=parseFloat(root.style.getPropertyValue('--fs'))||${fpx};
         var reserve=Array.from(back.querySelectorAll('td.cop')).map(function(cell){
           var strip=cell.querySelector('.hv-contacts-bottom');
-          return {row:cell.parentElement,frame:cell.querySelector('.hv-operation-cell'),text:cell.querySelector('.hv-operation-text'),height:strip.childElementCount?strip.getBoundingClientRect().height+fs*0.4:0};
+          return {row:cell.parentElement,frame:cell.querySelector('.hv-operation-cell'),text:cell.querySelector('.hv-operation-text'),height:strip.childElementCount?strip.getBoundingClientRect().height+fs*0.4:0,
+            edge:S.next?edges(cell):fs*0.34+1};
         });
         reserve.forEach(function(item){item.text.style.paddingBottom=item.height+'px';});
         reserve.forEach(function(item){item.natural=item.frame.getBoundingClientRect().height;});
@@ -29651,7 +29703,12 @@ function handoverSheetDocHTML(opts){
         });
         // A positioned block fills the shared row height reliably, including
         // when clinical notes make it taller. The collapsed border is 1 CSS px.
-        reserve.forEach(function(item){item.frame.style.height=Math.max(item.natural,parseFloat(item.row.style.height)-fs*0.34-1)+'px';});
+        reserve.forEach(function(item){item.frame.style.height=Math.max(item.natural,parseFloat(item.row.style.height)-item.edge)+'px';});
+      }
+      // 2027: the lines are not all of one thickness, so each cell is measured.
+      function edges(cell){
+        var css=getComputedStyle(cell);
+        return ['paddingTop','paddingBottom','borderTopWidth','borderBottomWidth'].reduce(function(n,name){return n+(parseFloat(css[name])||0);},0);
       }
       function fit(){
         root.classList.add('hv-measuring');
@@ -29692,8 +29749,20 @@ function handoverSheetDocHTML(opts){
         root.dataset.handoverReady='1';
         if(${autoPrint})setTimeout(function(){window.handoverPdf.print();},60);
       }
-      if(document.readyState==='complete')fit();
-      else window.addEventListener('load',fit);
+      // 2027: its letters (Inter) come from the web. The sheet waits a moment for them,
+      // never longer, and prints in Arial without them. Once fitted, they do not change.
+      function start(){
+        if(!S.font||!document.fonts||!window.fetch)return fit();
+        var done=false,css=document.createElement('style'),timer=setTimeout(function(){css.remove();go();},2500);
+        function go(){if(done)return;done=true;clearTimeout(timer);fit();}
+        fetch(S.font).then(function(r){return r.ok?r.text():Promise.reject();}).then(function(text){
+          if(done)return;
+          css.id='hv-letters';css.textContent=text;document.head.appendChild(css);
+          return window.handoverLetters(document);
+        }).then(go,function(){css.remove();go();});
+      }
+      if(document.readyState==='complete')start();
+      else window.addEventListener('load',start);
     })();
     <\/script>
   </body></html>`;
@@ -29707,7 +29776,7 @@ async function printHandover(){
   w.document.close();
   const rotation=await window.SurgicalRotation?.handoverDirectory?.(SB);
   if(w.closed)return;
-  const html=handoverSheetDocHTML({autoPrint:true,rotation});
+  const html=handoverSheetDocHTML({autoPrint:true,rotation,look:document.documentElement.classList.contains('ws-embed')?'2027':''});
   if(!html){w.close();alert('There is nobody on the handover list to print.');return;}
   w.document.open();
   w.document.write(html);
@@ -29757,7 +29826,9 @@ async function captureHandoverSnapshot(opts){
     // text, no picture — so a day's handover is a few KB instead of a ~½ MB PNG.
     const rotation=await window.SurgicalRotation?.handoverDirectory?.(SB);
     const count=body.querySelectorAll('#hv-table tbody tr').length;
-    const htmlDoc=handoverSheetDocHTML({autoPrint:false,rotation});
+    // Every nurse opens these saved days, so they keep the current look until 2027 is the official version.
+    const next=document.documentElement.classList.contains('ws-embed')&&!!window.RosterVersion?.launched();
+    const htmlDoc=handoverSheetDocHTML({autoPrint:false,rotation,look:next?'2027':''});
     if(!htmlDoc){if(opts.manual)alert('There is nobody on the handover to save yet.');return;}
     let who='4pm auto';
     if(opts.manual){try{const u=await getCurrentUserForAudit();who=(u&&u.name)||'Captured by hand';}catch(e){}}
@@ -29876,7 +29947,7 @@ async function openHandoverSnapshot(id){
   // HTML days render in a new tab as the ward sheet; picture days open the image.
   const htmlData=d.html_data&&typeof dischargeDecompress==='function'?await dischargeDecompress(d.html_data):d.html_data;
   const url=htmlData
-    ? URL.createObjectURL(new Blob([htmlData],{type:'text/html'}))
+    ? URL.createObjectURL(new Blob([htmlData],{type:'text/html;charset=utf-8'}))
     : URL.createObjectURL(dataUrlToBlob(d.image_data));
   const w=window.open(url,'_blank');
   if(!w)alert('The new tab was blocked. Allow pop-ups for this site and try again.');
@@ -29888,7 +29959,8 @@ async function downloadHandoverSnapshot(id){
   const a=document.createElement('a');
   if(d.html_data){
     const htmlData=typeof dischargeDecompress==='function'?await dischargeDecompress(d.html_data):d.html_data;
-    const url=URL.createObjectURL(new Blob([htmlData],{type:'text/html'}));
+    // The mark at the start tells any browser that the file is UTF-8, so ✔ and ■ do not turn into odd signs.
+    const url=URL.createObjectURL(new Blob(['\ufeff',htmlData],{type:'text/html;charset=utf-8'}));
     a.href=url; a.download=`handover-${d.snapshot_date}.html`;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(()=>URL.revokeObjectURL(url),60000);
