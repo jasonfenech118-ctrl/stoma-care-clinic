@@ -49,11 +49,11 @@ test.before(async()=>{
     create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('test.uid',true),'')::uuid$$;
     create function auth.jwt() returns jsonb language sql stable as $$select jsonb_build_object('email',current_setting('test.email',true),'is_anonymous',false)$$;
     create function private.is_clinic_member() returns boolean language sql stable as $$select auth.uid() is not null$$;
-    create table public.patients(id uuid primary key,first_name text,surname text,notes text);
+    create table public.patients(id uuid primary key,first_name text,surname text,id_card text,notes text);
     create table public.audit_log(id uuid primary key default gen_random_uuid(),at timestamptz default clock_timestamp(),actor text,actor_email text,action text,entity text,entity_id text,patient_id text,patient_name text,summary text,details jsonb);
-    create table public.encounters(id uuid primary key,patient_id text,episode_id text,encounter_date date,assessment jsonb,nursing_report text);
+    create table public.encounters(id uuid primary key,patient_id text,episode_id text,encounter_date date,created_at timestamptz default now(),assessment jsonb,nursing_report text);
     create table public.appointments(id uuid primary key,patient_id uuid references patients(id) on delete cascade,notes text);
-    create table public.clinical_records(id uuid primary key,patient_id uuid references patients(id) on delete cascade,kind text default 'episode',record_date date default '2026-01-01',detail text);
+    create table public.clinical_records(id uuid primary key,patient_id uuid references patients(id) on delete cascade,kind text default 'episode',record_date date default '2026-01-01',is_current boolean default true,discharge_date date,detail text);
     create policy clinic on public.audit_log to authenticated using(private.is_clinic_member()) with check(private.is_clinic_member());`);
   for(const f of ['add-patient-communications','add-audit-restore','audit-record-all-nurses','add-encounter-notes','add-patient-history','add-communication-episode-choice','add-patient-images','add-patient-emails','add-email-linking','connect-live','add-patient-discharge-letter-archive','allow-discharge-letter-delete','discharge-letters-edit-own-only','restrict-audits-to-jason'])
     try{await db.exec(file(f));}catch(e){throw new Error(f+': '+e.message);}
