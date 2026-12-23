@@ -10,7 +10,7 @@
    │  change, and bump the "Updated" date in MANUAL_META. See CLAUDE.md.  │
    └─────────────────────────────────────────────────────────────────────┘
    =========================================================================== */
-const MANUAL_META={updated:'23 December 2026 — The CommCare referral form asks for a description of at least 50 characters. It also asks for the consistency of the output, or what the urine looks like for a urostomy.'};
+const MANUAL_META={updated:'23 December 2026 — Welland NDS13 is now called Salts NDS13, under Salts in the appliance list and in the discharge letter. Records saved with the old name show the new one.'};
 
 /* ---- small picture helpers (crisp, printable, in-HTML) ------------------- */
 const MAN_TABS=[

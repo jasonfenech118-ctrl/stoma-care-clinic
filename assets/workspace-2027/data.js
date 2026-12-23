@@ -201,9 +201,9 @@ window.WSData=(()=>{
   }
   /* ---------- appliances, wards and Encounters, as the current version stores them ---------- */
   // An admission keeps one entry per stoma per change in clinical_records.appliances;
-  // a clinic visit keeps its own in appointments.stoma_appliances. Two products
+  // a clinic visit keeps its own in appointments.stoma_appliances. Some products
   // were renamed (RENAMED_ACCESSORIES).
-  const RENAMED={'filler paste':'Filler Paste with Alcohol','welland xpop513':'Lentell 201150/ XPOP513'};
+  const RENAMED={'filler paste':'Filler Paste with Alcohol','welland xpop513':'Lentell 201150/ XPOP513','welland nds13':'Salts NDS13'};
   const listOf=v=>{if(typeof v==='string'){const t=v.trim();if(!t)return [];if(/^[[{]/.test(t)){try{v=JSON.parse(t);}catch(e){}}if(typeof v==='string')v=t.split(/\s*[;,\n]\s*/);}return v==null?[]:Array.isArray(v)?v:[v];};
   const namesOf=v=>[...new Set(listOf(v).map(x=>String(x==null?'':x).trim()).map(x=>RENAMED[x.toLowerCase()]||x).filter(x=>x&&x!=='None'))];
   const applianceRows=v=>(typeof v==='string'&&!/^\s*[[{]/.test(v)?[]:listOf(v)).filter(x=>x&&typeof x==='object');

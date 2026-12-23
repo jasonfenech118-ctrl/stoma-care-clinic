@@ -849,8 +849,8 @@
       { label:"Salts XND1338 one-piece pouch", outlet:"", stomas:["colostomy","ileostomy","urostomy"], sizes:[], phrase:"Salts XND1338 one-piece pouch" },
       { label:"Salts NAL13", outlet:"", stomas:["colostomy","ileostomy","urostomy"], sizes:[], phrase:"Salts NAL13 one-piece pouch" },
       { label:"Salts NA13", outlet:"", stomas:["colostomy","ileostomy","urostomy"], sizes:[], phrase:"Salts NA13 one-piece pouch" },
+      { label:"Salts NDS13", outlet:"", stomas:["colostomy","ileostomy","urostomy"], sizes:[], phrase:"Salts NDS13 one-piece pouch" },
       { label:"Welland MHCS513", outlet:"", stomas:["colostomy","ileostomy","urostomy"], sizes:[], phrase:"Welland MHCS513 one-piece pouch" },
-      { label:"Welland NDS13", outlet:"", stomas:["colostomy","ileostomy","urostomy"], sizes:[], phrase:"Welland NDS13 one-piece pouch" },
       { label:"Welland XFM535", outlet:"", stomas:["colostomy","ileostomy","urostomy"], sizes:[], phrase:"Welland XFM535 one-piece pouch" },
       { label:"Welland XMHDX213", outlet:"", stomas:["colostomy","ileostomy","urostomy"], sizes:[], phrase:"Welland XMHDX213 one-piece pouch" },
       { label:"Welland XMHCS513", outlet:"", stomas:["colostomy","ileostomy","urostomy"], sizes:[], phrase:"Welland XMHCS513 one-piece pouch" },
@@ -895,13 +895,16 @@
 
   // Products added to the default list later on. A device that keeps its own copy of the list
   // shows them too, until its list is next saved — so one removed there stays removed.
-  var ADDED_LATER = ["Welland NDS13"];
+  var ADDED_LATER = ["Salts NDS13"];
+  // Its brand was first written wrongly: a device that kept the old name reads it corrected.
+  function rebrand(v){ return String(v || '').replace(/Welland NDS13\b/gi, 'Salts NDS13'); }
   var CAT = loadCatalogue();
   function loadCatalogue(){
     try{
       var raw = localStorage.getItem('stomaLetterCatalogueV3');
       if(raw){
-        var own = JSON.parse(raw), known = String(localStorage.getItem('stomaLetterAddedProducts') || '').split('|');
+        var own = JSON.parse(raw), known = rebrand(localStorage.getItem('stomaLetterAddedProducts')).split('|');
+        if(Array.isArray(own.onePiece)) own.onePiece.forEach(function(x){ if(/Welland NDS13\b/i.test(x.label + ' ' + x.phrase)){ x.label = rebrand(x.label); x.phrase = rebrand(x.phrase); } });
         DEFAULT_CATALOGUE.onePiece.forEach(function(item){
           var name = item.label.toLowerCase();
           if(!Array.isArray(own.onePiece) || ADDED_LATER.indexOf(item.label) < 0 || known.indexOf(item.label) >= 0) return;
