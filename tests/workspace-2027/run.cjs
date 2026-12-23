@@ -502,7 +502,10 @@ function startServer(){
     const {page,ctx}=await newPage();await openWs(page);
     await until(()=>page.isVisible('#v2-alert-count'),4000,'badge');const n=+await page.textContent('#v2-alert-count');
     await page.click('#v2-alerts');await page.waitForSelector('.v2-alert-item');
-    eq(await page.$$eval('.v2-alert-item',x=>x.length),n,'badge equals the number of alerts');
+    // The bell's number: the alerts, with the reminders and to-dos of the current version's bell. A flange change is in both, counted once.
+    const total=await page.evaluate(()=>{const a=[...document.querySelectorAll('.v2-alert-item')],r=document.querySelector('#v2-rem .v2-tag');
+      return a.length+(r?Math.max(0,+r.textContent-a.filter(x=>/Flange change (overdue|due)/.test(x.textContent)).length):0);});
+    eq(+await page.textContent('#v2-alert-count'),total,'badge equals the alerts and the other reminders (was '+n+')');
     const t=await page.textContent('#v2-alerts-drawer');
     assert(/Flange change overdue/.test(t)&&/Schedule V permit not done/.test(t)&&/Discharge letter not done/.test(t)&&/Possible double booking/.test(t)&&/Follow-ups to book/.test(t),'alert kinds');
     assert(/Urgent:/.test(t),'urgent ones say so in words');
@@ -523,10 +526,24 @@ function startServer(){
     await until(()=>f.locator('#appt-date').inputValue().then(v=>v===addDay(TODAY,3)),10000,'the Daily Clinic opens on the day of the clash');
     await ctx.close();
   });
+  await test('Saturday: the weekly order is a line on Today until it is sent; a newer version is offered',async()=>{
+    for(const [status,want] of [['draft',true],['sent',false]]){
+      const {page,ctx}=await newPage({at:'2026-12-19T09:00:00Z',tweak:Function('db','db.clinic_orders=[{week_ending:"2026-12-19",status:"'+status+'"}];')});
+      if(want)await page.route('**/build.json*',r=>r.fulfill({json:{build:'2099.01.01-9999'}}));
+      await openWs(page);await page.waitForSelector('[data-widget="priority"] h2');await page.waitForTimeout(1500);
+      eq(await page.isVisible('[data-todo="order"]'),want,status);
+      if(want){
+        await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await until(()=>page.isVisible('#v2-newer'),12000,'the bar');if(SHOTS)await shot(page,'newer');
+        await page.click('#v2-newer >> text=Not now');eq(await page.isVisible('#v2-newer'),false,'put away');
+        await page.click('[data-todo="order"]');await until(()=>page.textContent('#v2-h1').then(t=>t==='Weekly MML'),8000,'opens Weekly MML');
+      }else eq(await page.isVisible('#v2-newer'),false,'no bar when the build is the same');
+      await ctx.close();
+    }
+  });
   await test('New: quick actions open the editable page inside 2027',async()=>{
     const {page,ctx}=await newPage();await openWs(page);
     await page.click('#v2-new');eq(await page.getAttribute('#v2-new','aria-expanded'),'true','expanded (plus turns into a cross)');
-    eq(await page.$$eval('#v2-new-menu [role=menuitem]',a=>a.map(x=>x.textContent.trim())),['Add a patient','Book an appointment','Siting session','Handover review','Overtime or TIL entry','Weekly order'],'actions');
+    eq(await page.$$eval('#v2-new-menu [role=menuitem]',a=>a.map(x=>x.textContent.trim())),['Add a patient','Book an appointment','Siting session','Handover review','Overtime or TIL entry','Weekly order','To-do or reminder'],'actions');
     eq(await page.locator('#v2-new-menu a').count(),0,'no link leaves 2027');
     eq(await page.evaluate(()=>document.activeElement.closest('#v2-new-menu')!==null),true,'focus moves into the menu');
     await page.keyboard.press('ArrowDown');await page.keyboard.press('Escape');
@@ -573,6 +590,45 @@ function startServer(){
   const titled=(page,t,msg)=>until(async()=>await page.textContent('#v2-h1')===t,8000,(msg||'title')+': '+t);
   const inside=f=>f.evaluate(()=>document.querySelector('.page.active')?.id);
   const ASKS='You have typed something here that is not saved. Leave without saving it?';
+  for(const phone of [false,true])await test('Reminders and Help are pages of 2027'+(phone?' on a phone':'')+': count on the bell, add, tick, half-typed text asked about',async()=>{
+    const tweak=db=>{db.clinic_pending_tasks=[{id:'t1',task_text:'Order test bags',is_completed:false,created_at:'2026-09-20T08:00:00Z',created_by_name:'Test Nurse One',completed_on:null}];
+      db.clinic_dated_reminders=[{id:'d1',reminder_text:'Test meeting',reminder_date:'2026-01-05',is_completed:false,completed_on:null,created_by_name:'Test Nurse One'}];};
+    const {page,ctx,errors}=await newPage({tweak,...(phone?{viewport:{width:390,height:844},mobile:true,touch:true}:{})});await openWs(page);
+    const asked=[];page.on('dialog',d=>{asked.push(d.message());d.dismiss();});
+    await until(()=>page.isVisible('.v2-today-rem [data-todo="reminders"]'),20000,'a line on Today');
+    const count=async()=>+await page.textContent('.v2-today-rem [data-todo="reminders"] .v2-tag');const n=await count();assert(n>=2,'the to-do and the overdue reminder are counted: '+n);
+    await page.click('#v2-alerts');eq(+await page.textContent('#v2-rem .v2-tag'),n,'the same number in the bell');if(SHOTS)await shot(page,'reminders-bell'+(phone?'-phone':''));
+    await page.click('#v2-rem');const f=await innerReady(page);await until(()=>f.evaluate(()=>document.querySelector('.page.active').id==='page-bell'),10000,'the Reminders page');
+    eq(await page.textContent('#v2-h1'),'Reminders','title');
+    await until(()=>f.isVisible('#pending-reminder-input'),8000,'the box to add a to-do');
+    eq(await f.evaluate(()=>[getComputedStyle(document.getElementById('bell-panel')).position,document.documentElement.scrollWidth<=innerWidth]),['static',true],'part of the page, nothing sideways');
+    eq(await f.locator('#page-bell .rem-tab').count(),6,'the bell’s six lists');
+    if(SHOTS)await shot(page,'reminders'+(phone?'-phone':''));
+    // Half-typed text stays through a new reading, and leaving asks first.
+    await f.fill('#dated-reminder-input','Half written');await f.locator('#pending-reminder-input').pressSequentially('Call the test ward');
+    await f.evaluate(()=>refreshReminders());await page.waitForTimeout(100);
+    eq(await f.evaluate(()=>['pending-reminder-input','dated-reminder-input'].map(id=>document.getElementById(id).value)),['Call the test ward','Half written'],'kept');
+    await f.click('#pending-reminder-add');await until(()=>f.evaluate(()=>window.__DB.clinic_pending_tasks.length===2),5000,'added');
+    await until(()=>f.evaluate(()=>document.getElementById('pending-reminder-input').value===''&&document.getElementById('dated-reminder-input').value==='Half written'),5000,'its box is empty again, the other one is kept');
+    eq(await f.isEnabled('#pending-reminder-add'),true,'ready for the next one');
+    await page.click('#v2-help');await page.waitForTimeout(300);eq(asked.length,1,'asked before leaving');eq(await page.textContent('#v2-h1'),'Reminders','still there');
+    await f.fill('#dated-reminder-input','');
+    // A tick saves and lowers the number.
+    await f.evaluate(()=>switchReminderTab('tasks'));await f.locator('#task-input-body .pending-task-row:has-text("Order test bags") input').click();
+    await until(()=>f.evaluate(()=>window.__DB.clinic_pending_tasks.find(t=>t.id==='t1').is_completed),5000,'ticked');
+    // Help
+    await page.click('#v2-help');await until(()=>page.textContent('#v2-h1').then(t=>t==='Help'),8000,'Help opens');
+    await until(()=>f.isVisible('#man-search'),8000,'with its search');if(SHOTS)await shot(page,'help'+(phone?'-phone':''));
+    eq(await f.evaluate(()=>[...document.querySelectorAll('.man-sec-head')].filter(x=>x.parentElement.clientHeight<x.offsetHeight).length),0,'every section can be read in full');
+    const titles=await f.evaluate(()=>manualAllPages().map(x=>x.pg.id));
+    for(const id of ['basics-2027','reminders-2027','today-2027'])assert(titles.includes(id),'has '+id);
+    for(const id of ['basics','usingmanual','helper','reminders'])assert(!titles.includes(id),'not '+id+', which describes the current version');
+    await f.fill('#man-search','to-do');await f.waitForSelector('#man-results button');await f.press('#man-search','Enter');
+    eq(await f.textContent('.man-h1'),'Reminders and to-dos','the search finds the page');
+    eq(await f.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'nothing sideways');if(SHOTS)await shot(page,'help-page'+(phone?'-phone':''));
+    await page.click('.v2-page .ws-panel-nav > button:has-text("Back")');await until(()=>page.textContent('#v2-h1').then(t=>t==='Reminders'),8000,'Back returns to the page before');
+    eq(asked.length,1,'nothing else was asked');eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'no page errors');await ctx.close();
+  });
   await test('one page kept open: the next page is there at once; Back, Forward, a reload and a link keep the nurse’s place, on a computer and a phone',async()=>{
     for(const device of [{},{viewport:{width:390,height:844},mobile:true,touch:true}]){
       const {page,ctx,errors}=await newPage(device);await openWs(page);let f=await innerReady(page);

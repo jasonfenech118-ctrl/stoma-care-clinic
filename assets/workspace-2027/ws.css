@@ -315,7 +315,12 @@ dialog.v2-palette[open]{animation:v2-pop var(--t-drawer) var(--ease)}
 .v2-card-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:6px}
 .v2-card-head h2{margin:0}
 .v2-card-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
-.v2-today-lines{display:flex;flex-direction:column;gap:6px}
+.v2-today-lines,.v2-today-rem{display:flex;flex-direction:column;gap:6px}
+.v2-today-rem{margin-bottom:6px}
+.v2-today-rem:not([hidden])~.v2-today-clear{display:none}
+#v2-rem{margin:10px 0 6px}
+.v2-newer{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 12px;padding:10px 14px;border-radius:12px;background:var(--selection);color:var(--ink);font-weight:600}
+.v2-newer span{flex:1 1 200px}
 .v2-today-action{display:grid;grid-template-columns:minmax(0,1fr) max-content auto;gap:10px;align-items:center;text-align:left;width:100%;white-space:normal;min-height:48px;padding:8px 12px}
 .v2-today-action small{display:block;color:var(--muted);font-weight:500;font-size:12.5px;margin-top:1px}
 .v2-today-action .v2-tag{min-width:34px;text-align:center}

@@ -161,4 +161,28 @@
   html.ws-embed .account-card button[type=submit]:not([class*=btn]){background:#7864C5;border-color:#7864C5;color:#fff;}
   html.ws-embed .account-card button[type=submit]:not([class*=btn]):hover:not(:disabled){background:#6a56b8;border-color:#6a56b8;color:#fff;}
   html.ws-embed .account-card th{color:#5F6C82;font-size:12.5px;overflow-wrap:normal;}
+
+  /* ---- Reminders: the bell and the to-do panel as one page (assets/pages-2027.js) ---- */
+  html.ws-embed #page-bell.active{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:16px;align-items:start;}
+  html.ws-embed #page-bell .bell-panel{display:block;position:static;width:auto;max-height:none;overflow:hidden;box-shadow:0 4px 18px rgba(20,36,61,.06);border-color:#E1E6EF;border-radius:16px;}
+  html.ws-embed #page-bell .bell-panel-head{position:static;border-radius:0;}
+  html.ws-embed #page-bell :is(.bell-panel-close,.bell-panel-sub,.registry-lookup-note){display:none;}
+  html.ws-embed #page-bell .bell-panel-head strong{font-size:16px;}
+  html.ws-embed #page-bell .rem-tabs{position:static;}
+  html.ws-embed #page-bell .rem-tab{min-height:44px;font-size:13.5px;}
+  html.ws-embed #page-bell .rem-tab-count{font-size:12px;min-width:22px;height:22px;border-radius:11px;}
+  html.ws-embed #page-bell .pending-reminders-head{font-size:14px;}
+  html.ws-embed #page-bell .pending-reminders-count{font-size:12px;}
+  html.ws-embed #page-bell :is(.pending-task-text,.clinical-reminder-heading,.rem-empty,.pending-reminders-empty,.pending-reminders-error){font-size:14px;}
+  html.ws-embed #page-bell :is(.clinical-reminder-meta,.clinical-reminder-detail,.pending-task-meta){font-size:12.5px;}
+  html.ws-embed #page-bell .pending-reminders-add{flex-wrap:wrap;}
+  html.ws-embed #page-bell .pending-reminders-add input[type=text]{flex:1 1 200px;}
+  html.ws-embed #page-bell .pending-reminders-add :is(input,button){min-height:44px;font-size:14px;}
+  html.ws-embed #page-bell .pending-task-row{align-items:center;min-height:44px;box-sizing:border-box;}
+  html.ws-embed #page-bell .pending-task-row input{width:22px;height:22px;flex-basis:22px;margin:0;}
+  html.ws-embed #page-bell .clinical-reminder-actions .ncb-btn{min-height:40px;font-size:13px;}
+  html.ws-embed #page-help .man-side{position:static;max-height:none;overflow:visible;}
+  html.ws-embed #page-help .man-sec{flex:0 0 auto;}
+  @media (max-width:900px){html.ws-embed #page-bell.active{grid-template-columns:minmax(0,1fr);}}
+  @media (max-width:560px){html.ws-embed #page-bell .clinical-reminder-row{flex-direction:column;}html.ws-embed #page-bell .clinical-reminder-actions{align-self:flex-start;margin:6px 0 0;flex-wrap:wrap;}}
 }

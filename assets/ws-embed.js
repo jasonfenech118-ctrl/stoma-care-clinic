@@ -252,6 +252,7 @@
   function pageTyped(all){
     const name=activePage();
     try{if(!left&&name==='ordering'&&ClinicOrdering.isDirty())return true;}catch(e){}
+    try{if((all||name==='bell')&&!left&&Pages2027.typed())return true;}catch(e){}   // a to-do or reminder not added yet
     return changed(stomaForm())||FORMS.filter(n=>n===name).concat(all?STAYS:[]).some(n=>changed($('page-'+n)));
   }
   const ASK='You have typed something here that is not saved. Leave without saving it?';
@@ -279,7 +280,7 @@
   function leavePage(all){
     if(!pageTyped(all))return '';
     if(!window.confirm(ASK))return false;
-    forget(all);left=true;return 'dropped';
+    forget(all);left=true;try{Pages2027.clear();}catch(e){}return 'dropped';
   }
   function closeLayers(){
     closeWindows();

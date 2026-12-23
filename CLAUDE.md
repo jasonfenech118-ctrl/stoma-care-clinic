@@ -14,7 +14,8 @@ helper modules live in `assets/` and are included from `index.html`.
   tell the user the new build number. The number shows at the bottom of the Help (❓)
   manual (the top-bar pill was removed at the user's request).
   Set the SAME number in `build.json`: open pages compare it with their own build
-  and show a "newer version is ready — Reload now" bar.
+  and show a "newer version is ready — Reload now" bar. Set it also in `data-build` on
+  the `<html>` tag of `prototypes/workspace-2027.html` (the 2027 page compares that one).
 - Verify inline scripts parse before pushing (extract each inline `<script>` and
   `new Function(...)` it), and run any relevant scratchpad harness.
 

@@ -60,8 +60,8 @@ Old 2027 V1 links keep working: `#registry` → Patients, `#holistic=<id>` → p
 | Audit & Reports · Audit Trail | →C (administrators) | |
 | Profile · App Access Audit | →C (administrators) | |
 | Profile · 2027 preview switch | V Administration shows it; switch back to Classic in the sidebar | |
-| Help (manual) | →C | |
-| Bell reminders | V Alerts drawer (today's items computed from the same data, read-only) | |
+| Help (manual) | V: the Help button in the top bar opens it as a page (`#page-help`, assets/pages-2027.js) | |
+| Bell reminders, to-dos | V: Alerts drawer › Reminders and to-dos opens the bell's own panels as a page (`#page-bell`) | |
 
 ## Controls → icons (central registry, `assets/workspace-2027/icons.js`)
 

@@ -81,7 +81,8 @@
   // Quick actions that save open the editable page too.
   Object.assign(PAGE_LABEL,{appointments:'Daily Clinic',handover:'Handover',roster:'Monthly Roster',ordering:'Weekly MML'});
   Object.assign(PAGE_AREA,{appointments:'appointments',handover:'handover',roster:'calendar',ordering:'ordering',patients:'patients'});
-  Object.assign(PAGE_LABEL,{patients:'Patient Registry'});
+  Object.assign(PAGE_LABEL,{patients:'Patient Registry',bell:'Reminders',help:'Help'});
+  Object.assign(PAGE_AREA,{bell:'today',help:'today'});   // opened from the top bar, the bell and Today
   // Daily Clinic, Monthly Roster, Weekly MML and Patient Registry open the original pages with all their
   // features; the simpler 2027 summaries are kept only where a link asks for a specific date or section.
   const ORIGINAL_PAGE={appointments:'appointments',roster:'roster',inventory:'ordering',patients:'patients'};
@@ -146,6 +147,7 @@
     try{window.ClinicAccess&&ClinicAccess.stop();}catch(e){}
     pageCache.clear();stack.length=0;current=null;user=null;palIndex=null;stopLive();dropInner();
     closeOverlays();try{if($('v2-palette').open)$('v2-palette').close();if($('v2-confirm').open)$('v2-confirm').close();}catch(e){}
+    reminders=null;orderDue=false;$('v2-newer').hidden=true;
     areaOpen=null;lastActiveArea=null;$('v2-nav').replaceChildren();$('workspace').replaceChildren();status('');$('ws-data-note').replaceChildren();$('v2-crumbs').textContent='';$('v2-results').replaceChildren();
     $('ws-user').hidden=true;$('ws-user').textContent='';$('v2-side-user').textContent='';$('v2-alert-count').hidden=true;
     if(reason==='not-authorised'){
@@ -223,6 +225,7 @@
     else if(to&&to.id!=='overview')open(to.id,to.params);
     refreshAlerts();
     warmSoon();
+    checkOrder();
   }
 
   /* ---------- small storage helpers (layout, theme, recent ids only) ---------- */
@@ -244,6 +247,7 @@
     findPatient:()=>openPalette('patient'),
     navigationChanged:markAreas,
     openHandover,
+    waiting:drawWaiting,
     currentUrl,classic:classicUrl,
     get isAdmin(){return isAdminUser(user);},
     user:()=>user||{},
@@ -667,6 +671,7 @@
     if(fromInner&&e.data.type==='page-ready')giveInner();
     else if(fromInner&&e.data.type==='page-shown')innerMoved(e.data);
     else if(fromInner&&e.data.type==='saved')savedHere=true;
+    else if(fromInner&&e.data.type==='reminders')gotReminders(e.data);
     else if(fromInner&&e.data.type==='search-open')openPalette();
     else if(e.data.type==='connect-open'&&connectReady)connectReady.then(ok=>{if(ok)openConnect(e.data.at);});
     else if(e.data.type==='connect-patient'&&/^[A-Za-z0-9_-]{1,80}$/.test(String(e.data.pid||''))){closeOverlays();open('patient',{pid:String(e.data.pid)});}
@@ -717,7 +722,7 @@
     if(scrimEl){scrimEl.remove();scrimEl=null;}
   }
   function restoreFocus(){if(lastFocus&&document.body.contains(lastFocus))try{lastFocus.focus();}catch(e){}lastFocus=null;}
-  const QUICK=[['Add a patient','add-patient'],['Book an appointment','appointments'],['Siting session','siting'],['Handover review','handover'],['Overtime or TIL entry','roster'],['Weekly order','ordering']];
+  const QUICK=[['Add a patient','add-patient'],['Book an appointment','appointments'],['Siting session','siting'],['Handover review','handover'],['Overtime or TIL entry','roster'],['Weekly order','ordering'],['To-do or reminder','bell']];
   function toggleNew(){
     const m=$('v2-new-menu'),opening=m.hidden;closeOverlays(opening?'new':null);
     if(!opening){restoreFocus();return;}
@@ -731,13 +736,60 @@
     lastFocus=$('v2-alerts');d.hidden=false;$('v2-alerts').setAttribute('aria-expanded','true');
     const list=h('div',null,h('span',{class:'v2-skel'}),h('span',{class:'v2-skel'}));
     d.replaceChildren(h('div',{class:'v2-drawer-head'},h('h2',{id:'v2-alerts-h',tabindex:'-1'},'Alerts'),h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:toggleAlerts,'aria-label':'Close alerts'},I('close'))),
+      h('button',{type:'button',id:'v2-rem',class:'ws-btn v2-today-action',onclick:openReminders}),
       h('p',{class:'ws-note'},'Worked out from the records now. Each one stays until the work is done.'),list);
+    drawWaiting();
     scrim(toggleAlerts);
     d.querySelector('h2').focus();
     V2.alerts(ctx).then(items=>{setBadge(items.length);list.replaceChildren(...(items.length?items.map(a=>h('div',{class:'v2-alert-item'+(a.tone==='bad'?' is-bad':''),role:'note'},h('strong',null,(a.tone==='bad'?'Urgent: ':'')+a.title),h('span',null,a.text),h('div',null,h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:()=>{closeOverlays();lastFocus=null;a.go();}},'Open →')))):[h('p',{class:'ws-empty'},'Nothing needs attention.')]));})
       .catch(e=>{if(String(e&&e.message)!=='stale')list.replaceChildren(h('p',{class:'ws-alert',role:'alert'},'Alerts could not be loaded: '+String(e&&e.message||e)));});
   }
-  function setBadge(n){const b=$('v2-alert-count');b.hidden=!n;b.textContent=String(n);$('v2-alerts').setAttribute('aria-label','Alerts'+(n?', '+n+' need attention':''));}
+  /* ---------- the bell's reminders and to-dos, and the weekly order ---------- */
+  // Counted by the page of the current version in the frame, with its own rules; null: not known yet.
+  let reminders=null,orderDue=false,alertCount=0;
+  const openReminders=()=>{closeOverlays();lastFocus=null;open('page',{tab:'bell'});};
+  function gotReminders(m){
+    const n=x=>Math.max(0,Math.floor(Number(x))||0);
+    reminders={n:n(m.n),flange:n(m.flange),failed:m.failed===true};
+    setBadge(alertCount);drawWaiting();
+  }
+  function drawWaiting(){
+    const r=reminders,label=h('span',null,'Reminders and to-dos',r?null:h('small',null,'Open to see them'),r&&r.failed?h('small',null,'Some could not be checked'):null);
+    const tag=r?h('span',{class:'v2-tag'+(r.n?' is-warn':'')},String(r.n)):h('span');
+    const fill=b=>b.replaceChildren(label.cloneNode(true),tag.cloneNode(true),I('chevronRight'));
+    if($('v2-rem'))fill($('v2-rem'));
+    const box=$('workspace').querySelector('.v2-today-rem');if(!box)return;
+    const lines=[];
+    if(orderDue)lines.push(h('button',{type:'button',class:'ws-btn v2-today-action',dataset:{todo:'order'},onclick:()=>open('page',{tab:'ordering'})},h('span',null,'Weekly stores order to send'),h('span',{class:'v2-tag is-warn'},'Today'),I('chevronRight')));
+    if(r&&(r.n||r.failed)){const b=h('button',{type:'button',class:'ws-btn v2-today-action',dataset:{todo:'reminders'},onclick:openReminders});fill(b);lines.push(b);}
+    box.replaceChildren(...lines);box.hidden=!lines.length;
+  }
+  // Saturday from 06:30, until somebody has sent it (assets/ordering.js).
+  function checkOrder(){
+    const O=window.ClinicOrdering;if(!O||!user)return;
+    O.init({db:SB});
+    O.isDue().then(on=>{if(user&&on!==orderDue){orderDue=on;drawWaiting();}}).catch(()=>{});
+  }
+  /* ---------- a newer version is ready ---------- */
+  const buildNo=b=>{const m=/^(\d{4})\.(\d{2})\.(\d{2})-(\d+)$/.exec(String(b||''));return m?Number(m[1]+m[2]+m[3])*1e6+Number(m[4]):0;};
+  let newerAsked=0,newerNo='';
+  async function checkNewer(){
+    if(!user||Date.now()-newerAsked<60000)return;newerAsked=Date.now();
+    try{
+      const r=await fetch('../build.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;
+      const live=String((await r.json()).build||''),mine=buildNo(document.documentElement.dataset.build);
+      if(user&&mine&&buildNo(live)>mine&&live!==newerNo){
+        $('v2-newer').hidden=false;
+        $('v2-newer').replaceChildren(h('span',null,'A newer version of the app is ready.'),
+          h('button',{type:'button',class:'ws-btn ws-btn-sm ws-btn-primary',onclick:async()=>{if(!await frameMayGo())return;
+            try{await fetch('../index.html?stay=1&embed=1',{cache:'reload'});}catch(e){}   // the page in the frame comes new as well
+            location.reload();}},'Reload now'),
+          h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:()=>{newerNo=live;$('v2-newer').hidden=true;}},'Not now'));
+      }
+    }catch(e){}
+  }
+  // The flange changes are in both lists: counted once.
+  function setBadge(alerts){alertCount=alerts;const n=alerts+(reminders?Math.max(0,reminders.n-reminders.flange):0),b=$('v2-alert-count');b.hidden=!n;b.textContent=String(n);$('v2-alerts').setAttribute('aria-label','Alerts'+(n?', '+n+' need attention':''));}
   function refreshAlerts(){V2.alerts(ctx).then(items=>{if(user)setBadge(items.length);}).catch(()=>{});}
   function confirmBox(text){
     return new Promise(resolve=>{
@@ -755,6 +807,7 @@
   let palIndex=null,palSel=0,palItems=[],palScope='all',palRequest=0;
   async function buildIndex(){
     const items=navItems().map(n=>({kind:'Page',label:n.label,text:(n.label+' '+n.keys).toLowerCase(),go:()=>open(n.id,{})}));
+    items.push({kind:'Page',label:'Reminders',text:'reminders bell to-do todo task dated reminder',go:openReminders},{kind:'Page',label:'Help',text:'help manual how to guide',go:()=>open('page',{tab:'help'})});
     const [p,a,s]=await Promise.all([WSData.patients().catch(()=>({rows:[]})),WSData.appointments().catch(()=>({rows:[]})),WSData.staff().catch(()=>({rows:[]}))]);
     p.rows.forEach(x=>items.push({kind:'Patient',label:[x._name,x.id_card,x._kind].filter(Boolean).join(' · '),text:(x._search+' '+x._kind).toLowerCase(),go:()=>ctx.openPatient(x.id)}));
     const U=WSData.util,t=U.today(),pb=new Map(p.rows.map(x=>[String(x.id),x]));
@@ -815,6 +868,7 @@
   }
   function freshData(){WSData.init(SB,user.id);pageCache.clear();palIndex=null;dataNote();}
   function autoTick(){
+    checkOrder();
     const age=Date.now()-loadedAt;
     if((changed&&age>=3*60*1000)||age>=10*60*1000)quietRefresh();
   }
@@ -862,7 +916,9 @@
     });
     $('v2-search').addEventListener('click',()=>openPalette());
     $('v2-theme').addEventListener('click',()=>{const t=document.documentElement.dataset.theme==='dark'?'light':'dark';localSet('sr2027-theme',t);applyTheme(t);toast(t==='dark'?'Dark theme.':'Light theme.');});
+    $('v2-help').addEventListener('click',()=>{closeOverlays();if(current&&current.id==='page'&&current.params.tab==='help'&&!current.at)return;open('page',{tab:'help'});});
     $('v2-alerts').addEventListener('click',toggleAlerts);
+    setTimeout(checkNewer,8000);setInterval(checkNewer,5*60*1000);window.addEventListener('focus',checkNewer);
     $('v2-new').addEventListener('click',toggleNew);
     $('v2-q').addEventListener('input',filterPalette);
     $('v2-q').addEventListener('keydown',e=>{

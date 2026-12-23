@@ -152,8 +152,9 @@ window.WSViews2=(()=>{
         fuBox.replaceChildren(h('div',{class:'v2-today-fu-head'},h('h3',null,'Follow-ups to book'),h('label',null,h('span',null,'Nurse owner'),sel)),...body.filter(Boolean));
       };
       drawFu();
-      todo.replaceChildren(card('',h('h2',null,'To do'),
-        lines.length?h('div',{class:'v2-today-lines'},lines):h('p',{class:'ws-empty'},'Nothing waiting here — all clear.'),fuBox));
+      todo.replaceChildren(card('',h('h2',null,'To do'),h('div',{class:'v2-today-rem',hidden:true}),
+        lines.length?h('div',{class:'v2-today-lines'},lines):h('p',{class:'ws-empty v2-today-clear'},'Nothing waiting here — all clear.'),fuBox));
+      if(ctx.waiting)ctx.waiting();   // the bell's reminders and the weekly order (app.js)
 
       /* clinic: today until the last booking has passed, then tomorrow */
       const row=a=>{const p=byId.get(String(a.patient_id));return h('div',{class:'v2-item v2-appt'},
