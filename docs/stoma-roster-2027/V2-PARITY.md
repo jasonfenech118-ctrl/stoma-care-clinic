@@ -48,7 +48,7 @@ Old 2027 V1 links keep working: `#registry` → Patients, `#holistic=<id>` → p
 | Appointments · Overtime Follow-ups | →C | |
 | Siting · Siting Session / Performed / No Stomas / Cancelled | V upcoming sitings · →C | |
 | Handover · Handover | V inpatients, ward/bed, day of stay, Schedule V, discharge letter, flange due, outstanding actions · →C | |
-| Handover · Postop Discharges / Archived Handover | →C | |
+| Handover · Postop Discharges / Temporary Patients / Archived Handover | →C | Temporary patients have a table of their own, `handover_temporary_patients`; on Today they are shown beside the inpatients, never counted with them |
 | Surgical Rotation | V current rotation (read) · →C | `surgical_rotation_current` |
 | Orders · Weekly MML | V catalogue (codes, descriptions, top-up), filter, this week's order status · →C | Uses Classic's own catalogue (`ClinicOrdering.PART1/PART2`) |
 | Orders · ESRF / Printing Press | →C | |

@@ -54,7 +54,7 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <script src="assets/account.js?v=2026.12.23-1104"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.12.23-1104"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.23-1104"></script>
+<script src="assets/manual.js?v=2026.12.23-1105"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.10.10-504"/>
 <script src="assets/audit-restore.js?v=2026.10.10-504"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -1020,6 +1020,7 @@ html.ws-embed #page-annual-report .annual-refresh{display:none!important;}
 /* PATIENT DIRECTORY */
 .pd-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-bottom:14px;}
 .pd-toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;background:white;border:1px solid var(--border);border-radius:10px;padding:12px 14px;}
+.pd-toolbar[hidden]{display:none;}
 .pd-toolbar label{font-size:12px;font-weight:700;color:var(--navy);}
 .pd-toolbar input,.pd-toolbar select{padding:8px 12px;border:1.5px solid var(--border);border-radius:8px;font-size:12px;font-family:'Inter',sans-serif;outline:none;}
 .pd-toolbar input{flex:1;min-width:220px;}
@@ -2858,11 +2859,13 @@ html:not(.ws-embed) #page-handover.hv-manual #hv-table :is(td,th,input,textarea,
 <link rel="stylesheet" href="assets/discharge-steps.css?v=2026.12.22-1100"/>
 <script defer src="assets/letter-view.js?v=2026.12.22-1100"></script>
 <script defer src="assets/discharge-steps.js?v=2026.12.22-1100"></script>
+<link rel="stylesheet" href="assets/handover-temporary.css?v=2026.12.23-1105"/>
+<script defer src="assets/handover-temporary.js?v=2026.12.23-1105"></script>
 <link rel="stylesheet" href="assets/visit-review-editor.css?v=2026.11.01-699"/>
 <script defer src="assets/discharge-archive.js?v=2026.11.30-944"></script>
 <link rel="stylesheet" href="assets/christmas.css?v=2026.11.18-817"/><script src="assets/christmas.js?v=2026.12.10-1007"></script>
 <link rel="stylesheet" href="assets/ws-embed.css?v=2026.12.22-1099" media="screen">
-<script src="assets/ws-embed.js?v=2026.12.23-1104" defer></script>
+<script src="assets/ws-embed.js?v=2026.12.23-1105" defer></script>
 </head>
 <body>
 
@@ -3604,6 +3607,7 @@ html:not(.ws-embed) #page-handover.hv-manual #hv-table :is(td,th,input,textarea,
         <div><h2><span class="page-heading-icon" aria-hidden="true">🏥</span><span>Handover</span></h2><p>The patients on the wards right now — ward, appliance and what still has to be signed</p></div>
         <div class="page-actions" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
           <button class="btn-add" id="hv-newtab" onclick="openHandoverInNewTab()" style="background:var(--navy);">↗ Open handover page</button>
+          <button class="btn-add" id="hv-temp-add" onclick="window.HandoverTemporary&&HandoverTemporary.open()" style="background:#b45309;" title="Someone who is not in the Patient Registry: on the Handover only">➕ Temporary patient</button>
           <div role="group" aria-label="Handover font size" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
             <button class="btn-add" aria-label="Decrease handover font size" onclick="changeHandoverFont(-1)">A−</button>
             <output id="hv-font-value" aria-live="polite">Auto</output>
@@ -3628,6 +3632,29 @@ html:not(.ws-embed) #page-handover.hv-manual #hv-table :is(td,th,input,textarea,
         </div>
       </div>
       <div id="postop-body"><div class="report-note">Loading the postop discharge list…</div></div>
+    </div>
+
+    <!-- TEMPORARY PATIENTS — kept apart from the registry (assets/handover-temporary.js) -->
+    <div class="page" id="page-temporary">
+      <div class="phdr">
+        <div><h2><span class="page-heading-icon" aria-hidden="true">⏳</span><span>Temporary Patients</span></h2><p>Everyone who was added to the Handover as a temporary patient, kept here apart from the Patient Registry, also after they are taken off the Handover</p></div>
+        <div class="page-actions" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <button class="btn-add" onclick="window.HandoverTemporary&&HandoverTemporary.addNew()" style="background:#b45309;" title="Someone who is not in the Patient Registry: opens the Handover to add them">➕ Temporary patient</button>
+          <button class="btn-add" onclick="window.HandoverTemporary&&HandoverTemporary.page()">Refresh</button>
+        </div>
+      </div>
+      <div class="pd-toolbar" id="temporary-toolbar" hidden>
+        <input type="text" id="temporary-search" aria-label="Search the temporary patients" placeholder="Search by name, ID card, ward, note or nurse…" oninput="HandoverTemporary.draw()"/>
+        <label for="temporary-show">Show:</label>
+        <select id="temporary-show" onchange="HandoverTemporary.draw()">
+          <option value="all">Everyone</option>
+          <option value="on">On the Handover now</option>
+          <option value="off">Taken off the Handover</option>
+          <option value="out">Not in the Patient Registry</option>
+          <option value="in">In the Patient Registry now</option>
+        </select>
+      </div>
+      <div id="temporary-body"><div class="report-note">Loading the temporary patients…</div></div>
     </div>
 
     <div class="page" id="page-snapshots">
@@ -4315,7 +4342,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.23-1104';
+const APP_BUILD='2026.12.23-1105';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -4506,6 +4533,7 @@ const TAB_GROUPS=[
    pages:[
      {tab:'handover',label:'Handover',icon:'🏥',color:'#b45309'},
      {tab:'postop',label:'Postop Discharges',icon:'📤',color:'#b45309'},
+     {tab:'temporary',label:'Temporary Patients',icon:'⏳',color:'#b45309'},
      {tab:'snapshots',label:'Archived Handover',icon:'📸',color:'#b45309'}
    ]},
   {key:'ordering',label:'Orders',icon:'📦',color:'#b45309',pages:[{tab:'ordering',label:'Weekly MML',icon:'📦',color:'#b45309'},{tab:'esrf',label:'ESRF',icon:'🧾',color:'#b45309'},{tab:'printing-press',label:'Printing Press',icon:'🖨️',color:'#b45309'}]},
@@ -4684,6 +4712,7 @@ function switchTab(name,opts){
   if(name==='stomaperformed')loadStomaPerformed();
   if(name==='siting-cancelled')loadCancelledSitingSessions();
   if(name==='postop')loadPostopDischarges();
+  if(name==='temporary'&&window.HandoverTemporary)HandoverTemporary.page();
   if(name==='snapshots')loadHandoverSnapshots();
   if(name==='discharge')loadDischargeLetters();
   if(name==='dntu-policy')loadDntuPolicy();
@@ -4751,7 +4780,7 @@ const CLINIC_REALTIME_TABLES=new Set([
   'roster','staff','bank_staff','bank_staff_assignments','leave_records','daily_attendance',
   'appointments','patients','siting_sessions','siting_images','operations_no_stoma','clinical_records',
   'handover_snapshots','patient_communications','public_holidays','localities','firms','complication_types',
-  'clinic_pending_tasks','clinic_dated_reminders','audit_log','encounter_notes'
+  'clinic_pending_tasks','clinic_dated_reminders','audit_log','encounter_notes','handover_temporary_patients'
 ]);
 let clinicRealtimeChannel=null,clinicRealtimeTimer=null,clinicHandoverPoll=null,clinicRealtimeDirty=new Set();
 const CLINIC_ROSTER_TABLES=new Set(['roster','staff','bank_staff','bank_staff_assignments','leave_records','public_holidays']);
@@ -4782,6 +4811,8 @@ function flushClinicRealtime(){
   if(tables.has('patients'))plLoaded=false;
   const tab=currentTabName();
   if(tab==='add-patient')return; // Never reset an unfinished patient form.
+  // The same for the form of a stoma formed at a sited patient's operation, which is drawn on the Siting page.
+  if(tab==='siting'&&typeof sitingStomaCtx!=='undefined'&&sitingStomaCtx&&document.querySelector('#siting-body .pf-newop'))return;
   if(tab==='patient-record'){
     if([...tables].some(t=>['patients','appointments','clinical_records','siting_sessions','siting_images'].includes(t))&&(patientRecordTargetId||clrState.patient?.id))
       openPatientRecord(patientRecordTargetId||clrState.patient.id);
@@ -4804,8 +4835,9 @@ function flushClinicRealtime(){
     nostoma:new Set(['operations_no_stoma','siting_sessions']),
     stomaperformed:new Set(['siting_sessions','patients']),
     'siting-cancelled':new Set(['siting_sessions','patients']),
-    handover:new Set(['patients','clinical_records','siting_sessions','appointments','encounter_notes']),
+    handover:new Set(['patients','clinical_records','siting_sessions','appointments','encounter_notes','handover_temporary_patients']),
     postop:new Set(['patients','siting_sessions']),
+    temporary:new Set(['handover_temporary_patients']),
     snapshots:new Set(['handover_snapshots']),
     patients:new Set(['patients','clinical_records','appointments']),
     'new-patients':new Set(['patients','clinical_records']),
@@ -24571,9 +24603,11 @@ async function saveNewPatient(){
       <button class="ncb-btn" style="background:#0369a1;color:white;margin-left:8px;" onclick="openPatientRecord('${made.id}')">Open patient and stoma</button></div>`);
   refreshReminders();
   // Leave the message on screen and give a clean form underneath it.
-  const keep=err?.innerHTML||'';
+  const keep=err?.innerHTML||'', fromHandover=!!document.getElementById('ap-temp');
   renderAddPatientForm();
   const fresh=document.getElementById('ap-error'); if(fresh)fresh.innerHTML=keep;
+  // Added from the Handover's Temporary patient: on to their inpatient visit.
+  if(fromHandover&&window.HandoverTemporary)await HandoverTemporary.registered(made.id,payload);
 }
 
 /* patientOutcome — [text, css class] for one patient's outcome. Worked out
@@ -25153,7 +25187,10 @@ async function loadHandover(){
   }
   // Siting patients whose surgery day has arrived show at the top as "awaiting
   // surgery", automatically, until the outcome is recorded from the handover.
-  const awaitingAll=await handoverAwaitingSitings();
+  // Beside them, the people who are on the Handover only and not in the registry
+  // (assets/handover-temporary.js).
+  const[awaitingAll,temporary]=await Promise.all([handoverAwaitingSitings(),
+    typeof HandoverTemporary==='undefined'?[]:HandoverTemporary.load(rows)]);
   // A siting session whose patient is already an inpatient on the sheet is a
   // duplicate — the operation is done and they were admitted — so drop it. The
   // "Awaiting surgery" row then disappears on its own once they are on the ward.
@@ -25169,13 +25206,15 @@ async function loadHandover(){
   if(version!==handoverLoadVersion)return;
   const parts=[];
   if(rows.length)parts.push(`${rows.length} inpatient${rows.length===1?'':'s'}`);
+  if(temporary.length)parts.push(`${temporary.length} temporary`);
   if(awaiting.length)parts.push(`${awaiting.length} awaiting surgery`);
   if(revDue.length)parts.push(`${revDue.length} awaiting reversal`);
   if(surgDue.length)parts.push(`${surgDue.length} for surgery`);
   const countTxt=parts.join(' · ');
-  if(!rows.length&&!awaiting.length&&!revDue.length&&!surgDue.length){
-    body.innerHTML=emptyStateHTML('🏥','Nobody is on the ward right now',
-      'A patient joins the handover when an inpatient visit is opened on their record. Open them in the Registry and press <strong>＋ Open inpatient visit</strong>.',
+  const tempWarning=typeof HandoverTemporary==='undefined'?'':HandoverTemporary.warningHTML();
+  if(!rows.length&&!temporary.length&&!awaiting.length&&!revDue.length&&!surgDue.length){
+    body.innerHTML=tempWarning+emptyStateHTML('🏥','Nobody is on the ward right now',
+      'A patient joins the handover when an inpatient visit is opened on their record. Open them in the Registry and press <strong>＋ Open inpatient visit</strong>. Someone who is not in the Registry can be added with <strong>➕ Temporary patient</strong> above.',
       `<button class="btn-save" onclick="switchTab('patients')">Go to the Registry</button>`);
     return;
   }
@@ -25213,13 +25252,16 @@ async function loadHandover(){
     if(version!==handoverLoadVersion)return;
   }
   // One shade per ward, flipping at each new ward — the same blocks the print uses.
+  // Temporary patients take their place among the others, by ward and bed.
   let pw=null,wg=0;
-  const trs=rows.map(p=>{
+  const onWard=temporary.length?rows.concat(temporary).sort(handoverByWard):rows;
+  const trs=onWard.map(p=>{
     const w=String(p.inpatient_ward||'').toUpperCase();
     if(pw===null||w!==pw){wg++;pw=w;}
-    return handoverRowHTML(p,(wg%2)?'wg-odd':'wg-even');
+    const cls=(wg%2)?'wg-odd':'wg-even';
+    return p._temporary?HandoverTemporary.rowHTML(p,cls):handoverRowHTML(p,cls);
   }).join('');
-  body.innerHTML=`<div class="roster-wrap"><table class="hv-xl" id="hv-table">
+  body.innerHTML=tempWarning+`<div class="roster-wrap"><table class="hv-xl" id="hv-table">
     <colgroup>
       <col style="width:128px"><col style="width:98px"><col style="width:112px"><col style="width:112px">
       <col><col style="width:118px"><col style="width:126px"><col style="width:104px">
@@ -25232,7 +25274,7 @@ async function loadHandover(){
     </tr></thead><tbody>${awaitingTrs}${trs}</tbody></table></div>`;
   // Keep the source record with its displayed row for printing only. The reverse
   // has no screen UI, and ward/bed edits are still read directly from the inputs.
-  const printPatients=[...awaiting,...revDue,...surgDue,...rows];
+  const printPatients=[...awaiting,...revDue,...surgDue,...onWard];
   body.querySelectorAll('#hv-table tbody tr').forEach((tr,i)=>{tr._handoverPrintPatient=printPatients[i];});
   fitAllWardBed();hvFitAllNotes();
   // On a slow connection the notes file can arrive while the rows are being drawn.
@@ -28461,6 +28503,7 @@ async function saveSitingStomaPatient(){
   // "Awaiting surgery" row clears on its own.
   try{await SB.from('siting_sessions').update({surgery_performed:true,stoma_formed:true,patient_id:pid,surgery_date:sd,status:'done',updated_at:new Date().toISOString()}).eq('id',ctx.sessionId);}catch(e){}
   sitingStomaCtx=null;
+  loadSitingSessions();   // the form is done with: under the next window the page is its list again
   try{refreshReminders();}catch(e){}
   // Hand off to the Open inpatient visit wizard, which takes the ward, bed and
   // admission date (defaulted to the surgery date) and puts them on the Handover.
@@ -29351,6 +29394,7 @@ function handoverSheetDocHTML(opts){
       return {operation:(reversal?'Awaiting reversal':'Awaiting surgery')+' — not yet performed',firm,
         date:date?'Planned '+fmtShortDate(date):'Not recorded'};
     }
+    if(tr.classList.contains('hv-temp'))return {operation:'Temporary patient — not in the registry',firm:'—',date:'—'};
     const stomas=typeof patientStomaList==='function'?patientStomaList(p):[];
     const latest=stomas.filter(s=>!s.formed_date||String(s.formed_date)<=TODAY)
       .sort((a,b)=>String(b.formed_date||'').localeCompare(String(a.formed_date||'')))[0];
@@ -29464,15 +29508,16 @@ function handoverSheetDocHTML(opts){
     // infection shows on the printed sheet the way the red cell does on screen.
     const appText=applianceNote();
     const inf=hvIsInfectionNote(appText);
-    // A fistula patient prints FISTULA beside the surname, boxed so it shows in mono.
-    const fis=tr.classList.contains('hv-fistula');
-    const surname=fis?String(cell(2)?.querySelector('strong')?.innerText||'').trim():txt(2);
-    const fisTag=fis?String(cell(2)?.querySelector('.fistula-tag')?.textContent||'FISTULA').trim():'';
+    // A fistula patient prints FISTULA beside the surname, boxed so it shows in mono,
+    // and a temporary patient TEMPORARY.
+    const fis=tr.classList.contains('hv-fistula'), tagged=fis||tr.classList.contains('hv-temp');
+    const surname=tagged?String(cell(2)?.querySelector('strong')?.innerText||'').trim():txt(2);
+    const nameTag=tagged?String(cell(2)?.querySelector('.fistula-tag')?.textContent||'FISTULA').trim():'';
     // Read the ID from its own span so the on-screen "⧉ Copy" button never
     // prints as part of the ID number.
     const idText=(()=>{const c=cell(1);if(!c)return '';const s=c.querySelector('.hv-id-text');return ((s?s.innerText:c.innerText)||'').trim();})();
     const start=`<tr class="${cls}${fis?' pfisrow':''}"><td class="cwb"><span class="hv-fit-text hv-ward-value">${wb}</span></td><td><span class="hv-fit-text hv-id-value">${htmlSafe(idText)}</span></td>
-      <td><span class="hv-fit-text hv-name-value hv-surname-value">${htmlSafe(surname)}</span>${fis?` <span class="pfis">${htmlSafe(fisTag)}</span>`:''}</td><td><span class="hv-fit-text hv-name-value hv-firstname-value">${htmlSafe(txt(3))}</span></td>`;
+      <td><span class="hv-fit-text hv-name-value hv-surname-value">${htmlSafe(surname)}</span>${nameTag?` <span class="pfis">${htmlSafe(nameTag)}</span>`:''}</td><td><span class="hv-fit-text hv-name-value hv-firstname-value">${htmlSafe(txt(3))}</span></td>`;
     const surgery=surgeryDetails(tr);
     const contacts=teamContacts(surgery.firm);
     return {

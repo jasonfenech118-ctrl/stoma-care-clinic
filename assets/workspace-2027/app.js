@@ -56,7 +56,7 @@
     ['siting','Siting','#0891b2','care',[
       ['siting','Siting Session'],['siting-book','Book Siting Session'],['stomaperformed','Performed Stoma'],['nostoma','No Stomas Performed'],['siting-cancelled','Cancelled Stoma Appointments']]],
     ['handover','Handover','#f97316','care',[
-      ['handover','Handover'],['postop','Postop Discharges'],['snapshots','Archived Handover'],
+      ['handover','Handover'],['postop','Postop Discharges'],['temporary','Temporary Patients'],['snapshots','Archived Handover'],
       ['complications','Open complications','care',{tab:'complications'}]]],
     ['ordering','Orders','#ca8a04','inventory',[
       ['ordering','Weekly MML'],['esrf','ESRF'],['printing-press','Printing Press']]],
@@ -803,7 +803,7 @@
   // never patient details), and every 10 minutes at the latest. Never while a
   // dialog, menu or form control is in use.
   let loadedAt=Date.now(),changed=false,savedHere=false,liveChannel=null;   // savedHere: by this nurse, in the frame
-  const TODAY_TABLES=new Set(['appointments','patients','clinical_records','siting_sessions','roster','staff','bank_staff','bank_staff_assignments','leave_records','public_holidays']);
+  const TODAY_TABLES=new Set(['appointments','patients','clinical_records','handover_temporary_patients','siting_sessions','roster','staff','bank_staff','bank_staff_assignments','leave_records','public_holidays']);
   function quietRefresh(){
     if(!user||!current||current.id!=='overview'||document.visibilityState!=='visible'||sideOpen)return false;
     if(document.querySelector('dialog[open]')||!$('v2-new-menu').hidden||!$('v2-alerts-drawer').hidden)return false;

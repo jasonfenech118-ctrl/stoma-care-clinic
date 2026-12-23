@@ -1,0 +1,60 @@
+/* Temporary patients on the Handover (assets/handover-temporary.js): the row's tag and
+   small lines, and the window. The row itself keeps the look of every other row, in the
+   current version and in the 2027 look (assets/handover-look.css). */
+.fistula-tag.hv-temp-tag{background:#fff;color:#1f2937;border:1px dashed #1f2937;}
+.hv-temp .hv-applwrap>.hv-note{margin-top:0;}
+.hv-temp .hv-bed:placeholder-shown{min-width:calc(3ch + 12px);}
+@media(max-width:640px){.hv-temp .hv-bed:placeholder-shown{min-width:calc(3ch + 24px);}.hv-xl tbody td>.hv-temp-tag{flex:0 0 auto;}}
+.hv-temp-line{margin-top:5px;font-size:11px;font-weight:600;line-height:1.35;color:#5F6C82;}
+td.hv-inf .hv-temp-line{color:#fff;}
+.hv-temp-note{margin-top:5px;padding:5px 9px;border:1px solid #f2df9f;border-radius:8px;background:#fff8e1;color:#7a4b00;font-size:12px;font-weight:700;line-height:1.4;}
+.report-note.hv-temp-warning{margin:0 0 10px;padding:10px 14px;border:1px solid #f2df9f;border-radius:10px;background:#fff8e1;color:#7a4b00;font-weight:600;}
+#hv-table tr.hv-temp-new{outline:3px solid #f59e0b;outline-offset:-3px;}
+
+.hvt-dialog .hvt-hint{font-weight:400;color:var(--muted);}
+.hvt-dialog .hvt-wide{grid-column:1/-1;}
+.hvt-dialog textarea{width:100%;box-sizing:border-box;min-height:64px;padding:9px 12px;resize:vertical;font-family:inherit;font-size:13px;line-height:1.45;}
+.hvt-banner{margin:0 0 14px;padding:12px 14px;border:2px solid #f59e0b;border-radius:12px;background:#fff8e1;color:#5c3a00;font-size:13px;line-height:1.5;}
+.hvt-banner strong{display:block;margin-bottom:3px;font-size:14.5px;color:#7a3e00;}
+.hvt-instead,.hvt-open{display:flex;width:fit-content;margin-top:9px;padding:8px 13px;border-radius:9px;font-size:12.5px;line-height:1.3;}
+.hvt-instead{border:1px solid #b45309;background:#fff;color:#7a3e00;}
+.hvt-open{background:#0369a1;color:#fff;}
+.registry-lookup-note.hvt-msg{margin:2px 0 10px;font-size:13px;line-height:1.5;}
+.registry-lookup-note.hvt-carry{margin:0 0 12px;font-size:13px;font-weight:600;line-height:1.5;}
+
+/* Three boxes to a line, so the whole window fits a tablet without scrolling. */
+@media(min-width:721px){
+  .mb.hvt-form{width:600px;}
+  .hvt-grid{grid-template-columns:repeat(3,minmax(0,1fr));}
+  .hvt-banner{display:flex;align-items:center;gap:16px;}
+  .hvt-banner .hvt-instead{flex:0 0 172px;margin:0;}
+}
+
+/* The page Temporary Patients: everyone ever added, in the look of the other lists. */
+.hvt-place{font-weight:800;}
+.hvt-text{white-space:pre-wrap;overflow-wrap:anywhere;}
+.hvt-day{white-space:nowrap;}
+.hvt-sub{display:block;margin-top:2px;font-size:11.5px;color:#5F6C82;}
+.hvt-stack{display:flex;flex-direction:column;align-items:flex-start;gap:7px;}
+.hvt-state{padding:3px 9px;border-radius:9px;font-size:11.5px;font-weight:700;line-height:1.35;}
+.hvt-state.good{background:#dcf5e8;color:#136c42;}
+.hvt-state.late{background:#fff3cd;color:#7a4b00;}
+.hvt-state.plain{background:#eef0f3;color:#4b5563;}
+.ncb-btn.hvt-act{padding:6px 11px;border-radius:8px;font-size:12px;text-align:left;}
+/* Room to scroll the last row clear of the paperclip and of the "taken off" message. */
+#temporary-body{padding-bottom:130px;}
+#temporary-table td{padding:7px 8px;}
+@media screen and (min-width:641px) and (max-width:1060px){
+  #temporary-table{table-layout:auto;}
+  #temporary-table col{width:auto!important;}
+  #temporary-table col:nth-child(4){width:24%!important;}
+  #temporary-table td:nth-child(n+6) .hvt-stack{min-width:102px;}
+}
+@media(max-width:640px){#temporary-toolbar input{flex:1 1 100%;}#temporary-toolbar select{flex:1;}.hs-undo{width:max-content;max-width:calc(100vw - 24px);box-sizing:border-box;}}
+@media(pointer:coarse){.ncb-btn.hvt-act{min-height:40px;padding:8px 13px;}}
+
+@media screen{
+  html.ws-embed #page-handover #hv-table .hv-applwrap>:is(.hv-temp-line,.hv-temp-note){flex:1 1 100%;min-width:0;}
+  html.ws-embed #page-handover #hv-table .hv-temp-line{font-size:calc(var(--hv-fs) - 2.5px);}
+  html.ws-embed #page-handover #hv-table .hv-temp-note{border-radius:10px;font-size:calc(var(--hv-fs) - 1.5px);}
+}

@@ -19,7 +19,7 @@ const BEFORE_SQL={
 // Rows of another table that a read brings along: select('*, staff(full_name)').
 const JOINED={leave_records:['staff'],bank_staff_assignments:['bank_staff']};
 const READ=['patients','appointments','clinical_records','encounters','siting_sessions','patient_communications','patient_history_entries','patient_discharge_letters',
-  'daily_attendance','staff','bank_staff','bank_staff_assignments','leave_records','roster','public_holidays','surgical_rotation_current','clinic_orders'];
+  'daily_attendance','staff','bank_staff','bank_staff_assignments','leave_records','roster','public_holidays','surgical_rotation_current','clinic_orders','handover_temporary_patients'];
 
 function fromSql(){
   const T={},put=(t,c)=>{t=t.replace(/"/g,'').replace(/^public\./i,'').toLowerCase();(T[t]=T[t]||new Set()).add(c.replace(/"/g,'').toLowerCase());};

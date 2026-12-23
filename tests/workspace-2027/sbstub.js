@@ -42,6 +42,8 @@
       if(unknown){window.__refused.push(name+'.'+unknown);console.error('refused: column '+name+'.'+unknown+' does not exist');
         return {data:null,error:{code:'42703',message:'column '+name+'.'+unknown+' does not exist'}};}
       if(!AUTH.user)return {data:null,error:{message:'JWT expired',status:401}};
+      // A table whose SQL was not run yet (tests only): window.__MISSING = {table: true}.
+      if(window.__MISSING&&window.__MISSING[name])return {data:null,error:{code:'PGRST205',message:"Could not find the table 'public."+name+"' in the schema cache"}};
       // Simulated failures (tests only): window.__FAIL = {table: count of failures left}.
       if(window.__FAIL&&window.__FAIL[name]>0){window.__FAIL[name]--;return {data:null,error:{message:'Simulated network failure',status:503}};}
       let rows=tbl(name);

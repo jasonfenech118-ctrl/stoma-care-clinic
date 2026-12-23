@@ -88,7 +88,7 @@
     '✕':'close','✖':'close','📧':'mail','✉':'mail','📨':'mail','📊':'analytics','📈':'analytics','📄':'file','🧾':'file',
     '➕':'plus','📅':'appointments','🗓':'appointments','📆':'appointments','👥':'patients','👤':'user','☎':'phone','📱':'phone',
     '🗂':'folder','📁':'folder','📂':'folder','🗄':'folder','🔔':'bell','🔄':'refresh','↻':'refresh','🔁':'refresh',
-    '📚':'book','💊':'pill','🕘':'clock','🕒':'clock','⏰':'clock','⏱':'clock','🔎':'search','🔍':'search','↗':'external',
+    '📚':'book','💊':'pill','🕘':'clock','🕒':'clock','⏳':'clock','⏰':'clock','⏱':'clock','🔎':'search','🔍':'search','↗':'external',
     '📤':'upload','⬆':'upload','📥':'download','💾':'save','📸':'camera','📷':'camera','📦':'inventory','🔒':'lock','🔐':'lock',
     '🏷':'tag','🪪':'idCard','✅':'check','✔':'check','✓':'check','🩺':'stethoscope','🏥':'hospital','🩹':'bandage',
     '🌍':'globe','🗺':'map','🚫':'ban','⛔':'ban','❓':'help','👜':'stomaPouch','🔗':'link','🖼':'image','🏘':'home','↩':'undo','↺':'undo',
@@ -231,11 +231,13 @@
   const FIELD='input,textarea,select,[contenteditable="true"],[contenteditable=""]',ASIDE=/search|filter|\bfind\b|sort|^cod-\w-staff/i;
   const isField=e=>e.matches(FIELD)&&!/^(search|hidden|button|submit|reset)$/.test(e.type||'')&&!ASIDE.test([e.id,e.name,e.placeholder,e.getAttribute('aria-label')].join(' '));
   const reads=box=>[...box.querySelectorAll(FIELD)].filter(isField).map(e=>/^(checkbox|radio)$/.test(e.type)?String(e.checked):e.value===undefined?e.textContent:e.value).join('\u0001');
+  // The form of a stoma formed at a sited patient's operation is drawn on the Siting page, which is otherwise a list.
+  const stomaForm=()=>{try{return sitingStomaCtx&&document.querySelector('#page-siting.active .pf-newop');}catch(e){return null;}};
   const forms=new Map();   // the box → what it read before the nurse touched it, and whether anything was typed
   function boxOf(el){
     if(!el||!el.closest)return null;
     const win=['mb2','mb'].map($).find(b=>b&&b.contains(el));if(win)return win;
-    const page=el.closest('.page.active');
+    const page=el.closest('.page.active'),form=stomaForm();if(form&&form.contains(el))return form;
     return page&&FORMS.concat(STAYS).includes(page.id.replace(/^page-/,''))?page:null;
   }
   const begin=e=>{const b=boxOf(e.target);if(b&&!forms.has(b))forms.set(b,{was:reads(b),typed:false});};
@@ -244,11 +246,13 @@
   ['input','change'].forEach(t=>document.addEventListener(t,typing,true));
   const changed=b=>{const f=b&&forms.get(b);return !!f&&f.typed&&b.isConnected&&reads(b)!==f.was;};
   const windowTyped=()=>(isOpen('mo2')&&changed($('mb2')))||(isOpen('mo')&&changed($('mb')));
+  // What was typed on the pages is done with (all: also what stays filled in while the app is open).
+  const forget=all=>[...forms.keys()].forEach(b=>{if(all||!STAYS.some(n=>b===$('page-'+n)))forms.delete(b);});
   let left=false;   // the nurse chose to leave the weekly order without saving it
   function pageTyped(all){
     const name=activePage();
     try{if(!left&&name==='ordering'&&ClinicOrdering.isDirty())return true;}catch(e){}
-    return FORMS.filter(n=>n===name).concat(all?STAYS:[]).some(n=>changed($('page-'+n)));
+    return changed(stomaForm())||FORMS.filter(n=>n===name).concat(all?STAYS:[]).some(n=>changed($('page-'+n)));
   }
   const ASK='You have typed something here that is not saved. Leave without saving it?';
   // Opening an email counts as leaving the page for the browser, and nothing is lost there.
@@ -275,8 +279,7 @@
   function leavePage(all){
     if(!pageTyped(all))return '';
     if(!window.confirm(ASK))return false;
-    FORMS.concat(all?STAYS:[]).forEach(n=>forms.delete($('page-'+n)));
-    left=true;return 'dropped';
+    forget(all);left=true;return 'dropped';
   }
   function closeLayers(){
     closeWindows();
@@ -314,7 +317,7 @@
     o=o||{};serial=o.serial||serial;told='';awaited='';
     closeLayers();missed=left=false;
     try{if(document.body.classList.contains('jenc-open'))JasonEncounters.dismiss(true);}catch(e){}
-    FORMS.forEach(n=>forms.delete($('page-'+n)));
+    forget();
     navHistory.length=0;if(Array.isArray(o.trail))navHistory.push(...o.trail);
     root.classList.toggle('ws-view-ottil',target==='overtime');
     const rec=/^record:(.+)$/.exec(target);
@@ -401,7 +404,7 @@
     missed=false;
     const name=activePage();
     if(name==='patient-record')openRecord(patientRecordTargetId);
-    else if(name&&!SUB[name]&&!FORMS.includes(name)&&name!=='ordering'&&!changed($('page-'+name)))Promise.resolve(openTab(name,{fromBack:true})).catch(e=>console.error(e));
+    else if(name&&!SUB[name]&&!FORMS.includes(name)&&name!=='ordering'&&!stomaForm()&&!changed($('page-'+name)))Promise.resolve(openTab(name,{fromBack:true})).catch(e=>console.error(e));
   }
   // A window that closes takes what was typed in it with it.
   [['closeModal','mb'],['closeMo','mb'],['closeMo2','mb2']].forEach(([fn,id])=>{

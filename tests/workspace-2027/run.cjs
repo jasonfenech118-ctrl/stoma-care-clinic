@@ -987,7 +987,8 @@ function startServer(){
     await page.waitForSelector('iframe.v2-embed-frame');
     eq(await page.getAttribute('iframe.v2-embed-frame','src'),'../index.html?stay=1&embed=1#tab=handover','Classic Handover with its colour codes');
     eq(await page.textContent('#v2-h1'),'Handover','heading');
-    await page.goto(PAGE+'#care');await page.reload();await page.waitForSelector('iframe.v2-embed-frame[data-page="handover"]');
+    await page.goto('about:blank');await page.goto(PAGE+'#care');await page.waitForSelector('iframe.v2-embed-frame[data-page="handover"]');   // the old address of this page, in a tab of its own
+    eq(await page.textContent('#v2-h1'),'Handover','the old address');
     const rot=page.locator('#v2-nav [data-area="surgical-rotation"]');
     if(await rot.getAttribute('aria-expanded')==='false')await rot.click();
     await page.click('#v2-nav [data-area-page="surgical-rotation"]');
@@ -2133,6 +2134,152 @@ function startServer(){
     for(const [at,cls] of [[BEFORE_LAUNCH,false],[AFTER_LAUNCH,true]]){
       const n=await newPage({...opt,user:OTHER,at});await n.page.goto(BASE+'/handover.html');await n.page.waitForSelector('#page-handover.active #hv-table tr[data-pid="lk5"]',{timeout:20000});
       eq(await n.page.evaluate(()=>[location.hash,document.documentElement.classList.contains('ws-embed')]),['#handover',cls],'a bookmarked Handover at '+at);await n.ctx.close();
+    }
+  });
+  // The Handover with two made-up inpatients of the same ward, and what each test adds.
+  const TEMP='handover_temporary_patients',tempAt='2026-12-28T08:30:00Z';
+  const tempRow=more=>({id:'t1',surname:'Visitor',first_name:'Test',id_card:'',ward:'SW4',bed:'12',notes:'',created_at:'2026-12-28T07:00:00Z',created_by_name:'Example Nurse',removed_at:null,removed_by_name:'',removed_reason:'',...more});
+  const wardOfTwo=more=>db=>{
+    const base={followup_status:'active',is_inpatient:true,inpatient_since:'2026-12-20',surgery_date:'2026-12-21',sex:'Female',date_of_birth:'1958-04-11',consultant:'Mr. Alex Example',procedure_performed:'Synthetic operation',stoma_type:'Loop Ileostomy',inpatient_ward:'SW4',first_name:'Test'};
+    db.patients=[{...base,id:'w1',surname:'Early',id_card:'7300001M',inpatient_bed:'3'},{...base,id:'w2',surname:'Late',id_card:'7300002M',inpatient_bed:'20'},{...base,id:'w3',surname:'Home',id_card:'7300003M',is_inpatient:false,inpatient_ward:null}];
+    db.clinical_records=['w1','w2'].map(id=>({id:'e-'+id,patient_id:id,kind:'episode',record_date:'2026-12-20',is_current:true,discharge_date:null,title:'Inpatient visit',detail:'Ward SW4',appliances:'[]'}));
+    db.encounters=[];db.siting_sessions=[];db.firms=[{id:'fi1',name:'Mr. Alex Example'}];db[TEMP]=[];if(more)more(db);
+  };
+  // The Handover in one of the looks: the current version, inside 2027, or either on a phone.
+  async function openHandover(look,more){
+    const x=await newPage({at:tempAt,user:look.v2027?JASON:OTHER,tweak:wardOfTwo(more),...(look.phone?{viewport:{width:390,height:844},mobile:true,touch:true}:{viewport:{width:1366,height:900}})});
+    x.page.setDefaultTimeout(10000);await x.page.goto(look.v2027?PAGE+'#page=handover':CURRENT+'?stay=1#tab=handover');x.f=look.v2027?await innerReady(x.page):x.page;
+    await x.f.waitForSelector('#hv-table tr[data-pid="w2"]',{timeout:20000});await x.page.waitForTimeout(300);
+    x.tap=async sel=>look.phone?x.f.tap(sel):x.f.click(sel);
+    x.rows=()=>x.f.evaluate(()=>[...document.querySelectorAll('#hv-table tbody tr')].map(tr=>tr.querySelector('[data-label="Surname"]').textContent.replace(/\s+/g,' ').trim()));
+    x.win=()=>x.f.evaluate(()=>{const m=document.getElementById('mo');return m.classList.contains('open')?document.getElementById('mb').innerText.replace(/\s+/g,' ').trim():'';});
+    x.db=t=>x.f.evaluate(t=>JSON.parse(JSON.stringify(window.__DB[t]||[])),t);x.dialogs=[];x.page.on('dialog',d=>{x.dialogs.push(d.message());d.accept();});
+    x.end=async msg=>{eq(x.errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],msg+': page errors');await x.ctx.close();};return x;
+  }
+  await test('A temporary patient on the Handover: a short window that says so, the same row, print and Undo in the current version, in 2027 and on a phone; never in the registry',async()=>{
+    await Promise.all([{name:'current'},{name:'2027',v2027:true},{name:'2027 phone',v2027:true,phone:true}].map(async look=>{
+      const x=await openHandover(look),{f,page}=x,at=look.name;
+      await x.tap('#hv-temp-add');await f.waitForSelector('#hvt-surname');
+      assert(/^Temporary patient ⚠?️? ?TEMPORARY: not in the Patient Registry They show on the Handover, with no patient record and no follow-up\. Their details are kept separately, in Temporary Patients\. Clinic patient\? Add to the registry instead ID card \(if known\) Surname \* First name Ward \*/.test(await x.win()),at+': '+await x.win());
+      eq(await f.evaluate(()=>{const mb=document.getElementById('mb');return [mb.scrollWidth<=mb.clientWidth+1,document.documentElement.scrollWidth<=innerWidth+1,mb.querySelectorAll('input,select,textarea').length];}),[true,true,6],at+': fits, six boxes');
+      // An ID card that is in the registry is not a temporary patient, told before the rest is typed.
+      await f.fill('#hvt-idcard','7300003m');await x.tap('#hvt-surname');await f.waitForSelector('#hvt-msg:not([hidden])');
+      assert(/This ID card is in the registry: Test Home\. They are not a temporary patient: open their record and press ＋ Open inpatient visit\. Open their record/.test(await f.textContent('#hvt-msg').then(t=>t.replace(/\s+/g,' '))),at+': '+await f.textContent('#hvt-msg'));
+      await f.fill('#hvt-idcard','');await f.fill('#hvt-surname','visitor');await f.fill('#hvt-first','test');await f.selectOption('#hvt-ward','SW4');await f.fill('#hvt-bed','12');await f.fill('#hvt-notes','Synthetic note, two-piece');
+      if(SHOTS)await shot(page,'temporary-'+at.replace(' ','-')+'-window');
+      await x.tap('#hvt-save');await until(async()=>!await x.win()&&(await x.rows()).length===3,5000,at+': saved');
+      eq(await x.rows(),['Early','Visitor TEMPORARY','Late'],at+': in its place on the ward');
+      const row='#hv-table tr.hv-temp';
+      eq(await f.evaluate(s=>{const tr=document.querySelector(s);return [tr.querySelector('.hv-note').value,[...tr.querySelectorAll('.hv-actions-cell button')].map(b=>b.textContent.replace(/[^\w ]/g,'').trim()),document.querySelector('.hv-count').textContent];},row),['Synthetic note, two-piece',['Edit','Add to registry','Take off'],'2 inpatients · 1 temporary'],at+': the row');
+      eq([(await x.db('patients')).length,(await x.db(TEMP)).length],[3,1],at+': the registry is as it was');
+      // The printed sheet and the saved daily copy read the row as the screen shows it.
+      const sheet=await f.evaluate(look=>{const d=new DOMParser().parseFromString(handoverSheetDocHTML({autoPrint:false,look}),'text/html');return [...d.querySelectorAll('.handover-page')].map(p=>[...p.querySelectorAll('tbody tr')].map(tr=>tr.textContent.replace(/\s+/g,' ').trim()).filter(t=>/Visitor|Temporary/i.test(t)));},look.v2027?'2027':'');
+      assert(sheet[0].length===1&&/SW4 ?- ?12.*Visitor TEMPORARY.*Synthetic note, two-piece/.test(sheet[0][0]),at+': front '+JSON.stringify(sheet));
+      assert(sheet[1].length===1&&/Temporary patient — not in the registry/.test(sheet[1][0])&&!/Loop Ileostomy/.test(sheet[1][0]),at+': back '+JSON.stringify(sheet));
+      // Another nurse adds one: it comes up by itself. The ward and the note save from the row.
+      await f.evaluate(([t,r])=>{window.__DB[t].push(r);queueClinicRealtime(t);},[TEMP,tempRow({id:'t9',surname:'Second',ward:'MW5',bed:'1'})]);await until(async()=>(await x.rows()).includes('Second TEMPORARY'),6000,at+': a colleague’s, without a refresh');
+      await f.fill('#hv-table tr[data-temp-id="t9"] .hv-note','Seen on the ward');await f.evaluate(()=>document.activeElement.blur());await until(async()=>(await x.db(TEMP)).find(r=>r.id==='t9').notes==='Seen on the ward',4000,at+': the note is saved');
+      // Edit: the same window, with what is known.
+      await x.tap(row+':has-text("Visitor") [data-hvt="edit"]');await f.waitForSelector('#hvt-surname');eq([await f.inputValue('#hvt-surname'),await f.inputValue('#hvt-bed')],['Visitor','12'],at);await f.fill('#hvt-bed','25');await x.tap('#hvt-save');
+      await until(async()=>(await x.rows()).filter(r=>r!=='Second TEMPORARY').join()==='Early,Late,Visitor TEMPORARY',5000,at+': moved to the new bed');
+      // Take off, then Undo.
+      await x.tap(row+':has-text("Visitor") [data-hvt="off"]');await f.waitForSelector('[data-hvt="off-yes"]');assert(/They are not in the Patient Registry\. If the clinic will follow them, keep them and press Add to registry/.test(await x.win()),at+': '+await x.win());
+      await x.tap('[data-hvt="off-yes"]');await until(async()=>!(await x.rows()).includes('Visitor TEMPORARY'),5000,at+': off');eq((await x.db(TEMP)).length,2,at+': kept in the database');
+      await x.tap('.hs-undo button');await until(async()=>(await x.rows()).includes('Visitor TEMPORARY'),5000,at+': back');
+      // Nowhere else: not in the registry, not in the search.
+      await f.evaluate(()=>{switchTab('patients');});await f.waitForFunction(()=>/Home/.test(document.getElementById('page-patients').textContent),null,{timeout:10000});
+      eq(await f.evaluate(()=>/Visitor|Second/.test(document.getElementById('page-patients').textContent)),false,at+': the registry');eq(x.dialogs,[],at+': no question was needed');
+      await x.end(at);
+    }));
+  });
+  await test('A temporary patient the clinic will follow: Add to the registry takes the details, ward, bed and note along to their inpatient visit, and the temporary row goes by itself',async()=>{
+    await Promise.all([{name:'current, from the row'},{name:'2027, from the row',v2027:true},{name:'2027, from the window',v2027:true,typed:true}].map(async look=>{
+      const at=look.name,x=await openHandover(look,db=>{if(!look.typed)db[TEMP]=[tempRow({created_at:'2026-12-24T09:00:00Z',id_card:'7400001M',notes:'Sore skin at three o’clock'})];}),{f,page}=x;
+      if(look.typed){
+        await f.click('#hv-temp-add');await f.fill('#hvt-idcard','7400001M');await f.fill('#hvt-surname','Visitor');await f.fill('#hvt-first','Test');await f.selectOption('#hvt-ward','SW4');await f.fill('#hvt-bed','12');await f.fill('#hvt-notes','Sore skin at three o’clock');
+        await f.click('#mb [data-hvt="instead"]');
+      }else{
+        assert(/Temporary for 4 days, added by Example Nurse\. If the clinic is following them, press Add to registry\./.test(await f.textContent('.hv-temp-note')),at+': the reminder');
+        await f.click('tr.hv-temp [data-hvt="register"]');
+      }
+      await f.waitForSelector('#page-add-patient.active #ap-temp');if(look.v2027)await titled(page,'Add Patient',at);
+      eq(await f.evaluate(()=>['ap-idcard','ap-surname','ap-first'].map(i=>document.getElementById(i).value)),['7400001M','Visitor','Test'],at+': nothing typed twice');
+      await f.selectOption('#ap-sex','Female');await f.selectOption('#ap-locality',{index:1});await f.fill('#ap-dob','1960-05-04');await f.selectOption('#ap-consultant',{index:1});await f.click('#ap-next');
+      await f.selectOption('#ap-stoma',{index:1});await f.fill('#ap-surgery','2026-12-24');await f.fill('#ap-pane-2 textarea, #ap-pane-2 #ap-procedure','Synthetic operation');
+      await f.click('#ap-savebtn');await until(async()=>/Open inpatient visit/.test(await x.win()),10000,at+': on to the visit');
+      eq(await f.evaluate(()=>['iv-ward','iv-bed','iv-admitted'].map(i=>document.getElementById(i).value)),['SW4','12',look.typed?'2026-12-28':'2026-12-24'],at+': ward, bed and day');
+      await f.click('#mb .btn-save');await until(async()=>/^Patient admitted Test Visitor is admitted to SW4 · Bed 12\./.test(await x.win()),10000,at+': admitted');await f.click('#mb button:has-text("Go to Handover")');
+      await until(async()=>(await x.rows()).join()==='Early,Visitor,Late',10000,at+': one row, as an inpatient — '+JSON.stringify(await x.rows()));
+      const made=(await x.db('patients')).find(p=>p.surname==='Visitor'),left=await x.db(TEMP);
+      eq([made.is_inpatient,made.inpatient_ward,made.inpatient_bed,made.inpatient_nurse_notes],[true,'SW4','12','Sore skin at three o’clock'],at+': with their note, once');eq(left.map(r=>r.removed_reason),look.typed?[]:['registered'],at+': the temporary row');
+      eq(x.dialogs,[],at+': no question on the way');await x.end(at);
+    }));
+  });
+  await test('Temporary Patients, a page of its own: everyone ever added is kept there, in the current version, in 2027 and on a phone; found, added again, and added to the registry from it',async()=>{
+    await Promise.all([{name:'current'},{name:'2027',v2027:true},{name:'2027 phone',v2027:true,phone:true}].map(async look=>{
+      const off={removed_at:'2026-12-26T14:00:00Z',removed_by_name:'Second Nurse',removed_reason:'taken_off'};
+      const x=await openHandover(look,db=>{db[TEMP]=[tempRow({id:'t1'}),tempRow({id:'t2',surname:'Gone',id_card:'7400001M',ward:'MW5',bed:'3',notes:'High output, two-piece',created_at:'2026-12-25T10:00:00Z',...off}),tempRow({id:'t3',surname:'Home',id_card:'07300003M',created_at:'2026-11-02T10:00:00Z',...off,removed_at:'2026-11-05T10:00:00Z',removed_reason:'registered'})];}),{f,page}=x,at=look.name;
+      const list=()=>f.evaluate(()=>[...document.querySelectorAll('#temporary-table tbody tr')].map(tr=>['Patient','Handover','Patient Registry'].map(l=>tr.querySelector('[data-label="'+l+'"]').innerText.replace(/\s+/g,' ').trim())));
+      // Taken off on the Handover: the page has them, with who and when.
+      await x.tap('#hv-table tr.hv-temp [data-hvt="off"]');await f.waitForSelector('[data-hvt="off-yes"]');assert(/Their details stay in Temporary Patients\./.test(await x.win()),at+': '+await x.win());
+      await x.tap('[data-hvt="off-yes"]');await until(async()=>(await x.rows()).length===2,5000,at+': off');
+      if(look.v2027){await menuPage(page,'temporary');await titled(page,'Temporary Patients',at);await innerShown(page,'temporary');}
+      else{await f.click('.subtabs :text("Temporary Patients")');await f.waitForSelector('#page-temporary.active');}
+      await f.waitForSelector('#temporary-table [data-hvt="record"]');const all=await list();
+      eq(all.map(r=>r[0]),['Visitor Test','Gone Test','Home Test'],at+': everyone, the last taken off first');
+      assert(/^Taken off 28 Dec 2026 /.test(all[0][1])&&/^Taken off 26 Dec 2026 15:00, Second Nurse/.test(all[1][1])&&/^Moved to their own record 05 Nov 2026/.test(all[2][1]),at+': '+JSON.stringify(all));
+      eq(all.map(r=>r[2].replace(/[^\w ]/g,'').replace(/ +/g,' ').trim()),['No ID card to check Add to registry','Not in the registry Add to registry','In the registry Open their record'],at);
+      eq(await f.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true,at+': no sideways scrolling');if(SHOTS)await shot(page,'temporary-'+at.replace(' ','-')+'-list');
+      await f.fill('#temporary-search','high OUTPUT');eq((await list()).map(r=>r[0]),['Gone Test'],at+': found by the note');await f.fill('#temporary-search','');await f.selectOption('#temporary-show','in');eq((await list()).map(r=>r[0]),['Home Test'],at);await f.selectOption('#temporary-show','all');
+      // Added again: the Handover, the same window, filled in; the earlier line stays.
+      await x.tap('tr[data-temp-id="t2"] [data-hvt="again"]');await f.waitForSelector('#page-handover.active');await f.waitForSelector('#hvt-surname');if(look.v2027)await titled(page,'Handover',at);
+      eq(await f.evaluate(()=>['idcard','surname','first','ward','bed','notes'].map(i=>document.getElementById('hvt-'+i).value)),['7400001M','Gone','Test','','','High output, two-piece'],at);
+      await f.selectOption('#hvt-ward','SW4');await x.tap('#hvt-save');await until(async()=>(await x.rows()).includes('Gone TEMPORARY'),6000,at+': on the Handover again');eq((await x.db(TEMP)).length,4,at+': a line of its own');
+      // To the registry from the page: Add Patient with their details, and back.
+      if(look.v2027){await menuPage(page,'temporary');await titled(page,'Temporary Patients',at);}else await f.click('.subtabs :text("Temporary Patients")');
+      await f.waitForSelector('#temporary-table tr[data-temp-id="t2"]');await x.tap('tr[data-temp-id="t2"] [data-hvt="register"]');await f.waitForSelector('#page-add-patient.active #ap-temp');if(look.v2027)await titled(page,'Add Patient',at);
+      eq([await f.inputValue('#ap-surname'),/Their note there: High output, two-piece/.test(await f.innerText('#ap-temp')),await f.evaluate(()=>{const b=document.getElementById('ap-temp').getBoundingClientRect();return b.bottom>0&&b.top<innerHeight;})],['Gone',true,true],at+': with what is known, in sight');
+      await x.tap('#ap-temp [data-hvt="list"]');await f.waitForSelector('#page-temporary.active');
+      // In the registry: their record opens. A colleague's change comes up by itself.
+      await f.evaluate(([t,r])=>{document.activeElement.blur();window.__DB[t].push(r);queueClinicRealtime(t);},[TEMP,tempRow({id:'t9',surname:'Second',ward:'MW5',bed:'1'})]);await until(async()=>(await list()).some(r=>r[0]==='Second Test'),6000,at+': a colleague’s, without a refresh');
+      await f.waitForSelector('#temporary-table [data-hvt="record"]');await x.tap('tr[data-temp-id="t3"] [data-hvt="record"]');await f.waitForSelector('#page-patient-record.active');await until(async()=>/Home/.test(await f.innerText('#page-patient-record')),8000,at+': their record');
+      eq([(await x.db('patients')).length,x.dialogs],[3,[]],at+': nothing was added to the registry, and nothing had to be asked');await x.end(at);
+    }));
+  });
+  await test('2027 Today: temporary patients are shown beside the inpatients, never counted with them, and named in To do after 3 days; without the table everything works as before',async()=>{
+    const a=await newPage({at:tempAt,tweak:wardOfTwo(db=>{db[TEMP]=[tempRow({id:'t1'}),tempRow({id:'t2',surname:'Longer',ward:'MW5',bed:'',created_at:'2026-12-25T10:00:00Z'}),tempRow({id:'t3',surname:'Gone',removed_at:'2026-12-27T10:00:00Z',removed_reason:'taken_off'}),tempRow({id:'t4',surname:'Early',id_card:'07300001M'})];})});await openWs(a.page);
+    await a.page.waitForSelector('[data-temporary]');eq(await a.page.textContent('[data-metric="inpatients"] strong'),'2','the figure is the registry’s');
+    assert(/2 temporary/.test(await a.page.textContent('[data-metric="inpatients"]')),await a.page.textContent('[data-metric="inpatients"]'));
+    const card=a.page.locator('[data-widget="inpatients"]');eq(await card.locator('.v2-card-head .v2-tag').textContent(),'2 + 2 temporary');
+    eq(await card.locator('[data-temporary]').evaluateAll(l=>l.map(x=>x.innerText.replace(/\s+/g,' ').trim())),['Test Longer MW5 Temporary','Test Visitor SW4 · bed 12 Temporary'],'not the one taken off, nor the one who is an inpatient by now');
+    const line=a.page.locator('[data-todo="temporary"]');assert(/Temporary patients for 3 days or more ?Add them to the registry if the clinic follows them ?1/.test((await line.textContent())),await line.textContent());
+    if(SHOTS)await shot(a.page,'temporary-today');
+    await card.locator('[data-temporary] button').first().click();await titled(a.page,'Handover');await innerShown(a.page,'handover');
+    eq(a.errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'page errors');await a.ctx.close();
+    // The SQL was not run yet, then a list that cannot be read.
+    for(const [flag,note] of [['__MISSING',false],['__FAIL',true]]){
+      const b=await newPage({at:tempAt,tweak:wardOfTwo()});await b.ctx.addInitScript(([k,t])=>{window[k]={[t]:99};},[flag,TEMP]);await openWs(b.page);await b.page.waitForSelector('[data-widget="inpatients"] .v2-inpt');
+      eq([await b.page.locator('.v2-inpt').count(),/temporary patients could not be read here/.test(await b.page.textContent('[data-widget="inpatients"]'))],[2,note],flag);
+      await menuPage(b.page,'handover');const f=await innerReady(b.page);await f.waitForSelector('#hv-table tr[data-pid="w2"]');eq(await f.locator('.hv-temp-warning').count(),note?1:0,flag+': the Handover');
+      if(!note){await f.click('#hv-temp-add');await f.waitForSelector('#mo.open');assert(/Run sql\/add-handover-temporary-patients\.sql once in Supabase/.test(await f.innerText('#mb')),'what is missing');}
+      eq(b.errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'page errors');await b.ctx.close();
+    }
+  });
+  await test('The form of a stoma formed at a sited patient’s operation is kept when a colleague saves something, and 2027 asks before it is left',async()=>{
+    for(const v2027 of [false,true]){
+      const {page,ctx,errors}=await newPage({user:v2027?JASON:OTHER});page.setDefaultTimeout(10000);await page.goto(v2027?PAGE+'#page=siting':CURRENT+'?stay=1#tab=siting');const f=v2027?await innerReady(page):page;
+      await f.waitForFunction(()=>document.querySelector('#page-siting.active')&&typeof beginSitingStomaPatientForm==='function'&&!/Loading/.test(document.getElementById('siting-body').textContent),null,{timeout:15000});
+      const asked=[];let yes=false;page.on('dialog',d=>{asked.push(d.message());yes?d.accept():d.dismiss();});
+      const begin=()=>f.evaluate(d=>beginSitingStomaPatientForm({id:'zz1',id_card:'7500001M',first_name:'Test',surname:'Sited',consultant:'',siting_for:'Colostomy'},d),TODAY),open=()=>f.evaluate(()=>!!document.querySelector('#siting-body .pf-newop'));
+      const colleague=()=>f.evaluate(()=>{document.activeElement&&document.activeElement.blur();queueClinicRealtime('patients');});
+      await begin();await f.click('#sop-address');await page.keyboard.type('Made-up street');await colleague();await page.waitForTimeout(900);
+      eq([await open(),await open()&&await f.inputValue('#sop-address')],[true,'Made-up street'],(v2027?'2027':'current')+': still there');
+      if(v2027){
+        await menuPage(page,'handover');await page.waitForTimeout(200);eq([asked.splice(0),await open()],[[ASKS],true],'asked, and stayed');
+        yes=true;await menuPage(page,'handover');await titled(page,'Handover');eq(asked.splice(0),[ASKS],'left on purpose');
+        await menuPage(page,'siting');await titled(page,'Siting Session');await f.waitForFunction(()=>!document.querySelector('#siting-body .pf-newop'));await menuPage(page,'handover');await titled(page,'Handover');eq(asked,[],'and not asked again');
+      }else{await f.click('#siting-body button[onclick="cancelSitingStomaForm()"]');await f.waitForFunction(()=>!document.querySelector('#siting-body .pf-newop'));await colleague();await page.waitForTimeout(900);eq(await open(),false,'closed: the list refreshes as usual');}
+      eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'page errors');await ctx.close();
     }
   });
   await test('Tablets: every column of the Handover, Siting Sessions and Cancelled lists can be read',async()=>{

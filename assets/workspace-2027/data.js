@@ -155,6 +155,13 @@ window.WSData=(()=>{
   const bankStaff=()=>memo('bankStaff',async()=>fetchAll('bank_staff'));
   const sitings=()=>memo('sitings',async()=>fetchAll('siting_sessions',q=>q.gte('session_date',addDays(today(),-400))));
   // Lighter tables, read only when a workspace needs them.
+  // On the Handover only, not in the registry (assets/handover-temporary.js). days: how long, in
+  // Malta days. One who is on the ward from their own record by now is counted there.
+  const temporary=()=>memo('temporary',async()=>{
+    const [{rows},on]=await Promise.all([fetchAll('handover_temporary_patients',q=>q.is('removed_at',null).order('created_at',{ascending:true}),'id,first_name,surname,id_card,ward,bed,created_at'),ward()]);
+    const known=new Set(on.rows.map(x=>normCard(x.p.id_card)).filter(Boolean));
+    return rows.filter(r=>!known.has(normCard(r.id_card))).map(r=>({id:r.id,name:[r.first_name,r.surname].filter(Boolean).join(' '),ward:r.ward||'',bed:r.bed||'',days:days(maltaDay(r.created_at),today())||0}));
+  });
   const historyIndex=()=>memo('historyIndex',async()=>fetchAll('patient_history_entries',null,'patient_id,category,entry_date'));
   const recordIndex=()=>memo('recordIndex',async()=>fetchAll('clinical_records',q=>q.gte('record_date',addDays(today(),-760)),'patient_id,kind,title,detail,record_date,appliances'));
   // Encounters without their text; the one-line Schedule 5 notes are not reviews.
@@ -436,6 +443,6 @@ window.WSData=(()=>{
   const order=week=>memo('order:'+week,()=>one('clinic_orders',q=>q.eq('week_ending',week),'week_ending,status,updated_at'));
   return {init,wipe,ownerId,patients,appointments,staff,bankStaff,sitings,historyIndex,recordIndex,encounterIndex,patientDetail,
     rosterMonth,attendance,rotation,order,followupWorklist,postopWorklist,OWNERS,fuOwner,
-    ward,registered,doubleBookings,wardOf,productsOf,isTele,_flangeDue:flangeDue,_norm:norm,_TWO_PIECE:TWO_PIECE,_RENAMED:RENAMED,
+    ward,temporary,registered,doubleBookings,wardOf,productsOf,isTele,_flangeDue:flangeDue,_norm:norm,_TWO_PIECE:TWO_PIECE,_RENAMED:RENAMED,
     util:{today,iso,addDays,days,fmt,J}};
 })();

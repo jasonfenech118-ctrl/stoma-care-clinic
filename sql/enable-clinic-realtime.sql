@@ -37,7 +37,8 @@ BEGIN
     'daily_attendance','appointments','patients','siting_sessions','siting_images',
     'operations_no_stoma','clinical_records','patient_communications','handover_snapshots',
     'public_holidays','localities','firms','complication_types',
-    'clinic_pending_tasks','clinic_dated_reminders','encounter_notes'
+    'clinic_pending_tasks','clinic_dated_reminders','encounter_notes',
+    'handover_temporary_patients'
   ] LOOP
     IF to_regclass(format('public.%I', table_name)) IS NOT NULL THEN
       EXECUTE format('DROP TRIGGER IF EXISTS clinic_realtime_changed ON public.%I', table_name);

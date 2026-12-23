@@ -89,7 +89,7 @@ window.WSViews2=(()=>{
     const STATUS={booked:'Booked',attended:'Attended',did_not_attend:'Did not attend'};
     const TONE={booked:'accent',attended:'good',did_not_attend:'bad'};
 
-    Promise.all([figures(ctx),WSData.postopWorklist().catch(e=>{if(stale(e))throw e;return null;}),WSData.sitings().catch(e=>{if(stale(e))throw e;return null;})]).then(([f,postop,sit])=>{
+    Promise.all([figures(ctx),WSData.postopWorklist().catch(e=>{if(stale(e))throw e;return null;}),WSData.sitings().catch(e=>{if(stale(e))throw e;return null;}),WSData.temporary().catch(e=>{if(stale(e))throw e;return null;})]).then(([f,postop,sit,temp])=>{
       const byId=new Map(f.P.map(p=>[String(p.id),p]));
       const live=a=>a.status!=='cancelled';
       const tomorrowList=f.A.filter(a=>U().iso(a.appt_date)===tomorrow&&live(a)).sort(bySlot);
@@ -100,6 +100,8 @@ window.WSViews2=(()=>{
         if(f.letters.includes(p))out.push(V.chip('Letter not done','warn'));
         return out;};
       const flagged=f.inp.filter(p=>flags(p).length);
+      // On the Handover only: shown beside the inpatients, never counted with them.
+      const temps=temp||[],late=temps.filter(x=>x.days>=3);
 
       /* figures strip */
       const duty=f.duty||[];
@@ -114,7 +116,7 @@ window.WSViews2=(()=>{
       strip.replaceChildren(
         metric('appointments','Appointments today',f.today.length,upcoming.length?plural(upcoming.length,'patient')+' still to come':'None still to come',()=>ctx.open('appointments',{date:f.t})),
         metric('tomorrow','Tomorrow',tomorrowList.length,shortDay(tomorrow)+' · open the list',()=>ctx.open('page',{tab:'appointments',date:tomorrow})),
-        metric('inpatients','Inpatients',f.inp.length,flagged.length?flagged.length+' with something to do':'Open handover',ctx.openHandover),
+        metric('inpatients','Inpatients',f.inp.length,[flagged.length?flagged.length+' with something to do':'',temps.length?temps.length+' temporary':''].filter(Boolean).join(' · ')||'Open handover',ctx.openHandover),
         dutyTile);
 
       /* to do: most urgent first; each line opens the page where it is done */
@@ -128,6 +130,7 @@ window.WSViews2=(()=>{
         ['unmarked','Today’s appointments not marked yet',f.unmarked.length,'warn',()=>ctx.open('appointments',{date:f.t}),'Time passed — mark Attended or Did not attend'],
         ['sched5','Schedule V permits not done',f.sched5.length,'warn',ctx.openHandover],
         ['letters','Discharge letters not done',f.letters.length,'warn',ctx.openHandover],
+        ['temporary','Temporary patients for 3 days or more',late.length,'warn',ctx.openHandover,'Add them to the registry if the clinic follows them'],
         ['postop','Postop discharges to book',postop?postop.rows.length:0,'warn',()=>ctx.open('page',{tab:'postop'}),postop&&postop.rows.length?'Longest wait since '+U().fmt(postop.rows[0].ep.discharge_date):null],
         ['siting-today','Siting sessions today',sitingOn(f.t),'',()=>ctx.open('page',{tab:'siting'})],
         ['siting-tomorrow','Siting sessions tomorrow',sitingOn(tomorrow),'',()=>ctx.open('page',{tab:'siting'})],
@@ -176,10 +179,14 @@ window.WSViews2=(()=>{
       }
 
       /* inpatients with what each still needs */
+      const whereOf=(w,bed)=>[w,bed?'bed '+bed:''].filter(Boolean).join(' · ');
       const inpRows=f.inp.slice().sort((a,b)=>(flags(b).length-flags(a).length)||a._name.localeCompare(b._name)).map(p=>{
-        const where=[p.inpatient_ward,p.inpatient_bed?'bed '+p.inpatient_bed:''].filter(Boolean).join(' · ');
-        return h('div',{class:'v2-item v2-inpt'},h('span',{class:'v2-inpt-who'},patientBtn(p),where?h('span',{class:'v2-appt-nurse'},where):null),h('span',{class:'v2-inpt-flags'},flags(p)));});
-      ward.replaceChildren(card('',h('div',{class:'v2-card-head'},h('h2',null,'Inpatients'),h('span',{class:'v2-tag'},String(f.inp.length))),
+        const where=whereOf(p.inpatient_ward,p.inpatient_bed);
+        return h('div',{class:'v2-item v2-inpt'},h('span',{class:'v2-inpt-who'},patientBtn(p),where?h('span',{class:'v2-appt-nurse'},where):null),h('span',{class:'v2-inpt-flags'},flags(p)));}).concat(temps.map(x=>h('div',{class:'v2-item v2-inpt',dataset:{temporary:x.id}},
+        h('span',{class:'v2-inpt-who'},h('button',{type:'button',class:'ws-btn ws-btn-sm ws-btn-ghost v2-today-name',title:'Not in the registry: on the Handover only',onclick:ctx.openHandover},x.name),h('span',{class:'v2-appt-nurse'},whereOf(x.ward,x.bed))),
+        h('span',{class:'v2-inpt-flags'},V.chip('Temporary','')))));
+      ward.replaceChildren(card('',h('div',{class:'v2-card-head'},h('h2',null,'Inpatients'),h('span',{class:'v2-tag'},f.inp.length+(temps.length?' + '+temps.length+' temporary':''))),
+        temp?null:h('p',{class:'ws-note'},'The temporary patients could not be read here — look at the Handover.'),
         inpRows.length?[inpRows.slice(0,8),inpRows.length>8?h('details',{class:'v2-today-earlier'},h('summary',null,'Show '+(inpRows.length-8)+' more'),inpRows.slice(8)):null]:h('p',{class:'ws-empty'},'No inpatients on the handover.'),
         h('div',{class:'v2-card-actions'},h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:ctx.openHandover},I('bed'),'Open handover'))));
 
