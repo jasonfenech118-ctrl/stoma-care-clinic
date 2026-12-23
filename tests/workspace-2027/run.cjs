@@ -2132,6 +2132,20 @@ function startServer(){
     eq(b.errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'no page errors on the phone');await b.ctx.close();
   });
 
+  await test('Handover: \"SW 2\" and \"SW2\" are one ward: one grey or white block, by bed, on screen and in print, in both versions',async()=>{
+    const list=[['NMW','18'],['ORTHO 2','5'],['SW 2','11'],['SW2','16'],['SW2','3'],['SW4','1'],['SW4','3']];
+    const tweak=db=>{db.patients=list.map(([w,b],i)=>({id:'wb'+i,first_name:'Test',surname:'Block'+i,id_card:String(7300000+i)+'M',followup_status:'active',is_inpatient:true,inpatient_since:'2026-12-20',surgery_date:'2026-12-21',stoma_type:'Loop Ileostomy',inpatient_ward:w,inpatient_bed:b}));db.clinical_records=[];db.encounters=[];db.siting_sessions=[];};
+    const read=fr=>fr.evaluate(()=>{const doc=new DOMParser().parseFromString(handoverSheetDocHTML({autoPrint:false,look:''}),'text/html');
+      return {rows:[...document.querySelectorAll('#hv-table tbody tr')].map(tr=>[tr.querySelector('.hv-ward').value,tr.querySelector('.hv-bed').value,/wg-odd/.test(tr.className)?'grey':'white']),paper:[...doc.querySelectorAll('tbody tr')].filter(tr=>/wg-/.test(tr.className)).map(tr=>/wg-odd/.test(tr.className)?'grey':'white')};});
+    const want=[['NMW','18','grey'],['ORTHO 2','5','white'],['SW2','3','grey'],['SW2','11','grey'],['SW2','16','grey'],['SW4','1','white'],['SW4','3','white']];
+    const now=await newPage({user:OTHER,tweak});await now.page.goto(CURRENT+'?stay=1#tab=handover');await now.page.waitForSelector('#hv-table tr[data-pid="wb6"]',{timeout:20000});
+    const a=await read(now.page);eq(a.rows,want,'the current version');eq(a.paper.slice(0,7),want.map(r=>r[2]),'its print');
+    if(SHOTS)await shot(now.page,'ward-blocks');await now.ctx.close();
+    const {page,ctx}=await newPage({tweak});await page.goto(PAGE+'#page=handover');
+    const f=await (await page.waitForSelector('iframe.v2-embed-frame',{timeout:15000})).contentFrame();await f.waitForSelector('#hv-table tr[data-pid="wb6"]',{timeout:20000});
+    eq((await read(f)).rows,want,'2027');await ctx.close();
+  });
+
   await test('The Handover in the 2027 look: same rows, words and colour coding; its own tab and its printed sheet; the current version keeps its own',async()=>{
     // One patient for each colour code, and a ward name too long for its column.
     const seed=db=>{

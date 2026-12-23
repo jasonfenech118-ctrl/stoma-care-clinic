@@ -232,8 +232,8 @@ window.WSData=(()=>{
     }
     return [...out];
   }
-  // Wonderland is written W/Land, as in the current version (wardName in index.html).
-  function wardName(w){return /^\W*W(?:ONDER|\W*)LAND\W*$/i.test(String(w||''))?'W/Land':w;}
+  // Wonderland is written W/Land and "SW 2" is SW2, as in the current version (wardName in index.html).
+  function wardName(w){return /^\W*W(?:ONDER|\W*)LAND\W*$/i.test(String(w||''))?'W/Land':typeof w==='string'?w.trim().replace(/^(SW|MW|SAU|URO|MAU|MIU|ORTO)[\s.-]+(\d+)$/i,(m,a,n)=>a.toUpperCase()+n):w;}
   // "Ward SW4, Bed 3" as the admission was opened, else the ward of its latest appliance entry.
   function wardOf(r){
     const m=/Ward\s*([^,]+?)(?:,\s*Bed\s*(.+))?$/i.exec(String(r&&r.detail||''));
