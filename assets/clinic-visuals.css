@@ -311,7 +311,10 @@
   #app .topbar { gap:10px; }
   #app .tb-identity { flex:1; min-width:0; }
   #app .tb-logo { line-height:1.2; white-space:nowrap; }
-  #app .tb-date { white-space:nowrap; }
+  /* No room for the date: it shortens, it never runs under the buttons. */
+  #app .tb-date { white-space:nowrap; flex:0 1000 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; }
+  #app .tb-logo { flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; }
+  #app .topbar .tb-identity > :is(.account-top-left,.nav-refresh-btn) { flex-shrink:0; }
   #app .topbar .help-btn { margin-left:auto; margin-right:0; }
   #app .topbar .bell-wrap { margin-right:0; flex:0 0 auto; }
   #app .topbar :is(.help-btn,.bell-btn) { flex:0 0 36px; width:36px; height:36px; padding:0; line-height:1; }
@@ -386,3 +389,7 @@
   #app .psm-tab { padding-left:4px; padding-right:4px; }
   #app .psm-tab-label { font-size:10.5px; }
 }
+
+/* Too narrow for the date beside the buttons. */
+@media screen and (max-width:900px) { #app .tb-date { display:none; } }
+@media screen and (max-width:800px) { #app .topbar .nav-refresh-txt { display:none; } }

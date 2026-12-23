@@ -37,7 +37,7 @@ function context({patients=[patient()],future=[],owner='Lorraine'}={}){
   };
   vm.runInContext("const ADMIN_WORKLIST_KEY='admin_worklist_v2';",c);
   vm.runInContext(fistulaHelpers,c);
-  for(const name of ['adminWorklistLoad','followupMonthName','monthKeyToEndDate','addMonthsToKey','futureBookingDatesByPatient','bookingDateForDueMonth','monthsBetweenKeys','overdueLabel','isUpcomingFollowupBooking','bcLastFollowupAppointment','bcDuePatientsFor','loadBookingCalendar','getReminderData'])vm.runInContext(source(name),c);
+  for(const name of ['adminWorklistLoad','followupMonthName','monthKeyToEndDate','addMonthsToKey','futureBookingDatesByPatient','patientsNotArchived','bookingDateForDueMonth','monthsBetweenKeys','overdueLabel','isUpcomingFollowupBooking','bcLastFollowupAppointment','bcDuePatientsFor','loadBookingCalendar','getReminderData'])vm.runInContext(source(name),c);
   return c;
 }
 const ids=c=>Array.from(c.bookCalState.duePatients,p=>p.id);

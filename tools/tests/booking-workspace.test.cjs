@@ -46,7 +46,7 @@ function context({patients=[patient()],appointments=[]}={}){
       then(resolve,reject){return Promise.resolve(this.result()).then(resolve,reject);}
     };return q;
   }};
-  for(const name of ['htmlSafe','jsSafe','fmtShortDate','followupMonthName','statusLabel','fetchAllRows','getAppointmentHistoryLite','futureBookingDatesByPatient','isUpcomingFollowupBooking','bcLastFollowupAppointment','bcLastFollowupLabel','bcDuePatientsFor','loadBookingCalendar','bcStomaLabel','bcSameNameTones','bcListHTML','openFollowupHistory','bcBook','bcSelectPatient','bcPointerDown','bcPointerMove','bcPointerUp'])vm.runInContext(source(name),c);
+  for(const name of ['htmlSafe','jsSafe','fmtShortDate','followupMonthName','statusLabel','fetchAllRows','getAppointmentHistoryLite','futureBookingDatesByPatient','patientsNotArchived','isUpcomingFollowupBooking','bcLastFollowupAppointment','bcLastFollowupLabel','bcDuePatientsFor','loadBookingCalendar','bcStomaLabel','bcSameNameTones','bcListHTML','openFollowupHistory','bcBook','bcSelectPatient','bcPointerDown','bcPointerMove','bcPointerUp'])vm.runInContext(source(name),c);
   return{c,root,modal};
 }
 const ids=c=>Array.from(c.bookCalState.duePatients,p=>p.id);
@@ -97,6 +97,14 @@ test('any upcoming live booking hides the patient, including another month or nu
 test('past bookings, cancellations, DNTUs and attended visits keep a patient eligible',async()=>{
   const {c}=context({appointments:[appt('past','2026-09-10'),appt('cancel','2026-10-14','cancelled'),appt('dntu','2026-10-15','did_not_attend'),appt('seen','2026-10-16','attended')]});
   await c.loadBookingCalendar();assert.deepEqual(ids(c),['p1']);
+});
+
+test('an archived record is never offered, also when the database has no archived column yet',async()=>{
+  const {c}=context({patients:[patient(),patient({id:'gone',archived:true})]});
+  await c.loadBookingCalendar();assert.deepEqual(ids(c),['p1']);
+  const real=c.fetchAllRows;let asked=0;
+  c.fetchAllRows=async f=>{const q=f();if(/archived/.test(q.cols)){asked++;return {rows:[],error:{message:'column patients.archived does not exist'}};}return real(f);};
+  await c.loadBookingCalendar();assert.equal(asked,1);assert.ok(ids(c).includes('p1'));
 });
 
 test('nurse, due month, year and active-status filters remain in force and names remain alphabetical',async()=>{

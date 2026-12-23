@@ -460,7 +460,7 @@ account.
    environment with fictional records only.
 2. Server-side rules (§8), passing the Connect unit tests.
 3. The one-page referral and ticket screens, for one service. Test them against
-   the 22 clinical scenarios in `docs/connect/phase2-testing.md`.
+   the 23 clinical scenarios in `docs/connect/phase2-testing.md`.
 4. Notifications.
 5. Sync, or the full move, as decided in §10.
 6. Pilot with one CommCare service, then extend service by service.

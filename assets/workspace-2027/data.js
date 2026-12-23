@@ -321,12 +321,13 @@ window.WSData=(()=>{
   const followupKey=p=>{const m=Number(p.followup_due_month),y=Number(p.followup_year);return m>=1&&m<=12&&y>2000?y*100+m:0;};
   // Follow-ups to book: the Follow-up Planning booking list for this month
   // (bcDuePatientsFor) — active follow-up, review month this month or carried
-  // over from an earlier month, and no booked appointment from today on.
+  // over from an earlier month, and no booked appointment from today on. An archived
+  // record is never offered.
   const followupWorklist=()=>memo('followupWorklist',async()=>{
     const [{rows:P},{rows:A}]=await Promise.all([patients(),appointments()]);
     const t=today(),nowKey=+t.slice(0,4)*100+ +t.slice(5,7);
     const booked=new Set(A.filter(a=>/^\d{4}-\d{2}-\d{2}$/.test(String(a.appt_date||''))&&String(a.appt_date)>=t&&a.status==='booked').map(a=>String(a.patient_id)));
-    const rows=P.filter(p=>fuStatus(p.followup_status)==='active'&&followupKey(p)&&followupKey(p)<=nowKey&&!booked.has(String(p.id)))
+    const rows=P.filter(p=>p.archived!==true&&fuStatus(p.followup_status)==='active'&&followupKey(p)&&followupKey(p)<=nowKey&&!booked.has(String(p.id)))
       .map(p=>({p,key:followupKey(p),overdue:followupKey(p)<nowKey,owner:fuOwner(p.followup_owner)}))
       .sort((a,b)=>a.key-b.key||String(a.p._name||'').localeCompare(String(b.p._name||''),'en',{sensitivity:'base'}));
     return {rows,nowKey};

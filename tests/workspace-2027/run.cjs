@@ -115,7 +115,7 @@ const addDay=(d,n)=>new Date(Date.parse(d+'T12:00:00Z')+n*864e5).toISOString().s
 function expectedFollowups(db,today){
   const now=+today.slice(0,4)*100+ +today.slice(5,7);
   const booked=new Set(db.appointments.filter(a=>a.appt_date>=today&&a.status==='booked').map(a=>a.patient_id));
-  return db.patients.filter(p=>(p.followup_status||'active')==='active'&&p.followup_due_month&&p.followup_year&&p.followup_year*100+p.followup_due_month<=now&&!booked.has(p.id))
+  return db.patients.filter(p=>!p.archived&&(p.followup_status||'active')==='active'&&p.followup_due_month&&p.followup_year&&p.followup_year*100+p.followup_due_month<=now&&!booked.has(p.id))
     .map(p=>({id:p.id,owner:p.followup_owner||'Common',overdue:p.followup_year*100+p.followup_due_month<now}));
 }
 // Open complications a nurse still has to act on: not of a patient who has died.
@@ -380,6 +380,7 @@ function startServer(){
     const tw=db=>{
       const d=n=>addDay(TODAY,n);
       db.patients.push({id:'p62',first_name:'Test',surname:'Carried',id_card:'9000062T',followup_status:'active',followup_due_month:+d(-70).slice(5,7),followup_year:+d(-70).slice(0,4),followup_owner:'Lorraine'});
+      db.patients.push({...db.patients[db.patients.length-1],id:'p63',surname:'Archived',id_card:'9000063T',archived:true});   // never offered for booking
       db.clinical_records.push({id:'r5',patient_id:'p21',kind:'episode',record_date:d(-9),discharge_date:d(-6),is_current:false,updated_at:d(-6)+'T10:00:00Z'},
         {id:'r6',patient_id:'p22',kind:'episode',record_date:d(-5),discharge_date:d(-3),is_current:false,updated_at:d(-3)+'T10:00:00Z'});
       db.appointments.push({id:'a-po',patient_id:'p22',appt_date:d(12),appt_slot:'11:30',assigned_to:'s2',status:'booked',created_at:d(-2)+'T09:00:00Z'});
@@ -2132,6 +2133,14 @@ function startServer(){
     eq(b.errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'no page errors on the phone');await b.ctx.close();
   });
 
+  await test('Current version: the date in the top bar never runs under the buttons, whatever the width',async()=>{
+    const {page,ctx}=await newPage({viewport:{width:1366,height:800}});await page.goto(CURRENT+'?stay=1#tab=handover');await page.waitForSelector('#hv-table, .report-note, #tb-date',{timeout:20000});await page.waitForTimeout(500);
+    const read=()=>page.evaluate(()=>{document.getElementById('nav-back').style.display='';for(const id of ['email-inbox-btn','connect-btn','research-btn'])document.getElementById(id).style.display='';   // the fullest bar
+      const seen=el=>el.offsetParent&&el.getBoundingClientRect(),d=seen(document.getElementById('tb-date')),l=seen(document.querySelector('.topbar .tb-logo')),b=[...document.querySelectorAll('.topbar>button,.topbar>.bell-wrap')].map(seen).filter(Boolean),left=Math.min(...b.map(r=>r.left));
+      return [!d||d.right<=left+.5,!l||l.right<=left+.5,Math.max(...b.map(r=>r.right))<=innerWidth+.5];});
+    for(const w of [1366,1100,980,923,860,800,769,700,390]){await page.setViewportSize({width:w,height:800});await page.waitForTimeout(80);eq(await read(),[true,true,true],'date, name and buttons apart at '+w+' '+await page.evaluate(()=>[...document.querySelectorAll('.topbar>*,.tb-identity>*')].filter(e=>e.offsetParent).map(e=>(e.id||e.className)+':'+Math.round(e.getBoundingClientRect().left)+'-'+Math.round(e.getBoundingClientRect().right)).join(' ')));if(SHOTS&&w===923)await shot(page,'topbar-923');}
+    await ctx.close();
+  });
   await test('Handover: \"SW 2\" and \"SW2\" are one ward: one grey or white block, by bed, on screen and in print, in both versions',async()=>{
     const list=[['NMW','18'],['ORTHO 2','5'],['SW 2','11'],['SW2','16'],['SW2','3'],['SW4','1'],['SW4','3']];
     const tweak=db=>{db.patients=list.map(([w,b],i)=>({id:'wb'+i,first_name:'Test',surname:'Block'+i,id_card:String(7300000+i)+'M',followup_status:'active',is_inpatient:true,inpatient_since:'2026-12-20',surgery_date:'2026-12-21',stoma_type:'Loop Ileostomy',inpatient_ward:w,inpatient_bed:b}));db.clinical_records=[];db.encounters=[];db.siting_sessions=[];};
@@ -2818,7 +2827,7 @@ function startServer(){
     const entry=async(type,text,channel)=>{await page.selectOption('[data-form=entry] [name=type]',type);if(channel)await page.selectOption('[data-form=entry] [name=channel]',channel);
       await page.fill('[data-form=entry] [name=text]',text);await page.click('[data-form=entry] button');await page.waitForSelector('.cx-timeline >> text='+text);};
     const roles=await page.evaluate(()=>ConnectData.TEST_SCRIPT.map(t=>t.as));
-    eq(roles.length,22,'22 scenarios');
+    eq(roles.length,23,'23 scenarios');
     eq([...new Set(roles.filter(Boolean))].sort(),['demo-chn','demo-sn1'],'every scenario uses one of the two views');
     const png={name:'test.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=','base64')};
     const ymd=k=>page.evaluate(k=>{const d=new Date(Date.now()+k*86400000);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');},k);
@@ -2986,25 +2995,25 @@ function startServer(){
   await test('Connect P2: the test-script page records results, survives a demo reset and exports them',async()=>{
     const {page,ctx,errors}=await openConnect();
     await page.click('#cx-nav [data-go="uat"]');
-    eq(await page.locator('.cx-uat-item').count(),22,'22 scenarios listed');
+    eq(await page.locator('.cx-uat-item').count(),23,'23 scenarios listed');
     assert(/View: CommCare/.test(await page.textContent('[data-uat="3"]'))&&/Switch to this view/.test(await page.textContent('[data-uat="3"]')),'each scenario names its view');
     await page.fill('[name=tester]','Test Tester');await page.click('[data-form=uat-tester] button');
     await page.click('[data-uat="3"] [data-act=uat-as]');
     eq(await page.inputValue('#cx-user'),'demo-chn','view switched from the scenario');
     await page.check('[data-uat="3"] [value=pass]');await page.click('[data-uat="3"] [data-form=uat] button');
     await page.check('[data-uat="4"] [value=fail]');await page.fill('[data-uat="4"] [name=comment]','Link was hard to see, "quotes", commas');await page.click('[data-uat="4"] [data-form=uat] button');
-    await until(()=>page.textContent('.cx-uat-sum').then(t=>/Pass 1/.test(t)&&/Fail 1/.test(t)&&/Not tried 20/.test(t)),3000,'summary counts');
+    await until(()=>page.textContent('.cx-uat-sum').then(t=>/Pass 1/.test(t)&&/Fail 1/.test(t)&&/Not tried 21/.test(t)),3000,'summary counts');
     page.once('dialog',d=>d.accept());await page.click('#cx-reset');await page.waitForSelector('.cx-today');
     await page.reload();await page.waitForSelector('#cx-app:not([hidden])');await page.click('#cx-nav [data-go="uat"]');
     assert(await page.isChecked('[data-uat="4"] [value=fail]'),'result kept after reset and reload');
     const txt=await page.evaluate(()=>ConnectUI._uatText());
-    assert(/Tester: Test Tester/.test(txt)&&/Pass 1 · Fail 1 · Not tried 20/.test(txt)&&/Comment: Link was hard to see/.test(txt),'copied text');
+    assert(/Tester: Test Tester/.test(txt)&&/Pass 1 · Fail 1 · Not tried 21/.test(txt)&&/Comment: Link was hard to see/.test(txt),'copied text');
     const csv=await page.evaluate(()=>ConnectUI._uatCSV());
-    eq(csv.split('\r\n').length,23,'CSV header + 22 rows');
+    eq(csv.split('\r\n').length,24,'CSV header + 23 rows');
     assert(csv.startsWith('Scenario,View,')&&csv.includes('"3","CommCare",'),'CSV names the view');
     assert(csv.includes('"Link was hard to see, ""quotes"", commas"'),'CSV quoting');
     page.once('dialog',d=>d.accept());await page.click('[data-act=uat-clear]');
-    await until(()=>page.textContent('.cx-uat-sum').then(t=>/Not tried 22/.test(t)),3000,'cleared');
+    await until(()=>page.textContent('.cx-uat-sum').then(t=>/Not tried 23/.test(t)),3000,'cleared');
     eq(errors,[],'page errors');await ctx.close();
   });
   await test('Connect: Today lists each ticket once, a Stoma Care nurse takes a ticket, search finds names, a plain-words referral keeps its guided photographs',async()=>{
@@ -3281,6 +3290,17 @@ function startServer(){
     if(SHOTS){await page.locator('[name=ans-urineLook][value=cloudy]').scrollIntoViewIfNeeded();await shot(page,'connect-urine');await page.locator('[name=ans-describe]').scrollIntoViewIfNeeded();await shot(page,'connect-describe');}
     await pick('ileostomy');eq(await asked(),[true,false,false],'ileostomy: the stool only');
     assert(/The consistency of the output/.test(await page.textContent('.cx-missing')),'and it is asked again');
+    eq(errors,[]);await ctx.close();
+  });
+  await test('Connect test script 23: a urostomy patient and a description that is too short',async()=>{
+    const {page,ctx,errors}=await openConnect();await cxAs(page,'demo-chn');const n=()=>page.evaluate(()=>ConnectUI._state().S.episodes.filter(e=>e.status!=='draft').length),before=await n();
+    await page.click('#cx-nav [data-go="open"]');await page.fill('#cx-find-q','0000103D');await page.getByRole('button',{name:/Yes, open a ticket/}).click();
+    await page.locator('label',{hasText:'Sore skin'}).first().click();
+    eq([await page.locator('[name=ans-urineLook]').count()>0,await page.locator('[name=ans-outputType]').count()],[true,0],'urine only');
+    assert(/Description of problem/.test(await page.textContent('.cx-refer')),'the name of the box');
+    await page.fill('[name=ans-describe]','Skin is red');assert(/11/.test(await page.textContent('.cx-chars')),'counted');
+    await page.getByRole('button',{name:/Save and submit/}).click();await page.waitForTimeout(200);
+    eq(await n(),before,'not submitted');const why=await page.locator('#cx-app').innerText();assert(/50 characters/.test(why),'says why: '+why.slice(0,1800));
     eq(errors,[]);await ctx.close();
   });
   await test('Connect: a patient not on CommCare’s list is added by hand — the same form with five needed details on top',async()=>{

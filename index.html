@@ -54,7 +54,7 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <script src="assets/account.js?v=2026.12.23-1104"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.12.23-1104"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.23-1112"></script>
+<script src="assets/manual.js?v=2026.12.23-1113"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.12.23-1109"/>
 <script src="assets/audit-restore.js?v=2026.12.23-1109"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -2856,7 +2856,7 @@ html:not(.ws-embed) #page-handover.hv-manual #hv-table .hv-wb .hv-inp{font-size:
   #page-staff-audit .followup-owner-card .owner-name{font-size:13px;}
 }
 </style>
-<link rel="stylesheet" href="assets/clinic-visuals.css?v=2026.10.09-479" media="screen">
+<link rel="stylesheet" href="assets/clinic-visuals.css?v=2026.12.23-1113" media="screen">
 <link rel="stylesheet" href="assets/handover-look.css?v=2026.12.22-1099"/>
 <script defer src="assets/handover-sheet-2027.js?v=2026.12.22-1099"></script>
 <!-- The discharge steps of Stoma Roster 2027; the current version keeps its own discharge window. -->
@@ -4342,7 +4342,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.23-1112';
+const APP_BUILD='2026.12.23-1113';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -10142,6 +10142,12 @@ function bcCarriedLabel(p){
   const months=(Math.floor(nowKey/100)-y)*12+(nowKey%100-m);
   return `Carried over from ${followupMonthName(m)} ${y}${months>1?` · ${months} months`:''} — not yet booked`;
 }
+// An archived record was taken out of the registry: it is never offered for booking.
+async function patientsNotArchived(cols){
+  let r=await fetchAllRows(()=>SB.from('patients').select(cols+',archived'));
+  if(r.error&&/archived/i.test(String(r.error.message||'')))r=await fetchAllRows(()=>SB.from('patients').select(cols));
+  return {...r,rows:(r.rows||[]).filter(p=>p.archived!==true)};
+}
 async function loadBookingCalendar(){
   const root=document.getElementById('bookcal-root');
   if(!root)return;
@@ -10167,9 +10173,9 @@ async function loadBookingCalendar(){
     const bcBaseCols='id,first_name,surname,id_card,phone_number,followup_owner,followup_due_month,followup_year,followup_status,stoma_type,initial_stomas,extra_stomas,newstoma_findings,locality,surgery_date';
     // Prefer selecting followup_flexible too; if that column is not in the
     // database yet, fall back so the booking calendar still loads.
-    let patsRes=await fetchAllRows(()=>SB.from('patients').select(bcBaseCols+',followup_flexible'));
+    let patsRes=await patientsNotArchived(bcBaseCols+',followup_flexible');
     if(patsRes.error&&/followup_flexible/i.test(String(patsRes.error.message||'')))
-      patsRes=await fetchAllRows(()=>SB.from('patients').select(bcBaseCols));
+      patsRes=await patientsNotArchived(bcBaseCols);
     if(stale())return;
     if(patsRes.error)throw patsRes.error;
     const pats=patsRes.rows;
@@ -10611,7 +10617,7 @@ async function loadOtFollowup(){
     // upcoming booking. The only difference from Follow-up Planning is that here
     // the booking lands on an overtime nurse picked from the calendar.
     const otfCols='id,first_name,surname,id_card,phone_number,followup_owner,followup_due_month,followup_year,followup_status,stoma_type,initial_stomas,extra_stomas,locality,patient_kind';
-    const{rows:pats}=await fetchAllRows(()=>SB.from('patients').select(otfCols));
+    const{rows:pats}=await patientsNotArchived(otfCols);
     const noFistula=await withoutFistulaPatients(pats||[]);
     const{rows:future}=await fetchAllRows(()=>SB.from('appointments').select('patient_id,appt_date,status').gte('appt_date',TODAY).neq('status','cancelled'));
     // earliestFuture[pid] truthy ⇒ an upcoming booking ⇒ excluded from the list.
