@@ -54,9 +54,9 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <script src="assets/account.js?v=2026.12.23-1104"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.12.23-1104"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.23-1108"></script>
-<link rel="stylesheet" href="assets/audit-restore.css?v=2026.10.10-504"/>
-<script src="assets/audit-restore.js?v=2026.10.10-504"></script>
+<script src="assets/manual.js?v=2026.12.23-1109"></script>
+<link rel="stylesheet" href="assets/audit-restore.css?v=2026.12.23-1109"/>
+<script src="assets/audit-restore.js?v=2026.12.23-1109"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
 <script src="assets/episode-codes.js?v=2026.11.26-895"></script>
 <script defer src="assets/op-summary.js?v=2026.12.01-955"></script>
@@ -4342,7 +4342,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.23-1108';
+const APP_BUILD='2026.12.23-1109';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -13267,7 +13267,8 @@ async function loadAuditTrail(){
     auditMonths=scopes;
     if(auditMonth!=='all'&&!scopes.includes(auditMonth))auditMonth='all';
   }catch(e){}
-  let q=SB.from('audit_log').select('*').order('at',{ascending:false});
+  // What went with a deleted patient is not listed line by line: it is restored from the patient's line.
+  let q=SB.from('audit_log').select('*').is('details->>companion',null).order('at',{ascending:false});
   if(auditMonth==='all')q=q.limit(auditLimit);
   else{const {start,end}=auditMonthRange(auditMonth);q=q.gte('at',start).lt('at',end).limit(5000);}
   const{data,error}=await q;

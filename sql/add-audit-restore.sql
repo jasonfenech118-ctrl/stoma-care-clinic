@@ -1,3 +1,4 @@
+-- NOTE: if this file is run again, run restore-deleted-patients.sql again after it.
 -- App-wide compact recovery. Run after add-audit-log.sql and retention migration.
 -- Recovery is private, trusted trigger data; public RPCs use the caller's RLS.
 create schema if not exists clinic_private;

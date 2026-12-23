@@ -1,3 +1,4 @@
+-- NOTE: if this file is run again, run restore-deleted-patients.sql again after it.
 -- =============================================================================
 -- FIX — the Audit Trail misses changes made by some nurses (e.g. Erika Psaila)
 -- =============================================================================

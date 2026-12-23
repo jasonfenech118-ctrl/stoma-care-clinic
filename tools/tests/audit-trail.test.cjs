@@ -163,7 +163,7 @@ test('the picker offers each year as a whole, above its own months', async ()=>{
   w.SB={from:()=>{
     const q={_asc:false};
     q.select=()=>q; q.order=(k,o)=>{q._asc=!!(o&&o.ascending);return q;};
-    q.gte=()=>q; q.lt=()=>q; q.in=()=>Promise.resolve({data:[]});
+    q.is=()=>q; q.gte=()=>q; q.lt=()=>q; q.in=()=>Promise.resolve({data:[]});
     q.limit=n=>n===1?Promise.resolve({data:[{at:q._asc?'2025-11-10T08:00:00Z':'2026-02-03T08:00:00Z'}]})
                      :Promise.resolve({data:[{id:'x',at:'2026-02-03T08:00:00Z',actor:'A',action:'create',patient_name:'X',summary:'Added patient'}],error:null});
     return q;

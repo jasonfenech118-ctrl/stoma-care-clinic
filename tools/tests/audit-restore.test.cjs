@@ -5,3 +5,15 @@ test('preview escapes old text, disables conflicts and requires selection and a 
 test('a deleted photograph backup blocks the entire group and explains the exclusion',async t=>{const data=example();data.records[0].operation='DELETE';data.records[0].skipped=['image_data'];const {w}=setup(t,data);await w.AuditRestore.open('audit');assert.equal(w.document.querySelectorAll('input').length,0);assert.equal([...w.document.querySelectorAll('button')].find(b=>b.textContent==='Restore linked records').disabled,true);assert.match(w.document.querySelector('dialog').textContent,/No partial restoration/);});
 test('closing a pending preview does not attach its response to a newer dialog',async t=>{const {w,f}=setup(t);let release;f.pending=new Promise(r=>release=r);const first=w.AuditRestore.open('old');w.document.querySelector('button.btn-secondary').click();f.pending=null;await w.AuditRestore.open('new');release();await first;assert.equal(w.document.querySelectorAll('dialog').length,1);assert.equal(w.document.querySelectorAll('table').length,1);});
 test('encounter assessment and report select together and show history-preservation wording',async t=>{const data=example();data.records[0].table='encounters';data.records[0].versioned=true;data.records[0].fields=data.records[0].fields.map((f,i)=>({...f,key:i?'nursing_report':'assessment',available:true,reason:null}));const {w}=setup(t,data);await w.AuditRestore.open('audit');const inputs=w.document.querySelectorAll('input');inputs[0].checked=true;inputs[0].onchange();assert.equal(inputs[1].checked,true);assert.match(w.document.querySelector('dialog').textContent,/new signed version/);});
+test('a deleted patient: counts by kind, details folded; what was not kept must be accepted before restoring',async t=>{
+  const data=example();const one=(table,n)=>Array.from({length:n},(_,i)=>({...data.records[0],table,id:table+i,operation:'DELETE',fields:[{key:'title',before:'Test',current:null,available:true,reason:null}]}));
+  data.records=[...one('patient_history_entries',120),...one('patients',1),...one('patient_emails',2)];data.missing={patient_discharge_letters:3};
+  const {w,f}=setup(t,data);await w.AuditRestore.open('audit');const d=w.document.querySelector('dialog');
+  assert.deepEqual([...d.querySelectorAll('.audit-recovery-counts li')].map(x=>x.textContent),['Hospital records (pasted): 120','Patient record: 1','Emails: 2']);
+  assert.equal(d.querySelector('details').open,false);assert.equal(d.querySelectorAll('details table').length,40);assert.match(d.querySelector('details').textContent,/And 83 more records/);
+  assert.match(d.querySelector('.audit-recovery-without').textContent,/cannot come back: Discharge letters \(3\)/);
+  const apply=[...d.querySelectorAll('button')].find(b=>b.textContent==='Restore linked records');assert.equal(apply.disabled,true);
+  const box=d.querySelector('.audit-recovery-without input');box.checked=true;box.onchange();assert.equal(apply.disabled,false);
+  f.confirm=true;d.querySelector('textarea').value='Deleted by mistake';await apply.onclick();
+  assert.deepEqual([...f.calls.at(-1).args.selected_fields],['restore-without-missing']);
+});
