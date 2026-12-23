@@ -15,7 +15,9 @@
       shown as a 2027 line icon. An icon-only control keeps its emoji as hidden
       text, so what a screen reader announces does not change.
    3. Windows: when one opens, the 2027 page scrolls just enough to show this whole
-      frame, so its buttons are never below the screen or behind the phone's bottom bar. */
+      frame, so its buttons are never below the screen or behind the phone's bottom bar.
+   4. One page kept open: 2027 changes pages inside this frame (window.wsEmbed) as the
+      current version does, instead of loading the whole app again for every page. */
 (function(){
   'use strict';
   const root=document.documentElement;
@@ -171,14 +173,277 @@
   icons.onload=()=>{if(document.body)iconTree(document.body);};
   document.head.appendChild(icons);
 
+  // 2027 keeps this page beside its own ones: out of sight while Today, Analytics … is on screen.
+  const resting=()=>{try{const h=window.frameElement&&window.frameElement.parentElement;return !!h&&h.id==='ws-frame-host'&&!h.classList.contains('is-shown');}catch(e){return false;}};
+
   /* ---------- 3. windows ---------- */
   function watchWindows(){
     const seen=new MutationObserver(ms=>{
-      if(ms.some(m=>m.target.classList.contains('open')))try{window.frameElement&&window.frameElement.scrollIntoView({block:'nearest'});}catch(e){}
+      if(!resting()&&ms.some(m=>m.target.classList.contains('open')))try{window.frameElement&&window.frameElement.scrollIntoView({block:'nearest'});}catch(e){}
     });
     ['mo','mo2'].forEach(id=>{const el=document.getElementById(id);if(el)seen.observe(el,{attributes:true,attributeFilter:['class']});});
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',watchWindows,{once:true});else watchWindows();
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});else start();
   window.addEventListener('load',allSheets,{once:true});
+
+  /* ---------- 4. one page kept open inside 2027 ---------- */
+  // Stoma Roster 2027 keeps this page open and asks it to show another page, to step back
+  // inside, or whether the nurse may go elsewhere (typed text is never dropped without a
+  // question). Nothing here changes data, or how anything is saved.
+  if(window.top===window)return;   // the Handover in a tab of its own has no 2027 page around it
+  const $=id=>document.getElementById(id);
+  const isOpen=id=>!!$(id)&&$(id).classList.contains('open');
+  const activePage=()=>{const el=document.querySelector('.page.active');return el?el.id.replace(/^page-/,''):'';};
+  let ready=false,serial=0;
+  const say=m=>{try{window.parent.postMessage(Object.assign({serial},m),location.origin);}catch(e){}};
+
+  /* Which page is on screen. An admission, the letters and an Encounter belong to the page
+     they were opened from: that is the address a reload, or Back, returns to. */
+  const SUB={'care-episode':'Inpatient admission','discharge-letters':'Discharge letters','jason-encounters':'Encounter'};
+  let under='';
+  function view(){
+    const name=activePage();
+    try{
+      if(name==='patient-record')under='record:'+patientRecordTargetId;
+      else if(name==='care-episode')under='record:'+careEpisodeView.patientId;
+      else if(name==='discharge-letters')under='record:'+dischargeArchiveContext.patientId;
+      else if(name&&!SUB[name])under=name==='roster'&&root.classList.contains('ws-view-ottil')?'overtime':name;
+    }catch(e){}
+    return {tab:under,sub:SUB[name]?name:'',title:SUB[name]||(name==='patient-record'?'Patient record':''),label:TAB_LABELS[name]||''};
+  }
+  let told='',awaited='';   // awaited: a record asked for; until it is on screen the page before it is still there
+  function tell(){
+    const v=view(),key=v.tab+'|'+v.sub;
+    if(!ready||!v.tab||key===told||(awaited&&v.tab!==awaited))return;
+    told=key;awaited='';
+    const rec=/^record:(.+)$/.exec(v.tab);
+    try{history.replaceState(null,'',location.pathname+'?stay=1&embed=1'+(v.tab==='overtime'?'&view=ottil#tab=roster':rec?'#patient='+encodeURIComponent(rec[1]):'#tab='+v.tab));}catch(e){}
+    say({type:'page-shown',tab:v.tab,title:v.title,label:v.label});
+  }
+
+  /* Typed and not saved: a window, or a form that starts empty again when it is opened again.
+     Searches and filters are left out, and so are fields that save by themselves (the Handover,
+     Daily Attendance) or keep a draft (ESRF, Printing Press), and the nurse's name on Change of
+     Duty (it stays there after recording). The Encounter and the weekly order know it themselves. */
+  const FORMS=['add-patient','siting-book','patient-record','care-episode'];
+  const STAYS=['cod'];   // stays filled in while the app is open: asked only when this whole page goes
+  const FIELD='input,textarea,select,[contenteditable="true"],[contenteditable=""]',ASIDE=/search|filter|\bfind\b|sort|^cod-\w-staff/i;
+  const isField=e=>e.matches(FIELD)&&!/^(search|hidden|button|submit|reset)$/.test(e.type||'')&&!ASIDE.test([e.id,e.name,e.placeholder,e.getAttribute('aria-label')].join(' '));
+  const reads=box=>[...box.querySelectorAll(FIELD)].filter(isField).map(e=>/^(checkbox|radio)$/.test(e.type)?String(e.checked):e.value===undefined?e.textContent:e.value).join('\u0001');
+  const forms=new Map();   // the box → what it read before the nurse touched it, and whether anything was typed
+  function boxOf(el){
+    if(!el||!el.closest)return null;
+    const win=['mb2','mb'].map($).find(b=>b&&b.contains(el));if(win)return win;
+    const page=el.closest('.page.active');
+    return page&&FORMS.concat(STAYS).includes(page.id.replace(/^page-/,''))?page:null;
+  }
+  const begin=e=>{const b=boxOf(e.target);if(b&&!forms.has(b))forms.set(b,{was:reads(b),typed:false});};
+  const typing=e=>{if(!e.isTrusted||!e.target.matches||!isField(e.target))return;left=false;const b=boxOf(e.target);if(b){if(!forms.has(b))forms.set(b,{was:'',typed:true});forms.get(b).typed=true;}};
+  ['pointerdown','focusin'].forEach(t=>document.addEventListener(t,begin,true));
+  ['input','change'].forEach(t=>document.addEventListener(t,typing,true));
+  const changed=b=>{const f=b&&forms.get(b);return !!f&&f.typed&&b.isConnected&&reads(b)!==f.was;};
+  const windowTyped=()=>(isOpen('mo2')&&changed($('mb2')))||(isOpen('mo')&&changed($('mb')));
+  let left=false;   // the nurse chose to leave the weekly order without saving it
+  function pageTyped(all){
+    const name=activePage();
+    try{if(!left&&name==='ordering'&&ClinicOrdering.isDirty())return true;}catch(e){}
+    return FORMS.filter(n=>n===name).concat(all?STAYS:[]).some(n=>changed($('page-'+n)));
+  }
+  const ASK='You have typed something here that is not saved. Leave without saving it?';
+  // Opening an email counts as leaving the page for the browser, and nothing is lost there.
+  let mailing=false;
+  document.addEventListener('click',e=>{
+    if(!e.target.closest||!e.target.closest('a[href^="mailto:"],a[href^="tel:"]'))return;
+    mailing=true;setTimeout(()=>{mailing=false;},300);
+  },true);
+  window.addEventListener('beforeunload',e=>{if(!mailing&&(windowTyped()||pageTyped(true))){e.preventDefault();e.returnValue='';}});
+
+  function closeWindows(){
+    if(isOpen('mo2'))closeMo2();
+    if(isOpen('mo')){modalCloseGuard=null;closeModal();}
+    ['mb','mb2'].forEach(id=>forms.delete($(id)));
+  }
+  // Closes the open window as its own Cancel would. false: the nurse wants to stay.
+  function leaveWindows(){
+    if(!isOpen('mo')&&!isOpen('mo2'))return true;
+    if(isOpen('mo')&&typeof modalCloseGuard==='function'){if(!modalCloseGuard())return false;}
+    else if(windowTyped()&&!window.confirm(ASK))return false;
+    closeWindows();return true;
+  }
+  // '' : nothing typed; 'dropped': the nurse leaves it; false: the nurse wants to stay.
+  function leavePage(all){
+    if(!pageTyped(all))return '';
+    if(!window.confirm(ASK))return false;
+    FORMS.concat(all?STAYS:[]).forEach(n=>forms.delete($('page-'+n)));
+    left=true;return 'dropped';
+  }
+  function closeLayers(){
+    closeWindows();
+    document.querySelectorAll('dialog[open]').forEach(d=>{try{d.close();}catch(e){}});
+    [()=>closeHandoverDocMenu(),()=>{if(document.querySelector('#rw-overlay'))ResearchWorkspace.close();}].forEach(f=>{try{f();}catch(e){}});
+  }
+
+  // The day or month a page stands on: today when it is opened from the menu, as it was when coming back to it.
+  const DAY={
+    appointments:{get:()=>$('appt-date').value,set:v=>{$('appt-date').value=v||TODAY;}},
+    'daily-attendance':{get:()=>$('da-date').value,set:v=>{$('da-date').value=v||TODAY;$('da-date').dataset.initialized='true';}},
+    'ot-followup':{get:()=>$('otf-date').value,set:v=>{$('otf-date').value=v||TODAY;}},
+    roster:{get:()=>({month:curMonth.getTime(),jump:selectedJumpDate,day:snapCurrentDate}),set:v=>{
+      curMonth=v?new Date(v.month):new Date();curMonth.setDate(1);
+      selectedJumpDate=v?v.jump:TODAY;$('jump-date').value=selectedJumpDate||'';
+      const day=v?v.day:TODAY;if(day!==snapCurrentDate){snapCurrentDate=day;loadTodaySnapshot();}}}
+  };
+  const dayOf=tab=>DAY[tab==='overtime'?'roster':tab];
+
+  /* Back to where the nurse had scrolled, once the page is long enough again; any touch ends it. */
+  let scrolling=null;
+  function scrollBackTo(y){
+    clearInterval(scrolling);if(!(y>0))return;
+    let n=0,at=0;const mine=scrolling=setInterval(()=>{
+      const now=window.scrollY;
+      if(++n>30||(at&&now>2&&Math.abs(now-at)>2))return stop();   // long enough, or the nurse scrolls
+      if(Math.abs(now-y)>2&&document.documentElement.scrollHeight-window.innerHeight>=y-2){window.scrollTo(0,y);at=window.scrollY;}
+    },100),stop=()=>clearInterval(mine);
+    ['wheel','touchstart','pointerdown','keydown'].forEach(t=>window.addEventListener(t,stop,{once:true,passive:true}));
+  }
+
+  /* Show one page. o: serial (which request this is), day, print, and — when coming back to a page —
+     back, trail and scroll. false when this account may not open it. */
+  function show(target,o){
+    o=o||{};serial=o.serial||serial;told='';awaited='';
+    closeLayers();missed=left=false;
+    try{if(document.body.classList.contains('jenc-open'))JasonEncounters.dismiss(true);}catch(e){}
+    FORMS.forEach(n=>forms.delete($('page-'+n)));
+    navHistory.length=0;if(Array.isArray(o.trail))navHistory.push(...o.trail);
+    root.classList.toggle('ws-view-ottil',target==='overtime');
+    const rec=/^record:(.+)$/.exec(target);
+    if(rec){openPatientRecord(rec[1],{fromBack:true});awaited=target;}
+    else{
+      const tab=target==='overtime'?'roster':target,d=dayOf(target);
+      if(!$('page-'+tab))return false;
+      if(d&&(!o.back||o.day))d.set(o.day);
+      if(o.fresh&&tab==='staff-audit'){   // the list a figure on Today was counted from
+        const now=new Date();selectedFollowupOwner='Common';$('followup-year').value=String(now.getFullYear());$('followup-month').value=String(now.getMonth()+1);followupMonthDefaulted=true;
+      }
+      if(o.print&&tab==='appointments')window._dailyClinicPrint=null;   // the sheet of the day asked for, not an earlier one
+      Promise.resolve(switchTab(tab,{fromBack:true})).catch(e=>console.error(e));
+      if(activePage()!==tab)return false;
+      if(o.print&&tab==='appointments')readyDailyClinicPrint(o.day);
+    }
+    window.scrollTo(0,0);scrollBackTo(o.scroll);
+    tell();
+    return true;
+  }
+  // The page is on screen already (it was named in this frame's address): only what goes with it.
+  function adopt(o){
+    serial=o.serial||serial;told='';
+    navHistory.length=0;if(Array.isArray(o.trail))navHistory.push(...o.trail);
+    scrollBackTo(o.scroll);tell();
+    return true;
+  }
+
+  /* One step back inside this page: the open window, the Encounter, the admission or letters, then the
+     pages visited. '' when there is nothing left to step back from. */
+  function back(){
+    if(isOpen('mo2')||isOpen('mo')){
+      // Only the top window closes, as with Escape.
+      if(isOpen('mo2')){if(!changed($('mb2'))||window.confirm(ASK)){closeMo2();forms.delete($('mb2'));}}
+      else leaveWindows();
+      return 'stayed';
+    }
+    const dlg=document.querySelector('dialog[open]');if(dlg){dlg.close();return 'stayed';}
+    if(document.body.classList.contains('jenc-open')){
+      if(JasonEncounters.saving())return 'saving';
+      JasonEncounters.topBack();return 'moved';
+    }
+    const name=activePage();
+    if((SUB[name]||navHistory.length)&&leavePage()===false)return 'stayed';
+    if(name==='care-episode'){backCareEpisode();return 'moved';}
+    if(name==='discharge-letters'){backDischargeLetters();return 'moved';}
+    if(navHistory.length){navBack();return 'moved';}
+    return '';
+  }
+
+  /* The nurse goes elsewhere in 2027. all: this whole page goes too (refresh, sign-out).
+     ok false: something is being saved, or they chose to stay. Otherwise: where to come back to
+     (gone: what was on screen is closed, so the page has to be opened again). */
+  function leave(all){
+    const a=document.activeElement;if(a&&a!==document.body&&a.blur)a.blur();   // a field that saves when it is left saves now
+    const v=view(),inEncounter=document.body.classList.contains('jenc-open'),d=dayOf(v.tab);
+    if(inEncounter&&JasonEncounters.saving())return {ok:false,why:'saving'};
+    const state={ok:true,tab:v.tab,trail:navHistory.slice(),scroll:v.sub?0:window.scrollY,day:d?d.get():'',gone:inEncounter};
+    if(inEncounter&&!JasonEncounters.dismiss(false))return {ok:false};
+    if(!leaveWindows())return {ok:false};
+    const page=leavePage(all);if(page===false)return {ok:false};
+    if(page==='dropped')state.gone=true;   // coming back opens the page again, empty
+    closeLayers();
+    return state;
+  }
+
+  // Overtime & Time in Lieu is one part of the roster page: any other way to the roster shows all of it.
+  // Out of sight, a page is not drawn again at every change saved elsewhere: once, when it is back on screen.
+  const openTab=window.switchTab,openRecord=window.openPatientRecord;let missed=false;
+  window.switchTab=function(name,opts){
+    if(!opts&&name===activePage()&&resting()){missed=true;return;}
+    if(name==='roster'&&activePage()!=='roster'&&!(opts&&opts.fromBack))root.classList.remove('ws-view-ottil');
+    awaited='';
+    return openTab.apply(this,arguments);
+  };
+  window.openPatientRecord=function(id,opts){
+    if(!opts&&activePage()==='patient-record'&&String(id)===String(patientRecordTargetId)&&resting()){missed=true;return Promise.resolve(null);}
+    awaited='';forms.delete($('page-patient-record'));   // drawn again: what was typed there is saved or gone
+    return openRecord.apply(this,arguments);
+  };
+  // Back on screen as it was left; old: long enough ago to read it again in any case.
+  function wake(old){
+    if(!missed&&!old)return;
+    missed=false;
+    const name=activePage();
+    if(name==='patient-record')openRecord(patientRecordTargetId);
+    else if(name&&!SUB[name]&&!FORMS.includes(name)&&name!=='ordering'&&!changed($('page-'+name)))Promise.resolve(openTab(name,{fromBack:true})).catch(e=>console.error(e));
+  }
+  // A window that closes takes what was typed in it with it.
+  [['closeModal','mb'],['closeMo','mb'],['closeMo2','mb2']].forEach(([fn,id])=>{
+    const close=window[fn];if(typeof close==='function')window[fn]=function(){forms.delete($(id));return close.apply(this,arguments);};
+  });
+
+  // 2027's own pages (Today, the patient summary …) read their figures again after something is saved here.
+  const send=window.fetch,NOT_SAVED=/\/rpc\/(record_clinic_app_access|connect_me|patient_documentation_dates|audit_restore_preview)\b/;
+  let saves=0;   // on their way to the clinic's records
+  window.fetch=function(input,init){
+    const answer=send.apply(this,arguments);
+    try{
+      const url=typeof input==='string'?input:(input&&input.url)||String(input),how=String((init&&init.method)||(input&&input.method)||'GET').toUpperCase();
+      if(/\/(rest|storage)\/v1\//.test(url)&&!/^(GET|HEAD|OPTIONS)$/.test(how)&&!NOT_SAVED.test(url)){
+        saves++;
+        answer.then(r=>{if(r.ok&&/\/rest\/v1\//.test(url))say({type:'saved'});},()=>{}).then(()=>{saves--;});
+      }
+    }catch(e){}
+    return answer;
+  };
+  /* Before this whole page goes: a Handover note saves as its box is left, so Refresh data or Sign out
+     pressed straight after typing waits for it. false: something is still being saved after 8 seconds. */
+  async function settled(){
+    const end=Date.now()+8000;let quiet=0;
+    while(quiet<2&&Date.now()<end){await new Promise(r=>setTimeout(r,70));quiet=saves>0?0:quiet+1;}
+    return saves<=0;
+  }
+  document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&String(e.key).toLowerCase()==='k'){e.preventDefault();say({type:'search-open'});}});
+  window.wsEmbed={get ready(){return ready;},show,adopt,back,leave,wake,view,settled,typed:()=>windowTyped()||pageTyped(true)};
+
+  const pages=new MutationObserver(()=>{watchPages();tell();});
+  const watched=new WeakSet();
+  function watchPages(){document.querySelectorAll('.page').forEach(p=>{if(!watched.has(p)){watched.add(p);pages.observe(p,{attributes:true,attributeFilter:['class']});}});}
+  function begun(){ready=true;tell();say({type:'page-ready'});}
+  function keep(){
+    // The page named by the address is the first one: the roster under it was never on screen.
+    if(/^#(tab|patient)=/.test(location.hash)&&location.hash!=='#tab=roster'){const r=$('page-roster');if(r&&!window.clinicStarted)r.classList.remove('active');}
+    const main=document.querySelector('#app .main');if(main)pages.observe(main,{childList:true});
+    watchPages();
+    const windows=new MutationObserver(()=>{if(!isOpen('mo'))forms.delete($('mb'));if(!isOpen('mo2'))forms.delete($('mb2'));});
+    ['mo','mo2'].forEach(id=>{if($(id))windows.observe($(id),{attributes:true,attributeFilter:['class']});});
+    if(window.clinicStarted)begun();else document.addEventListener('clinic-started',begun,{once:true});
+  }
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',keep,{once:true});else keep();
 })();

@@ -8,7 +8,7 @@
      The Handover opened from there in a tab of its own (handover.html?look=2027)
      takes the same look. -->
 <script>try{if(/[?&]look=2027(&|$)/.test(location.search)&&location.hash==='#handover'&&window.top===window)document.documentElement.classList.add('ws-embed','ws-own-tab');
-if(/[?&]embed=1(&|$)/.test(location.search)&&window.top!==window){document.documentElement.classList.add('ws-embed');if(/^#tab=[a-z0-9-]+(&date=\d{4}-\d{2}-\d{2}(&print=1)?)?$/.test(location.hash)){document.documentElement.classList.add('ws-deep-pending');setTimeout(function(){document.documentElement.classList.remove('ws-deep-pending');},15000);}if(/[?&]view=ottil(&|$)/.test(location.search))document.documentElement.classList.add('ws-view-ottil');}}catch(e){}</script>
+if(/[?&]embed=1(&|$)/.test(location.search)&&window.top!==window){document.documentElement.classList.add('ws-embed');if(/^#(tab=[a-z0-9-]+(&date=\d{4}-\d{2}-\d{2}(&print=1)?)?|patient=.+)$/.test(location.hash)){document.documentElement.classList.add('ws-deep-pending');setTimeout(function(){document.documentElement.classList.remove('ws-deep-pending');},15000);}if(/[?&]view=ottil(&|$)/.test(location.search))document.documentElement.classList.add('ws-view-ottil');}}catch(e){}</script>
 <style>
 html.ws-embed .topbar,html.ws-embed .tabs,html.ws-embed .subtabs,html.ws-embed .mob-drawer,html.ws-embed .mob-drawer-overlay,
 html.ws-embed #sr-testing-banner,html.ws-embed #new-build-bar,html.ws-embed .page>.phdr>div:first-child{display:none!important;}
@@ -51,10 +51,10 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <script src="assets/app-access.js?v=2026.10.18-579"></script>
 <script src="assets/update-register.js?v=2026.11.28-934"></script>
 <script src="assets/roster-version.js?v=2026.12.21-1090"></script>
-<script src="assets/account.js?v=2026.12.21-1089"></script>
+<script src="assets/account.js?v=2026.12.23-1104"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
-<link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.11.21-834"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.23-1103"></script>
+<link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.12.23-1104"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
+<script src="assets/manual.js?v=2026.12.23-1104"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.10.10-504"/>
 <script src="assets/audit-restore.js?v=2026.10.10-504"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -79,7 +79,7 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <link rel="stylesheet" href="assets/documentation-status.css?v=2026.10.10-507"/>
 <script src="assets/documentation-status.js?v=2026.10.18-579"></script>
 <script defer src="assets/encounter-notes.js?v=2026.12.22-1099"></script>
-<script defer src="assets/jason-encounters.js?v=2026.12.22-1098"></script>
+<script defer src="assets/jason-encounters.js?v=2026.12.23-1104"></script>
 <script defer src="assets/proofread.js?v=2026.12.02-966"></script>
 <script defer src="assets/visit-stoma-review.js?v=2026.12.22-1093"></script>
 <style>
@@ -2862,7 +2862,7 @@ html:not(.ws-embed) #page-handover.hv-manual #hv-table :is(td,th,input,textarea,
 <script defer src="assets/discharge-archive.js?v=2026.11.30-944"></script>
 <link rel="stylesheet" href="assets/christmas.css?v=2026.11.18-817"/><script src="assets/christmas.js?v=2026.12.10-1007"></script>
 <link rel="stylesheet" href="assets/ws-embed.css?v=2026.12.22-1099" media="screen">
-<script src="assets/ws-embed.js?v=2026.12.22-1100" defer></script>
+<script src="assets/ws-embed.js?v=2026.12.23-1104" defer></script>
 </head>
 <body>
 
@@ -4315,7 +4315,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.23-1103';
+const APP_BUILD='2026.12.23-1104';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -4432,7 +4432,9 @@ async function startApp(){
   loadCOD();
   const ry=document.getElementById('rep-year'); if(ry) ry.value=String(new Date().getFullYear());
   // Reminders load last so the roster is already on screen, then the daily prompt appears.
-  await refreshReminders();
+  // Inside Stoma Roster 2027 the chosen page does not wait for them.
+  const in2027=document.documentElement.classList.contains('ws-embed');
+  if(in2027)refreshReminders().catch(e=>console.error('Reminders failed',e));else await refreshReminders();
   startClinicRealtime();
   // The 4pm handover snapshot runs quietly in the background from here on.
   startHandoverSnapshotScheduler();
@@ -4449,9 +4451,11 @@ async function startApp(){
   // reminder popup over the top of it.
   else if(deepPatient){openPatientRecord(decodeURIComponent(deepPatient[1]));}
   else if(deepTab&&TAB_LABELS[deepTab[1]]&&document.getElementById('page-'+deepTab[1])){switchTab(deepTab[1]);if(deepTab[1]==='appointments'&&deepTab[2]&&deepTab[3])readyDailyClinicPrint(deepTab[2]);}
-  else if(!quickLookStart&&!surgicalPhoneStart){openDailyReminderModal(false);maybeOpenWeeklyOrder();}
+  else if(!quickLookStart&&!surgicalPhoneStart&&!in2027){openDailyReminderModal(false);maybeOpenWeeklyOrder();}
   document.documentElement.classList.remove('ws-deep-pending');
   startDateRolloverWatch();
+  // Stoma Roster 2027 keeps this page open and changes pages inside it (assets/ws-embed.js).
+  window.clinicStarted=true;document.dispatchEvent(new Event('clinic-started'));
 }
 let dateRolloverTimer=null;
 function startDateRolloverWatch(){
@@ -4464,7 +4468,8 @@ function startDateRolloverWatch(){
     if(dateEl)dateEl.textContent=' — '+new Date().toLocaleDateString('en-MT',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
     invalidateAvailabilityCaches();
     refreshScheduleFiveWardDates();
-    refreshReminders().then(()=>openDailyReminderModal(false));
+    // Never over the page a nurse has open inside Stoma Roster 2027.
+    refreshReminders().then(()=>{if(!document.documentElement.classList.contains('ws-embed'))openDailyReminderModal(false);});
   },60000);
 }
 
@@ -4600,14 +4605,18 @@ function switchGroup(key){
    or an open patient record; drilling in pushes the page you are leaving, and
    Back pops it and re-opens it. */
 let navHistory=[];
+let navLastPage=null;   // the tab or record opened last: an Encounter is over it
 function currentView(){
   if(document.getElementById('page-patient-record')?.classList.contains('active')&&clrState?.patient)
     return {type:'patient',id:String(clrState.patient.id)};
+  // An Encounter has just been closed and nothing is on screen: the page it was
+  // opened from (this used to say Monthly Roster).
+  if(!document.querySelector('.page.active'))return navLastPage;
   return {type:'tab',name:currentTabName()};
 }
 function sameView(a,b){return !!a&&!!b&&a.type===b.type&&(a.type==='patient'?a.id===b.id:a.name===b.name);}
-function pushNavHistory(view){
-  if(!view)return;
+function pushNavHistory(view,to){
+  if(!view||sameView(view,to))return;   // `to`: the page being opened
   if(sameView(navHistory[navHistory.length-1],view))return;   // never stack a page on itself
   navHistory.push(view);
   if(navHistory.length>50)navHistory.shift();
@@ -4649,7 +4658,8 @@ function switchTab(name,opts){
   if(name==='manual'){openManualDock();return;}
   // Remember the page we are leaving so Back can return to it — but never on a
   // plain refresh of the same page (realtime updates re-call switchTab).
-  if(!(opts&&opts.fromBack)&&name!==currentTabName())pushNavHistory(currentView());
+  if(!(opts&&opts.fromBack)&&name!==currentTabName())pushNavHistory(currentView(),{type:'tab',name});
+  navLastPage={type:'tab',name};
   document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
   const page=document.getElementById('page-'+name);
   if(page)page.classList.add('active');
@@ -24188,7 +24198,8 @@ async function renderPatientRecord(patientId,opts,sequence){
   const onSameRecord=host.classList.contains('active')&&clrState?.patient&&String(clrState.patient.id)===String(patientId);
   if(!onSameRecord)patientRecordOrigin=currentTabName()==='update-register'?'update-register':'patients';
   const selectedPanel=opts?.panel||(onSameRecord?document.querySelector('#page-patient-record .psm-tab.active')?.id?.replace('psm-tab-',''):'')||'demographics';
-  if(!(opts&&opts.fromBack)&&!onSameRecord)pushNavHistory(currentView());
+  if(!(opts&&opts.fromBack)&&!onSameRecord)pushNavHistory(currentView(),{type:'patient',id:String(patientId)});
+  navLastPage={type:'patient',id:String(patientId)};
   const backBar='<div class="psm-page-bar"><button class="psm-back" onclick="recordBack()">'+psmIc('chevleft')+(patientRecordOrigin==='update-register'?' Back to Update Register':' Back')+'</button>'+(isEncounterUser()?'<button class="psm-btn" onclick="openEncounter(\''+jsSafe(patientId)+'\')">📝 Encounters</button>':'')+'<button class="psm-btn psm-btn-registry" onclick="goRegistry()">'+(patientRecordOrigin==='update-register'?'← Back to Update Register':'👥 Registry')+'</button></div>';
   host.innerHTML='<div class="psm-page">'+backBar+'<div class="report-note">Loading patient card…</div></div>';
   document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
@@ -31029,6 +31040,7 @@ function sortIncomplete(list){
    next patient is one click away. The link is a real href as well as a click,
    so ctrl-click, middle-click and "open in new tab" all behave. */
 function patientTabHref(id){
+  if(document.documentElement.classList.contains('ws-embed'))return 'prototypes/workspace-2027.html#page=record:'+encodeURIComponent(id);
   return location.pathname+location.search+'#patient='+encodeURIComponent(id);
 }
 function openPatientTab(id,el){

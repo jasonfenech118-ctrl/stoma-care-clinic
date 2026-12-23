@@ -14,6 +14,11 @@
    (they open the matching page of the current version, where changes are
    made); breadcrumbs; browser Back / Forward move between workspaces and
    each workspace keeps its filters and scroll position.
+
+   The pages of the current version run in one frame that stays open beside
+   the workspace: they change inside it (window.wsEmbed, assets/ws-embed.js)
+   as quickly as in the current version itself. Leaving a page asks first if
+   something typed there would be lost.
    ─────────────────────────────────────────────────────────────────────────── */
 (function(){
   'use strict';
@@ -28,13 +33,13 @@
     {id:'roster',label:'Staff roster',icon:'roster',keys:'roster shifts overtime til change of duty attendance staff on duty'},
     {id:'inventory',label:'Inventory',icon:'inventory',keys:'orders mml catalogue products codes appliances esrf'},
     {id:'analytics',label:'Analytics',icon:'analytics',keys:'intelligence research metrics reports service activity data quality'},
-    {id:'admin',label:'Administration',icon:'admin',keys:'account audit access preview switch settings'},
+    {id:'admin',label:'Administration',icon:'admin',keys:'account audit access preview switch settings profile password sign out reports'},
     {id:'library',label:'Stoma Library',icon:'book',keys:'library books reading chapters index reference textbook'},
     {id:'vision',label:'Stoma Vision',mobileLabel:'Stoma Vision',icon:'camera',keys:'stoma vision camera photo picture image upload practice'}];
   const TITLES=Object.assign(Object.fromEntries(NAV.map(n=>[n.id,n.label])),{patient:'Patient',care:'Open complications',connect:'CommCare communication'});
   const LEDE={overview:'',patients:'Every patient, their stomas and follow-up status.',appointments:'Clinic day, awaiting appointments, cancellations, sitings.',care:'Patients with a complication that is still open.',
     roster:'Shifts by month, week or day, with the same codes as the current roster.',inventory:'The weekly stores order catalogue and this week’s order.',analytics:'Defined metrics with filters and drill-down; predictive analytics inactive.',
-    admin:'Account, preview and the administration pages of the current version.',
+    admin:'Your account, the reports and this device.',
     library:'Clinical references and licensed books, with private access where required.',vision:'Educational image assessment and matching clinical atlas references.',patient:''};
   // Old 2027 V1 links keep working.
   const ALIAS={registry:'patients',holistic:'patient',handover:'care',intelligence:'analytics',service:'analytics',dashboard:'overview'};
@@ -100,14 +105,17 @@
   const isAdminUser=u=>!!u&&(RV.isOwner(u)||/jacqueline\.?sammut/i.test(String(u.email||''))||!!(u.app_metadata&&u.app_metadata.clinic_admin===true));
   const visionAllowed=()=>!!(user&&RV.isOwner(user));
   const navItems=()=>NAV.filter(n=>n.id!=='vision'||visionAllowed());
-  const visibleAreas=()=>AREAS.filter(a=>a[0]!=='vision'||visionAllowed());
+  // Audit Trail and App Access Audit open only for the owner, in the current version too.
+  const OWNER_PAGES=['audit-trail','login-audit'];
+  const visibleAreas=()=>AREAS.filter(a=>a[0]!=='vision'||visionAllowed())
+    .map(a=>RV.isOwner(user)?a:[...a.slice(0,4),a[4].filter(p=>!OWNER_PAGES.includes(p[0]))]);
   const bottomItems=()=>visionAllowed()?[...BOTTOM,'vision']:BOTTOM;
 
   /* ---------- leaving / access (same rules as V1) ---------- */
   const currentUrl=hash=>'../index.html?stay=1'+(hash?'#'+hash:'');
   const classicUrl=tab=>currentUrl(tab?'tab='+tab:'');
-  function returnToCurrent(){
-    if(RV&&RV.launched())return;
+  async function returnToCurrent(){
+    if((RV&&RV.launched())||!await frameMayGo())return;
     const go=()=>{location.href='../index.html?stay=1';};
     if(!user||!RV){go();return;}
     RV.write(user.id,{version:'current'});
@@ -119,16 +127,27 @@
     g.replaceChildren(h('h1',{tabindex:'-1'},title),h('p',null,text),h('div',{class:'ws-panel-nav',style:'justify-content:center'},actions||[]));
     try{g.querySelector('h1').focus();}catch(e){}
   }
-  const signInLink=()=>h('a',{class:'ws-btn ws-btn-primary',href:'../index.html?stay=1'},'Go to the Stoma Roster sign-in');
+  // Signing in there opens the version this account uses.
+  const signInLink=()=>h('a',{class:'ws-btn ws-btn-primary',href:'../index.html'},'Go to the Stoma Roster sign-in');
+  async function signOut(){
+    if(!user||!await frameMayGo())return;
+    const b=$('v2-signout');b.disabled=true;
+    let error=null;try{error=(await SB.auth.signOut()).error;}catch(e){error=e;}
+    b.disabled=false;
+    if(error)return toast('Not signed out — check the connection and try again.');
+    lock('signed-out');
+    location.href='../index.html';   // the sign-in screen, for the next nurse
+  }
   function lock(reason){
     if(lockedFor===reason)return;
     lockedFor=reason;
     try{WSData.wipe();}catch(e){}
     try{window.WSLibrary&&WSLibrary.wipe();}catch(e){}
-    pageCache.clear();stack.length=0;current=null;user=null;palIndex=null;stopLive();
+    try{window.ClinicAccess&&ClinicAccess.stop();}catch(e){}
+    pageCache.clear();stack.length=0;current=null;user=null;palIndex=null;stopLive();dropInner();
     closeOverlays();try{if($('v2-palette').open)$('v2-palette').close();if($('v2-confirm').open)$('v2-confirm').close();}catch(e){}
     areaOpen=null;lastActiveArea=null;$('v2-nav').replaceChildren();$('workspace').replaceChildren();status('');$('ws-data-note').replaceChildren();$('v2-crumbs').textContent='';$('v2-results').replaceChildren();
-    $('ws-user').hidden=true;$('ws-user').textContent='';$('v2-alert-count').hidden=true;
+    $('ws-user').hidden=true;$('ws-user').textContent='';$('v2-side-user').textContent='';$('v2-alert-count').hidden=true;
     if(reason==='not-authorised'){
       document.title='Stoma Roster';
       gate('Stoma Roster','Returning to Stoma Roster…',[h('a',{class:'ws-btn ws-btn-primary',href:'../index.html?stay=1'},'Continue')]);
@@ -180,23 +199,30 @@
     user=u;lockedFor='';lastCheck=Date.now();
     WSData.init(SB,u.id);
     $('ws-user').textContent=u.email||'';$('ws-user').hidden=!u.email;
+    $('v2-side-user').textContent=String(u.user_metadata&&u.user_metadata.full_name||'').trim()||u.email||'';
+    try{window.ClinicAccess&&ClinicAccess.start(SB,u.id);}catch(e){}   // the App Access Audit, as in the current version
     $('ws-gate').hidden=true;$('ws-app').hidden=false;
     applyTheme(localTheme());
     applyMotion();
     try{$('v2-side-tag').textContent=RV.launched()?'':'Preview';}catch(e){}
     // Official from the launch: no way back to the current version.
     try{$('ws-return').hidden=RV.launched();}catch(e){}
+    dropInner();
     buildNav();
     startConnect(u);
     setCollapsed(!phone.matches&&localGet('sr2027-collapsed:'+u.id)==='1',false);
     dataNote();startLive();
     if(!wired){wired=true;wire();}
-    const m=/^#([a-z]+)(?:=(.+))?$/.exec(location.hash);
-    history.replaceState(null,'',location.pathname+location.search);
+    const to=linkOf(location.hash);
+    // n: this page's place in the browser's history, so Back and Forward are told apart.
+    const was=history.state,n=Number(was&&was.n)||0;
+    history.replaceState({n},'',location.pathname+location.search);
     current=null;stack.length=0;
-    show({id:'overview',params:{},key:keyOf('overview',{})},true);
-    if(m){const id=ALIAS[m[1]]||m[1];if(routes[id]&&id!=='overview')open(id,m[2]&&id==='patient'?{pid:decodeURIComponent(m[2])}:m[2]&&id==='page'?{tab:decodeURIComponent(m[2])}:m[2]&&id==='connect'?{at:decodeURIComponent(m[2])}:(m[1]==='service'?{mode:'service'}:{}));}
+    show({id:'overview',params:{},key:keyOf('overview',{}),n},true);
+    if(was&&was.ws==='page'&&validTab(was.at)&&was.params&&validTab(was.params.tab))open('page',was.params,{inner:deeper(was)});
+    else if(to&&to.id!=='overview')open(to.id,to.params);
     refreshAlerts();
+    warmSoon();
   }
 
   /* ---------- small storage helpers (layout, theme, recent ids only) ---------- */
@@ -236,7 +262,8 @@
     clearRecent:()=>{if(!user)return;try{localStorage.removeItem('sr2027-recent:'+user.id);localStorage.removeItem('sr2027-fav:'+user.id);}catch(e){}pageCache.delete(keyOf('overview',{}));},
     setTitle:t=>{const el=$('workspace').querySelector('h1');if(el&&t){el.textContent=t;document.title=t+' · Stoma Roster 2027';$('v2-crumbs').textContent='Workspace / '+(current&&current.id==='patient'?'Patients / ':'')+t;}},
     layout:()=>D.resolve(designOf().published||D.DEFAULT),
-    toast,confirm:confirmBox,returnToClassic:returnToCurrent,refreshData
+    toast,confirm:confirmBox,returnToClassic:returnToCurrent,refreshData,signOut,
+    get isOwner(){return !!user&&RV.isOwner(user);}
   };
   const designOf=()=>D.cleanDesign(user?RV.fromAccount(user).design:null);
 
@@ -265,34 +292,45 @@
     page:p=>{
       const tab=validTab(p.tab)?p.tab:'';
       if(!tab)return {el:h('p',{class:'ws-alert',role:'alert'},'This page is not available.')};
-      const frame=h('iframe',{class:'v2-embed-frame',src:embedUrl(tab,p),title:pageLabel(tab),loading:'eager'});
-      return {el:h('div',{class:'v2-embed'},frame)};
+      return {el:null};   // shown in the frame beside the workspace (showInner)
     }
   };
   const keyOf=(id,params)=>id+'|'+JSON.stringify(params||{});
-  function open(id,params,fromPop,summary){
+  // The workspace or page an address names: #page=handover, #connect=…, and the links of the first 2027 version.
+  function linkOf(hash){
+    const m=/^#([a-z]+)(?:=(.+))?$/.exec(hash);if(!m)return null;
+    const id=ALIAS[m[1]]||m[1];if(!Object.hasOwn(routes,id))return null;
+    let v='';try{v=decodeURIComponent(m[2]||'');}catch(e){return null;}
+    return {id,params:v&&id==='patient'?{pid:v}:v&&id==='page'?{tab:v}:v&&id==='connect'?{at:v}:m[1]==='service'?{mode:'service'}:{}};
+  }
+  // o.summary: 2027's own list instead of the page of the current version (tests). o.inner: where the page
+  // had got to. o.here: the browser has already made its place in the history (followLink).
+  function open(id,params,o){
+    o=o||{};
     id=ALIAS[id]||id;
     const otherDay=params&&params.date&&params.date!==new Date().toLocaleDateString('en-CA');
-    if(ORIGINAL_PAGE[id]&&!summary&&!(params&&(params.section||otherDay||params.q))){params={tab:ORIGINAL_PAGE[id]};id='page';}
+    if(ORIGINAL_PAGE[id]&&!o.summary&&!(params&&(params.section||otherDay||params.q))){params={tab:ORIGINAL_PAGE[id]};id='page';}
     if(id==='care'&&(!params||!params.tab||params.tab==='handover')){id='page';params={tab:'handover'};}
     else if(id==='care'&&params.tab==='rotation'){id='page';params={tab:'surgical-rotation'};}
     if(!user||!routes[id]||(id==='vision'&&!visionAllowed()))return;
-    const key=keyOf(id,params);
-    if(current&&current.key===key)return;
+    const key=keyOf(id,params),same=!!current&&current.key===key;
+    if((same&&id!=='page')||!leaveOk())return;
+    // Choosing the page that is already open starts it again: from its first screen, with today's date.
+    if(same){current.inner=current.at=null;return show(current);}
     if(current){stash();stack.push(current);if(stack.length>50)stack.shift();}
-    const entry={id,params:params||{},key};
-    if(!fromPop)history.pushState({ws:id,params:entry.params},'','#'+id+(entry.params.pid?'='+encodeURIComponent(entry.params.pid):entry.params.tab&&id==='page'?'='+encodeURIComponent(entry.params.tab):id==='connect'&&entry.params.at?'='+encodeURIComponent(entry.params.at):''));
+    const entry={id,params:params||{},key,n:(current?current.n||0:0)+1};
+    if(o.inner)entry.inner=o.inner;
+    history[o.here?'replaceState':'pushState'](stateOf(entry),'',hashOf(entry));
     show(entry);
   }
+  const stateOf=e=>Object.assign({ws:e.id,params:e.params,n:e.n},e.at&&e.at.tab!==e.params.tab?{at:e.at.tab}:null);
+  // A page reached inside another one (a record from the Registry): Back leads to that one.
+  const deeper=s=>{const base=String(s.params.tab),rec=/^record:(.+)$/.exec(base);return {tab:s.at,trail:[rec?{type:'patient',id:rec[1]}:{type:'tab',name:base==='overtime'?'roster':base}]};};
+  const hashOf=e=>'#'+e.id+(e.params.pid?'='+encodeURIComponent(e.params.pid):e.id==='page'&&e.params.tab?'='+encodeURIComponent(e.at?e.at.tab:e.params.tab):e.id==='connect'&&e.params.at?'='+encodeURIComponent(e.params.at):'');
   // Handover is the current version's own Handover page (colour codes, editing).
-  function openHandover(){
-    const params={tab:'handover'},key=keyOf('page',params);
-    pageCache.delete(key);
-    if(current?.key===key)return show(current);
-    open('page',params);
-  }
+  function openHandover(){open('page',{tab:'handover'});}
   function stash(){
-    if(!current)return;
+    if(!current||current.id==='page')return;   // the frame keeps its page itself
     const el=$('workspace').firstElementChild;
     if(el&&current.id==='vision'){el._disposeView?.();pageCache.delete(current.key);return;}
     if(el&&el.classList.contains('v2-page'))pageCache.set(current.key,{el,scroll:window.scrollY});
@@ -300,6 +338,9 @@
   function show(entry,initial){
     if(entry.id==='vision'&&!visionAllowed())entry={id:'overview',params:{},key:keyOf('overview',{})};
     current=entry;document.documentElement.dataset.workspace=entry.id;closeOverlays();
+    // Something was saved since these figures were read: read them again. After a colleague's
+    // change only Today is, so a list in use keeps its filters.
+    if(!initial&&entry.id!=='page'&&(savedHere||(changed&&entry.id==='overview')))freshData();
     const cached=entry.id==='overview'||entry.id==='vision'||(entry.id==='library'&&entry.params?.atlas)?null:pageCache.get(entry.key);
     let page;
     if(cached){page=cached.el;$('workspace').replaceChildren(page);requestAnimationFrame(()=>window.scrollTo(0,cached.scroll||0));}
@@ -308,15 +349,16 @@
     $('v2-crumbs').textContent='Workspace / '+(entry.id==='patient'?'Patients / ':'')+title;
     document.title=title+' · Stoma Roster 2027';
     const back=page.querySelector('.v2-back');if(back)back.hidden=!stack.length;
+    if(entry.id==='page'&&validTab(entry.params.tab))showInner(entry);else restInner();
     markAreas();
     if(!initial){const h1=page.querySelector('h1');h1.focus({preventScroll:true});}
   }
   function build(entry){
     let view;
     try{view=routes[entry.id](Object.assign({},entry.params));}catch(e){view={el:h('p',{class:'ws-alert',role:'alert'},'This workspace could not be shown: '+e.message)};}
-    const title=entry.id==='page'?pageLabel(entry.params.tab):TITLES[entry.id];
+    const title=entry.id==='page'?(entry.at?entry.at.title:pageLabel(entry.params.tab)):TITLES[entry.id];
     // Refresh data sits beside Back on every page.
-    const head=h('div',{class:'ws-panel-nav'},h('button',{type:'button',class:'ws-btn ws-btn-sm v2-back',onclick:()=>history.back()},I('back'),'Back'),
+    const head=h('div',{class:'ws-panel-nav'},h('button',{type:'button',class:'ws-btn ws-btn-sm v2-back',onclick:goBack},I('back'),'Back'),
       h('button',{type:'button',class:'ws-btn ws-btn-sm v2-refresh',onclick:refreshData},I('refresh'),'Refresh data'));
     if(entry.id==='patient'&&entry.params.pid){
       const on=ctx.isFav(entry.params.pid);
@@ -330,22 +372,189 @@
     if(typeof view.dispose==='function')page._disposeView=view.dispose;
     return page;
   }
+  /* Back: one step inside the page first (an open window, an Encounter, the page a record was
+     opened from), then the 2027 page before it. The browser's own Back button does the same. */
+  function goBack(){
+    const r=stepBackInner();
+    if(r||!stack.length||!leaveOk())return;
+    leaving=true;history.back();
+  }
+  let leaving=false,stayPut=false;
+  const goButStay=steps=>{stayPut=true;setTimeout(()=>{stayPut=false;},1000);history.go(steps);};   // the address only
   function onPop(e){
     if(!user)return;
-    stash();
+    if(stayPut){stayPut=false;return;}
     const s=e.state;
+    if(!s&&location.hash&&current)return followLink(linkOf(location.hash));
+    if(!leaving&&current){
+      const steps=(current.n||0)-(Number(s&&s.n)||0);   // more than 0: Back
+      if((steps>0&&stepBackInner())||!leaveOk()){
+        if(steps)goButStay(steps);
+        return;
+      }
+    }
+    leaving=false;
+    stash();
     if(s?.ws&&!Object.hasOwn(routes,s.ws)){
-      history.replaceState(null,'',location.pathname+location.search);
+      history.replaceState({n:s.n},'',location.pathname+location.search);
       stack.length=0;
-      return show({id:'overview',params:{},key:keyOf('overview',{})});
+      return show({id:'overview',params:{},key:keyOf('overview',{}),n:s.n});
     }
     const entry=s&&s.ws?{id:s.ws,params:s.params||{}}:{id:'overview',params:{}};
-    entry.key=keyOf(entry.id,entry.params);
-    const i=stack.map(x=>x.key).lastIndexOf(entry.key);
+    entry.key=keyOf(entry.id,entry.params);entry.n=Number(s&&s.n)||0;
+    if(entry.id==='page'&&validTab(s.at))entry.inner=deeper(s);
+    // The same page can be in the history twice: the one at this place in it.
+    const i=stack.map(x=>x.key===entry.key&&(x.n||0)===entry.n).lastIndexOf(true);
     if(i>=0){const back=stack[i];stack.length=i;show(back);}
     else if(!s||!s.ws){stack.length=0;show(entry);}
     else{if(current)stack.push(current);show(entry);}
     const h1=$('workspace').querySelector('h1');if(h1)h1.focus({preventScroll:true});
+  }
+
+  // An address typed, or a bookmark chosen, while 2027 is open in this tab.
+  function followLink(to){
+    const was=current,again=hashOf(was)===location.hash;
+    if(to)open(to.id,to.params,{here:true});
+    if(current!==was)return;
+    if(again)history.replaceState(stateOf(was),'',hashOf(was));   // the same page: its place is kept
+    else goButStay(-1);   // no such page, or the nurse stays to save something
+  }
+
+  /* ---------- the pages of the current version: one frame, kept open ---------- */
+  // inner.entry: the page (history entry) whose content the frame holds. inner.want: a page asked
+  // for while the frame is still starting. A new frame is started only the first time, for Refresh
+  // data, on another day, or when the last one never started.
+  const inner={el:null,entry:null,want:null,serial:0,day:'',begun:0,seen:0,timer:null};
+  let warmTimer=null;
+  const dayNow=()=>new Date().toLocaleDateString('en-CA');
+  const innerApi=()=>{try{const a=inner.el&&inner.el.contentWindow.wsEmbed;return a&&a.ready?a:null;}catch(e){return null;}};
+  const innerShown=()=>!!current&&current.id==='page'&&inner.entry===current;
+  function dropInner(){
+    clearTimeout(warmTimer);clearTimeout(inner.timer);
+    if(inner.el)inner.el.remove();
+    Object.assign(inner,{el:null,entry:null,want:null,serial:0,seen:0});
+    restInner();
+  }
+  function startInner(src,title){
+    clearTimeout(inner.timer);
+    if(inner.el)inner.el.remove();
+    inner.el=h('iframe',{class:'v2-embed-frame',src,title,loading:'eager'});
+    Object.assign(inner,{entry:null,want:null,serial:0,day:dayNow(),begun:Date.now()});
+    const mine=inner.el;
+    mine.addEventListener('load',()=>{
+      let there=false;try{there=!!mine.contentDocument.getElementById('app');}catch(e){}
+      if(!there&&mine===inner.el)innerFailed();
+    });
+    $('ws-frame-host').replaceChildren(mine);
+  }
+  // It could not be fetched (no connection): said only when a page is waiting for it. The next page asked for tries again.
+  function innerFailed(){
+    const w=inner.want;inner.begun=0;clearTimeout(inner.timer);
+    if(!w||current!==w.entry)return;
+    inner.want=null;inner.entry=null;restInner();
+    w.entry.inner={tab:w.tab,trail:w.trail,scroll:w.scroll,day:w.day};
+    $('workspace').firstElementChild.append(h('p',{class:'ws-alert',role:'alert'},'This page could not be loaded. Check the connection, then try again.'),
+      h('button',{type:'button',class:'ws-btn ws-btn-primary',onclick:()=>{if(current===w.entry)show(current);}},'Try again'));
+  }
+  // Gets ready in the background, so the first page opens at once too (not on a device that saves data).
+  function warmSoon(){
+    clearTimeout(warmTimer);if(navigator.connection&&navigator.connection.saveData)return;
+    warmTimer=setTimeout(()=>{if(user&&!inner.el)startInner('../index.html?stay=1&embed=1','Stoma Roster');},1500);
+  }
+  // Out of sight, but still laid out at its size and still open.
+  function restInner(){
+    const host=$('ws-frame-host');
+    if(host.classList.contains('is-shown'))inner.seen=Date.now();
+    host.classList.remove('is-shown','is-loading');host.inert=true;host.setAttribute('aria-hidden','true');
+  }
+  const innerWait=on=>{$('ws-frame-host').classList.toggle('is-loading',!!on);};
+  function showInner(entry){
+    const host=$('ws-frame-host'),p=entry.params,was=entry.inner||{},tab=was.tab||p.tab;
+    host.classList.add('is-shown');host.inert=false;host.removeAttribute('aria-hidden');innerWait(false);
+    // A new day starts it afresh, unless something typed there (Change of Duty …) would go with it.
+    const api=innerApi(),sameDay=inner.day===dayNow()||!!(api&&api.typed());
+    if(api&&sameDay&&inner.entry===entry&&!was.gone&&entry.inner){   // still there as it was left
+      entry.inner=null;named(entry);
+      api.wake(Date.now()-inner.seen>10*60*1000);return;
+    }
+    const starting=!!inner.el&&!api&&sameDay&&Date.now()-inner.begun<25000,anew=!starting&&!(api&&sameDay);
+    if(anew)startInner(embedUrl(tab,{date:p.date||(typeof was.day==='string'?was.day:''),print:p.print}),pageLabel(tab));
+    else if(starting)innerWait(true);
+    inner.entry=entry;
+    entry.at=!was.tab||was.tab===p.tab?null:!was.gone&&entry.at||{tab:was.tab,title:pageLabel(was.tab)};
+    inner.want={entry,tab,back:!!entry.inner,trail:was.trail,scroll:was.scroll,day:was.day||p.date||'',print:p.print==='1',fresh:p.from==='today',direct:anew};
+    entry.inner=null;
+    named(entry);
+    if(!anew&&api)giveInner();
+    else{   // it never started: once more, with the page in its address
+      clearTimeout(inner.timer);
+      inner.timer=setTimeout(()=>{if(inner.want&&!inner.want.direct&&current===entry){entry.inner=was;inner.begun=0;showInner(entry);}},25000);
+    }
+  }
+  // Hands the page asked for to the frame, once it has started.
+  function giveInner(){
+    const api=innerApi(),w=inner.want;
+    if(!api)return;
+    if(!w){api.adopt({serial:inner.serial});return;}   // it started again by itself (after a restore from the audit trail)
+    inner.want=null;innerWait(false);
+    if(!user||current!==w.entry){inner.entry=null;return;}
+    let ok;
+    try{
+      // Started with this very page in its address: it is already there.
+      if(w.direct&&api.view().tab===w.tab&&!(w.back&&w.day&&w.tab!=='appointments'))ok=api.adopt({serial:++inner.serial,trail:w.trail,scroll:w.scroll});
+      else ok=api.show(w.tab,{serial:++inner.serial,back:w.back,trail:w.trail,scroll:w.scroll,day:w.day,print:w.print,fresh:w.fresh});
+    }catch(e){console.error(e);ok=false;}
+    if(!ok){
+      restInner();inner.entry=null;
+      $('workspace').firstElementChild.append(h('p',{class:'ws-alert',role:'alert'},'This page is not available for this account.'));
+    }
+  }
+  // The title, the address and the menu follow what the frame shows.
+  function named(entry){
+    const at=entry.at||{tab:entry.params.tab,title:pageLabel(entry.params.tab)};
+    if(inner.el){Object.assign(inner.el.dataset,{page:at.tab,date:entry.params.date||'',print:entry.params.print||''});inner.el.title=at.title;}
+    const el=$('workspace').querySelector('h1');
+    if(current!==entry||!el)return;
+    if(el.textContent!==at.title)el.textContent=at.title;
+    document.title=at.title+' · Stoma Roster 2027';
+    $('v2-crumbs').textContent='Workspace / '+(/^record:/.test(at.tab)?'Patients / ':'')+at.title;
+    history.replaceState(stateOf(entry),'',hashOf(entry));
+  }
+  function innerMoved(m){
+    if(m.serial!==inner.serial||inner.want||!innerShown()||!validTab(m.tab))return;
+    const title=String(m.title||'')||PAGE_LABEL[m.tab]||String(m.label||'')||pageLabel(m.tab);
+    current.at=m.tab===current.params.tab&&title===pageLabel(m.tab)?null:{tab:m.tab,title};
+    named(current);markAreas();
+  }
+  // One step back inside the page. true: something closed or moved (or the nurse chose to stay).
+  function stepBackInner(){
+    const api=innerShown()&&innerApi();if(!api)return false;
+    let r='';try{r=api.back();}catch(e){console.error(e);}
+    if(r==='saving')toast('Still saving — try again in a moment.');
+    return !!r;
+  }
+  // May the nurse leave this page? Asks when something typed there would be lost. all: the frame itself goes.
+  function leaveOk(all){
+    if(current&&current.id==='connect'){   // Stoma Care Connect: a reply or a referral being typed
+      try{const c=$('workspace').querySelector('iframe').contentWindow.ConnectUI;if(c&&c.unsaved()&&!window.confirm('You have typed something here that is not saved. Leave without saving it?'))return false;}catch(e){}
+    }
+    const api=innerApi(),shown=innerShown();
+    if(!api||(!shown&&!all))return true;
+    let r;try{r=api.leave(!!all);}catch(e){console.error(e);return true;}
+    if(!r.ok){if(r.why==='saving')toast('Still saving — try again in a moment.');return false;}
+    if(shown)current.inner=r;
+    return true;
+  }
+  // The frame itself goes (refresh, sign-out, the current version): asked first, and only once what
+  // was just typed there has reached the clinic's records. One of them at a time.
+  let going=false;
+  async function frameMayGo(){
+    if(going||!leaveOk(true))return false;
+    const api=innerApi();let ok=true;going=true;
+    try{if(api)ok=await api.settled();}catch(e){console.error(e);}
+    going=false;
+    if(!ok)toast('Still saving — try again in a moment.');
+    return ok;
   }
 
   /* ---------- Classic navigation groups, shared by desktop and phone ---------- */
@@ -354,7 +563,10 @@
     if(id==='connect')return ['connect','connect'];
     if(id==='care')return ['handover','complications'];
     if(id==='appointments'&&current.params?.section)return ['appointments',current.params.section];
-    if(id==='page')return [PAGE_AREA[current.params?.tab]||(String(current.params?.tab||'').startsWith('record:')?'patients':'today'),current.params?.tab||''];
+    if(id==='page'){
+      const tab=current.at?.tab||current.params?.tab||'';
+      return [PAGE_AREA[tab]||(tab.startsWith('record:')?'patients':PAGE_AREA[current.params?.tab]||'today'),tab];
+    }
     return [AREA_BY_ROUTE[id]||'today',DEFAULT_PAGE[id]||'overview'];
   }
   function markAreas(){
@@ -377,15 +589,14 @@
       if(b.dataset.areaPage===page)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
     });
     document.documentElement.style.setProperty('--v2-active-area',area[2]);
-    markNav(current?.id==='patient'?'patients':current?.id==='page'&&current.params?.tab==='handover'?'care':current?.id);
+    markNav(current?.id==='patient'?'patients':current?.id==='page'?({handover:'care',patients:'patients',appointments:'appointments'}[page]||(page.startsWith('record:')?'patients':'page')):current?.id);
   }
   function chooseAreaRoute(route,params){
     const wasOpen=sideOpen;
     closeOverlays();
-    if((route==='care'||route==='page')&&params?.tab==='handover')return openHandover();
     const key=keyOf(route,params||{});
     if(route==='care')pageCache.delete(key);
-    if(current?.key===key){
+    if(current?.key===key&&route!=='page'){
       if(route==='care')return show(current);
       if(wasOpen)$('v2-h1')?.focus({preventScroll:true});
       return;
@@ -451,9 +662,13 @@
   // our own frames only.
   window.addEventListener('message',e=>{
     if(e.origin!==location.origin||!e.data||typeof e.data!=='object')return;
-    const fromOurFrame=[...document.querySelectorAll('#workspace iframe')].some(f=>f.contentWindow===e.source);
-    if(!fromOurFrame)return;
-    if(e.data.type==='connect-open'&&connectReady)connectReady.then(ok=>{if(ok)openConnect(e.data.at);});
+    const fromInner=!!inner.el&&inner.el.contentWindow===e.source;
+    if(!fromInner&&![...document.querySelectorAll('#workspace iframe')].some(f=>f.contentWindow===e.source))return;
+    if(fromInner&&e.data.type==='page-ready')giveInner();
+    else if(fromInner&&e.data.type==='page-shown')innerMoved(e.data);
+    else if(fromInner&&e.data.type==='saved')savedHere=true;
+    else if(fromInner&&e.data.type==='search-open')openPalette();
+    else if(e.data.type==='connect-open'&&connectReady)connectReady.then(ok=>{if(ok)openConnect(e.data.at);});
     else if(e.data.type==='connect-patient'&&/^[A-Za-z0-9_-]{1,80}$/.test(String(e.data.pid||''))){closeOverlays();open('patient',{pid:String(e.data.pid)});}
     else if(e.data.type==='page-open'&&Object.hasOwn(PAGE_LABEL,String(e.data.tab))){closeOverlays();open('page',{tab:String(e.data.tab)});}
   });
@@ -516,7 +731,7 @@
     lastFocus=$('v2-alerts');d.hidden=false;$('v2-alerts').setAttribute('aria-expanded','true');
     const list=h('div',null,h('span',{class:'v2-skel'}),h('span',{class:'v2-skel'}));
     d.replaceChildren(h('div',{class:'v2-drawer-head'},h('h2',{id:'v2-alerts-h',tabindex:'-1'},'Alerts'),h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:toggleAlerts,'aria-label':'Close alerts'},I('close'))),
-      h('p',{class:'ws-note'},'Worked out from the records now. They stay until the work is done in the current version.'),list);
+      h('p',{class:'ws-note'},'Worked out from the records now. Each one stays until the work is done.'),list);
     scrim(toggleAlerts);
     d.querySelector('h2').focus();
     V2.alerts(ctx).then(items=>{setBadge(items.length);list.replaceChildren(...(items.length?items.map(a=>h('div',{class:'v2-alert-item'+(a.tone==='bad'?' is-bad':''),role:'note'},h('strong',null,(a.tone==='bad'?'Urgent: ':'')+a.title),h('span',null,a.text),h('div',null,h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:()=>{closeOverlays();lastFocus=null;a.go();}},'Open →')))):[h('p',{class:'ws-empty'},'Nothing needs attention.')]));})
@@ -578,7 +793,7 @@
 
   /* ---------- data note / refresh ---------- */
   function dataNote(){
-    loadedAt=Date.now();changed=false;
+    loadedAt=Date.now();changed=savedHere=false;
     const t=new Date().toLocaleTimeString('en-MT',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Malta'});
     $('ws-data-note').replaceChildren(WSIcons.svg('stomaPouch','v2-clinic-mark'),(RV.launched()?'Data loaded ':'Preview · data loaded ')+t);
   }
@@ -587,17 +802,18 @@
   // saved anywhere (the database's change signal carries only a table name,
   // never patient details), and every 10 minutes at the latest. Never while a
   // dialog, menu or form control is in use.
-  let loadedAt=Date.now(),changed=false,liveChannel=null;
+  let loadedAt=Date.now(),changed=false,savedHere=false,liveChannel=null;   // savedHere: by this nurse, in the frame
   const TODAY_TABLES=new Set(['appointments','patients','clinical_records','siting_sessions','roster','staff','bank_staff','bank_staff_assignments','leave_records','public_holidays']);
   function quietRefresh(){
     if(!user||!current||current.id!=='overview'||document.visibilityState!=='visible'||sideOpen)return false;
     if(document.querySelector('dialog[open]')||!$('v2-new-menu').hidden||!$('v2-alerts-drawer').hidden)return false;
     const a=document.activeElement;if(a&&$('workspace').contains(a)&&/^(SELECT|INPUT|TEXTAREA)$/.test(a.tagName))return false;
     const y=window.scrollY,keep=current;
-    WSData.init(SB,user.id);pageCache.clear();palIndex=null;dataNote();
+    freshData();
     current=null;show(keep,true);window.scrollTo(0,y);
     refreshAlerts();return true;
   }
+  function freshData(){WSData.init(SB,user.id);pageCache.clear();palIndex=null;dataNote();}
   function autoTick(){
     const age=Date.now()-loadedAt;
     if((changed&&age>=3*60*1000)||age>=10*60*1000)quietRefresh();
@@ -613,11 +829,12 @@
     }catch(e){liveChannel=null;}
   }
   function stopLive(){try{if(liveChannel&&SB&&SB.removeChannel)SB.removeChannel(liveChannel);}catch(e){}liveChannel=null;changed=false;}
-  function refreshData(){
-    if(!user)return;
+  async function refreshData(){
+    if(!user||!await frameMayGo()||!user)return;
     $('workspace').firstElementChild?._disposeView?.();
-    WSData.init(SB,user.id);pageCache.clear();palIndex=null;dataNote();
+    freshData();dropInner();
     if(current){const keep=current;current=null;show(keep);}
+    warmSoon();
     refreshAlerts();toast('Data refreshed.');
   }
 
@@ -631,7 +848,9 @@
       if(!validTab(tab))return;
       e.preventDefault();closeOverlays();open('page',{tab});
     });
+    document.querySelector('.skip-link').addEventListener('click',e=>{e.preventDefault();($('v2-h1')||$('workspace')).focus();});
     $('ws-return').addEventListener('click',returnToCurrent);
+    $('v2-signout').addEventListener('click',signOut);
     reduce.addEventListener('change',()=>{if(user)applyMotion();});
     $('v2-collapse').addEventListener('click',()=>setCollapsed(!document.documentElement.classList.contains('v2-collapsed')));
     $('v2-side-close').addEventListener('click',toggleSidebar);
@@ -663,16 +882,16 @@
         if(sideOpen){e.preventDefault();toggleSidebar();return;}
         if($('v2-palette').open){e.preventDefault();$('v2-palette').close();return;}
         if(!$('v2-new-menu').hidden||!$('v2-alerts-drawer').hidden){e.preventDefault();closeOverlays();restoreFocus();return;}
-        if(!e.defaultPrevented&&!typing&&!document.querySelector('dialog[open]')&&stack.length)history.back();
+        if(!e.defaultPrevented&&!typing&&!document.querySelector('dialog[open]')&&stack.length)goBack();
       }
     });
-    $('v2-new-menu').addEventListener('keydown',e=>{const items=[...$('v2-new-menu').querySelectorAll('a')],i=items.indexOf(document.activeElement);
+    $('v2-new-menu').addEventListener('keydown',e=>{const items=[...$('v2-new-menu').querySelectorAll('button')],i=items.indexOf(document.activeElement);
       if(e.key==='ArrowDown'){e.preventDefault();items[(i+1)%items.length].focus();}if(e.key==='ArrowUp'){e.preventDefault();items[(i-1+items.length)%items.length].focus();}});
     $('v2-new-menu').addEventListener('focusout',e=>{if(!$('v2-new-menu').hidden&&e.relatedTarget&&!$('v2-new-menu').contains(e.relatedTarget)&&e.relatedTarget!==$('v2-new'))closeOverlays();});
     phone.addEventListener('change',()=>{if(sideOpen){closeOverlays();$('v2-sidebar').querySelector('[aria-current]')?.focus();}if(user)setCollapsed(!phone.matches&&localGet('sr2027-collapsed:'+user.id)==='1',false);});
   }
 
   // Exposed for the automated browser tests only (no data, no access).
-  window.WS2027={_recheck:()=>recheck(true),_autoTick:autoTick,_changed:()=>{changed=true;},_openSummary:(id,p)=>open(id,p||{},false,true),_resolve:D.resolve,_recover:D.recover,_state:()=>({signedIn:!!user,current:current&&current.id,stack:stack.map(x=>x.id),locked:lockedFor})};
+  window.WS2027={_recheck:()=>recheck(true),_autoTick:autoTick,_changed:()=>{changed=true;},_openSummary:(id,p)=>open(id,p||{},{summary:true}),_resolve:D.resolve,_recover:D.recover,_state:()=>({signedIn:!!user,current:current&&current.id,stack:stack.map(x=>x.id),locked:lockedFor})};
   boot();
 })();

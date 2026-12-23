@@ -242,7 +242,7 @@ function startServer(){
     for(const [hash,want,tab] of [['#patients','page','patients'],['#registry','page','patients'],['#holistic=p5','patient'],['#roster','page','roster']]){
       const {page,ctx}=await newPage();await page.goto(PAGE+hash);
       await until(()=>page.evaluate(w=>WS2027._state().current===w,want),5000,hash);
-      if(tab)await page.waitForSelector('iframe.v2-embed-frame[src$="#tab='+tab+'"]',{timeout:5000});
+      if(tab)await page.waitForSelector('iframe.v2-embed-frame[data-page="'+tab+'"]',{timeout:5000});
       await page.goBack();await until(()=>page.evaluate(()=>WS2027._state().current==='overview'),3000,'Back reaches the overview from '+hash);await ctx.close();
     }
   });
@@ -319,7 +319,7 @@ function startServer(){
       await page.goBack();
       eq(await page.textContent('#v2-area-current'),'Appointments / Daily Clinic','back restores location');
       await openMenu();await expand('surgical-rotation');await item('surgical-rotation').click();
-      await page.waitForSelector('iframe.v2-embed-frame[src$="#tab=surgical-rotation"]');
+      await page.waitForSelector('iframe.v2-embed-frame[data-page="surgical-rotation"]');
       eq(await group('surgical-rotation').getAttribute('aria-current'),'location','rotation highlighted separately');
       await ctx.close();
     }
@@ -346,7 +346,7 @@ function startServer(){
     assert(await noHScroll(page),'no sideways scrolling');
     await page.getByRole('button',{name:'Close search'}).click();await until(()=>page.isHidden('#v2-palette'),2000,'close search');
     await page.click('#v2-bottom [data-nav="care"]');
-    await page.waitForSelector('iframe.v2-embed-frame[src$="#tab=handover"]');
+    await page.waitForSelector('iframe.v2-embed-frame[data-page="handover"]');
     eq(await page.getAttribute('#v2-bottom [data-nav="care"]','aria-current'),'page','Handover shortcut marked');
     await ctx.close();
   });
@@ -412,16 +412,16 @@ function startServer(){
     eq(await page.inputValue('#v2-fu-owner'),'Lorraine','the choice is remembered for this account');
     eq(await shown(),split(mine),'still Lorraine’s after a reload');
     // The current version's own pages show the same numbers.
-    await page.click('[data-todo="fu-overdue"]');await page.waitForSelector('iframe.v2-embed-frame[src$="#tab=staff-audit"]');
+    await page.click('[data-todo="fu-overdue"]');await page.waitForSelector('iframe.v2-embed-frame[data-page="staff-audit"]');
     const fp=page.frameLocator('iframe.v2-embed-frame');
     await fp.locator('.followup-owner-card',{hasText:'Lorraine'}).first().click({timeout:15000});
     await until(()=>fp.locator('#recall-worklist-count').textContent().then(t=>/· Lorraine$/.test(t.trim())),15000,'Follow-up Planning lists Lorraine’s');
     eq(Number((await fp.locator('#recall-worklist-count').textContent()).trim().split(' ')[0]),mine.length,'Follow-up Planning: same number to book');
     await page.goBack();await page.waitForSelector('[data-todo="postop"]');
-    await page.click('[data-todo="postop"]');await page.waitForSelector('iframe.v2-embed-frame[src$="#tab=postop"]');
+    await page.click('[data-todo="postop"]');await page.waitForSelector('iframe.v2-embed-frame[data-page="postop"]');
     await until(()=>page.frameLocator('iframe.v2-embed-frame').locator('#postop-table tbody tr.postop-row').count().then(n=>n===1),15000,'Postop Discharges: the same one patient');
     await page.goBack();await page.waitForSelector('[data-todo="siting-today"]');
-    await page.click('[data-todo="siting-today"]');await page.waitForSelector('iframe.v2-embed-frame[src$="#tab=siting"]');
+    await page.click('[data-todo="siting-today"]');await page.waitForSelector('iframe.v2-embed-frame[data-page="siting"]');
     eq(errors,[],'page errors');await ctx.close();
   });
   await test('Today: staff on duty by name, inpatients with what each still needs, Recent only once used',async()=>{
@@ -518,7 +518,7 @@ function startServer(){
     const ct=await clash.textContent();
     assert(/10:00/.test(ct)&&/Test Nurse One/.test(ct)&&/Test Person11/.test(ct)&&/Test Person13/.test(ct),'names the time, nurse and both patients: '+ct);
     await clash.getByRole('button',{name:'Open that day’s Daily Clinic'}).click();
-    await page.waitForSelector('iframe.v2-embed-frame[src$="#tab=appointments&date='+addDay(TODAY,3)+'"]',{timeout:5000});
+    await page.waitForSelector('iframe.v2-embed-frame[data-page="appointments"][data-date="'+addDay(TODAY,3)+'"]',{timeout:5000});
     const f=page.frameLocator('iframe.v2-embed-frame');
     await until(()=>f.locator('#appt-date').inputValue().then(v=>v===addDay(TODAY,3)),10000,'the Daily Clinic opens on the day of the clash');
     await ctx.close();
@@ -534,7 +534,8 @@ function startServer(){
     await page.click('#v2-new');await page.click('#v2-new-menu [role=menuitem]:has-text("Add a patient")');
     await page.waitForSelector('iframe.v2-embed-frame');
     eq(await page.textContent('#v2-h1'),'Add Patient','opens Add Patient in 2027');
-    eq(await page.getAttribute('iframe.v2-embed-frame','src'),'../index.html?stay=1&embed=1#tab=add-patient','embedded editable page');
+    eq(await page.getAttribute('iframe.v2-embed-frame','data-page'),'add-patient','embedded editable page');
+    assert(/^\.\.\/index\.html\?stay=1&embed=1(#|$)/.test(await page.getAttribute('iframe.v2-embed-frame','src')),'the page of the current version');
     await ctx.close();
   });
   await test('"in Classic" pages run inside 2027 without the Classic bars',async()=>{
@@ -562,6 +563,181 @@ function startServer(){
     assert(/#page=postop$/.test(page.url()),'address remembers the page');
     await page.reload();await page.waitForSelector('iframe.v2-embed-frame');eq(await page.textContent('#v2-h1'),'Postop Discharges','reload keeps the page');
     await ctx.close();
+  });
+
+  /* ===== one page of the current version kept open inside 2027 (build 1104) ===== */
+  const innerFrame=async page=>(await page.waitForSelector('#ws-frame-host iframe',{state:'attached',timeout:15000})).contentFrame();
+  const innerReady=async page=>{const f=await innerFrame(page);await f.waitForFunction(()=>window.wsEmbed&&wsEmbed.ready,null,{timeout:20000});return f;};
+  const menuPage=(page,tab)=>page.evaluate(t=>{[...document.querySelectorAll('#v2-nav [data-area-page]')].find(x=>x.dataset.areaPage===t).click();},tab);
+  const innerShown=(page,tab)=>page.waitForSelector('#ws-frame-host.is-shown:not(.is-loading) iframe[data-page="'+tab+'"]',{timeout:15000});
+  const titled=(page,t,msg)=>until(async()=>await page.textContent('#v2-h1')===t,8000,(msg||'title')+': '+t);
+  const inside=f=>f.evaluate(()=>document.querySelector('.page.active')?.id);
+  const ASKS='You have typed something here that is not saved. Leave without saving it?';
+  await test('one page kept open: the next page is there at once; Back, Forward, a reload and a link keep the nurse’s place, on a computer and a phone',async()=>{
+    for(const device of [{},{viewport:{width:390,height:844},mobile:true,touch:true}]){
+      const {page,ctx,errors}=await newPage(device);await openWs(page);let f=await innerReady(page);
+      eq(await page.evaluate(()=>{const h=document.getElementById('ws-frame-host');return [h.classList.contains('is-shown'),h.inert,h.getAttribute('aria-hidden'),getComputedStyle(h).visibility,h.getBoundingClientRect().right<=0,h.getBoundingClientRect().width>300];}),
+        [false,true,'true','hidden',true,true],'it gets ready out of sight and out of the Tab order, at its real size');
+      assert(await noHScroll(page),'no sideways scrolling because of it');
+      await f.evaluate(()=>{window.__same=1;});
+      await menuPage(page,'handover');await innerShown(page,'handover');await titled(page,'Handover');await f.waitForSelector('#hv-table tbody tr');
+      assert(await noHScroll(page),'the page fits');
+      await menuPage(page,'patients');await innerShown(page,'patients');await titled(page,'Patient Registry');eq(await inside(f),'page-patients','the Registry, in the same page');
+      await f.evaluate(()=>openPatientRecord('p5'));await titled(page,'Patient record','a record opened there');
+      eq(await page.evaluate(()=>[location.hash,document.querySelector('#v2-nav [data-area="patients"]').getAttribute('aria-current')]),['#page=record%3Ap5','location'],'the address and the menu follow it');
+      await until(()=>f.evaluate(()=>/Test Person05/.test(document.getElementById('page-patient-record').textContent)),8000,'the record');
+      await page.click('.v2-back');await titled(page,'Patient Registry','Back leads to the list it was opened from');eq(await inside(f),'page-patients','the list');
+      await f.evaluate(()=>openPatientRecord('p5'));await titled(page,'Patient record');await page.goBack();await titled(page,'Patient Registry','the browser’s Back does the same');
+      await page.goBack();await titled(page,'Handover');eq(await inside(f),'page-handover','then the page before it');
+      await page.goForward();await titled(page,'Patient Registry','Forward');eq(await inside(f),'page-patients','the Registry again');
+      // Through an Encounter to the admission page: Back takes the same way in reverse.
+      await menuPage(page,'handover');await titled(page,'Handover');await f.waitForSelector('#hv-table tbody tr');await f.evaluate(()=>openEncounter('p1'));await titled(page,'Encounter');
+      await f.locator('#page-jason-encounters [data-action="admission"]').first().click();await titled(page,'Inpatient admission');
+      await page.click('.v2-back');await titled(page,'Patient record','from the admission');await page.click('.v2-back');await titled(page,'Handover','where the Encounter was opened');await page.click('.v2-back');await titled(page,'Patient Registry');
+      eq(await f.evaluate(()=>window.__same),1,'one and the same page all along');
+      await f.evaluate(()=>openPatientRecord('p5'));await titled(page,'Patient record');await page.waitForTimeout(150);
+      await page.reload();await titled(page,'Patient record','a reload keeps the record');f=await innerReady(page);
+      await until(()=>f.evaluate(()=>/Test Person05/.test(document.getElementById('page-patient-record').textContent)),8000,'the record after a reload');
+      await page.click('.v2-back');await titled(page,'Patient Registry','and Back from it still leads to the list');
+      while(await page.textContent('#v2-h1')!=='Today'){const was=await page.textContent('#v2-h1');await page.click('.v2-back');await until(async()=>await page.textContent('#v2-h1')!==was,5000,'Back from '+was);}
+      eq(await page.evaluate(()=>[WS2027._state().current,document.getElementById('ws-frame-host').classList.contains('is-shown')]),['overview',false],'Today at the end, the page at rest');
+      eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'page errors');await ctx.close();
+    }
+  });
+  await test('a bookmark or a typed address opens its page in the tab where 2027 is already open; the skip link stays on the page',async()=>{
+    const {page,ctx,errors}=await newPage();const asked=[];let yes=false;page.on('dialog',d=>{asked.push(d.message());yes?d.accept():d.dismiss();});
+    const link=x=>page.evaluate(x=>{location.hash=x;},x),hash=()=>page.evaluate(()=>location.hash);
+    await openWs(page);const f=await innerReady(page);
+    await link('#page=handover');await innerShown(page,'handover');await titled(page,'Handover');
+    await page.focus('.skip-link');await page.keyboard.press('Enter');await page.waitForTimeout(150);
+    eq([await page.textContent('#v2-h1'),await hash(),await page.evaluate(()=>document.activeElement.id)],['Handover','#page=handover','v2-h1'],'the skip link moves to the page’s heading, and stays there');
+    await link('#page=record:p5');await titled(page,'Patient record');eq(await inside(f),'page-patient-record','a record by its address');
+    await link('#library');await titled(page,'Stoma Library');await page.goBack();await titled(page,'Patient record','Back');await page.goBack();await titled(page,'Handover');await page.goBack();await titled(page,'Today');
+    // No such page, or a malformed one: nothing changes.
+    for(const bad of ['#nowhere','#page=%E0%A4%A']){await link(bad);await page.waitForTimeout(200);eq([await page.textContent('#v2-h1'),await hash()],['Today',''],bad);}
+    // Something typed is asked about here too.
+    await link('#page=siting-book');await innerShown(page,'siting-book');await f.click('#sit-idcard');await page.keyboard.type('0000998D');
+    await link('#page=roster');await page.waitForTimeout(250);eq([asked.splice(0),await page.textContent('#v2-h1'),await hash(),await f.inputValue('#sit-idcard')],[[ASKS],'Book Siting Session','#page=siting-book','0000998D'],'staying');
+    yes=true;await link('#page=roster');await titled(page,'Monthly Roster');eq(asked.length,1,'leaving');await page.click('.v2-back');await titled(page,'Book Siting Session');eq(await f.inputValue('#sit-idcard'),'','what was left is gone');
+    eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'page errors');await ctx.close();
+  });
+  await test('nothing typed is lost without a question: Encounter, forms, weekly order; none once it is saved or for an email; a save on its way is waited for',async()=>{
+    const {page,ctx,errors}=await newPage();const asked=[];let yes=false;
+    page.on('dialog',d=>{asked.push(d.type()==='beforeunload'?'leave page':d.message().slice(0,90));yes||d.type()==='alert'?d.accept():d.dismiss();});
+    const took=()=>asked.splice(0),title=()=>page.textContent('#v2-h1');
+    await openWs(page);let f=await innerReady(page);
+    // An Encounter: the menu, the browser's Back and Refresh data all ask; staying keeps the text.
+    await menuPage(page,'handover');await innerShown(page,'handover');await f.waitForSelector('#hv-table tbody tr');
+    await f.evaluate(()=>openEncounter('p1'));await f.waitForFunction(()=>document.body.classList.contains('jenc-open'));await titled(page,'Encounter');
+    const note=f.locator('#page-jason-encounters textarea:visible').first();await note.click();await page.keyboard.type('Made-up note');
+    await menuPage(page,'patients');await page.waitForTimeout(120);eq([took().length,await title()],[1,'Encounter'],'the menu asks');
+    await page.goBack();await page.waitForTimeout(300);eq([took().length,await title(),await page.evaluate(()=>location.hash)],[1,'Encounter','#page=handover'],'the browser’s Back asks, and the address stays right');
+    await page.click('.v2-refresh');await page.waitForTimeout(300);eq([took().length,await title(),await note.inputValue()],[1,'Encounter','Made-up note'],'Refresh data asks; the text is still there');
+    yes=true;await page.click('[data-area="today"]');await titled(page,'Today','leaving it');eq(took().length,1,'asked once');yes=false;
+    await page.click('.v2-back');await titled(page,'Handover');eq([took(),await inside(f)],[[],'page-handover'],'Back leads to the page under it, with no more questions');
+    // A form: asked while typed in, not for an email link, not once it is booked.
+    await menuPage(page,'siting-book').catch(()=>{});await f.evaluate(()=>openSitingBooking?.()).catch(()=>{});
+    await page.evaluate(()=>{const a=document.createElement('a');a.href='../index.html?stay=1#tab=siting-book';document.getElementById('workspace').append(a);a.click();a.remove();});
+    await innerShown(page,'siting-book');await f.waitForSelector('#sit-idcard');await f.click('#sit-idcard');await page.keyboard.type('0000998D');
+    await menuPage(page,'patients');await page.waitForTimeout(120);eq([took(),await title()],[[ASKS],'Book Siting Session'],'a half-filled booking');
+    await f.evaluate(()=>openMailtoLink('mailto:nobody@example.test?subject=Synthetic'));await page.waitForTimeout(400);eq(took(),[],'opening an email is not leaving');
+    await f.fill('#sit-first','Made');await f.fill('#sit-surname','Upperson');await f.locator('.sit-for-ck').first().check();
+    await f.locator('#page-siting-book button:has-text("Pick")').first().click();await f.click('#siting-book-body .btn-save');await f.waitForSelector('#siting-book-done:has-text("Booked")');
+    await menuPage(page,'ordering');await innerShown(page,'ordering');eq(took(),[],'nothing is asked once it is booked');
+    // The weekly order knows itself what is not saved.
+    const qty=f.locator('#page-ordering input[type=number]').first();await qty.waitFor();await qty.fill('77');
+    await menuPage(page,'patients');await page.waitForTimeout(120);eq([took(),await title(),await qty.inputValue()],[[ASKS],'Weekly MML','77'],'quantities typed');
+    yes=true;await menuPage(page,'patients');await titled(page,'Patient Registry');eq(took().length,1,'left without saving');yes=false;
+    // Change of Duty stays filled in while the nurse looks elsewhere; only when the whole page goes is it asked about.
+    await menuPage(page,'cod');await innerShown(page,'cod');await f.waitForFunction(()=>document.querySelectorAll('#cod-n-staff option').length>1);await f.click('#cod-n-notes');await page.keyboard.type('Made-up swap');
+    await menuPage(page,'patients');await titled(page,'Patient Registry');eq(took(),[],'another page: nothing lost, nothing asked');
+    await f.evaluate(()=>{window.__same=1;});await page.click('.v2-refresh');await page.waitForTimeout(350);eq([took(),await f.evaluate(()=>window.__same)],[[ASKS],1],'Refresh data asks');
+    await menuPage(page,'cod');await innerShown(page,'cod');eq(await f.inputValue('#cod-n-notes'),'Made-up swap','still filled in');
+    await f.waitForFunction(()=>document.querySelectorAll('#cod-n-staff option').length>1);await page.waitForTimeout(150);await f.selectOption('#cod-n-staff',{index:1});await f.fill('#cod-n-off','2027-02-02');await f.fill('#cod-n-work','2027-02-04');
+    await f.click('#page-cod .btn-record >> nth=0');await until(()=>asked.some(x=>/Change of duty recorded/.test(x)),4000,'recorded');took();
+    const old=await page.$('#ws-frame-host iframe');await page.click('.v2-refresh');await until(async()=>!await old.evaluate(e=>e.isConnected),4000,'Refresh data goes on once it is recorded');eq(took(),[],'without a question');
+    // A Handover note saves as its box is left: Refresh data pressed at once waits until it has arrived.
+    f=await innerReady(page);let arrived=0;await ctx.route(/slow\.example\.test/,async r=>{await new Promise(x=>setTimeout(x,900));arrived=Date.now();await r.fulfill({status:204,body:'',headers:{'access-control-allow-origin':'*'}});});
+    await menuPage(page,'handover');await innerShown(page,'handover');await f.waitForSelector('#hv-table textarea.hv-note');
+    await f.evaluate(()=>document.querySelector('#hv-table textarea.hv-note').addEventListener('change',()=>{fetch('https://slow.example.test/rest/v1/patients',{method:'POST',body:'{}'});}));
+    await f.click('#hv-table textarea.hv-note');await page.keyboard.type('Synthetic');const el=await page.$('#ws-frame-host iframe');await page.click('.v2-refresh');
+    await until(async()=>!await el.evaluate(e=>e.isConnected),6000,'refreshed');assert(arrived>0&&arrived<=Date.now(),'only after the note had arrived');eq(took(),[],'and it needs no question');
+    eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'page errors');await ctx.close();
+  });
+  await test('Stoma Care Connect inside 2027: a reply being typed is asked about before the page is left',async()=>{
+    const {page,ctx,errors}=await newPage();await ctx.addInitScript(()=>{window.__RPC={connect_me:()=>({data:{role:'stoma_admin',is_owner:true},error:null})};});
+    const asked=[];let yes=false;page.on('dialog',d=>{asked.push(d.message());yes?d.accept():d.dismiss();});
+    await openWs(page);await page.click('#v2-connect');const c=await (await page.waitForSelector('#workspace iframe.v2-embed-frame',{timeout:15000})).contentFrame();
+    await c.waitForFunction(()=>window.ConnectUI&&ConnectUI.unsaved,null,{timeout:15000});await c.waitForSelector('#cx-nav button',{timeout:15000});
+    await menuPage(page,'patients');await innerShown(page,'patients');eq(asked,[],'nothing typed: nothing asked');await page.click('.v2-back');
+    const c2=await (await page.waitForSelector('#workspace iframe.v2-embed-frame',{timeout:15000})).contentFrame();await c2.waitForSelector('#cx-nav button',{timeout:15000});
+    await c2.click('#cx-nav button:has-text("New referral"), #cx-nav button:has-text("Open a ticket")');const box=c2.locator('#cx-main textarea:visible').first();await box.click();await page.keyboard.type('Made-up words');
+    await menuPage(page,'patients');await page.waitForTimeout(150);eq([asked.splice(0),await box.inputValue()],[[ASKS],'Made-up words'],'staying keeps the words');
+    yes=true;await menuPage(page,'patients');await innerShown(page,'patients');eq(asked.length,1,'asked once more, and left');
+    eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'page errors');await ctx.close();
+  });
+  await test('signing out from 2027: the page is wiped and the sign-in screen opens; Administration shows the reports to everyone and the audit pages to the owner; opening the app is recorded',async()=>{
+    const {page,ctx,errors}=await newPage({user:OTHER,at:AFTER_LAUNCH});await ctx.addInitScript(()=>{window.__access=0;window.__RPC={record_clinic_app_access:()=>{window.__access++;return {data:null,error:null};}};});
+    await openWs(page);eq(await page.evaluate(()=>window.__access),1,'the App Access Audit has this opening');
+    eq(await page.textContent('#v2-side-user'),'Test Nurse','who is signed in, in the side menu');
+    await go(page,'admin');const t=await wsText(page);
+    assert(/Annual Report/.test(t)&&/Data Analysis/.test(t)&&/My Profile/.test(t)&&!/Audit Trail|App Access Audit/.test(t),'reports and profile, no audit pages: '+t.slice(0,300));
+    eq(await page.locator('#v2-nav [data-area-page="audit-trail"]').count(),0,'nor in the menu');
+    await innerReady(page);
+    await page.evaluate(()=>sessionStorage.setItem('__testUser','null'));   // the next page finds nobody signed in, as after a real sign-out
+    await page.click('#v2-signout');await page.waitForURL(/\/index\.html$/,{timeout:10000});
+    await until(()=>page.isVisible('#login-screen'),10000,'the sign-in screen, for the next nurse');assert(!/Test Person/.test(await bodyText(page)),'no patient left on screen');
+    eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'page errors');await ctx.close();
+    for(const tab of ['audit-trail','login-audit']){
+      const n=await newPage({user:OTHER,at:AFTER_LAUNCH});await n.page.goto(PAGE+'#page='+tab);
+      await until(()=>n.page.textContent('#workspace').then(x=>/This page is not available for this account/.test(x)),15000,tab+' by its address, for another nurse');
+      eq(await n.page.evaluate(()=>document.getElementById('ws-frame-host').classList.contains('is-shown')),false,'and nothing of it on screen');await n.ctx.close();
+    }
+    const j=await newPage();await openWs(j.page);await go(j.page,'admin');assert(/Audit Trail/.test(await wsText(j.page))&&/App Access Audit/.test(await wsText(j.page)),'the owner has both');await j.ctx.close();
+  });
+  await test('launch: record and page links, the Handover’s own tab and the two phone apps open where they should, before and after 00:01',async()=>{
+    const phone={viewport:{width:390,height:844},mobile:true,touch:true},pref={['sr2027-pref:'+JASON.id]:JSON.stringify({version:'2027',at:Date.parse('2026-12-10T10:00:00Z')})};
+    const list=[
+      [{user:OTHER,at:AFTER_LAUNCH},'/index.html#patient=p5',/workspace-2027\.html#page=record%3Ap5$/,'Patient record'],
+      [{user:OTHER,at:AFTER_LAUNCH},'/index.html#tab=roster',/workspace-2027\.html#page=roster$/,'Monthly Roster'],
+      [{user:OTHER,at:AFTER_LAUNCH},'/index.html#handover',/\/index\.html\?stay=1&look=2027#handover$/],
+      [{user:OTHER,at:AFTER_LAUNCH,...phone},'/quick-look/',/\/quick-look\/$/],
+      [{user:OTHER,at:AFTER_LAUNCH,...phone},'/surgical-rotation/',/\/surgical-rotation\/$/],
+      [{user:JASON,at:BEFORE_LAUNCH,...phone,storage:pref},'/quick-look/',/\/quick-look\/$/],
+      [{user:JASON,at:BEFORE_LAUNCH,storage:pref},'/index.html#patient=p5',/workspace-2027\.html#page=record%3Ap5$/,'Patient record'],
+      [{user:JASON,at:BEFORE_LAUNCH,storage:pref},'/index.html?stay=1#tab=ordering',/\/index\.html\?stay=1#tab=ordering$/],
+      [{user:OTHER,at:BEFORE_LAUNCH},'/index.html#patient=p5',/\/index\.html#patient=p5$/]];
+    await Promise.all([0,1,2].map(async k=>{for(const [opt,url,want,name] of list.filter((x,i)=>i%3===k)){
+      const {page,ctx}=await newPage(opt);await page.goto(BASE+url);
+      if(name){await page.waitForURL(want,{timeout:20000});await titled(page,name,url);}
+      else{   // stays there, with the app open in it
+        await until(()=>page.evaluate(()=>[window,...[...document.querySelectorAll('iframe')].map(x=>x.contentWindow)].some(w=>{try{return w.document.getElementById('app')?.style.display==='block';}catch(e){return false;}})),20000,'opened '+url);
+        await page.waitForTimeout(700);assert(want.test(page.url()),url+' at '+opt.at+' opened '+page.url());
+      }
+      await ctx.close();
+    }}));
+  });
+  await test('the 4 pm copy of the Handover is saved with only Today on screen: in the current look until the launch, then in the new one',async()=>{
+    for(const [at,day,look] of [['2026-12-23T15:05:00Z','2026-12-23',false],['2027-01-04T15:05:00Z','2027-01-04',true]]){
+      const {page,ctx,errors}=await newPage({at,user:at<'2027'?JASON:OTHER});await openWs(page);const f=await innerReady(page);
+      const row=await until(()=>f.evaluate(async()=>{const r=(window.__DB.handover_snapshots||[])[0];return r?{day:r.snapshot_date,by:r.created_by,n:r.inpatient_count,html:await dischargeDecompress(r.html_data)}:null;}),12000,'a copy at '+at);
+      eq([row.day,row.by,row.n],[day,'4pm auto',await f.evaluate(()=>window.__DB.patients.filter(p=>p.is_inpatient).length)],'one copy, by itself, with every inpatient');
+      eq(/font-family:Arial/.test(row.html.split('</style>')[0]),!look,'its look at '+at);assert(!await page.evaluate(()=>document.getElementById('ws-frame-host').classList.contains('is-shown')),'Today stays on screen');
+      eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'page errors');await ctx.close();
+    }
+  });
+  await test('a page that cannot be fetched says so and Try again opens it; a new day starts the kept page afresh, but not over something typed',async()=>{
+    const a=await newPage();let down=true;await a.ctx.route(/\/index\.html\?stay=1&embed=1/,r=>down?r.abort('connectionfailed'):r.continue());
+    await openWs(a.page);await menuPage(a.page,'handover');await a.page.waitForSelector('#workspace [role=alert]:has-text("could not be loaded")',{timeout:8000});
+    down=false;await a.page.click('#workspace button:has-text("Try again")');await innerShown(a.page,'handover');await (await innerReady(a.page)).waitForSelector('#hv-table tbody tr');
+    eq(await a.page.locator('#workspace [role=alert]').count(),0,'the message is gone');await a.ctx.close();
+    const {page,ctx,errors}=await newPage({at:'2026-12-23T20:00:00Z'});await openWs(page);let f=await innerReady(page);await f.evaluate(()=>{window.__same=1;});
+    await menuPage(page,'cod');await innerShown(page,'cod');await f.click('#cod-n-notes');await page.keyboard.type('Made-up');
+    await ctx.clock.setFixedTime(new Date('2026-12-24T06:00:00Z'));
+    await menuPage(page,'handover');await innerShown(page,'handover');eq(await f.evaluate(()=>window.__same),1,'something is typed on Change of Duty: the same page');
+    await menuPage(page,'cod');await innerShown(page,'cod');await f.fill('#cod-n-notes','');await menuPage(page,'handover');
+    f=await innerReady(page);await innerShown(page,'handover');await f.waitForSelector('#hv-table tbody tr');eq(await f.evaluate(()=>[window.__same===1,TODAY]),[false,'2026-12-24'],'otherwise a fresh one, on the new day');
+    eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'page errors');await ctx.close();
   });
 
   /* ===== workspaces (read-only, synthetic) ===== */
@@ -811,11 +987,11 @@ function startServer(){
     await page.waitForSelector('iframe.v2-embed-frame');
     eq(await page.getAttribute('iframe.v2-embed-frame','src'),'../index.html?stay=1&embed=1#tab=handover','Classic Handover with its colour codes');
     eq(await page.textContent('#v2-h1'),'Handover','heading');
-    await page.goto(PAGE+'#care');await page.reload();await page.waitForSelector('iframe.v2-embed-frame[src$="#tab=handover"]');
+    await page.goto(PAGE+'#care');await page.reload();await page.waitForSelector('iframe.v2-embed-frame[data-page="handover"]');
     const rot=page.locator('#v2-nav [data-area="surgical-rotation"]');
     if(await rot.getAttribute('aria-expanded')==='false')await rot.click();
     await page.click('#v2-nav [data-area-page="surgical-rotation"]');
-    await page.waitForSelector('iframe.v2-embed-frame[src$="#tab=surgical-rotation"]');
+    await page.waitForSelector('iframe.v2-embed-frame[data-page="surgical-rotation"]');
     eq(await page.textContent('#v2-h1'),'Surgical Rotation','its own page');
     const rf=await (await page.$('iframe.v2-embed-frame')).contentFrame();
     await until(()=>rf.evaluate(()=>!!document.querySelector('#page-surgical-rotation.active')).catch(()=>false),15000,'rotation page shown in place');
@@ -974,7 +1150,7 @@ function startServer(){
     await page.keyboard.press('Escape');await until(()=>page.evaluate(()=>WS2027._state().current==='overview'),3000,'Escape goes back');
     await page.focus('#v2-nav [data-area="patients"]');await page.keyboard.press('Enter');
     await page.focus('#v2-nav [data-area-page="patients"]');await page.keyboard.press('Enter');
-    await page.waitForSelector('iframe.v2-embed-frame[src$="#tab=patients"]');
+    await page.waitForSelector('iframe.v2-embed-frame[data-page="patients"]');
     await page.evaluate(()=>WS2027._openSummary('patients'));await page.waitForSelector('.ws-row');await page.focus('.ws-row');await page.keyboard.press('Enter');
     await page.waitForSelector('text=Open the full record');await ctx.close();
   });
@@ -1575,7 +1751,7 @@ function startServer(){
   await test('annual report in 2027: opens from Audit & Reports in the 2027 frame, one Refresh data button, boxes on one line',async()=>{
     const {page,errors,ctx}=await newPage();
     await page.goto(PAGE+'#page=annual-report');
-    await page.waitForSelector('iframe.v2-embed-frame[src$="#tab=annual-report"]',{timeout:8000});
+    await page.waitForSelector('iframe.v2-embed-frame[data-page="annual-report"]',{timeout:8000});
     const f=page.frameLocator('iframe.v2-embed-frame');
     await f.locator('#annual-report-print').waitFor({timeout:15000});
     eq(await f.locator('#annual-year').inputValue(),String(new Date().getFullYear()),'current year');
@@ -1793,7 +1969,7 @@ function startServer(){
     let s=5;const later=()=>ctx.clock.setFixedTime(new Date(Date.parse('2026-12-28T08:30:00Z')+(s+=5)*1000));   // the dialog ignores the second half of a double tap
     page.on('dialog',d=>d.accept());
     await page.goto(PAGE);await page.waitForSelector('#v2-h1');await page.goto(PAGE+'#care');await page.reload();
-    await page.waitForSelector('iframe.v2-embed-frame[src$="#tab=handover"]');
+    await page.waitForSelector('iframe.v2-embed-frame[data-page="handover"]');
     const f=await (await page.$('iframe.v2-embed-frame')).contentFrame();
     const slot='.hv-notseen-slot[data-pid="nt1"]',notes=()=>f.evaluate(()=>window.__DB.encounter_notes.map(n=>[n.kind,n.note_date,n.category||'',n.encounter_id||'']));
     await f.waitForSelector(slot+' button',{timeout:20000});
@@ -1847,7 +2023,7 @@ function startServer(){
       const later=()=>o.ctx.clock.setFixedTime(new Date(Date.parse('2026-12-28T08:30:00Z')+(s+=5)*1000));   // the steps ignore the second half of a double tap
       o.page.on('dialog',d=>d.accept());
       await o.page.goto(PAGE);await o.page.waitForSelector('#v2-h1');await o.page.goto(PAGE+'#page=handover');await o.page.reload();
-      await o.page.waitForSelector('iframe.v2-embed-frame[src$="#tab=handover"]');
+      await o.page.waitForSelector('iframe.v2-embed-frame[data-page="handover"]');
       const f=await (await o.page.$('iframe.v2-embed-frame')).contentFrame(),row=id=>'#hv-table tr[data-pid="'+id+'"]';
       await f.waitForSelector(row('dc1')+' .hv-discharge-patient',{timeout:20000});
       const says=(want,ms)=>until(()=>f.evaluate(w=>document.querySelector('#mo.open #mb .ds-body')?.innerText.replace(/\s+/g,' ').includes(w),want),ms||6000,'the window says: '+want);
@@ -1881,7 +2057,7 @@ function startServer(){
     eq(await f.evaluate(()=>postopNotListedReason('dc1')===''),true,'and really on that list');
     await a.tap('postop');
     await until(()=>page.evaluate(()=>document.querySelector('#v2-h1').textContent==='Postop Discharges'),6000,'the 2027 page opens Postop Discharges');
-    await page.waitForSelector('iframe.v2-embed-frame[src$="#tab=postop"]',{timeout:8000});   // each frame of a test starts with its own copy of the records
+    await page.waitForSelector('iframe.v2-embed-frame[data-page="postop"]',{timeout:8000});   // each frame of a test starts with its own copy of the records
     eq(a.errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'no page errors');await ctx.close();
     // On a phone: every button of the window can be reached, and Undo puts everything back.
     const b=await start({viewport:{width:390,height:844},touch:true,mobile:true});
@@ -1982,7 +2158,7 @@ function startServer(){
     await ctx.close();
     // The same list beside the 2027 menu on a 1024 px tablet.
     const n=await newPage({viewport:{width:1024,height:768}});
-    await n.page.goto(PAGE);await n.page.waitForSelector('#v2-h1');await n.page.goto(PAGE+'#care');await n.page.reload();await n.page.waitForSelector('iframe.v2-embed-frame[src$="#tab=handover"]');
+    await n.page.goto(PAGE);await n.page.waitForSelector('#v2-h1');await n.page.goto(PAGE+'#care');await n.page.reload();await n.page.waitForSelector('iframe.v2-embed-frame[data-page="handover"]');
     const f=await (await n.page.$('iframe.v2-embed-frame')).contentFrame();await f.waitForSelector('#hv-table tr[data-pid]',{timeout:20000});
     readable(await measure(f,'#hv-table'),'Appliance + notes',130,'2027 Handover at 1024');
     await n.ctx.close();

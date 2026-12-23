@@ -12,7 +12,7 @@ window.WSViews2=(()=>{
   const fail=e=>h('p',{class:'ws-alert',role:'alert'},'Could not load this from the database: '+String(e&&e.message||e)+'. ',h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:ev=>{ev.target.closest('[data-retry]')&&ev.target.closest('[data-retry]').__retry&&ev.target.closest('[data-retry]').__retry();}},'Try again'));
   const stale=e=>String(e&&e.message)==='stale';
   const card=(cls,...kids)=>h('section',{class:'v2-card '+(cls||'')},...kids);
-  const classicLink=(ctx,label,tab)=>h('a',{class:'ws-btn ws-btn-sm',href:ctx.classic(tab)},I('external'),label.replace(/ in Classic$/,''));
+  const classicLink=(ctx,label,tab)=>h('a',{class:'ws-btn ws-btn-sm',href:ctx.classic(tab)},I('external'),label);
   // Fill `host` from a promise; a failure offers "Try again" (input and state kept).
   function load(host,make,draw){
     host.dataset.retry='1';
@@ -57,7 +57,7 @@ window.WSViews2=(()=>{
       if(f.sched5.length)out.push({tone:'warn',title:'Schedule V permit not done',text:f.sched5.length+' inpatient'+(f.sched5.length===1?'':'s'),go:ctx.openHandover});
       if(f.letters.length)out.push({tone:'warn',title:'Discharge letter not done',text:f.letters.length+' inpatient'+(f.letters.length===1?'':'s'),go:ctx.openHandover});
       if(f.doubles.length)out.push({tone:'bad',title:'Possible double booking',text:f.doubles.length+' slot'+(f.doubles.length===1?'':'s')+' with two appointments for one nurse',go:()=>ctx.open('appointments',{section:'doubles'})});
-      if(f.fu&&f.fu.rows.length)out.push({tone:'warn',title:'Follow-ups to book',text:f.fu.rows.length+' patient'+(f.fu.rows.length===1?'':'s')+' due with no appointment',go:()=>ctx.open('page',{tab:'staff-audit'})});
+      if(f.fu&&f.fu.rows.length)out.push({tone:'warn',title:'Follow-ups to book',text:f.fu.rows.length+' patient'+(f.fu.rows.length===1?'':'s')+' due with no appointment',go:()=>ctx.open('page',{tab:'staff-audit',from:'today'})});
       return out;
     });
   }
@@ -142,7 +142,7 @@ window.WSViews2=(()=>{
         const sel=h('select',{id:'v2-fu-owner','aria-label':'Nurse owner',onchange:e=>{setOwner(e.target.value);drawFu();}},
           h('option',{value:'all'},'Everyone'),WSData.OWNERS.map(o=>h('option',{value:o},o)));
         sel.value=who;
-        const go=()=>ctx.open('page',{tab:'staff-audit'});
+        const go=()=>ctx.open('page',{tab:'staff-audit',from:'today'});   // from: the list these figures were counted from
         const body=!f.fu?[h('p',{class:'ws-note'},'Could not be counted here. ',h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:go},'Open Follow-up Planning'))]:
           over||now?[over?line('fu-overdue','Overdue (earlier months)',over,'bad',go):null,now?line('fu-month','Due this month — '+MONTHS[f.fu.nowKey%100-1],now,'warn',go):null]:
           [h('p',{class:'ws-empty'},who==='all'?'Nobody is waiting to be booked.':'Nobody of '+who+'’s is waiting to be booked.')];
@@ -277,10 +277,10 @@ window.WSViews2=(()=>{
     if(week)load(status,()=>WSData.order(week),o=>h('p',null,'Order for the week ending ',h('strong',null,U().fmt(week)),': ',o?V.chip(o.status==='sent'?'Sent':'Draft — not sent yet',o.status==='sent'?'good':'warn'):V.chip('Not started','warn')));
     draw();
     return {state:st,el:h('div',null,
-      h('div',{class:'v2-toolbar'},seg,classicLink(ctx,'Weekly MML in Classic','ordering'),classicLink(ctx,'ESRF','esrf'),classicLink(ctx,'Printing Press','printing-press')),
+      h('div',{class:'v2-toolbar'},seg,classicLink(ctx,'Weekly MML','ordering'),classicLink(ctx,'ESRF','esrf'),classicLink(ctx,'Printing Press','printing-press')),
       card('',h('h2',null,'This week'),status),
       h('div',{class:'ws-filters'},q),count,list,
-      h('p',{class:'ws-note'},'Codes and descriptions are the official order forms used by the current version. Product photographs are shown only from approved, licensed sources — none are loaded yet.'))};
+      h('p',{class:'ws-note'},'Codes and descriptions are the official order forms. Product photographs are shown only from approved, licensed sources — none are loaded yet.'))};
   }
 
   /* ---------- Analytics ---------- */
@@ -297,15 +297,19 @@ window.WSViews2=(()=>{
 
   /* ---------- Administration ---------- */
   function admin(ctx){
-    const u=ctx.user();
+    const u=ctx.user(),live=RosterVersion.launched(),name=String(u.user_metadata&&u.user_metadata.full_name||'').trim();
+    const box=(title,...rest)=>h('div',{class:'v2-w-6'},card('',h('h2',null,title),...rest));
+    const btn=(icon,label,onclick)=>h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick},I(icon),label);
     return {el:h('div',{class:'v2-grid'},
-      h('div',{class:'v2-w-6'},card('',h('h2',null,'Account'),V.h('dl',{class:'ws-dl'},h('dt',null,'Signed in as'),h('dd',null,u.email||'—'),h('dt',null,'Role'),h('dd',null,ctx.isAdmin?'Administrator':'Nurse'),h('dt',null,'Access check'),h('dd',null,'Account id verified with the server')))),
-      h('div',{class:'v2-w-6'},card('',h('h2',null,'Stoma Roster 2027'),h('p',null,RosterVersion.launched()?'Stoma Roster 2027 is the version in use. Pages open here and save exactly as before.':'Private preview until 1 January 2027 at 00:01, when it opens for every nurse. Pages open here and save exactly as in the current version.'),
-        h('div',{class:'v2-toolbar'},RosterVersion.launched()?null:h('button',{type:'button',class:'ws-btn',onclick:ctx.returnToClassic},I('back'),'Return to the current version'),h('button',{type:'button',class:'ws-btn',onclick:ctx.refreshData},I('refresh'),'Reload data')))),
-      h('div',{class:'v2-w-6'},card('',h('h2',null,'Administration in the current version'),h('div',{class:'v2-toolbar'},classicLink(ctx,'Audit Trail','audit-trail'),classicLink(ctx,'App Access Audit','login-audit'),classicLink(ctx,'Annual Report','annual-report'),classicLink(ctx,'Data Analysis','data-analysis')),
-        h('p',{class:'ws-note'},'Audit retention and login restrictions are those of the current version; the preview does not change them.'))),
-      h('div',{class:'v2-w-6'},card('',h('h2',null,'This device'),h('p',null,'The preview keeps only your layout, theme and the ids of recently opened or starred patients on this device (no clinical details).'),
-        h('button',{type:'button',class:'ws-btn',onclick:()=>{ctx.clearRecent();ctx.toast('Recent and favourite patients cleared on this device.');}},I('trash'),'Clear recent and favourite patients'))))}
+      box('Account',V.h('dl',{class:'ws-dl'},name?h('dt',null,'Name'):null,name?h('dd',null,name):null,h('dt',null,'Signed in as'),h('dd',null,u.email||'—'),h('dt',null,'Role'),h('dd',null,ctx.isAdmin?'Administrator':'Nurse')),
+        h('div',{class:'v2-toolbar'},classicLink(ctx,'My Profile','profile'),btn('door','Sign out',ctx.signOut))),
+      box('Stoma Roster 2027',h('p',null,live?'Stoma Roster 2027 is the version in use.':'Private preview until 1 January 2027 at 00:01, when it opens for every nurse. Pages open here and save exactly as in the current version.'),
+        h('div',{class:'v2-toolbar'},live?null:btn('back','Return to the current version',ctx.returnToClassic),btn('refresh','Reload data',ctx.refreshData))),
+      // The two audit pages open for the owner only.
+      box(ctx.isOwner?'Reports and audit':'Reports',h('div',{class:'v2-toolbar'},classicLink(ctx,'Annual Report','annual-report'),classicLink(ctx,'Data Analysis','data-analysis'),
+        ctx.isOwner?classicLink(ctx,'Audit Trail','audit-trail'):null,ctx.isOwner?classicLink(ctx,'App Access Audit','login-audit'):null)),
+      box('This device',h('p',null,'Only your layout, theme and the ids of recently opened or starred patients are kept on this device (no clinical details).'),
+        btn('trash','Clear recent and favourite patients',()=>{ctx.clearRecent();ctx.toast('Recent and favourite patients cleared on this device.');})))};
   }
 
   return {overview,care,roster,inventory,analytics,admin,alerts,figures};

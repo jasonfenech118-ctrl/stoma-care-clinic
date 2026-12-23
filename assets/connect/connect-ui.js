@@ -234,6 +234,16 @@
     return /^(acknowledged|implemented|info)$/.test(e.type)?'commcare':'stoma';
   }
 
+  /* Typed and not sent or saved yet: a reply, a form, a referral being filled in. Asked about before
+     Connect is closed — by the browser in a tab of its own, by Stoma Roster 2027 when it is inside it. */
+  let typed=false,draftTyped=null;   // draftTyped: the referral that was typed in (it stays open between pages of Connect)
+  const unsaved=()=>!!me&&(typed||(!!draft&&draftTyped===draft));
+  document.addEventListener('input',e=>{
+    const t=e.target;if(!e.isTrusted||!t.closest||t.type==='search'||t.closest('[data-form=filters],[role=search]')||!t.closest('#cx-main,#cx-dialog')||/^cx-(idq|find-q)$/.test(t.id))return;
+    if(view.name==='refer'&&t.closest('[data-form=refer]'))draftTyped=draft;else typed=true;
+  },true);
+  window.addEventListener('beforeunload',e=>{if(unsaved()){e.preventDefault();e.returnValue='';}});
+
   function go(name,arg){view={name,arg};compareSel=[];replyPics={ep:null,list:[]};letter={};render();try{$('cx-main').focus({preventScroll:true});window.scrollTo(0,0);}catch(e){}}
   function nav(){
     const cc=C.isCommCare(me);
@@ -251,6 +261,7 @@
     $('cx-bell').setAttribute('aria-label',n?'Needs you: '+n:'Needs you: nothing waiting');
   }
   function render(){
+    typed=false;
     if(!S)return;
     // CommCare opens a ticket from the ID card search, so the form always has its patient.
     if(view.name==='refer'&&view.pid&&ccInactive(patient(view.pid)))view={name:'pt',arg:view.pid};
@@ -1431,7 +1442,7 @@
       img.src=url;
     });
   }
-  window.ConnectUI={_state:()=>({S,me,view}),_uatText:()=>uatText(),_uatCSV:()=>uatCSV(),_reset:()=>{try{localStorage.removeItem(KEY);}catch(e){}},
+  window.ConnectUI={unsaved,_state:()=>({S,me,view}),_uatText:()=>uatText(),_uatCSV:()=>uatCSV(),_reset:()=>{try{localStorage.removeItem(KEY);}catch(e){}},
     // Tests only, demo only: act as a demo user the view picker no longer offers (community
     // nurse, South, auditor), whose rules the CommCare Power App will follow.
     _as:id=>{const u=MODE==='demo'&&USERS.find(x=>x.id===id);if(!u)return false;me=u;draft=null;finder=null;go('dash');return true;}};

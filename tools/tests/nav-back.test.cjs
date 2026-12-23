@@ -22,7 +22,7 @@ function setup(){
     switchTab:(name,opts)=>calls.push(['tab',name,opts]),
     openPatientRecord:(id,opts)=>calls.push(['patient',id,opts]),
   });
-  w.eval(block.replace('let navHistory=[]','var navHistory=[]'));
+  w.eval(block.replace('let navHistory=[]','var navHistory=[]').replace('let navLastPage=null','var navLastPage=null'));
   w.__calls=calls;
   return w;
 }
@@ -86,4 +86,19 @@ test('multiple levels pop one at a time, newest first', ()=>{
   w.navBack();assert.deepEqual(plain(w.__calls.at(-1)),['patient','p1',{fromBack:true}]);
   w.navBack();assert.deepEqual(plain(w.__calls.at(-1)),['tab','patients',{fromBack:true}]);
   assert.equal(w.navHistory.length,0);
+});
+
+test('an Encounter that has just closed: Back leads to the page it was opened from, never to the Monthly Roster', ()=>{
+  const w=setup();w.document.getElementById('page-roster').classList.remove('active');
+  assert.equal(w.currentView(),null,'nothing opened yet: nothing to come back to');
+  w.navLastPage={type:'tab',name:'handover'};
+  assert.deepEqual(plain(w.currentView()),{type:'tab',name:'handover'});
+  // Its own Back opens that same page again: nothing is added.
+  w.pushNavHistory(w.currentView(),{type:'tab',name:'handover'});assert.equal(w.navHistory.length,0);
+  w.pushNavHistory(w.currentView(),{type:'patient',id:'p9'});assert.deepEqual(plain(w.navHistory),[{type:'tab',name:'handover'}]);
+});
+
+test('switchTab and the patient record remember what they open', ()=>{
+  assert.match(html,/pushNavHistory\(currentView\(\),\{type:'tab',name\}\);\s*navLastPage=\{type:'tab',name\};/);
+  assert.match(html,/pushNavHistory\(currentView\(\),\{type:'patient',id:String\(patientId\)\}\);\s*navLastPage=\{type:'patient',id:String\(patientId\)\};/);
 });

@@ -70,12 +70,16 @@ window.ClinicAccount=(()=>{
     }catch(e){if(epoch===previewEpoch&&status)status.textContent='Could not open the 2027 preview. Please try again.';}
     finally{if(btn)btn.disabled=false;}
   }
-  // On sign-in only: open the preview when the account prefers it.
+  // On sign-in only: open the preview when the account prefers it — at the record or page this
+  // address names, if any. The two phone apps (Quick Look, Surgical Rotation) stay as they are.
   function maybeOpen2027(){
     if(redirectChecked)return;redirectChecked=true;
     if(!mayUse2027())return;
-    if(/[?&](stay|embed)=1\b/.test(location.search))return;
-    if(RV().prefers2027(user))location.replace(RV().PAGE_2027);
+    if(/[?&]((stay|embed)=1\b|phoneFrame=)/.test(location.search))return;
+    if(!RV().prefers2027(user))return;
+    if(location.hash==='#handover'){location.replace('index.html?stay=1&look=2027#handover');return;}   // the Handover in a tab of its own
+    const to=/^#(patient|tab)=([^&]+)/.exec(location.hash);
+    location.replace(RV().PAGE_2027+(to?'#page='+(to[1]==='patient'?'record:':'')+to[2]:''));
   }
   function clear(){
     removePreview();

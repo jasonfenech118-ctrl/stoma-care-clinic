@@ -360,7 +360,7 @@
   async function markSent(){
     let who='';try{if(deps.getUser){const u=await deps.getUser();who=(u&&(u.name||u.full_name||u.email))||'';}}catch(e){}
     state.order.status='sent';state.order.sent_at=new Date().toISOString();state.order.sent_by=who||null;state.pendingSend=false;
-    let shared=false;try{shared=await saveOrder(state.order);}catch(e){shared=false;}
+    let shared=false;try{shared=await saveOrder(state.order);state.dirty=false;}catch(e){shared=false;}
     // Re-paint the banner only; the note below it stays on screen.
     const banner=root.document.querySelector('#ordering-body .ord-banner');
     if(banner)banner.outerHTML=bannerHTML(state.order);
@@ -388,6 +388,8 @@
 
   const api={
     init:setDeps,open,isDue,
+    // Quantities typed and not saved yet (Stoma Roster 2027 asks before the page is left).
+    isDirty:()=>state.dirty,
     // pure helpers / data exposed for tests
     mostRecentDueSaturday,addDays,defaultOrder,normaliseOrder,
     buildPart1Aoa,buildPart2Aoa,part1FileName,part2FileName,mailSubject,mailBody,

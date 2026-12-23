@@ -6,18 +6,18 @@
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
 <title>Stoma Roster</title>
-<link rel="stylesheet" href="../assets/workspace-2027/ws.css?v=2027.6.19">
+<link rel="stylesheet" href="../assets/workspace-2027/ws.css?v=2027.6.20">
 <link rel="stylesheet" href="../assets/connect-hub.css?v=2027.1.1">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.3"></script>
 <script src="../assets/roster-version.js?v=2027.4.5"></script>
 <script src="../assets/op-summary.js?v=2027.2.0"></script>
-<script src="../assets/ordering.js?v=2027.2.0"></script>
+<script src="../assets/ordering.js?v=2027.2.1"></script>
 <script src="../assets/workspace-2027/icons.js?v=2027.6.7"></script>
 <script src="../assets/workspace-2027/data.js?v=2027.4.0"></script>
 <script src="../assets/workspace-2027/metrics.js?v=2027.3.0"></script>
 <script src="../assets/workspace-2027/roster.js?v=2027.2.0"></script>
-<script src="../assets/workspace-2027/views.js?v=2027.4.0"></script>
-<script src="../assets/workspace-2027/views2.js?v=2027.6.0"></script>
+<script src="../assets/workspace-2027/views.js?v=2027.4.1"></script>
+<script src="../assets/workspace-2027/views2.js?v=2027.6.1"></script>
 <script src="../assets/workspace-2027/designer.js?v=2027.2.0"></script>
 <script src="../assets/library/catalogue.js?v=2027.5.0"></script>
 <script src="../assets/library/drive-config.js?v=1"></script>
@@ -25,7 +25,8 @@
 <script src="../assets/library/r2-config.js?v=2"></script>
 <script src="../assets/workspace-2027/library.js?v=2027.6.13"></script>
 <script src="../assets/connect-hub.js?v=2027.1.3"></script>
-<script src="../assets/workspace-2027/app.js?v=2027.6.21" defer></script>
+<script src="../assets/app-access.js?v=2026.10.18-579"></script>
+<script src="../assets/workspace-2027/app.js?v=2027.6.22" defer></script>
 </head>
 <body>
 <a class="skip-link" href="#workspace">Skip to the workspace</a>
@@ -37,8 +38,10 @@
     <nav id="v2-nav" class="v2-nav" aria-label="All Stoma Roster sections"></nav>
     <div class="v2-side-foot">
       <p id="v2-side-tag">Preview</p>
+      <p class="v2-side-user"><span class="sr-only">Signed in as </span><span id="v2-side-user"></span></p>
       <button type="button" id="v2-collapse" class="ws-btn ws-btn-sm v2-collapse-btn" aria-expanded="true" aria-label="Collapse the side menu"><svg class="ws-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 6-6 6 6 6"/></svg><span class="v2-foot-label">Collapse menu</span></button>
       <button type="button" id="ws-return" class="ws-btn ws-btn-sm" aria-label="Return to the current version"><svg class="ws-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span class="v2-foot-label">Return to the current version</span></button>
+      <button type="button" id="v2-signout" class="ws-btn ws-btn-sm" aria-label="Sign out"><svg class="ws-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4H6.5A1.5 1.5 0 0 0 5 5.5v13A1.5 1.5 0 0 0 6.5 20H14"/><path d="M10 12h10M16.5 8.5 20 12l-3.5 3.5"/></svg><span class="v2-foot-label">Sign out</span></button>
     </div>
   </aside>
   <div class="v2-main">
@@ -49,11 +52,14 @@
       <button type="button" id="v2-new" class="ws-btn ws-btn-primary v2-new" aria-expanded="false" aria-controls="v2-new-menu" aria-haspopup="menu"><svg class="ws-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="v2-btn-label">New</span></button>
       <span id="ws-user" class="sr-only" hidden></span>
     </header>
-    <div id="v2-new-menu" class="v2-menu" role="menu" aria-label="New (opens the current version)" hidden></div>
+    <div id="v2-new-menu" class="v2-menu" role="menu" aria-label="New" hidden></div>
     <p class="v2-area-location sr-only"><strong>Current tab:</strong> <span id="v2-area-current"></span></p>
     <p id="v2-crumbs" class="v2-crumbs"></p>
     <div id="ws-data-note" class="v2-datanote"></div>
-    <main id="workspace" tabindex="-1" aria-label="Workspace"></main>
+    <main aria-label="Workspace">
+      <div id="workspace" tabindex="-1"></div>
+      <div id="ws-frame-host" class="ws-frame-host" aria-hidden="true" inert></div>
+    </main>
     <p id="status" class="ws-status sr-only" role="status" aria-live="polite" aria-atomic="true"></p>
   </div>
   <nav id="v2-bottom" class="v2-bottom" aria-label="Workspaces (phone)"></nav>

@@ -107,7 +107,7 @@ window.WSViews=(()=>{
       body.replaceChildren(
         section('Outstanding nursing actions ('+actions.length+')',actions.length?h('ul',null,actions.map(([p,a])=>h('li',null,h('strong',null,p._name),' — ',a))):empty('Nothing outstanding.')),
         section('Inpatient reviews ('+inp.length+')',cards),
-        section('Discharge planning',h('p',{class:'ws-note'},'Discharge letters and Schedule 5 permits above. Teaching, appliance choice and the discharge itself are recorded in the current version (Handover).'),false));
+        section('Discharge planning',h('p',{class:'ws-note'},'Discharge letters and Schedule 5 permits above. Teaching, appliance choice and the discharge itself are recorded in the Handover.'),false));
     }).catch(e=>{if(String(e.message)!=='stale')body.replaceChildren(fail(e));});
     return {el:h('div',null,h('p',{class:'ws-note'},currentLink(ctx,'Record reviews, appliances and discharges','tab=handover')),body)};
   }
