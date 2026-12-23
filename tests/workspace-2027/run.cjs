@@ -2133,6 +2133,30 @@ function startServer(){
     eq(b.errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'no page errors on the phone');await b.ctx.close();
   });
 
+  await test('A stoma corrected from Mucus Fistula to End Ileostomy reads Ileo on the Handover; the other stays MF',async()=>{
+    const tw=db=>{const base={id_card:'9000071T',first_name:'Test',is_inpatient:true,inpatient_ward:'W5',inpatient_bed:'1',followup_status:'active',surgery_date:addDay(TODAY,-3),stoma_type:'Mucus Fistula',stoma_location:'RIF'};
+      const ep=(id,pid)=>({id,patient_id:pid,kind:'episode',status:'Admitted',record_date:addDay(TODAY,-3),is_current:true,discharge_date:null,appliances:JSON.stringify([{stoma_uid:'base',stoma_short:'MF RIF',appliances:['Lentell 100mm'],changed_on:addDay(TODAY,-1)},{stoma_uid:'st2',stoma_short:'MF LIF',appliances:['Lentell 100mm'],changed_on:addDay(TODAY,-1)}])});
+      // mf1: both entered as a mucus fistula. mf2: the type was corrected before this fix and the old mark stayed. mf3: a real one, made from an ileostomy.
+      db.patients.push({...base,id:'mf1',surname:'Both',initial_stomas:[{uid:'st2',type:'Mucus Fistula',location:'LIF',mucus_fistula:true}]},
+        {...base,id:'mf2',id_card:'9000072T',surname:'Stuck',inpatient_bed:'2',initial_stomas:[{uid:'st2',type:'End Ileostomy',location:'LIF',mucus_fistula:true}]},
+        {...base,id:'mf3',id_card:'9000073T',surname:'Real',inpatient_bed:'3',stoma_type:'End Ileostomy',initial_stomas:[{uid:'st2',type:'Loop Ileostomy',location:'LIF',mucus_fistula:true}]});
+      db.clinical_records.push(ep('mfe1','mf1'),ep('mfe2','mf2'),ep('mfe3','mf3'));};
+    const {page,ctx}=await newPage({tweak:tw});await page.goto(CURRENT+'?stay=1#tab=handover');await page.waitForSelector('#hv-table tr[data-pid="mf3"]',{timeout:20000});
+    const line=id=>page.evaluate(async id=>{const r=(await fetchPatientById(id)).data;const rows=[r];await attachHandoverApplianceLines(rows);return rows[0]._applianceLine;},id);
+    eq((await line('mf1')).match(/MF|Ileo/g),['MF','MF'],'as entered');
+    for(const id of ['mf1','mf2']){
+      await page.evaluate(id=>openStomaModal(id,'initial:st2'),id);await page.waitForSelector('#sm-type');
+      eq(await page.inputValue('#sm-type'),'Mucus Fistula','the window says what the Handover says');
+      await page.selectOption('#sm-type','End Ileostomy');await page.evaluate(()=>{const y=document.querySelector('input[name="sm-present"][value=yes]');if(!y.checked)y.click();});await page.evaluate(()=>saveStomaModal());
+      await until(()=>page.evaluate(id=>fetchPatientById(id).then(r=>{const s=parseInitialStomas(r.data)[0];return s.type==='End Ileostomy'&&s.mucus_fistula===false;}),id),8000,'saved without the old mark '+id);
+      eq((await line(id)).match(/MF|Ileo/g).sort(),['Ileo','MF'],'one ileostomy, one mucous fistula');
+      await page.evaluate(()=>closeModal());
+    }
+    // Saved without touching the type: still a mucus fistula, and what it was made from is kept.
+    await page.evaluate(()=>openStomaModal('mf3','initial:st2'));await page.waitForSelector('#sm-type');await page.evaluate(()=>{const y=document.querySelector('input[name="sm-present"][value=yes]');if(!y.checked)y.click();});await page.evaluate(()=>saveStomaModal());await page.waitForTimeout(400);
+    eq(await page.evaluate(()=>fetchPatientById('mf3').then(r=>{const s=parseInitialStomas(r.data)[0];return [s.type,s.mucus_fistula];})),['Loop Ileostomy',true],'left as it was');
+    await ctx.close();
+  });
   await test('Current version: the date in the top bar never runs under the buttons, whatever the width',async()=>{
     const {page,ctx}=await newPage({viewport:{width:1366,height:800}});await page.goto(CURRENT+'?stay=1#tab=handover');await page.waitForSelector('#hv-table, .report-note, #tb-date',{timeout:20000});await page.waitForTimeout(500);
     const read=()=>page.evaluate(()=>{document.getElementById('nav-back').style.display='';for(const id of ['email-inbox-btn','connect-btn','research-btn'])document.getElementById(id).style.display='';   // the fullest bar

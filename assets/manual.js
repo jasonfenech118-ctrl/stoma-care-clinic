@@ -10,7 +10,7 @@
    │  change, and bump the "Updated" date in MANUAL_META. See CLAUDE.md.  │
    └─────────────────────────────────────────────────────────────────────┘
    =========================================================================== */
-const MANUAL_META={updated:'23 December 2026 — Follow-up Planning and overtime clinics no longer offer archived records for booking. The date at the top no longer runs under the buttons on a narrow screen.'};
+const MANUAL_META={updated:'23 December 2026 — Changing a stoma’s type from Mucus Fistula to another type now also changes its name on the Handover.'};
 
 /* ---- small picture helpers (crisp, printable, in-HTML) ------------------- */
 const MAN_TABS=[
@@ -1121,7 +1121,7 @@ ${manIn2027()?manNote('auto','📅','<b>On Saturdays only</b>, from 06:30, a lin
 {id:'glossary',title:'Glossary & Abbreviations',icon:'🔤',color:'#0369a1',blurb:'What the short codes on the screens and printouts mean.',pages:[
   {id:'terms',title:'Abbreviations used in the app',keywords:'glossary abbreviation meaning colo ileo uro mf dntu dl s5 rod flange sto ep quadrant rif lif',html:`
     <ul class="man-ul">
-      <li><b>Colo / Ileo / Uro / MF</b> — Colostomy / Ileostomy / Urostomy / Mucus fistula (the ward shorthand).</li>
+      <li><b>Colo / Ileo / Uro / MF</b> — Colostomy / Ileostomy / Urostomy / Mucus fistula (the ward shorthand). Wrong name on the Handover? Open the patient’s profile, tap that stoma, choose the right <b>Stoma type</b> and save.</li>
       <li><b>RIF / LIF / RUQ / LUQ / RLQ / LLQ</b> — abdominal quadrants, used to tell two stomas of the same type apart.</li>
       <li><b>DNTU</b> — Did Not Turn Up. Three in a row pause follow-up.</li>
       <li><b>DL</b> — Discharge letter. <b>S5</b> — Schedule 5 permit (the two mark columns on the printed handover).</li>

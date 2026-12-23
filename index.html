@@ -54,7 +54,7 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <script src="assets/account.js?v=2026.12.23-1104"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.12.23-1104"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.23-1113"></script>
+<script src="assets/manual.js?v=2026.12.23-1114"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.12.23-1109"/>
 <script src="assets/audit-restore.js?v=2026.12.23-1109"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -4342,7 +4342,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.23-1113';
+const APP_BUILD='2026.12.23-1114';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -16868,6 +16868,9 @@ function refreshReversalFields(prefix){
 // A stoma-type dropdown changed on a later/also-formed row — re-sync the reversal
 // fields for that whole form (hides them on a urostomy).
 function onStomaRowTypeChange(el){
+  // A new type also sets or clears this row's mucus fistula tick.
+  const tick=el.classList.contains('st-type')?el.closest('.stoma-row')?.querySelector('.st-mf'):null;
+  if(tick)tick.checked=/mucus\s*fistula/i.test(el.value);
   const list=el.closest('[id$="stomalist"]');
   const prefix=list?list.id.replace(/-(ist)?stomalist$/,''):null;
   if(prefix)refreshReversalFields(prefix);
@@ -18206,6 +18209,9 @@ function prettyStomaType(raw){
   const k=stomaTypeKey(c);
   return STOMA_TYPE_OPTIONS.find(t=>stomaTypeKey(t)===k)||c;
 }
+/* What a stoma is called everywhere: one marked as a mucus fistula is a Mucus
+   Fistula, whatever stoma it was made from (the Handover says MF). */
+function stomaTypeName(x){return x&&x.mucus_fistula?'Mucus Fistula':prettyStomaType(x&&x.type);}
 function stomaTypeOptions(cur){
   const c=String(cur==null?'':cur).trim();
   const ck=stomaTypeKey(c);
@@ -18380,15 +18386,15 @@ async function openStomaModal(patientId,slot){
   const presentVal=x.superseded?'superseded':((x.reversal_date||x.reversal_unknown)?'reversed':'yes');
   const tabs=patientStomaList(pat).map(s=>`<button type="button" class="sm-tab${s.slot===slot?' is-active':''}"
     aria-current="${s.slot===slot?'page':'false'}" onclick="switchStomaModalTab('${jsSafe(patientId)}','${jsSafe(s.slot)}')"
-    title="${htmlSafe(prettyStomaType(s.type)||'Stoma type not recorded')} · ${htmlSafe(s.code||'')}"
-    >${htmlSafe(prettyStomaType(s.type)||'Stoma')} · ${htmlSafe(stomaTitle(s))}</button>`).join('');
+    title="${htmlSafe(stomaTypeName(s)||'Stoma type not recorded')} · ${htmlSafe(s.code||'')}"
+    >${htmlSafe(stomaTypeName(s)||'Stoma')} · ${htmlSafe(stomaTitle(s))}</button>`).join('');
   const mb=document.getElementById('mb');
   mb.className='mb mb-wide'+sexModalClass(pat);
   const patientIdentity=typeof patientNameAvatarHTML==='function'
     ? patientNameAvatarHTML(pat,nm,`<span>${htmlSafe(pat.id_card||'No ID')} · ${htmlSafe(kind.label)}${x.code?` · ${htmlSafe(x.code)}`:''}</span>`,'md')
     : `<strong>${htmlSafe(nm)}</strong> <span class="pf-sc-id">${htmlSafe(pat.id_card||'No ID')}</span> · ${htmlSafe(kind.label)}${x.code?` · <span class="clr-code">${htmlSafe(x.code)}</span>`:''}`;
   mb.innerHTML=`<div class="sm-tabs" role="navigation" aria-label="Patient stomas">${tabs}</div>
-    <h2 class="sm-gold-title">${htmlSafe(prettyStomaType(x.type)||'Stoma')} · ${htmlSafe(stomaTitle(x))}</h2>
+    <h2 class="sm-gold-title">${htmlSafe(stomaTypeName(x)||'Stoma')} · ${htmlSafe(stomaTitle(x))}</h2>
     <div class="patient-modal-identity">${patientIdentity}</div>
     ${stomaModalHospHTML(patientId,slot,x)}
     <div class="sm-form" id="sm-form">
@@ -18397,7 +18403,7 @@ async function openStomaModal(patientId,slot){
             <select id="sm-target">${refashionTargetOptions(x.target_uid)}</select>
             <div class="ap-hint">A refashioning remakes a stoma the patient already has. Saying which one keeps the history straight when there is more than one.</div></div>`:''}
         <div class="fg"><label>Stoma type ${isRef?'':'*'}</label>
-          <select id="sm-type" onchange="onStomaTypeChange()" ${isRef?'disabled':''}>${stomaTypeOptions(x.type)}</select>
+          <select id="sm-type" onchange="onStomaTypeChange()" ${isRef?'disabled':''}>${stomaTypeOptions(stomaTypeName(x))}</select>
           ${isRef?'<div class="ap-hint">The type stays the same as the stoma that was refashioned.</div>'
             :(isGenericStomaUmbrella(x.type)?`<div class="ap-hint" style="color:#b45309;">“${htmlSafe(x.type)}” is too general — choose the specific type (e.g. End colostomy, Loop colostomy, Transverse colostomy).</div>`:'')}</div>
         <div class="fg" id="sm-typeotherwrap" hidden><label>Type it in full</label>
@@ -18795,12 +18801,15 @@ function stomaPayloadFor(pat,slot,f){
         closure_date:f.reversal_date,discharge_date:f.discharge_date,
         reversal_notes:f.reversal_notes,operation:f.operation,
         same_admission:f.same_admission};
-    return{...item,type:f.type,location:f.location,
+    // The chosen type decides: corrected from Mucus Fistula to End Ileostomy, it is
+    // no longer a mucus fistula. Left as Mucus Fistula, the stoma it was made from stays.
+    const mf=/mucus\s*fistula/i.test(f.type||'');
+    return{...item,type:mf&&item.mucus_fistula&&item.type?item.type:f.type,location:f.location,
       ...(where==='later'?{formed_date:f.formed_date,replaces_uid:f.replaces_uid||null}:{}),
       discharge_date:f.discharge_date,reversal_date:f.reversal_date,
       reversal_notes:f.reversal_notes,superseded_date:f.superseded_date||null,
       operation:f.operation,
-      mucus_fistula:/mucus\s*fistula/i.test(f.type||'')||!!item.mucus_fistula};
+      mucus_fistula:mf};
   });
   const out={[col]:list};
   if(f.present){
@@ -19387,7 +19396,7 @@ function patientStomaSummaryHTML(pat){
       title="Open this stoma">
       <span class="sm-row-n">${x.kind==='refashion'?'↻':x.number}</span>
       <span class="sm-row-main">
-        <span class="sm-row-title">${htmlSafe(stomaTitle(x))} · ${x.type?htmlSafe(prettyStomaType(x.type)):'<span class="sm-notype">type not recorded</span>'}</span>
+        <span class="sm-row-title">${htmlSafe(stomaTitle(x))} · ${stomaTypeName(x)?htmlSafe(stomaTypeName(x)):'<span class="sm-notype">type not recorded</span>'}</span>
         ${x.code?`<span class="sm-row-sub"><span class="clr-code">${htmlSafe(x.code)}</span></span>`:''}
         <span class="sm-row-sub"><strong>${htmlSafe(k.short)}</strong>${x.formed_date?` · <strong>Surgery:</strong> ${htmlSafe(fmtShortDate(x.formed_date))}`:' · <strong>Surgery:</strong> date not recorded'}${
           x.location?` · <strong>Location:</strong> ${htmlSafe(x.location)}`:''}${
@@ -26082,7 +26091,7 @@ function handoverFlangeStomas(p,rows){
   return list.map(r=>{
     const st=timeline.find(x=>x.uid===applianceStomaUid(r,timeline));
     return {ep:r._ep,idx:r._idx,uid:r.stoma_uid||'',
-      tag:r.stoma_short||st?.shortLabel||r.stoma_code||st?.code||'Stoma',
+      tag:st?.shortLabel||r.stoma_short||r.stoma_code||st?.code||'Stoma',
       due:handoverReminderDate(r.flange_due)};
   });
 }
