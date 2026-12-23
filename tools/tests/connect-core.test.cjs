@@ -447,7 +447,7 @@ test('ticket search matches the patient’s name as well as the COM number and I
 });
 
 /* ── Referral form version 2: plain words for community nurses, two photographs every time ── */
-const v2=over=>Object.assign({problems:'leakage',describe:'Leaks at night',noticed:'2027-01-03',outputType:'loose',leakFreq:'daily',system:'one'},over||{});
+const v2=over=>Object.assign({problems:'leakage',describe:'Leaks at night on the left side, and the skin there is wet',noticed:'2027-01-03',outputType:'loose',leakFreq:'daily',system:'one'},over||{});
 
 test('form v2: the ticked problems decide the ticket, most serious first; questions follow what is ticked',()=>{
   const f=C.prepareForm({answers:{problems:'skin,colour'}});
@@ -455,14 +455,20 @@ test('form v2: the ticked problems decide the ticket, most serious first; questi
   assert.equal(f.answers.problems,'colour,skin');
   assert.equal(f.flags.earlySkin,true,'sore skin is an amber sign');
   const empty=C.formMissing({answers:{}},'green',T0);
-  for(const x of ['What has been noticed','When it was noticed','What is coming out of the stoma','Whether the bag has leaked','One-piece or two-piece bag'])
+  for(const x of ['What has been noticed','When it was noticed','The consistency of the output','Whether the bag has leaked','One-piece or two-piece bag'])
     assert.ok(empty.includes(x),'asks: '+x);
   const need=a=>C.formMissing({answers:a},'green',T0);
   assert.ok(need({problems:'colour'}).includes('The colour of the stoma now'));
   assert.ok(need({problems:'bleeding'}).includes('How much it is bleeding'));
-  assert.ok(need({problems:'other'}).includes('A description of what was noticed'));
-  assert.ok(need({problems:'skin'}).includes('A description of what was noticed'),'a description is always required');
-  assert.ok(!need({problems:'skin',describe:'Red ring at 6 o\'clock'}).includes('A description of what was noticed'),'a description, once given, is enough');
+  assert.equal(C.CATEGORIES.other.plain,'Other');
+  const said=d=>need({problems:'skin',describe:d}).filter(x=>/^Description of problem/.test(x));
+  assert.deepEqual(said(''),['Description of problem — at least 50 characters'],'a description is always required');
+  assert.deepEqual(said('Red ring at 6 o\'clock'),['Description of problem — at least 50 characters (21 so far)']);
+  assert.equal(said('x'.repeat(49)).length,1);assert.equal(said('x'.repeat(50)).length,0,'50 characters are enough');
+  assert.equal(said('x'+' '.repeat(60)+'y').length,1,'spaces do not count');
+  assert.ok(need(v2({outputType:'urine'})).includes('What the urine looks like'));
+  assert.deepEqual(need(v2({outputType:'urine',urineLook:'cloudy'})),[]);
+  assert.equal(C.prepareForm({answers:v2({urineLook:'clear'})}).answers.urineLook,undefined,'no urine answer when the output is stool');
   const leak=need({problems:'leakage'});
   assert.ok(leak.includes('How often it leaks')&&!leak.includes('Whether the bag has leaked'),'ticking Leaking answers "has it leaked"');
   assert.ok(need({leaking:'yes'}).includes('How often it leaks'));
@@ -520,6 +526,9 @@ test('form v2: amber follows the answers, answers that no longer apply are dropp
   assert.equal(get('What was noticed'),'Colour change, Sore skin');assert.equal(get('Noticed on'),'3 Jan 2027');
   assert.equal(get('Colour now'),'Dark red');assert.equal(get('Since then'),'Getting worse');assert.equal(get('Bag'),'Two-piece');
   assert.equal(get('Leaks'),'No');assert.equal(get('Output'),'Loose, like porridge');
+  const u=C.formSummary({answers:v2({outputType:'urine',urineLook:'clear'})});assert.ok(u.some(r=>r[0]==='Urine'&&r[1]==='Clear')&&!u.some(r=>r[0]==='Output'),'a urostomy reads as its urine');
+  const kind=(...x)=>C.outputKind({stomas:x.map(type=>({type}))});
+  assert.deepEqual([kind('Urostomy'),kind('Ileal Conduit'),kind('Loop Ileostomy'),kind('End Colostomy'),kind('Urostomy, End Colostomy'),kind('Type of stoma not known yet'),kind()],['urine','urine','stool','stool','','','']);
   assert.deepEqual(rows[rows.length-1],[C.FIELDS.latest,'kept from an older draft'],'older answers are still shown');
   assert.equal(C.issueText(ep),'Colour change · Sore skin');
   assert.equal(C.filterEpisodes(s,users.sn,{category:'skin'}).length,1,'filter finds a ticket by any of its problems');
@@ -570,7 +579,7 @@ test('the Dataverse export says which form each ticket used, keeps the ticked pr
 
 /* ── a patient who is not on CommCare's list, added by hand (23 Dec 2026) ── */
 const typed=x=>Object.assign({idCard:' 0000 777x ',firstName:' Invented ',surname:'Person',address:'12, Demo Street,\n Testville',stoma:'ileostomy'},x||{});
-const leak={problems:'leakage',noticed:'2027-01-03',describe:'Invented',outputType:'loose',leakFreq:'daily',system:'one'};
+const leak={problems:'leakage',noticed:'2027-01-03',describe:'Invented: leaks at the lower edge, about once every day',outputType:'loose',leakFreq:'daily',system:'one'};
 const addByHand=(s,user,x,more)=>C.createEpisode(s,user,Object.assign({form:2,newPatient:typed(x),answers:leak,flags:{}},more||{}),T0);
 
 test('added by hand: ID card, name, surname, address and type of stoma are all needed, and nothing is kept until the ticket can be saved',()=>{

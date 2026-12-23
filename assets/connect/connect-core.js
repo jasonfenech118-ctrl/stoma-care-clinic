@@ -115,7 +115,7 @@
     independence:{label:'Patient independence',fields:['latest','ask'],photos:[]},
     careplan:{label:'Care plan clarification',fields:['ask'],photos:[]},
     review:{label:'Appliance review',fields:BASE.concat(APPL),photos:['insitu']},
-    other:{label:'Other clinical concerns',plain:'Something else',hint:'Describe it in your own words',fields:BASE.concat(['observations']),photos:[]}
+    other:{label:'Other clinical concerns',plain:'Other',hint:'Describe it in your own words',fields:BASE.concat(['observations']),photos:[]}
   };
 
   /* ── Proposed decision support (subject to clinical governance) ─────── */
@@ -202,15 +202,18 @@
   const Q={
     problems:{label:'What has been noticed?',short:'What has been noticed',sum:'What was noticed',type:'multi'},
     noticed:{label:'When was it noticed?',short:'When it was noticed',sum:'Noticed on',type:'date'},
+    // Not asked since 23 Dec 2026; kept so that older tickets still read in words.
     trend:{label:'Since then, is it…',short:'Better, same or worse',sum:'Since then',type:'choice',optional:true,
       options:{better:'Getting better',same:'About the same',worse:'Getting worse'}},
     colourNow:{label:'What colour is the stoma now?',short:'The colour of the stoma now',sum:'Colour now',type:'choice',
       options:{dark:'Dark red',purple:'Purple or dusky',black:'Black',pale:'Very pale',other:'Another colour'}},
     bleedAmount:{label:'How much is it bleeding?',short:'How much it is bleeding',sum:'Bleeding',type:'choice',
       options:{spots:'A few spots when cleaning',more:'More than spots, but it stops',heavy:'Heavy, or it does not stop'}},
-    describe:{label:'Describe what was noticed',short:'A description of what was noticed',sum:'Description',type:'text'},
-    outputType:{label:'What is coming out of the stoma?',short:'What is coming out of the stoma',sum:'Output',type:'choice',
+    describe:{label:'Description of problem',short:'Description of problem',sum:'Description of problem',type:'text',min:50},
+    outputType:{label:'What is the consistency of the output?',short:'The consistency of the output',sum:'Output',type:'choice',
       options:{watery:'Watery, like water',loose:'Loose, like porridge',thick:'Thick, like toothpaste',formed:'Formed, soft stool',urine:'Urine (urostomy)',none:'Nothing'}},
+    urineLook:{label:'What does the urine look like?',short:'What the urine looks like',sum:'Urine',type:'choice',
+      options:{clear:'Clear',dark:'Dark yellow',cloudy:'Cloudy',mucus:'With mucus (white threads)',blood:'Pink or red (blood)',none:'No urine'}},
     outputAmount:{label:'Compared with usual, the amount is…',short:'The amount compared with usual',sum:'Amount',type:'choice',optional:true,
       options:{more:'More than usual',same:'About the same',less:'Less than usual'}},
     outputTimes:{label:'How many times a day is the bag emptied or changed?',short:'Times emptied or changed a day',sum:'Emptied or changed a day',type:'number',optional:true},
@@ -224,8 +227,16 @@
     tried:{label:'What has been tried so far?',short:'What has been tried',sum:'Tried so far',type:'text',optional:true},
     ask:{label:'What would you like from the Stoma Care Team?',short:'What you need from us',sum:'Asks for',type:'text',optional:true}
   };
-  const FORM_ORDER=['problems','noticed','trend','colourNow','bleedAmount','describe','outputType','outputAmount','outputTimes','leaking','leakFreq','wear','system','tried','ask'];
+  const FORM_ORDER=['problems','noticed','trend','colourNow','bleedAmount','describe','outputType','urineLook','outputAmount','outputTimes','leaking','leakFreq','wear','system','tried','ask'];
   const filled=v=>String(v==null?'':v).trim()!=='';
+  /* How much of the description counts: spaces at the ends or repeated do not. */
+  const describeLength=v=>String(v==null?'':v).replace(/\s+/g,' ').trim().length;
+  /* What comes out of this patient's stoma: 'urine' (urostomy only), 'stool', or ''
+     when it is not known or the patient has both. */
+  function outputKind(p){
+    const t=((p&&p.stomas)||[]).map(x=>String(x.type||'')).join(' '),u=/uro|urin|conduit/i.test(t),b=/colo|ileos|jejun|caec|cec/i.test(t);
+    return u&&!b?'urine':b&&!u?'stool':'';
+  }
   const dayKey=ms=>{const d=new Date(ms);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
   /* Every ticked problem, most serious first. */
   function problemsOf(d){
@@ -247,6 +258,7 @@
     if(probs.length)a.problems=probs.join(',');else delete a.problems;
     if(probs.includes('leakage'))a.leaking='yes';
     if(a.leaking!=='yes')delete a.leakFreq;
+    if(a.outputType!=='urine')delete a.urineLook;
     if(!probs.includes('colour'))delete a.colourNow;
     if(!probs.includes('bleeding'))delete a.bleedAmount;
     if(a.leaking==='yes'&&a.leakFreq&&a.leakFreq!=='once')flags.repeatLeak=true;
@@ -266,8 +278,11 @@
     else if(nowMs&&String(a.noticed)>dayKey(nowMs))out.push(Q.noticed.short+' — the date cannot be in the future');
     if(probs.includes('colour')&&!ok('colourNow'))out.push(Q.colourNow.short);
     if(probs.includes('bleeding')&&!ok('bleedAmount'))out.push(Q.bleedAmount.short);
-    if(!ok('describe'))out.push(Q.describe.short);   // always required: the home-care nurse passes on what was seen
+    // Always required, and long enough to say something: the home-care nurse passes on what was seen.
+    const len=describeLength(a.describe),min=Q.describe.min;
+    if(len<min)out.push(Q.describe.short+' — at least '+min+' characters'+(len?' ('+len+' so far)':''));
     if(!ok('outputType'))out.push(Q.outputType.short);
+    else if(a.outputType==='urine'&&!ok('urineLook'))out.push(Q.urineLook.short);
     const leaking=a.leaking==='yes'||probs.includes('leakage');
     if(!leaking&&!ok('leaking'))out.push(Q.leaking.short);
     if(leaking&&!ok('leakFreq'))out.push(Q.leakFreq.short);
@@ -311,7 +326,7 @@
      was stored (for example from an older draft) follows, so nothing is hidden. */
   function formSummary(ep){
     const a=(ep&&ep.answers)||{},rows=[];
-    FORM_ORDER.forEach(k=>{const t=answerText(k,a[k]);if(t)rows.push([Q[k].sum,t]);});
+    FORM_ORDER.forEach(k=>{if(k==='outputType'&&a.outputType==='urine'&&filled(a.urineLook))return;const t=answerText(k,a[k]);if(t)rows.push([Q[k].sum,t]);});
     Object.keys(a).filter(k=>!Q[k]&&filled(a[k])).forEach(k=>rows.push([F[k]||k,String(a[k]).trim()]));
     return rows;
   }
@@ -1077,5 +1092,5 @@
     openDuplicate,createEpisode,updateDraft,setStatus,addEvent,addPhoto,photosOutdated,issueCarePlan,currentPlan,acknowledgeCarePlan,compareCarePlans,
     recordIndependence,independenceScore,notifications,dashboard,attention,allocate,TURN,filterEpisodes,measures,audit,
     FORM_PROBLEMS,PROBLEM_ORDER,PLAIN_RED,PLAIN_AMBER,FORM_QUESTIONS:Q,FORM_ORDER,problemsOf,mainProblem,prepareForm,formMissing,
-    formPhotoSlots,formMissingPhotos,referralGaps,formComplete,answerText,formSummary,issueText};
+    formPhotoSlots,formMissingPhotos,referralGaps,formComplete,describeLength,outputKind,answerText,formSummary,issueText};
 });

@@ -97,20 +97,20 @@
     const ev=(ep,by,type,text,t,extra)=>C.addEvent(s,by,ep,type,Object.assign({text},extra||{}),at(t));
 
     // 1. Leaking — advice issued, waiting for CommCare to acknowledge.
-    let e=refer2(ccn,'dp2',{problems:'leakage',noticed:day(5),trend:'worse',outputType:'loose',outputAmount:'same',outputTimes:'6',leakFreq:'daily',wear:'day',system:'two',
+    let e=refer2(ccn,'dp2',{problems:'leakage',noticed:day(5),outputType:'loose',outputAmount:'same',outputTimes:'6',leakFreq:'daily',wear:'day',system:'two',
       tried:'Changed the bag more often; added the seal ring',ask:'Advice on a better seal, mostly leaks at night'},50);
     photos(e,ccn,49,['underside']);st(e,chn,'submitted',48);st(e,sn2,'under_review',46);
     ev(e,sn2,'message','Internal: likely needs convexity — check stock first.',45,{channel:'internal'});
     ev(e,sn2,'instruction','Change to the demo convex 2-piece, cut to 32 mm, add a seal ring. Review the seal at the next visit.',44,{confirmShare:true});
     st(e,sn2,'advice_issued',44,{reassessAt:now+24*H,nextAction:'Acknowledge and apply the new appliance',nextOwner:'CommCare North'});
     // 2. Sore skin — submitted, not yet reviewed (past the response time).
-    e=refer2(ccn,'dp1',{problems:'skin',noticed:day(3),trend:'same',outputType:'formed',leaking:'no',wear:'day',system:'one',tried:'Barrier film at each change'},30);
+    e=refer2(ccn,'dp1',{problems:'skin',noticed:day(3),outputType:'formed',leaking:'no',wear:'day',system:'one',tried:'Barrier film at each change'},30);
     photos(e,ccn,29,['skin']);st(e,chn,'submitted',28);
     // 3. Colour change — RED, escalated at once (photographs never hold it up).
     e=refer2(chn,'dp6',{problems:'colour',colourNow:'purple',noticed:day(0)},2,{ischaemia:true});
     C.addPhoto(s,chn,e,{category:'nobag',takenAt:at(2),description:'Demo photograph',src:demoImage('nobag',SHORT.nobag)},at(2));
     // 4. Output change — resolved.
-    e=refer2(ccs,'dp4',{problems:'output',noticed:day(14),trend:'worse',outputType:'watery',outputAmount:'more',outputTimes:'10',leaking:'no',system:'one'},300);
+    e=refer2(ccs,'dp4',{problems:'output',noticed:day(14),outputType:'watery',outputAmount:'more',outputTimes:'10',leaking:'no',system:'one'},300);
     photos(e,ccs,300);st(e,chs,'submitted',299);st(e,sn,'under_review',297);
     ev(e,sn,'instruction','Increase oral fluids with oral rehydration; record output for 48 h.',296,{confirmShare:true});
     st(e,sn,'advice_issued',296,{reassessAt:at(250)});
@@ -119,18 +119,18 @@
     ev(e,ccs,'outcome','Output thickened to 900 ml/day; patient well.',240);
     st(e,sn,'resolved',239,{reason:'Outcome confirmed by CommCare'});
     // 5. Size or shape change (looks sunk in) — awaiting information.
-    e=refer2(chs,'dp5',{problems:'shape',noticed:day(6),describe:'The stoma looks sunk in when she sits down',outputType:'formed',leaking:'yes',leakFreq:'weekly',wear:'days',system:'one'},80);
+    e=refer2(chs,'dp5',{problems:'shape',noticed:day(6),describe:'The stoma looks sunk in when she sits down, and flat when she lies',outputType:'formed',leaking:'yes',leakFreq:'weekly',wear:'days',system:'one'},80);
     photos(e,chs,79);st(e,chs,'submitted',78);
     st(e,sn,'awaiting_info',70,{nextAction:'Send a photograph of the abdomen lying and sitting',nextOwner:'CommCare South',reason:'Need contours to judge convexity'});
     // 6. Bulge or swelling — monitoring.
-    e=refer2(ccn,'dp2',{problems:'bulge',noticed:day(12),trend:'same',outputType:'loose',leaking:'no',system:'two',ask:'Is a support garment needed?'},200);
+    e=refer2(ccn,'dp2',{problems:'bulge',noticed:day(12),outputType:'loose',leaking:'no',system:'two',ask:'Is a support garment needed?'},200);
     photos(e,ccn,199,['abdomen']);st(e,chn,'submitted',198);st(e,sn,'under_review',196);
     ev(e,sn,'instruction','Measure for a support garment; avoid heavy lifting.',195,{confirmShare:true});
     st(e,sn,'advice_issued',195,{reassessAt:at(150)});
     ev(e,ccn,'acknowledged','',190);ev(e,ccn,'implemented','Measured and garment ordered.',170);
     st(e,ccn,'monitoring',170,{reassessAt:now-4*H,nextAction:'Check garment fit',nextOwner:'CommCare North'});
-    // 7. Something else — a draft for the charge nurse to complete (test scenario 10).
-    refer2(ccn,'dp3',{problems:'other',describe:'Her daughter needs teaching on night drainage',ask:'Teaching visit for the daughter'},1);
+    // 7. Other — a draft for the charge nurse to complete (test scenario 10).
+    refer2(ccn,'dp3',{problems:'other',describe:'Her daughter needs teaching on how to connect the night drainage',ask:'Teaching visit for the daughter'},1);
     return {users:USERS,services:SERVICES,state:s};
   }
   /* Clinical test script (Phase 2). Same scenarios as docs/connect/phase2-testing.md. */
@@ -144,7 +144,7 @@
     {n:7,as:'demo-sn1',steps:'Send a “Clinical outcome” → Move to → Resolved.',expect:'The ticket closes; the conversation shows every step in order.'},
     {n:8,as:'demo-sn1',steps:'Patients → Joseph Sample → Care plan → Compare with V1.',expect:'Removed lines in red, added lines in green.'},
     {n:9,as:'demo-sn1',steps:'Patients → George Mockup (on the ward) → Discharge… → “Does George need CommCare?” Yes → CommCare North → tick “Yes, I am sure” → Discharge and refer; then switch to CommCare → 🔔 → ＋ Open a ticket → 0000107D.',expect:'George is discharged and referred with no email: the 🔔 shows his new discharge referral, his discharge letter can be read, and his details now appear for CommCare.'},
-    {n:10,as:'demo-chn',steps:'📂 Opened tickets → Maria Testcase’s draft (Something else) → Edit the referral → answer the questions, choose the bag type and add the two photographs (test pictures only) → Save and submit.',expect:'Submitted, or a clear list of what is still missing.'},
+    {n:10,as:'demo-chn',steps:'📂 Opened tickets → Maria Testcase’s draft (Other) → Edit the referral → answer the questions, choose the bag type and add the two photographs (test pictures only) → Save and submit.',expect:'Submitted, or a clear list of what is still missing.'},
     {n:11,as:'demo-sn1',steps:'Send an Internal message on any ticket, then switch to CommCare and open the same ticket.',expect:'CommCare does not see the internal message.'},
     {n:12,as:'demo-chn',steps:'📂 Opened tickets → any ticket → ＋ Add a photograph → upload a test picture (never a patient photograph) with “Taken” set in the future.',expect:'Refused.'},
     {n:13,as:'demo-sn1',steps:'Open any ticket, then the Audit page.',expect:'The Audit page lists every action, with who did it, their role and when.'},

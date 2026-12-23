@@ -94,7 +94,7 @@ const ME={[JASON.id]:{role:'stoma_admin',is_owner:true,display_name:'Test Jason'
     await page.click('[data-form=refer] button[value=submit]');
     assert.match(await page.textContent('[data-form=refer] .cx-err'),/Name the CommCare nurse who emailed/);
     await page.fill('[data-form=refer] [name=ccname]','Test Community Nurse');
-    await page.check('[data-form=refer] [name=ans-trend][value=worse]');
+    await page.fill('[data-form=refer] [name=ans-outputTimes]','5');
     assert.equal(await page.inputValue('[data-form=refer] [name=ccname]'),'Test Community Nurse','the name stays while the form is filled in');
     await page.click('[data-form=refer] button[value=save]');
     await page.waitForFunction(()=>window.__DB.connect_episodes.length===1);
@@ -212,9 +212,9 @@ const ME={[JASON.id]:{role:'stoma_admin',is_owner:true,display_name:'Test Jason'
       await page.click('[data-go2=refer][data-pid]');
       assert.equal(await page.inputValue('[name=patientId]'),PT);
       await page.fill('[name=ccname]','Test Community Nurse');await page.check('[name=prob-leakage]');
-      await page.fill('[name=ans-describe]','Leaking on the left side since yesterday');
+      await page.fill('[name=ans-describe]','Leaking on the left side since yesterday, at every bag change');
       await page.fill('[name=ans-noticed]',await page.evaluate(()=>{const d=new Date(Date.now()-864e5);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}));
-      for(const [k,v] of [['trend','worse'],['outputType','formed'],['outputAmount','usual'],['leakFreq','daily'],['wear','1'],['system','one']]){
+      for(const [k,v] of [['outputType','formed'],['outputAmount','usual'],['leakFreq','daily'],['wear','1'],['system','one']]){
         const pick=page.locator('[name=ans-'+k+'][value="'+v+'"]');
         if(await page.locator('[name=ans-'+k+']').count())await (await pick.count()?pick:page.locator('[name=ans-'+k+']').first()).check();}
       await page.setInputFiles('[data-slot=nobag]',png);await page.waitForSelector('[data-slot-kind=nobag].is-filled');

@@ -54,7 +54,7 @@ Open the prototype, press **Reset demo data**, then open **Test script**: it lis
 | 7 | Stoma Care Team | Send a *Clinical outcome* → Move to → Resolved | The ticket closes; the conversation shows every step in order | |
 | 8 | Stoma Care Team | Patients → Joseph Sample → Care plan → Compare with V1 | Removed lines in red, added lines in green | |
 | 9 | Stoma Care Team | Patients → George Mockup → **Discharge…** → *Yes* (North) → *Yes, I am sure* → Discharge and refer; then switch to CommCare → 🔔, and ＋ Open a ticket → `0000107D` | The dialog asks "Are you sure?" and "Does George Mockup need CommCare?"; CommCare are notified, George's details now appear for them and they can read the discharge letter | |
-| 10 | CommCare | 📂 Opened tickets → Maria Testcase's draft (Something else) → Edit the referral → answer the questions, choose the bag type and add the two photographs (test pictures only) → *Save and submit* | Submitted, or a clear list of what is still missing | |
+| 10 | CommCare | 📂 Opened tickets → Maria Testcase's draft (Other) → Edit the referral → answer the questions, choose the bag type and add the two photographs (test pictures only) → *Save and submit* | Submitted, or a clear list of what is still missing | |
 | 11 | Stoma Care Team | Send an **Internal** message on any ticket, then switch to CommCare and open the same ticket | CommCare does not see the internal message | |
 | 12 | CommCare | 📂 Opened tickets → any ticket → ＋ Add a photograph → upload a test picture (never a patient photograph) with *Taken* set in the future | Refused | |
 | 13 | Stoma Care Team | Open any ticket, then the Audit page | The Audit page lists every action, with who did it, their role and when | |

@@ -2881,7 +2881,7 @@ function startServer(){
     const draft=await page.evaluate(()=>ConnectUI._state().S.episodes.find(e=>e.status==='draft'&&e.patientId==='dp3').id);
     await page.click('[data-ep="'+draft+'"]');await page.click('[data-go2=refer]');
     assert(await page.isChecked('[name=prob-other]'),'10: the draft opens with its problem ticked');
-    await page.fill('[name=ans-noticed]',await ymd(-1));await page.check('[name=ans-outputType][value=urine]');
+    await page.fill('[name=ans-noticed]',await ymd(-1));await page.check('[name=ans-urineLook][value=clear]');
     await page.check('[name=ans-leaking][value=no]');await page.check('[name=ans-system][value=one]');
     await page.setInputFiles('[data-slot=nobag]',png);await page.waitForSelector('[data-slot-kind=nobag].is-filled');
     await page.setInputFiles('[data-slot=window]',png);await page.waitForSelector('[data-slot-kind=window].is-filled');
@@ -3244,23 +3244,43 @@ function startServer(){
     // 0000102D has a two-piece bag on file: two-piece is chosen and the second photo is the flange outline.
     await start('0000102D');
     const form=await page.textContent('#cx-main');
-    for(const t of ['What has been noticed?','Describe what was noticed','When was it noticed?','Healthmark'])assert(form.includes(t),'the form says '+t);
-    for(const t of ['What have you noticed?','When did you first notice','Anything else you noticed','optional</span>Describe'])assert(!form.includes(t),'old wording gone: '+t);
+    for(const t of ['What has been noticed?','Description of problem','When was it noticed?','What is the consistency of the output?','Healthmark'])assert(form.includes(t),'the form says '+t);
+    for(const t of ['Describe what was noticed','Something else','Since then','Urine (urostomy)','What have you noticed?','When did you first notice','Anything else you noticed','optional</span>Describe'])assert(!form.includes(t),'old wording gone: '+t);
     eq(await page.getAttribute('[name=ans-describe]','required'),'','the description is required');
     eq(await page.isChecked('[name=ans-system][value=two]'),true,'two-piece from the bag on file');
     assert(/Chosen from the bag on file/.test(await page.textContent('.cx-bag-file')),'says where the choice came from');
     await page.waitForSelector('.cx-slot[data-slot-kind="flange"]');eq(await page.locator('.cx-slot[data-slot-kind="window"]').count(),0,'no one-piece outline');
     if(SHOTS)await page.locator('.cx-slot[data-slot-kind="flange"]').screenshot({path:path.join(SHOTS,'connect-slot-flange.png')});
     // The description must be given before the referral is complete.
-    assert(/A description of what was noticed/.test(await page.textContent('.cx-missing')),'missing until described');
+    assert(/Description of problem — at least 50 characters/.test(await page.textContent('.cx-missing')),'missing until described');
     // 0000101D has a one-piece bag: one-piece, and the outline of the new bag on.
     await start('0000101D');
     eq(await page.isChecked('[name=ans-system][value=one]'),true,'one-piece from the bag on file');
     await page.waitForSelector('.cx-slot[data-slot-kind="window"]');
     // The nurse can still change it, and their choice stands.
     await page.check('[name=ans-system][value=two]');await page.waitForSelector('.cx-slot[data-slot-kind="flange"]');
-    await page.fill('[name=ans-describe]','Red skin at 6 o\'clock');await page.check('[name=prob-skin]');
+    await page.fill('[name=ans-describe]','Red skin at 6 o\'clock');
+    eq(await page.textContent('#cx-describe-count'),'At least 50 characters — 21 so far','counted as it is typed');await page.locator('[name=ans-describe]').blur();assert(/21 so far/.test(await page.textContent('.cx-missing')),'and still missing');
+    await page.locator('[name=ans-describe]').pressSequentially(', about two centimetres wide, for three days');await page.locator('[name=ans-describe]').blur();
+    assert(/^✓/.test(await page.textContent('#cx-describe-count'))&&!/Description of problem/.test(await page.textContent('.cx-missing')),'long enough');
+   await page.check('[name=prob-skin]');
     eq(await page.isChecked('[name=ans-system][value=two]'),true,'the nurse’s choice is kept');
+    eq(errors,[]);await ctx.close();
+  });
+  await test('Connect: a urostomy is asked about the urine, not the consistency of stool',async()=>{
+    const {page,ctx,errors}=await openConnect();await cxAs(page,'demo-chn');
+    await page.click('#cx-nav [data-go="open"]');await page.fill('#cx-find-q','0000120D');await page.waitForSelector('.cx-notfound');await page.click('[data-act=add-patient]');await page.waitForSelector('.cx-np');
+    const asked=()=>page.evaluate(()=>[!!document.querySelector('[name=ans-outputType]'),!!document.querySelector('[name=ans-outputType][value=urine]'),!!document.querySelector('[name=ans-urineLook]')]);
+    const pick=k=>page.check('[name=np-stoma][value='+k+']');
+    await pick('unsure');eq(await asked(),[true,true,false],'not known: the nurse chooses');
+    await page.check('[name=ans-outputType][value=urine]');eq(await asked(),[true,true,true],'urine chosen: what it looks like');
+    await pick('urostomy');eq(await asked(),[false,false,true],'urostomy: the urine only');
+    eq((await page.locator('[name=ans-urineLook] + span').allTextContents()),['Clear','Dark yellow','Cloudy','With mucus (white threads)','Pink or red (blood)','No urine']);
+    assert(/What the urine looks like/.test(await page.textContent('.cx-missing')),'needed');await page.check('[name=ans-urineLook][value=cloudy]');
+    assert(!/What the urine looks like|consistency/.test(await page.textContent('.cx-missing')),'answered');
+    if(SHOTS){await page.locator('[name=ans-urineLook][value=cloudy]').scrollIntoViewIfNeeded();await shot(page,'connect-urine');await page.locator('[name=ans-describe]').scrollIntoViewIfNeeded();await shot(page,'connect-describe');}
+    await pick('ileostomy');eq(await asked(),[true,false,false],'ileostomy: the stool only');
+    assert(/The consistency of the output/.test(await page.textContent('.cx-missing')),'and it is asked again');
     eq(errors,[]);await ctx.close();
   });
   await test('Connect: a patient not on CommCare’s list is added by hand — the same form with five needed details on top',async()=>{

@@ -183,7 +183,7 @@ fieldset{border:1px solid var(--cx-line);border-radius:.8rem;padding:.6rem .8rem
 .cx-q{border:0;padding:0;margin:1rem 0 0;min-width:0}
 .cx-q>legend{padding:0;margin-bottom:.45rem;font-weight:600}
 .cx-q-bare{margin-top:0}
-.cx-q-text{display:flex;flex-direction:column;gap:.35rem;font-weight:600}.cx-q-text textarea,.cx-q-text input{font-weight:400}
+.cx-q-text{display:flex;flex-direction:column;gap:.35rem;font-weight:600}.cx-q-text textarea,.cx-q-text input{font-weight:400}.cx-chars{font-weight:400;color:var(--cx-muted)}
 .cx-q-short{align-items:flex-start}.cx-q-short input[type=number]{width:7rem}
 .cx-refer .cx-card>h2{flex-wrap:nowrap;align-items:flex-start}.cx-refer .cx-card>h2>span:last-child{padding-top:.1rem}
 .cx-refer .cx-form label{font-size:.95rem;color:var(--cx-ink);font-weight:600}.cx-refer .cx-form input{font-weight:400}

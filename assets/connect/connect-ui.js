@@ -918,6 +918,7 @@
     return row.id;
   }
   function onInput(e){
+    if(e.target.name==='ans-describe'){const c=$('cx-describe-count');if(c)c.textContent=describeCount(e.target.value);}
     const n=/^np-(\w+)$/.exec(e.target.name||'');
     if(n&&e.target.form&&e.target.form.dataset.form==='refer'){
       // Being put right: its own message goes. A number already on the list is said at once.
@@ -957,6 +958,18 @@
       else if(draft.systemFrom==='file'){delete a.system;delete draft.systemFrom;}
     }
   }
+  /* A urostomy patient is asked about the urine, a colostomy or ileostomy patient about
+     the stool. Not known, or both: the nurse chooses. */
+  const outputOf=()=>C.outputKind(draft.np?{stomas:[{type:draft.np.stoma||''}]}:patient(draft.patientId));
+  function fitOutput(){
+    if(!draft)return;
+    const kind=outputOf(),a=draft.answers;
+    if(kind==='urine'){a.outputType='urine';draft.outputFrom='file';}
+    else if(a.outputType==='urine'&&(kind==='stool'||draft.outputFrom==='file')){delete a.outputType;delete a.urineLook;}
+    if(kind!=='urine')delete draft.outputFrom;
+  }
+  /* The description counts from 50 characters (Q.describe.min). */
+  const describeCount=v=>{const n=C.describeLength(v),min=Q.describe.min;return n>=min?'✓ '+n+' characters':'At least '+min+' characters — '+n+' so far';};
   /* The patient's details on top of the form, when the ID card search found nobody. */
   const NP_TIPS={idCard:'',firstName:'',surname:'',address:'House or flat, street and town'};
   function npFields(d,inDialog){
@@ -984,7 +997,7 @@
     if(!draft||draft.for!==(arg||'new'))draft=editing
       ?{for:arg,np:editing.newPatient&&C.isCommCare(me)&&C.awaitingCheck(patient(editing.patientId))?{...editing.newPatient}:null,patientId:editing.patientId,ccname:editing.commcareOwner||'',answers:{...editing.answers,problems:editing.form===2?(editing.answers.problems||''):(C.FORM_PROBLEMS.includes(editing.category)?editing.category:'')},flags:{...editing.flags},photos:[]}
       :{for:'new',np:view.add!=null?{idCard:view.add}:null,patientId:view.pid||'',ccname:'',answers:{},flags:{},photos:[]};
-    fitSystem();
+    fitSystem();fitOutput();
     const f=C.prepareForm(draft),a=draft.answers,level=C.escalationLevel(f.flags),cc=C.isCommCare(me),mail=mailOK();
     const probs=C.problemsOf({answers:{problems:a.problems||''}}),leaking=f.answers.leaking==='yes';
     const np=draft.np;
@@ -992,8 +1005,8 @@
     const pts=S.patients.filter(p=>p.referral&&C.canSeePatient(me,p)&&(p.referral.status==='published'||p.id===draft.patientId)),pt=patient(draft.patientId);
     const step=(n,t,sub)=>'<h2><span class="cx-step" aria-hidden="true">'+n+'</span> <span>'+t+'</span></h2>'+(sub?'<p class="cx-muted cx-step-sub">'+sub+'</p>':'');
     const opt2=k=>Q[k].optional?' <span class="cx-opt">optional</span>':'';
-    const radios=(k,note)=>'<fieldset class="cx-q"><legend>'+esc(Q[k].label)+opt2(k)+'</legend><div class="cx-choices">'+
-      Object.entries(Q[k].options).map(([v,l])=>'<label class="cx-choice"><input type="radio" name="ans-'+k+'" value="'+esc(v)+'"'+(a[k]===v?' checked':'')+'><span>'+esc(l)+'</span></label>').join('')+
+    const radios=(k,note,skip)=>'<fieldset class="cx-q"><legend>'+esc(Q[k].label)+opt2(k)+'</legend><div class="cx-choices">'+
+      Object.entries(Q[k].options).filter(([v])=>v!==skip).map(([v,l])=>'<label class="cx-choice"><input type="radio" name="ans-'+k+'" value="'+esc(v)+'"'+(a[k]===v?' checked':'')+'><span>'+esc(l)+'</span></label>').join('')+
       '</div>'+(note||'')+'</fieldset>';
     const note=(t,red)=>'<p class="cx-note'+(red?' cx-note-red':'')+'">'+t+'</p>';
     let h='<div class="cx-head"><h1>'+(editing?'Edit referral '+esc(editing.ref):'New referral')+'</h1>'+
@@ -1028,12 +1041,13 @@
         return '<label class="cx-prob"><input type="checkbox" name="prob-'+k+'"'+(probs.includes(k)?' checked':'')+'><span><b>'+esc(c.plain)+'</b><small>'+esc(c.hint)+'</small></span></label>';}).join('')+'</div></fieldset>'+
       (probs.includes('colour')?radios('colourNow',colourUrgent?note('A purple or black stoma is an urgent sign'+(draft.flags.ischaemia?' — the urgent box above is ticked.':' — see “Is it urgent?” above.'),true):''):'')+
       (probs.includes('bleeding')?radios('bleedAmount',bleedUrgent?note('Heavy bleeding is an urgent sign'+(draft.flags.bleeding?' — the urgent box above is ticked.':' — see “Is it urgent?” above.'),true):''):'')+
-      '<label class="cx-q cx-q-text"><span>'+esc(Q.describe.label)+'</span><textarea name="ans-describe" rows="3" required>'+esc(a.describe||'')+'</textarea></label>'+
-      '<label class="cx-q cx-q-text cx-q-short"><span>'+esc(Q.noticed.label)+'</span><input type="date" name="ans-noticed" value="'+esc(a.noticed||'')+'" max="'+todayInput()+'"></label>'+
-      radios('trend')+'</section>';
-    // 4. Output and leaks
+      '<label class="cx-q cx-q-text"><span>'+esc(Q.describe.label)+'</span><textarea name="ans-describe" rows="3" required minlength="'+Q.describe.min+'" aria-describedby="cx-describe-count">'+esc(a.describe||'')+'</textarea><small class="cx-chars" id="cx-describe-count">'+describeCount(a.describe)+'</small></label>'+
+      '<label class="cx-q cx-q-text cx-q-short"><span>'+esc(Q.noticed.label)+'</span><input type="date" name="ans-noticed" value="'+esc(a.noticed||'')+'" max="'+todayInput()+'"></label></section>';
+    // 4. Output and leaks: the stool, or the urine of a urostomy
+    const kind=outputOf();
     h+='<section class="cx-card">'+step(4,'Output and leaks')+
-      radios('outputType',a.outputType==='none'?note('If there is also tummy pain, swelling or vomiting, tick the urgent box above.'):a.outputType==='watery'?note('If the patient is also dizzy or passing very little urine, tick the urgent box above.'):'')+
+      (kind==='urine'?'':radios('outputType',a.outputType==='none'?note('If there is also tummy pain, swelling or vomiting, tick the urgent box above.'):a.outputType==='watery'?note('If the patient is also dizzy or passing very little urine, tick the urgent box above.'):'',kind==='stool'?'urine':''))+
+      (a.outputType==='urine'?radios('urineLook',a.urineLook==='none'?note('If there is also tummy pain, swelling or vomiting, tick the urgent box above.'):''):'')+
       radios('outputAmount')+
       '<label class="cx-q cx-q-text cx-q-short"><span>'+esc(Q.outputTimes.label)+opt2('outputTimes')+'</span><input type="number" name="ans-outputTimes" min="0" max="50" inputmode="numeric" value="'+esc(a.outputTimes||'')+'"></label>'+
       (probs.includes('leakage')?'':radios('leaking'))+(leaking?radios('leakFreq'):'')+radios('wear')+'</section>';
@@ -1111,7 +1125,7 @@
     const sysWas=a.system;
     C.FORM_ORDER.forEach(k=>{if(k==='problems')return;const v=fd.get('ans-'+k);if(v!=null)a[k]=String(v);});
     if(a.system!==sysWas)delete draft.systemFrom;   // the nurse chose the bag type themselves
-    fitSystem();
+    fitSystem();fitOutput();
     draft.photos.forEach((p,i)=>{const t=fromInput(fd.get('ph-taken-'+i));if(t)p.takenAt=t;const d=fd.get('ph-desc-'+i);if(d!=null)p.description=String(d).trim();});
     const xk=fd.get('ph-extra-kind');if(xk)draft.extraKind=xk;
   }
@@ -1323,7 +1337,7 @@
     if(f.dataset.form!=='refer'||!draft||!f.isConnected)return;
     if(t.dataset.slot!=null){slotPhoto(t);return;}
     if(t.name==='ph-extra-kind'){draft.extraKind=t.value;return guide(t.value);}
-    if(/^(patientId|prob-|flag-|ans-(leaking|system|colourNow|bleedAmount|outputType)$)/.test(t.name)){
+    if(/^(patientId|prob-|flag-|np-stoma$|ans-(leaking|system|colourNow|bleedAmount|outputType|urineLook)$)/.test(t.name)){
       readDraft(f);
       // These answers are themselves urgent signs: tick the matching urgent box.
       if(t.name==='ans-colourNow'&&/^(purple|black)$/.test(t.value))draft.flags.ischaemia=true;

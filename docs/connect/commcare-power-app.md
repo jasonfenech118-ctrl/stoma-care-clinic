@@ -150,18 +150,22 @@ earlier rules (15 categories, details per category and a nine-item checklist).
    CommCare (home care) nurse from what the Healthmark nurse reports, so it asks
    what *was* noticed, not what *you* noticed. Each has a one-line hint:
    Leaking, Sore skin, Colour change, Bulge or swelling, Size or shape change,
-   Bleeding, Output change, Something else. Then:
+   Bleeding, Output change, Other. Then:
    - Colour change asks what colour the stoma is now. Purple or dusky, or
      black, ticks the first urgent box for the nurse.
    - Bleeding asks how much. Heavy ticks the urgent bleeding box.
    - The prototype lets the nurse untick a box ticked this way. Whether the
      Power App allows that is for clinical governance to decide.
-   - **Describe what was noticed** — always required.
-   - **When was it noticed?** (a date, not in the future), and since then is
-     it getting better, about the same or worse (optional).
+   - **Description of problem** — always required, at least 50 characters
+     (`describeLength`: spaces at the ends or repeated do not count). Show how
+     many so far.
+   - **When was it noticed?** (a date, not in the future).
 4. **Output and leaks.**
-   - What is coming out: watery, loose, thick, formed, urine or nothing, each
-     with a plain comparison ("like porridge").
+   - The consistency of the output: watery, loose, thick, formed or nothing,
+     each with a plain comparison ("like porridge"). For a urostomy, what the
+     urine looks like instead: clear, dark yellow, cloudy, with mucus, pink or
+     red, or no urine. The stoma on file decides which is asked (`outputKind`);
+     when it is not known, or there are both, the nurse chooses.
    - The amount compared with usual, and how many times a day the bag is
      emptied or changed (both optional).
    - Has the bag leaked? (Not asked when Leaking is ticked.) If yes, how often:
@@ -224,9 +228,9 @@ earlier rules (15 categories, details per category and a nine-item checklist).
 - for a patient added by hand, the five details (a draft needs them too);
 - at least one problem ticked;
 - when it was first noticed;
-- the colour now (Colour change), how much bleeding (Bleeding), a
-  description (Something else);
-- what is coming out of the stoma;
+- the colour now (Colour change), how much bleeding (Bleeding);
+- the description of the problem, at least 50 characters;
+- the consistency of the output, or what the urine looks like;
 - whether the bag has leaked, and how often if it has;
 - one-piece or two-piece;
 - both photographs.
