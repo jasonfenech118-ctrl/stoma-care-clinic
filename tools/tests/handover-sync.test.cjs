@@ -64,7 +64,7 @@ function session(db,name='Nurse A'){
     parseNameList:value=>value||[],stomaTimeline:p=>p?._stomas||[],stomasPresentOn:(p,date)=>(p?._stomas||[]).filter(s=>!s.ended||s.ended>=date),stomaOperationHistory:()=>[],
     htmlSafe:v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;'),jsSafe:v=>v,
     fmtShortDate:v=>v,fmtLabel:v=>v,parseComplications:()=>[],hvIsInfectionNote:()=>false,
-    wardBlockStyle:()=>'',wardBlockTitle:()=>'',wardHospitalLabel:()=>'',patientAvatarHTML:()=>'',
+    wardBlockStyle:()=>'',wardBlockTitle:()=>'',wardName:w=>String(w||'').trim(),wardHospitalLabel:()=>'',patientAvatarHTML:()=>'',
     patientRodApplies:()=>false,handoverRodPrintCarrier:()=>'',flangeDueChipHTML:()=>'',rodChipHTML:()=>'',handoverDocButtonHTML:()=>'',
     handoverShouldAutoLeave:()=>false,handoverByWard:()=>0,normaliseIdCard:v=>v,isEncounterUser:()=>false,
     handoverAwaitingSitings:async()=>[],handoverAwaitingReversals:async()=>[],handoverAwaitingSurgery:async()=>[],

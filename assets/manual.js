@@ -10,7 +10,7 @@
    │  change, and bump the "Updated" date in MANUAL_META. See CLAUDE.md.  │
    └─────────────────────────────────────────────────────────────────────┘
    =========================================================================== */
-const MANUAL_META={updated:'23 December 2026 — Temporary patients are simpler: for inpatients only, with just Edit and Take off on their row. The Temporary Patients page is now a plain list with a search.'};
+const MANUAL_META={updated:'23 December 2026 — Wonderland is now written W/Land. On the Handover, a long ward name no longer runs into the ID number.'};
 
 /* ---- small picture helpers (crisp, printable, in-HTML) ------------------- */
 const MAN_TABS=[

@@ -2100,6 +2100,14 @@ function startServer(){
     const now=await newPage({...opt,user:OTHER});await now.page.goto(CURRENT+'?stay=1#tab=handover');await now.page.waitForSelector('#hv-table tr[data-pid="lk5"]',{timeout:20000});await now.page.waitForTimeout(400);
     const a=await read(now.page);
     eq(a.look,{letters:'Inter',head:'rgb(0, 0, 0)'},'the current version keeps its black header');
+    eq(await now.page.inputValue('#hv-table tr[data-pid="lk5"] .hv-ward'),'W/Land','Wonderland, saved with its whole name, is written W/Land');
+    const inside=()=>now.page.evaluate(()=>{const td=document.querySelector('#hv-table tr[data-pid="lk5"] td.hv-wb'),r=td.getBoundingClientRect();return [...td.querySelectorAll('.hv-inp')].every(x=>{const b=x.getBoundingClientRect();return b.right<=r.right+1&&x.scrollWidth<=x.clientWidth+1;});});
+    const typeWard=v=>now.page.evaluate(v=>{const el=document.querySelector('#hv-table tr[data-pid="lk5"] .hv-ward');el.value=v;fitWardBed(el);},v);
+    for(const size of [null,16]){await now.page.evaluate(v=>setHandoverFont(v),size);
+      for(const w of ['W/Land','DISNEYLAND','PALLIATIVE CARE']){await typeWard(w);eq(await inside(),true,w+' and the bed stay inside the Ward column, letters '+(size||'Auto'));}}
+    if(SHOTS){await now.page.evaluate(()=>setHandoverFont(null));await now.page.locator('#hv-table tr[data-pid="lk5"]').scrollIntoViewIfNeeded();await shot(now.page,'handover-now');await typeWard('DISNEYLAND');await shot(now.page,'handover-now-long');}
+    await now.page.evaluate(()=>setHandoverFont(null));await now.page.fill('#hv-table tr[data-pid="lk5"] .hv-ward','wonderland');await now.page.press('#hv-table tr[data-pid="lk5"] .hv-ward','Tab');
+    await until(()=>now.page.evaluate(()=>window.__DB.patients.find(p=>p.id==='lk5').inpatient_ward==='W/Land'),5000,'typed in full, it is saved as W/Land');
     const paper=await now.page.evaluate(()=>handoverSheetDocHTML({autoPrint:false,look:document.documentElement.classList.contains('ws-embed')?'2027':''}));
     assert(/font-family:Arial/.test(paper)&&!/Inter/.test(paper.split('</style>')[0])&&!/class="hv-mark/.test(paper),'and its own printed sheet');
     await now.ctx.close();

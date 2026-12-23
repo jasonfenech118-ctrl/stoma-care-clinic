@@ -22,7 +22,7 @@
   const list=x=>Array.isArray(x)?x:[];
   const txt=x=>String(x??'').trim();
   const nameOf=r=>[r&&r.first_name,r&&r.surname].map(txt).filter(Boolean).join(' ')||'This patient';
-  const whereOf=r=>[txt(r&&r.ward),txt(r&&r.bed)].filter(Boolean).join(' - ');
+  const whereOf=r=>[wardName(r&&r.ward),txt(r&&r.bed)].filter(Boolean).join(' - ');
   const card=v=>normaliseIdCard(v);   // the registry's own way of comparing ID cards
   const plain=v=>txt(v).normalize('NFD').toLowerCase().replace(/ħ/g,'h').replace(/[^\p{L}\p{N}]/gu,'');
   const dayOf=x=>{const d=new Date(x);if(!x||isNaN(d))return '';try{return d.toLocaleDateString('sv-SE',{timeZone:'Europe/Malta'});}catch(_){return String(x).slice(0,10);}};
@@ -38,7 +38,7 @@
     if(again)try{sbReadCache.clear(TABLE);}catch(_){}   // as it is now, not as it was read a minute ago
     try{
       const {data,error}=await SB.from(TABLE).select('*').is('removed_at',null).order('created_at',{ascending:true});
-      if(!error){state='ready';rows=list(data);return;}
+      if(!error){state='ready';rows=list(data).map(r=>({...r,ward:wardName(r.ward)}));return;}
       if(missing(error)){state='missing';checked=Date.now();rows=[];return;}
     }catch(_){}
     state='failed';   // what was read before stays on the sheet, with a note that it may be old
@@ -91,7 +91,7 @@
     const r=p._temporary,by=txt(r.created_by_name)?' by '+esc(r.created_by_name):'',days=daysOn(r),hospital=wardHospitalLabel(r.ward);
     return `<tr class="${cls||''} hv-temp" data-temp-id="${esc(r.id)}">
     <td class="hv-wb" data-label="Ward" style="${wardBlockStyle(r.ward)}" title="${esc(wardBlockTitle(r.ward))}"><div class="hv-wbin"><input type="text" class="hv-inp hv-ward" value="${esc(r.ward)}" placeholder="Ward" maxlength="60"
-      oninput="this.value=this.value.toUpperCase();fitWardBed(this)" onchange="recolourWardCell(this);HandoverTemporary.field(this,'ward')"/><span
+      oninput="this.value=this.value.toUpperCase();fitWardBed(this)" onchange="this.value=wardName(this.value);fitWardBed(this);recolourWardCell(this);HandoverTemporary.field(this,'ward')"/><span
       class="hv-dash">-</span><input type="text" class="hv-inp hv-bed" value="${esc(r.bed)}" placeholder="Bed" maxlength="20"
       oninput="fitWardBed(this)" onchange="HandoverTemporary.field(this,'bed')"/></div>${hospital?`<div class="hv-ward-hosp">${esc(hospital)}</div>`:''}</td>
     ${handoverIdCellHTML(r.id_card)}
@@ -134,7 +134,7 @@
   // Ward, bed and notes save when the nurse leaves the box, as on every row.
   async function field(el,key){
     const tr=el.closest('tr'),id=tr&&tr.dataset.tempId;if(!id)return false;
-    const value=key==='ward'?txt(el.value).toUpperCase():txt(el.value);
+    const value=key==='ward'?wardName(txt(el.value).toUpperCase()):txt(el.value);
     try{await change(id,{[key]:value});return true;}
     catch(e){alert('Could not save the change to this temporary patient: '+why(e));if(e.message===GONE)loadHandover();return false;}
   }
@@ -175,7 +175,7 @@
   const FIELDS={id_card:'hvt-idcard',surname:'hvt-surname',first_name:'hvt-first',ward:'hvt-ward',bed:'hvt-bed',notes:'hvt-notes'};
   function typed(){
     const v={};Object.keys(FIELDS).forEach(k=>{v[k]=txt($(FIELDS[k])?.value);});
-    v.ward=v.ward==='__add__'?'':v.ward.toUpperCase();v.id_card=card(v.id_card);   // stored as the registry stores it
+    v.ward=v.ward==='__add__'?'':wardName(v.ward.toUpperCase());v.id_card=card(v.id_card);   // stored as the registry stores it
     return v;
   }
   const who=v=>JSON.stringify([card(v.id_card),plain(v.surname),plain(v.first_name)]);

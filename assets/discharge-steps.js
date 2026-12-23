@@ -103,7 +103,7 @@
   const acts=(...b)=>`<div class="ds-acts">${b.join('')}</div>`;
   const say=t=>`<p class="ds-msg" role="alert">${t?esc(t):''}</p>`;
   const nm=()=>`<b>${esc(c.name)}</b>`;
-  const idLine=()=>{const p=c.patient,ward=[p.inpatient_ward,p.inpatient_bed].filter(Boolean).join(' - ');return esc(p.id_card||'No ID')+(ward?' · '+esc(ward):'');};
+  const idLine=()=>{const p=c.patient,ward=[typeof wardName==='function'?wardName(p.inpatient_ward):p.inpatient_ward,p.inpatient_bed].filter(Boolean).join(' - ');return esc(p.id_card||'No ID')+(ward?' · '+esc(ward):'');};
   const noOperation=()=>c.choice==='postop'&&c.noOp;
   const letterLine=L=>`Saved ${esc(L.day?fmtShortDate(L.day):'')}${L.by?' · signed by '+esc(L.by):''}${L.state==='blanks'?' · not everything is filled in':''}`;
 

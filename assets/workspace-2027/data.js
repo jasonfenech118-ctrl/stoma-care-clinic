@@ -139,7 +139,7 @@ window.WSData=(()=>{
   const kindOf=p=>p.archived===true?'Archived':!isFistula(p)?'':String(p.fistula_category||'').trim().toLowerCase()==='bagging'?'Bagging advice':'Fistula patient';
   function norm(p){
     const name=[p.first_name,p.surname].filter(Boolean).join(' ').trim()||'Unnamed patient',stomas=stomasOf(p);
-    return Object.assign({},p,{_name:name,_stomas:stomas,_comp:complicationsOf(p),_status:statusOf(p),_age:ageOf(p),
+    return Object.assign({},p,{inpatient_ward:wardName(p.inpatient_ward),_name:name,_stomas:stomas,_comp:complicationsOf(p),_status:statusOf(p),_age:ageOf(p),
       _kind:kindOf(p),_registered:!kindOf(p),_offWard:leavesWard(p,stomas),
       _search:[name,p.id_card,p.phone_number,p.consultant,p.locality].filter(Boolean).join(' ').toLowerCase()});
   }
@@ -160,7 +160,7 @@ window.WSData=(()=>{
   const temporary=()=>memo('temporary',async()=>{
     const [{rows},on]=await Promise.all([fetchAll('handover_temporary_patients',q=>q.is('removed_at',null).order('created_at',{ascending:true}),'id,first_name,surname,id_card,ward,bed,created_at'),ward()]);
     const known=new Set(on.rows.map(x=>normCard(x.p.id_card)).filter(Boolean));
-    return rows.filter(r=>!known.has(normCard(r.id_card))).map(r=>({id:r.id,name:[r.first_name,r.surname].filter(Boolean).join(' '),ward:r.ward||'',bed:r.bed||'',days:days(maltaDay(r.created_at),today())||0}));
+    return rows.filter(r=>!known.has(normCard(r.id_card))).map(r=>({id:r.id,name:[r.first_name,r.surname].filter(Boolean).join(' '),ward:wardName(r.ward)||'',bed:r.bed||'',days:days(maltaDay(r.created_at),today())||0}));
   });
   const historyIndex=()=>memo('historyIndex',async()=>fetchAll('patient_history_entries',null,'patient_id,category,entry_date'));
   const recordIndex=()=>memo('recordIndex',async()=>fetchAll('clinical_records',q=>q.gte('record_date',addDays(today(),-760)),'patient_id,kind,title,detail,record_date,appliances'));
@@ -232,10 +232,12 @@ window.WSData=(()=>{
     }
     return [...out];
   }
+  // Wonderland is written W/Land, as in the current version (wardName in index.html).
+  function wardName(w){return /^\W*W(?:ONDER|\W*)LAND\W*$/i.test(String(w||''))?'W/Land':w;}
   // "Ward SW4, Bed 3" as the admission was opened, else the ward of its latest appliance entry.
   function wardOf(r){
     const m=/Ward\s*([^,]+?)(?:,\s*Bed\s*(.+))?$/i.exec(String(r&&r.detail||''));
-    if(m&&m[1].trim())return m[1].trim()+(m[2]?' · bed '+m[2].trim():'');
+    if(m&&m[1].trim())return wardName(m[1])+(m[2]?' · bed '+m[2].trim():'');
     const w=applianceRows(r&&r.appliances).filter(x=>x.ward);return w.length?String(w[w.length-1].ward):'';
   }
   // The one-line note the app writes by itself when a Schedule 5 step is ticked.

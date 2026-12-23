@@ -39,7 +39,7 @@ function context(db=database([])){
   const c=vm.createContext({document:dom.window.document,TODAY:'2026-10-05',Date,Set,Map,console,SB:db.client,
     FOLLOWUP_STATUSES:['active','awaiting_feedback','paused','relocated_overseas','discharged_gozo','reversed','deceased'],
     FOLLOWUP_STATUS_ALIASES:{reversal:'reversed'},NO_REVERSAL_PLAN_STATUSES:['reversed','deceased','relocated_overseas','discharged_gozo'],
-    initialStomaCode:s=>s,fmtShortDate:s=>s,fmtLabel:s=>s,htmlSafe:s=>String(s??''),
+    initialStomaCode:s=>s,wardName:w=>String(w||'').trim(),fmtShortDate:s=>s,fmtLabel:s=>s,htmlSafe:s=>String(s??''),
     handoverByWard:()=>0,normaliseIdCard:s=>s,isEncounterUser:()=>false,
     attachHandoverApplianceLines:async()=>{},fetchPatientsSelect:build=>build('*'),
     handoverAwaitingRowHTML:p=>`<tr><td>SITING ${p.surname}</td></tr>`,handoverReversalRowHTML:p=>`<tr><td>REVERSAL ${p.surname}</td></tr>`,

@@ -13,7 +13,7 @@ function source(name){const m=html.match(new RegExp('\\n(?:async )?function '+na
   return /\}\s*$/.test(line)&&line.split('{').length===line.split('}').length?line:html.slice(from,html.indexOf('\n}',from)+2);}
 const between=(a,b)=>{const i=html.indexOf(a);assert(i>0,a);return html.slice(i,html.indexOf(b,i));};
 const SHARED=['jsSafe','htmlSafe','fmtShortDate','normaliseIdCard','normalisePatientName','formatPatientIdentityInput','findRegistryPatientsByIdCard','optionAdd','wardsAlphabetical','wardOptions',
-  'wardHospitalLabel','wardBlockOf','wardBlockStyle','wardBlockTitle','handoverIdCellHTML','hvIsInfectionNote','hsUndoToast','closeModalGuarded','emptyStateHTML'];
+  'wardHospitalLabel','wardName','wardBlockOf','wardBlockStyle','wardBlockTitle','handoverIdCellHTML','hvIsInfectionNote','hsUndoToast','closeModalGuarded','emptyStateHTML'];
 const T='handover_temporary_patients',NOW='2026-12-28T08:30:00Z';
 let seq=0;
 const temp=more=>({id:'temp-'+(++seq),surname:'Visitor',first_name:'Test',id_card:'',ward:'SW4',bed:'12',notes:'',created_at:'2026-12-27T09:00:00Z',created_by_name:'Example Nurse',removed_at:null,removed_by_name:'',removed_reason:'',...more});

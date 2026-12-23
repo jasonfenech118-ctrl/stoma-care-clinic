@@ -16,7 +16,7 @@ function row(encounterUser,done=false,stubs={}){
   const c=vm.createContext({isEncounterUser:()=>encounterUser,hvEncounteredToday:new Set(done?['p1']:[]),TODAY:'2026-10-01',
     JasonEncounters:{handoverCell:()=>'<span class="replaced-cell"></span>'},window:{},
     htmlSafe:v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;'),jsSafe:v=>String(v??''),
-    parseComplications:()=>[],hvIsInfectionNote:()=>false,wardBlockStyle:()=>'',wardBlockTitle:()=>'',wardHospitalLabel:()=>'',
+    parseComplications:()=>[],hvIsInfectionNote:()=>false,wardBlockStyle:()=>'',wardBlockTitle:()=>'',wardName:w=>String(w||'').trim(),wardHospitalLabel:()=>'',
     patientRodApplies:()=>false,handoverRodPrintCarrier:()=>'',flangeDueChipHTML:()=>'',handoverDocButtonHTML:()=>'',
     handoverComplicationLine:()=>'',stripHandoverFlangeDue:v=>v,
     handoverSitingBadgeHTML:()=>'',dischargeLettersBtnHTML:()=>'',isBaggingPatient:()=>false,...stubs});

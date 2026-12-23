@@ -54,7 +54,7 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <script src="assets/account.js?v=2026.12.23-1104"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.12.23-1104"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.23-1106"></script>
+<script src="assets/manual.js?v=2026.12.23-1107"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.10.10-504"/>
 <script src="assets/audit-restore.js?v=2026.10.10-504"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -79,7 +79,7 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <link rel="stylesheet" href="assets/documentation-status.css?v=2026.10.10-507"/>
 <script src="assets/documentation-status.js?v=2026.10.18-579"></script>
 <script defer src="assets/encounter-notes.js?v=2026.12.22-1099"></script>
-<script defer src="assets/jason-encounters.js?v=2026.12.23-1104"></script>
+<script defer src="assets/jason-encounters.js?v=2026.12.23-1107"></script>
 <script defer src="assets/proofread.js?v=2026.12.02-966"></script>
 <script defer src="assets/visit-stoma-review.js?v=2026.12.22-1093"></script>
 <style>
@@ -1884,6 +1884,9 @@ table.np tr.np-abroad-row td.np-id{border-left:3px solid #c084fc;}
 .hv-xl .hv-wbin{display:flex;align-items:center;gap:2px;flex-wrap:nowrap;}
 .hv-xl .hv-wb .hv-inp{flex:0 0 auto;width:auto;min-width:0;}
 .hv-xl .hv-wb .hv-ward{flex:0 0 auto;max-width:100%;}
+/* A long ward name (WONDERLAND): fitWardBed() sets smaller letters, or gives the bed its own line. */
+.hv-xl .hv-wb .hv-inp{font-size:var(--hv-wb-fs,inherit);}
+.hv-xl .hv-wbin.hv-wb-2{flex-wrap:wrap;}
 .hv-xl .hv-dash{color:#444;font-weight:700;padding:0 1px;}
 .hv-xl .hs-btn{width:100%;}
 .hv-xl .followup-actions{display:flex;flex-direction:column;gap:4px;align-items:stretch;}
@@ -2135,7 +2138,7 @@ td.hv-appl-cell.hv-encountered .hv-appl{background:#f0fdf4;border-color:#bbf7d0;
   background:var(--navy);color:#fff;font-size:11px;font-weight:800;letter-spacing:.02em;vertical-align:1px;}
 .hv-inp{width:100%;min-width:90px;padding:6px 8px;border:1.5px solid var(--border);border-radius:7px;font-size:12.5px;font-family:inherit;color:var(--navy);background:#fff;}
 .hv-inp:focus{outline:none;border-color:var(--teal);}
-.hv-ward{font-weight:800;text-transform:uppercase;}
+.hv-ward{font-weight:800;}
 /* Classic-only controls: the 2027 view (html.ws-embed) uses its own tab instead. */
 html.ws-embed .classic-only{display:none!important;}
 .sit-book-card{background:#fff;border:1px solid var(--border);border-radius:12px;padding:16px 18px;max-width:860px;}
@@ -2782,6 +2785,7 @@ tr.siting-dup-row td{background:#fffbeb;}
 /* The size chosen with A− and A+; the 2027 Handover has its own rule (assets/handover-look.css). */
 html:not(.ws-embed) #page-handover.hv-manual #hv-table,
 html:not(.ws-embed) #page-handover.hv-manual #hv-table :is(td,th,input,textarea,.hv-appl,.hv-note,.hv-wbin,.hs-btn,.hs-date-line){font-size:var(--handover-manual-font)!important;}
+html:not(.ws-embed) #page-handover.hv-manual #hv-table .hv-wb .hv-inp{font-size:var(--hv-wb-fs,var(--handover-manual-font))!important;}
 /* Follow-up Planning review: screen-only presentation, scoped to this page. */
 @media screen{
   #page-staff-audit{max-width:1480px;margin:0 auto;color:#19334a;}
@@ -2858,9 +2862,9 @@ html:not(.ws-embed) #page-handover.hv-manual #hv-table :is(td,th,input,textarea,
 <!-- The discharge steps of Stoma Roster 2027; the current version keeps its own discharge window. -->
 <link rel="stylesheet" href="assets/discharge-steps.css?v=2026.12.22-1100"/>
 <script defer src="assets/letter-view.js?v=2026.12.22-1100"></script>
-<script defer src="assets/discharge-steps.js?v=2026.12.22-1100"></script>
+<script defer src="assets/discharge-steps.js?v=2026.12.23-1107"></script>
 <link rel="stylesheet" href="assets/handover-temporary.css?v=2026.12.23-1106"/>
-<script defer src="assets/handover-temporary.js?v=2026.12.23-1106"></script>
+<script defer src="assets/handover-temporary.js?v=2026.12.23-1107"></script>
 <link rel="stylesheet" href="assets/visit-review-editor.css?v=2026.11.01-699"/>
 <script defer src="assets/discharge-archive.js?v=2026.11.30-944"></script>
 <link rel="stylesheet" href="assets/christmas.css?v=2026.11.18-817"/><script src="assets/christmas.js?v=2026.12.10-1007"></script>
@@ -4333,7 +4337,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.23-1106';
+const APP_BUILD='2026.12.23-1107';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -11700,7 +11704,7 @@ function renderSitingReminderList(items){
       const schedule=r.kind==='schedule-five';
       const waiting=schedule?scheduleFiveWaitingMeta(r):null;
       if(schedule&&!waiting.overdue)return '';
-      const wb=[r.inpatient_ward,r.inpatient_bed].filter(Boolean).join(' - ');
+      const wb=[wardName(r.inpatient_ward),r.inpatient_bed].filter(Boolean).join(' - ');
       const note=schedule
         ? 'Left in ward '+fmtShortDate(waiting.left)+' · waiting '+waiting.days+' days'
         : 'Flange change '+fmtShortDate(r.eff)+' · '+(r.days_overdue?'Overdue by '+r.days_overdue+' day'+(r.days_overdue===1?'':'s'):'Due today');
@@ -11725,7 +11729,7 @@ function renderSitingReminderList(items){
         <div class="clinical-reminder-actions"><button class="ncb-btn" style="background:#dbeafe;color:#1d4ed8;" onclick="closeReminderPanel();closeModal();openPatientDatesModal('${r.id}')">Open record</button></div>
       </div>`;
     if(r.kind==='rod'){
-      const wb=[r.inpatient_ward,r.inpatient_bed].filter(Boolean).join(' - ');
+      const wb=[wardName(r.inpatient_ward),r.inpatient_bed].filter(Boolean).join(' - ');
       return `<div class="rem-row clinical-reminder-row" style="border-bottom:1px solid var(--border);">
         <div class="clinical-reminder-copy">
           <div class="clinical-reminder-heading"><span>${htmlSafe(nm)}</span>${tag}<span style="font-size:9px;font-weight:800;background:#fde2e1;color:#a3241a;padding:1px 6px;border-radius:5px;margin-left:6px;">ROD REMOVAL</span></div>
@@ -23362,7 +23366,7 @@ function toggleClinicalCategory(kind){clrState.expanded[kind]=!clrState.expanded
    not in this list is kept so an older free-text value is never lost. The
    dropdown lists them alphabetically (MW2 before MW11). */
 const WARDS=['SW1','SW2','SW3','SW4','SW5','ENT','GYNEA','SHDU','SAU1','SAU2','ITU','URO1','URO2',
-             'NPICU','WONDERLAND','DISNEYLAND','FAIRYLAND','MW1','MW2','MW3','MW4','MW5','MW6','MW7','MW8','MW9','MW11','IDU','NMW',
+             'NPICU','W/Land','DISNEYLAND','FAIRYLAND','MW1','MW2','MW3','MW4','MW5','MW6','MW7','MW8','MW9','MW11','IDU','NMW',
              'MAU1','MAU2','MAU3','SSU','MIU3','MIU4','BURNS','ORTO1','ORTO2','ORTO3'];
 // Sir Anthony Mamo Oncology Centre wards — their own group in the dropdown, so
 // they can be picked when admitting a stoma patient there (coloured SAMOC violet
@@ -23370,7 +23374,7 @@ const WARDS=['SW1','SW2','SW3','SW4','SW5','ENT','GYNEA','SHDU','SAU1','SAU2','I
 const SAMOC_WARDS=['ONC 1','ONC 2','HEMA','RAINBOW','PALLIATIVE'];
 function wardsAlphabetical(list){return list.slice().sort((a,b)=>a.localeCompare(b,'en',{sensitivity:'base',numeric:true}));}
 function wardOptions(selected){
-  const sel=String(selected||'').trim();
+  const sel=typeof wardName==='function'?wardName(selected):String(selected||'').trim();
   const all=WARDS.concat(SAMOC_WARDS);
   const opt=w=>`<option value="${htmlSafe(w)}" ${sel&&sel.toLowerCase()===w.toLowerCase()?'selected':''}>${htmlSafe(w)}</option>`;
   // A previously-saved ward not in either list still shows (at the top) so it is kept.
@@ -25108,6 +25112,7 @@ async function loadHandover(){
     if(bad&&new RegExp(',?'+bad).test(cols)){cols=cols.replace(new RegExp(',?'+bad),'');continue;}
     break;
   }
+  (data||[]).forEach(p=>{p.inpatient_ward=wardName(p.inpatient_ward);});
   if(error){
     if(version!==handoverLoadVersion)return;
     const missing=/is_inpatient|column/i.test(String(error.message||''));
@@ -25294,14 +25299,14 @@ const HANDOVER_ROWS_PER_PAGE=16;
    wide as what is typed in it rather than a fixed share of the column. */
 // Size a ward/bed box to its own text (measured in its font), so "ORTHO 2" is
 // never cut short and carries no spare space, so ward - bed stay on one line.
-// 2027: a long ward name takes slightly smaller letters; a very long one gives the
+// A long ward name takes slightly smaller letters; a very long one gives the
 // bed a line of its own, so neither runs into the ID number.
 function fitWardBed(el){
   const bin=el.closest('.hv-wbin'),boxes=[...bin.querySelectorAll('.hv-inp')];
   const letters=px=>{if(px)bin.style.setProperty('--hv-wb-fs',px+'px');else bin.style.removeProperty('--hv-wb-fs');boxes.forEach(sizeWardBedBox);};
   const over=()=>bin.clientWidth>0&&[bin,...boxes].some(x=>x.scrollWidth>x.clientWidth+1);
   bin.classList.remove('hv-wb-2');letters(0);
-  if(!document.documentElement.classList.contains('ws-embed')||!over())return;
+  if(!over())return;
   const full=parseFloat(getComputedStyle(boxes[0]).fontSize)||14;
   for(let px=full-.5;px>=full*.8;px-=.5){letters(px);if(!over())return;}
   bin.classList.add('hv-wb-2');letters(0);
@@ -25364,7 +25369,7 @@ const WARD_MAP={
   ORTHO2:{b:'YELLOW',l:3}, ORTO2:{b:'YELLOW',l:3}, ORT2:{b:'YELLOW',l:3}, MDORT2:{b:'YELLOW',l:3},
   ORTHO3:{b:'GREEN',l:2},  ORTO3:{b:'GREEN',l:2},  ORT3:{b:'GREEN',l:2},  MDORT3:{b:'GREEN',l:2},
   // Green Foyer (D3)
-  SW3:{b:'GREEN',l:3},    SW4:{b:'GREEN',l:3},    WONDERLAND:{b:'GREEN',l:2},
+  SW3:{b:'GREEN',l:3},    SW4:{b:'GREEN',l:3},    WONDERLAND:{b:'GREEN',l:2}, WLAND:{b:'GREEN',l:2},
   ENT:{b:'GREEN',l:1},    ENTWARD:{b:'GREEN',l:1},   // ENT ward — Green block, 1st floor
   FAIRYLAND:{b:'GREEN',l:1},   // Fairyland — Green block, 1st floor
   // Blue Foyer (D4)
@@ -25419,6 +25424,11 @@ const WARD_BLOCK_COLOURS={
 function wardHospitalLabel(ward){
   const c=WARD_BLOCK_COLOURS[wardBlockOf(ward)];
   return (c&&c.hospital)||'';
+}
+// Wonderland is written W/Land, also where a record was saved with the whole name.
+function wardName(ward){
+  const w=String(ward||'').trim();
+  return /^(WONDERLAND|WLAND)$/.test(w.toUpperCase().replace(/[^A-Z0-9]/g,''))?'W/Land':w;
 }
 function wardBlockOf(ward){
   const w=String(ward||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
@@ -25766,8 +25776,8 @@ function handoverRowHTML(p,cls){
   const commPending=String(p.community_care||'').trim().toLowerCase()==='yes'&&!p.comcare_plan_sent_date
     &&!document.documentElement.classList.contains('ws-embed');
   return `<tr class="${cls||''}${fistula?' hv-fistula':''}${isBaggingPatient(p)?' hv-bagging':''}${commPending?' hv-comm-pending':''}" data-pid="${p.id}">
-    <td class="hv-wb" data-label="Ward" style="${wardBlockStyle(p.inpatient_ward)}" title="${htmlSafe(wardBlockTitle(p.inpatient_ward))}"><div class="hv-wbin"><input type="text" class="hv-inp hv-ward" value="${htmlSafe(p.inpatient_ward||'')}" placeholder="Ward"
-      oninput="this.value=this.value.toUpperCase();fitWardBed(this)" onchange="recolourWardCell(this);saveHandoverField('${p.id}','inpatient_ward',this.value.trim().toUpperCase())"/><span
+    <td class="hv-wb" data-label="Ward" style="${wardBlockStyle(p.inpatient_ward)}" title="${htmlSafe(wardBlockTitle(p.inpatient_ward))}"><div class="hv-wbin"><input type="text" class="hv-inp hv-ward" value="${htmlSafe(wardName(String(p.inpatient_ward||'').toUpperCase()))}" placeholder="Ward"
+      oninput="this.value=this.value.toUpperCase();fitWardBed(this)" onchange="this.value=wardName(this.value.toUpperCase());fitWardBed(this);recolourWardCell(this);saveHandoverField('${p.id}','inpatient_ward',this.value)"/><span
       class="hv-dash">-</span><input type="text" class="hv-inp hv-bed" value="${htmlSafe(p.inpatient_bed||'')}" placeholder="Bed"
       oninput="fitWardBed(this)" onchange="saveHandoverField('${p.id}','inpatient_bed',this.value.trim())"/></div>${wardHospitalLabel(p.inpatient_ward)?`<div class="hv-ward-hosp">${htmlSafe(wardHospitalLabel(p.inpatient_ward))}</div>`:''}</td>
     ${handoverIdCellHTML(p.id_card)}
@@ -26349,7 +26359,7 @@ function renderDischargeModal(){
   const seq=dischargeSeq(c);
   if(c.i>=seq.length)c.i=seq.length-1;
   const key=seq[c.i],n=seq.length,stepLabel=`Step ${c.i+1} of ${n}`;
-  const wardBed=[p.inpatient_ward,p.inpatient_bed].filter(Boolean).join(' - ');
+  const wardBed=[wardName(p.inpatient_ward),p.inpatient_bed].filter(Boolean).join(' - ');
   const idLine=`${htmlSafe(p.id_card||'No ID')}${wardBed?' · '+htmlSafe(wardBed):''}`;
   const stepper=`<div class="dis-stepper">${seq.map((_,idx)=>`<span class="dis-step-dot${idx===c.i?' is-on':''}${idx<c.i?' is-done':''}">${idx<c.i?'✓':idx+1}</span>`).join('<span class="dis-step-line"></span>')}</div>`;
   const meta=c.choice?DISCHARGE_META[c.choice]:null;
@@ -27046,7 +27056,7 @@ let postopState={rows:[]};
 function episodeWardBed(ep){
   const m=String(ep&&ep.detail||'').match(/Ward\s*([^,]+?)(?:,\s*Bed\s*(.+))?$/i);
   if(!m)return '';
-  const ward=(m[1]||'').trim(), bed=(m[2]||'').trim();
+  const ward=wardName(m[1]), bed=(m[2]||'').trim();
   return ward+(bed?' - '+bed:'');
 }
 // One appliance line for the episode, in the ward shorthand: the newest entry
@@ -30129,7 +30139,7 @@ function fistulaEpisodesHTML(p){
     <button class="ncb-btn" style="background:#e8f1fb;color:#0b5aa2;margin-top:4px;" onclick="openFistulaEpisodes('${jsSafe(String(p.id))}')">📂 Episodes &amp; encounters</button>`;
 }
 function fistulaCaseHTML(p){
-  if(p.is_inpatient===true)return `<span class="fis-ward">🏥 On the ward · ${htmlSafe([p.inpatient_ward,p.inpatient_bed].filter(Boolean).join(' – ')||'admitted')}</span>`;
+  if(p.is_inpatient===true)return `<span class="fis-ward">🏥 On the ward · ${htmlSafe([wardName(p.inpatient_ward),p.inpatient_bed].filter(Boolean).join(' – ')||'admitted')}</span>`;
   if(fistulaCaseClosed(p))return `<span class="fis-closed">Closed ${htmlSafe(fmtShortDate(p.fistula_closed_date))}</span>${p.fistula_closed_reason?`<div class="fis-sub">${htmlSafe(p.fistula_closed_reason)}</div>`:''}`;
   const seen=(fistulaEpisodes[String(p.id)]||[]).length;
   return `<span class="fis-open">Open</span><div class="fis-sub">${seen?'At home — long-term fistula':'Not admitted yet'}</div>`;

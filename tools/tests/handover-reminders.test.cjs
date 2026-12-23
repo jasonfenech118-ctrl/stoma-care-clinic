@@ -24,7 +24,7 @@ function context(today='2026-09-30'){
     handoverStomaLine:()=>null,
     htmlSafe:v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;'),
     jsSafe:v=>String(v),
-    fmtShortDate:v=>v
+    fmtShortDate:v=>v,wardName:w=>String(w||'').trim()
   });
   for(const name of ['parseEpisodeApplianceRows','applianceStomaUid','currentApplianceNoteRows','looseApplianceRows','applianceRowIsTwoPiece','applianceLineIsTwoPiece','stripHandoverFlangeDue'])
     vm.runInContext(source(name),c);

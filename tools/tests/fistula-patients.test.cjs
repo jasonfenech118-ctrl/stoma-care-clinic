@@ -65,7 +65,7 @@ test('a fistula patient’s fistula stands in for a stoma; a stoma patient never
 function handoverRow(p){
   const dom=new JSDOM('<table><tbody id="t"></tbody></table>');
   const c=helpers({isEncounterUser:()=>true,hvEncounteredToday:new Set(),window:{},TODAY:'2026-10-01',htmlSafe:esc,jsSafe:v=>String(v??''),
-    parseComplications:()=>[],hvIsInfectionNote:()=>false,wardBlockStyle:()=>'',wardBlockTitle:()=>'',wardHospitalLabel:()=>'',
+    parseComplications:()=>[],hvIsInfectionNote:()=>false,wardBlockStyle:()=>'',wardBlockTitle:()=>'',wardName:w=>String(w||'').trim(),wardHospitalLabel:()=>'',
     patientRodApplies:()=>false,handoverRodPrintCarrier:()=>'',flangeDueChipHTML:()=>'',handoverDocButtonHTML:()=>'',
     handoverComplicationLine:()=>'',stripHandoverFlangeDue:v=>v,
     handoverSitingBadgeHTML:()=>''});
