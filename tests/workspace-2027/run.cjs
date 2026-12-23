@@ -2144,7 +2144,13 @@ function startServer(){
     const {page,ctx}=await newPage({tweak:tw});await page.goto(CURRENT+'?stay=1#tab=handover');await page.waitForSelector('#hv-table tr[data-pid="mf3"]',{timeout:20000});
     const line=id=>page.evaluate(async id=>{const r=(await fetchPatientById(id)).data;const rows=[r];await attachHandoverApplianceLines(rows);return rows[0]._applianceLine;},id);
     eq((await line('mf1')).match(/MF|Ileo/g),['MF','MF'],'as entered');
-    for(const id of ['mf1','mf2']){
+    // The old mark is recognised by itself, everywhere, and editing the patient never writes the wrong name.
+    eq((await line('mf2')).match(/MF|Ileo/g).sort(),['Ileo','MF'],'corrected earlier: right without touching it');
+    eq(await page.evaluate(()=>fetchPatientById('mf2').then(r=>[patientStomaList(r.data).map(stomaTypeName),/<option selected>End Ileostomy/.test(initialStomaRowHTML(parseInitialStomas(r.data)[0]))])),[['Mucus Fistula','End Ileostomy'],true],'profile and form');
+    eq((await line('mf3')).match(/MF|Ileo/g).sort(),['Ileo','MF'],'beside a working stoma, a marked one stays a fistula');
+    eq(await page.evaluate(()=>{const B={surgery_date:'2026-01-01',stoma_type:'Mucus Fistula'},m=(t,x)=>({type:t,mucus_fistula:true,...x}),f=p=>parseInitialStomas(p).concat(parseStomas(p)).filter(s=>s.mucus_fistula).length;
+      return [f({...B,initial_stomas:[m('End Ileostomy'),m('End Colostomy')]}),f({...B,reversal_date:'2026-02-01',initial_stomas:[m('End Ileostomy')]}),f({...B,initial_stomas:[m('End Ileostomy')],extra_refashionings:[{type:'Loop Ileostomy'}]}),f({...B,initial_stomas:[m('Mucus Fistula')]}),f({...B,extra_stomas:JSON.stringify([m('End Ileostomy')])})];}),[2,1,1,1,0],'any doubt: left as recorded');
+    for(const id of ['mf1']){
       await page.evaluate(id=>openStomaModal(id,'initial:st2'),id);await page.waitForSelector('#sm-type');
       eq(await page.inputValue('#sm-type'),'Mucus Fistula','the window says what the Handover says');
       await page.selectOption('#sm-type','End Ileostomy');await page.evaluate(()=>{const y=document.querySelector('input[name="sm-present"][value=yes]');if(!y.checked)y.click();});await page.evaluate(()=>saveStomaModal());
@@ -2156,6 +2162,9 @@ function startServer(){
     await page.evaluate(()=>openStomaModal('mf3','initial:st2'));await page.waitForSelector('#sm-type');await page.evaluate(()=>{const y=document.querySelector('input[name="sm-present"][value=yes]');if(!y.checked)y.click();});await page.evaluate(()=>saveStomaModal());await page.waitForTimeout(400);
     eq(await page.evaluate(()=>fetchPatientById('mf3').then(r=>{const s=parseInitialStomas(r.data)[0];return [s.type,s.mucus_fistula];})),['Loop Ileostomy',true],'left as it was');
     await ctx.close();
+    const n=await newPage({tweak:tw});await openWs(n.page);
+    eq(await n.page.evaluate(async()=>{const {rows}=await WSData.patients();return ['mf1','mf2','mf3'].map(id=>rows.find(p=>p.id===id)._stomas.map(s=>s.type).sort());}),
+      [['Mucus Fistula','Mucus Fistula'],['End Ileostomy','Mucus Fistula'],['End Ileostomy','Mucus Fistula']],'2027 reads them the same way');await n.ctx.close();
   });
   await test('Current version: the date in the top bar never runs under the buttons, whatever the width',async()=>{
     const {page,ctx}=await newPage({viewport:{width:1366,height:800}});await page.goto(CURRENT+'?stay=1#tab=handover');await page.waitForSelector('#hv-table, .report-note, #tb-date',{timeout:20000});await page.waitForTimeout(500);

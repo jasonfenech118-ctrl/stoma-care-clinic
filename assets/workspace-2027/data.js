@@ -61,11 +61,21 @@ window.WSData=(()=>{
   //   present   the patient has it now
   //   until     the day it ended (reversed, replaced or refashioned), if known
   //   endedBy   'reversed', 'replaced' or 'refashioned'
+  // A mucus fistula mark left behind when the type was corrected is ignored, as in
+  // the current version (withoutOldMucusMark there says when).
+  const isMucus=t=>/muc\w*\s*fistula/i.test(String(t||''));
+  function oldMark(p){
+    const marked=s=>!!(s&&s.mucus_fistula&&String(s.type||'').trim()&&!isMucus(s.type)),open=x=>x&&!x.reversal_date&&!x.closure_date&&!x.superseded_date;
+    const others=J(p.initial_stomas).concat(J(p.extra_stomas)).filter(open),m=others.filter(marked);if(m.length!==1)return null;
+    const base=(p.surgery_date||String(p.stoma_type||'').trim())&&!p.reversal_date&&!p.stoma_superseded_date;
+    const working=(base&&!isMucus(p.stoma_type))||others.some(x=>!x.mucus_fistula&&!isMucus(x.type))||J(p.extra_refashionings).some(x=>open(x)&&!isMucus(x.type));
+    return !working&&((base&&isMucus(p.stoma_type))||others.some(x=>isMucus(x.type)))?(m[0].uid||m[0].type+'|'+(m[0].location||'')):null;
+  }
   function stomasOf(p){
-    const out=[];
+    const out=[],wrong=oldMark(p),marked=s=>s.mucus_fistula&&!(wrong&&wrong===(s.uid||s.type+'|'+(s.location||'')));
     // `oldId`: how an appliance entry named this stoma before it had an id of its own.
     const add=(kind,oldId,s,formed,reversal,superseded,operation)=>out.push({uid:String(s.uid||oldId),oldId,kind,
-      made:String(s.type||'').trim(),type:s.mucus_fistula?'Mucus Fistula':String(s.type||'').trim(),location:s.location||'',formed:iso(formed),discharge:iso(s.discharge_date),
+      made:String(s.type||'').trim(),type:marked(s)?'Mucus Fistula':String(s.type||'').trim(),location:s.location||'',formed:iso(formed),discharge:iso(s.discharge_date),
       reversal:iso(reversal),superseded:iso(superseded),operation:operation||'',target:String(s.target_uid||'')});
     if(p.surgery_date||String(p.stoma_type||'').trim())add('first','base',{uid:'base',type:p.stoma_type,location:p.stoma_location,discharge_date:p.discharge_date},
       p.surgery_date,p.reversal_date,p.stoma_superseded_date,p.procedure_performed||p.findings);

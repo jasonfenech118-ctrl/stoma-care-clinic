@@ -10,7 +10,7 @@
    │  change, and bump the "Updated" date in MANUAL_META. See CLAUDE.md.  │
    └─────────────────────────────────────────────────────────────────────┘
    =========================================================================== */
-const MANUAL_META={updated:'23 December 2026 — Changing a stoma’s type from Mucus Fistula to another type now also changes its name on the Handover.'};
+const MANUAL_META={updated:'23 December 2026 — A stoma corrected from Mucus Fistula to another type no longer shows as MF on the Handover. Older corrections now show the right name by themselves.'};
 
 /* ---- small picture helpers (crisp, printable, in-HTML) ------------------- */
 const MAN_TABS=[

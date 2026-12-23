@@ -54,7 +54,7 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <script src="assets/account.js?v=2026.12.23-1104"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.12.23-1104"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.23-1114"></script>
+<script src="assets/manual.js?v=2026.12.23-1115"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.12.23-1109"/>
 <script src="assets/audit-restore.js?v=2026.12.23-1109"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -4342,7 +4342,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.23-1114';
+const APP_BUILD='2026.12.23-1115';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -16478,7 +16478,26 @@ function parseStomas(p){
     arr=[{formed_date:p.newstoma_formed_date||null,location:p.newstoma_location||null,
       closure_date:p.newstoma_closure_date||null,reversal_date:p.newstoma_closure_date||null,
       findings:p.newstoma_findings||null,legacy:true}];
-  return arr;
+  return typeof withoutOldMucusMark==='function'?withoutOldMucusMark(p,arr):arr;
+}
+/* A mucus fistula mark left behind when a stoma's type was corrected (before
+   build 1114): the type says End Ileostomy, the mark still says fistula, and the
+   patient would seem to have fistulas only. A fistula sits beside a working stoma,
+   so when exactly one marked stoma names one, its type is right and the mark is
+   ignored. With a working stoma on file, or any doubt, nothing is changed. */
+const isMucusType=t=>/muc\w*\s*fistula/i.test(String(t||''));
+function oldMucusMark(s){return !!(s&&s.mucus_fistula&&String(s.type||'').trim()&&!isMucusType(s.type));}
+function withoutOldMucusMark(p,list){
+  if(!list.some(oldMucusMark))return list;
+  const J=v=>{if(typeof v==='string'){try{v=JSON.parse(v);}catch(e){v=null;}}return Array.isArray(v)?v.filter(Boolean):[];};
+  const open=x=>!x.reversal_date&&!x.closure_date&&!x.superseded_date;
+  const others=J(p.initial_stomas).concat(J(p.extra_stomas)).filter(open),marked=others.filter(oldMucusMark);
+  const baseHere=(p.surgery_date||String(p.stoma_type||'').trim())&&!p.reversal_date&&!p.stoma_superseded_date;
+  const working=(baseHere&&!isMucusType(p.stoma_type))||others.some(x=>!x.mucus_fistula&&!isMucusType(x.type))
+    ||J(p.extra_refashionings).some(x=>open(x)&&!isMucusType(x.type));
+  const fistula=(baseHere&&isMucusType(p.stoma_type))||others.some(x=>isMucusType(x.type));
+  if(working||!fistula||marked.length!==1)return list;
+  return list.map(x=>oldMucusMark(x)&&open(x)?{...x,mucus_fistula:false}:x);
 }
 // A new stoma formed on or after the reversal date means the first stoma was
 // reversed but the patient has a stoma again — so they are not "reversed" now.
@@ -16978,7 +16997,7 @@ function addRefashionRow(prefix){
 }
 // Additional outputs formed at the SAME first operation — a second stoma, a
 // mucus fistula, etc. Held as a JSON array (initial_stomas), each {type,location}.
-function parseInitialStomas(p){let a=p?.initial_stomas;if(typeof a==='string'){try{a=JSON.parse(a);}catch(e){a=null;}}return Array.isArray(a)?a:[];}
+function parseInitialStomas(p){let a=p?.initial_stomas;if(typeof a==='string'){try{a=JSON.parse(a);}catch(e){a=null;}}a=Array.isArray(a)?a:[];return typeof withoutOldMucusMark==='function'?withoutOldMucusMark(p,a):a;}
 // A short, stable id for a second stoma / mucus fistula formed at the first
 // operation, derived from its own uid so it never changes and needs no
 // coordination — shown once a type is chosen so the ward can refer to it.
