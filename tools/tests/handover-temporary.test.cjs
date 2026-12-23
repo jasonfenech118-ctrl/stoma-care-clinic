@@ -1,6 +1,6 @@
 // Temporary patients on the Handover (assets/handover-temporary.js): people who are
 // not in the registry. The rows, the window that says so, the look in the registry
-// before anyone is added, the way to the registry, the row that goes by itself once the
+// before anyone is added, the row that goes by itself once the
 // patient is admitted, and the page where everyone ever added is kept. Synthetic people only.
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
@@ -20,7 +20,7 @@ const temp=more=>({id:'temp-'+(++seq),surname:'Visitor',first_name:'Test',id_car
 const patient=(id,more)=>({id,surname:'Sample',first_name:'Alex',id_card:'1000001M',followup_status:'active',is_inpatient:false,inpatient_ward:null,inpatient_bed:null,inpatient_nurse_notes:null,...more});
 
 async function setup(t,{temps=[],patients=[],signedIn=true,late=false,missing=false}={}){
-  const dom=new JSDOM('<div id="app"><section id="page-handover" class="page active"><div id="handover-body"></div></section><section id="page-add-patient" class="page"><div id="ap-body"></div></section><section id="page-temporary" class="page"><div id="temporary-toolbar" hidden><input id="temporary-search"/><select id="temporary-show"><option value="all"></option><option value="on"></option><option value="off"></option><option value="out"></option><option value="in"></option></select></div><div id="temporary-body"></div></section></div><div id="mo"><div id="mb" class="mb"></div></div>',{runScripts:'outside-only',url:'https://example.test/'});
+  const dom=new JSDOM('<div id="app"><section id="page-handover" class="page active"><div id="handover-body"></div></section><section id="page-add-patient" class="page"><div id="ap-body"></div></section><section id="page-temporary" class="page"><div id="temporary-toolbar" hidden><input id="temporary-search"/></div><div id="temporary-body"></div></section></div><div id="mo"><div id="mb" class="mb"></div></div>',{runScripts:'outside-only',url:'https://example.test/'});
   t.after(()=>dom.window.close());const w=dom.window;w.alerts=[];w.alert=m=>w.alerts.push(m);w.asked=[];w.confirm=m=>{w.asked.push(m);return w.answer!==false;};w.prompt=()=>w.typedWard||'';
   w.matchMedia=()=>({matches:false});w.HTMLElement.prototype.scrollIntoView=()=>{};w.scrollTo=()=>{};if(!w.crypto.randomUUID)w.crypto.randomUUID=()=>'new-'+(++seq);
   w.eval(`(()=>{const D=Date;const now=D.parse('${NOW}');window.moved=0;window.Date=class extends D{constructor(...a){super(...(a.length?a:[now+window.moved]));}static now(){return now+window.moved;}};})();`);
@@ -57,20 +57,20 @@ test('a temporary patient is a row in the Handover\'s own columns, marked TEMPOR
   assert.equal(text(a.querySelector('[data-label="Surname"]')),'O<b>x</b> TEMPORARY');assert.equal(a.querySelector('.hv-note').value,'MRSA +ve <script>1</script>');
   assert.ok(a.querySelector('td.hv-inf'),'an infection is red here too');assert.match(text(a.querySelector('.hv-wb')),/Sir Anthony Mamo Oncology Centre/);assert.match(a.querySelector('.hv-wb').getAttribute('style'),/#7c3aed/);
   assert.equal(text(a.querySelector('.hv-temp-line')),'Not in the registry · added 27 Dec 2026 by Example Nurse');
-  assert.deepEqual([...a.querySelectorAll('.hv-actions-cell button')].map(text),['✏️ Edit','👤 Add to registry','✕ Take off']);
+  assert.deepEqual([...a.querySelectorAll('.hv-actions-cell button')].map(text),['✏️ Edit','✕ Take off']);
   assert.equal(text(row(w,'b').querySelector('[data-label="ID number"]')),'—');assert.equal(w.document.querySelectorAll('script,b').length,0);
 });
 
 test('a row that stays temporary for three days reminds the team to register the patient',async t=>{
   const w=await setup(t,{temps:[temp({id:'two',created_at:'2026-12-26T09:00:00Z'}),temp({id:'three',created_at:'2026-12-24T23:30:00Z'})]});
   assert.match(text(row(w,'two')),/Not in the registry · added 26 Dec 2026/);
-  assert.match(text(row(w,'three')),/⚠️ Temporary for 3 days, added by Example Nurse\. If the clinic is following them, press Add to registry\./,'counted in Malta days: 25 December there');
+  assert.match(text(row(w,'three')),/⚠️ Temporary for 3 days, added by Example Nurse\. If the clinic is following them, add them to the Patient Registry\./,'counted in Malta days: 25 December there');
   assert.equal(row(w,'three').querySelector('.hv-temp-line'),null);
 });
 
 test('the window is short and says plainly that this is a temporary patient; only the surname and the ward are needed',async t=>{
   const w=await setup(t);await openForm(w);
-  assert.ok(isOpen(w));assert.equal(text($(w,'#mb h2')),'Temporary patient');assert.match(text($(w,'.hvt-banner')),/^⚠️ TEMPORARY: not in the Patient Registry They show on the Handover, with no patient record and no follow-up\. Their details are kept separately, in Temporary Patients\. Clinic patient\? Add to the registry instead$/);
+  assert.ok(isOpen(w));assert.equal(text($(w,'#mb h2')),'Temporary inpatient');assert.match(text($(w,'.hvt-banner')),/^⚠️ TEMPORARY: not in the Patient Registry For inpatients only\. They show on the Handover, with no patient record and no follow-up\.$/);assert.equal($$(w,'#mb button').length,2,'Cancel and Add');
   assert.deepEqual($$(w,'#mb label').map(text),['ID card (if known)','Surname *','First name','Ward *','Bed','Note']);assert.equal(text($(w,'#hvt-save')),'Add as temporary');
   await press(w,'#hvt-save');assert.equal(message(w),'Write the surname.');fill(w,{surname:'Visitor'});await press(w,'#hvt-save');assert.equal(message(w),'Choose the ward.');assert.equal(db(w).length,0);
   fill(w,{ward:'SW4',bed:' 7 ',first:'Test',idcard:' 0900 0001m ',notes:' Two-piece '});
@@ -121,36 +121,6 @@ test('without an ID card the name is looked for, on the sheet and in the registr
   w.__FAIL={};await press(w,'#hvt-save');assert.equal(db(w).length,3);
 });
 
-test('a clinic patient: "Add to the registry instead" takes along what was typed, up to their inpatient visit',async t=>{
-  const w=await setup(t);await openForm(w);fill(w,{idcard:'5000001M',surname:'New',first:'Alex',ward:'SW4',bed:'9',notes:'Flange tomorrow'});await press(w,'#mb [data-hvt="instead"]');
-  assert.equal(isOpen(w),false);assert.deepEqual(w.asked,[]);assert.deepEqual(['idcard','surname','first'].map(f=>$(w,'#ap-'+f).value),['5000001M','New','Alex']);assert.match(text($(w,'#ap-temp')),/^Adding to the Patient Registry , from the Handover\. Once added, their inpatient visit opens with the ward and bed filled in/);
-  assert.equal(db(w).length,0,'no temporary row is left behind');
-  db(w,'patients').push(patient('made',{surname:'New',id_card:'5000001M'}));await w.HandoverTemporary.registered('made',{surname:'New',first_name:'Alex',id_card:'5000001M'});
-  assert.deepEqual([...w.eval('calls')].map(c=>[...c]),[['tab','add-patient'],['visit','made','New','2026-12-28'],['step','SW4','9']]);assert.equal(db(w,'patients')[0].inpatient_nurse_notes,'Flange tomorrow');
-  await w.HandoverTemporary.registered('made',{});assert.equal(w.eval('calls').length,3,'used once');
-  await press(w,'#ap-temp [data-hvt="handover"]');assert.deepEqual([...w.eval('calls').at(-1)],['tab','handover']);
-});
-
-test('the same button in the Edit window keeps the corrections typed there',async t=>{
-  const w=await setup(t,{temps:[temp({id:'a',surname:'Mistyped',notes:'Old'})]});await press(w,row(w,'a').querySelector('[data-hvt="edit"]'));
-  fill(w,{surname:''});await press(w,'#mb [data-hvt="instead"]');assert.equal(message(w),'Write the surname.');
-  fill(w,{surname:'Correct',idcard:'5000001M',bed:'9',notes:'New'});w.__FAIL={[T]:1};await press(w,'#mb [data-hvt="instead"]');assert.match(message(w),/⚠️ Not saved\./);assert.ok(isOpen(w));
-  await press(w,'#mb [data-hvt="instead"]');assert.equal(isOpen(w),false);assert.deepEqual(['idcard','surname'].map(f=>$(w,'#ap-'+f).value),['5000001M','Correct']);
-  assert.deepEqual([db(w)[0].surname,db(w)[0].bed,db(w)[0].notes],['Correct','9','New'],'also on the row, if Add Patient is left without adding them');
-  // admitted: the note of the row is the corrected one, so the old one is never added to it
-  db(w,'patients').push(patient('made',{surname:'Correct',id_card:'5000001M'}));await w.HandoverTemporary.registered('made',{surname:'Correct',first_name:'Test',id_card:'5000001M'});
-  db(w,'patients')[0].is_inpatient=true;await w.eval('loadHandover()');assert.deepEqual(rowNames(w),['Correct']);assert.equal(db(w,'patients')[0].inpatient_nurse_notes,'New');
-});
-
-test('"Add to registry" on the row does the same, and once they are admitted the temporary row goes and its note stays',async t=>{
-  const w=await setup(t,{temps:[temp({id:'a',surname:'Mistyped',notes:'Sore skin',created_at:'2026-12-26T09:00:00Z'})]});
-  await press(w,row(w,'a').querySelector('[data-hvt="register"]'));assert.equal($(w,'#ap-surname').value,'Mistyped');
-  db(w,'patients').push(patient('made',{surname:'Correct',id_card:'5000001M'}));await w.HandoverTemporary.registered('made',{surname:'Correct',first_name:'Alex',id_card:'5000001M'});
-  assert.deepEqual([...w.eval('calls')[1]],['visit','made','Correct','2026-12-26'],'admitted from the day they were added');assert.deepEqual([db(w)[0].surname,db(w)[0].id_card,db(w)[0].removed_at],['Correct','5000001M',null],'still on the sheet until the visit is open');
-  Object.assign(db(w,'patients')[0],{is_inpatient:true,inpatient_ward:'SW4'});await w.eval('loadHandover()');await settle();
-  assert.deepEqual(rowNames(w),['Correct']);assert.equal(db(w)[0].removed_reason,'registered');assert.equal(db(w,'patients')[0].inpatient_nurse_notes,'Sore skin','once, not twice');assert.match(text($(w,'.hs-undo')),/is on the Handover as an inpatient now/);
-});
-
 test('admitted from their own record since: the note moves to that row, never to another person\'s',async t=>{
   const inpatient=more=>patient('p1',{surname:'Borg-Test',id_card:'9000001M',is_inpatient:true,inpatient_nurse_notes:'Diet started',...more});
   const same=await setup(t,{patients:[inpatient()],temps:[temp({id:'a',surname:'borg test',id_card:'09000001M',notes:'Sore skin'})]});
@@ -176,14 +146,14 @@ test('ward, bed and note are saved from the row; a row a colleague took off is n
 
 test('Edit opens the same window; the registry is asked again only when who they are is changed',async t=>{
   const w=await setup(t,{temps:[temp({id:'a',id_card:'9000001M',notes:'Old'})],patients:[patient('p1',{surname:'Known',id_card:'7000001M'})]});await press(w,row(w,'a').querySelector('[data-hvt="edit"]'));
-  assert.equal(text($(w,'#mb h2')),'Edit temporary patient');assert.ok($(w,'.hvt-banner'));assert.deepEqual(['idcard','surname','first','ward','bed','notes'].map(f=>$(w,'#hvt-'+f).value),['9000001M','Visitor','Test','SW4','12','Old']);
+  assert.equal(text($(w,'#mb h2')),'Edit temporary inpatient');assert.ok($(w,'.hvt-banner'));assert.deepEqual(['idcard','surname','first','ward','bed','notes'].map(f=>$(w,'#hvt-'+f).value),['9000001M','Visitor','Test','SW4','12','Old']);
   const asked=()=>w.__queries.filter(q=>q.table==='patients').length,before=asked();fill(w,{bed:'14'});await press(w,'#hvt-save');assert.equal(db(w)[0].bed,'14');assert.equal(asked()-before,1,'only the sheet itself was read');
   await press(w,row(w,'a').querySelector('[data-hvt="edit"]'));fill(w,{idcard:'7000001M'});await press(w,'#hvt-save');assert.match(message(w),/is in the registry: Alex Known/);assert.equal(db(w)[0].id_card,'9000001M');
 });
 
 test('Take off asks first, keeps the row in the database, and Undo puts it back',async t=>{
   const w=await setup(t,{temps:[temp({id:'a'})]});await press(w,row(w,'a').querySelector('[data-hvt="off"]'));
-  assert.equal(text($(w,'#mb h2')),'Take Test Visitor off the Handover?');assert.match(text($(w,'.msub')),/They are not in the Patient Registry \. If the clinic will follow them, keep them and press Add to registry on their row\. Their details stay in Temporary Patients \./);
+  assert.equal(text($(w,'#mb h2')),'Take Test Visitor off the Handover?');assert.match(text($(w,'.msub')),/^SW4 - 12\. Their details stay in Temporary Patients \./);
   await press(w,'#mb [data-hvt="cancel"]');assert.equal(rowNames(w).length,1);
   await press(w,row(w,'a').querySelector('[data-hvt="off"]'));await press(w,'#mb [data-hvt="off-yes"]');assert.deepEqual(rowNames(w),[]);assert.equal(db(w)[0].removed_reason,'taken_off');assert.equal(isOpen(w),false);
   assert.match(text($(w,'.hs-undo')),/^Test Visitor was taken off the Handover\. Their details are kept in Temporary Patients\. Undo$/);
@@ -215,71 +185,43 @@ test('a Handover drawn before this file arrived (a slow connection) is drawn aga
 const openPage=async w=>{w.eval('switchTab("temporary")');await settle();};
 const kept=w=>$$(w,'#temporary-table tbody tr'),cellOf=(tr,label)=>text(tr.querySelector(`[data-label="${label}"]`));
 const off=more=>temp({removed_at:'2026-12-27T14:00:00Z',removed_by_name:'Second Nurse',removed_reason:'taken_off',...more});
-const show=async(w,value)=>{$(w,'#temporary-show').value=value;w.HandoverTemporary.draw();return kept(w).map(tr=>tr.dataset.tempId);};
 const search=(w,value)=>{$(w,'#temporary-search').value=value;w.HandoverTemporary.draw();return kept(w).map(tr=>tr.dataset.tempId);};
 
-test('Temporary Patients keeps everyone ever added: where, the note, who added them and who took them off, and who is in the registry by now',async t=>{
-  const w=await setup(t,{patients:[patient('p1',{surname:'Known',id_card:'0700 0001M'})],temps:[
-    temp({id:'now',surname:'Now',id_card:'9000001M'}),temp({id:'long',surname:'Long',created_at:'2026-12-22T09:00:00Z'}),
+test('Temporary Patients keeps everyone ever added: where, the note, who added them and who took them off',async t=>{
+  const w=await setup(t,{temps:[temp({id:'now',surname:'Now',id_card:'9000001M'}),
     off({id:'gone',surname:'Gone<i>',first_name:'',id_card:'9000002M',notes:'High output\n<b>two-piece</b>'}),
     off({id:'moved',surname:'Known',id_card:'7000001M',ward:'ONC1',bed:'',removed_at:'2026-12-20T14:00:00Z',removed_reason:'registered'})]});
-  await openPage(w);assert.deepEqual(kept(w).map(tr=>tr.dataset.tempId),['now','long','gone','moved'],'on the Handover now first, then the ones taken off last');
-  assert.deepEqual($$(w,'#temporary-table thead tr:last-child th').map(text),['Ward','ID number','Patient','Appliance + notes','Added','Handover','Patient Registry']);
-  assert.match(text($(w,'.hv-bannerrow')),/Temporary Patients 4 in all · 2 on the Handover now/);
-  const [now,long,gone,moved]=kept(w);
-  assert.deepEqual(['Ward','Patient','Added','Handover','Patient Registry'].map(x=>cellOf(now,x)),['SW4 - 12','Now Test','27 Dec 2026 10:00, Example Nurse','On it now Show','Not in the registry 👤 Add to registry']);
-  assert.equal(cellOf(long,'Handover'),'On it now, 6 days Show');assert.equal(cellOf(long,'Patient Registry'),'No ID card to check 👤 Add to registry');
-  assert.equal(cellOf(gone,'Handover'),'Taken off 27 Dec 2026 15:00, Second Nurse ➕ Add again');assert.equal(cellOf(gone,'Patient'),'Gone<i>');assert.equal(gone.querySelector('.hvt-text').textContent,'High output\n<b>two-piece</b>','the whole note, as it was typed');
-  assert.equal(cellOf(moved,'Handover'),'Moved to their own record 20 Dec 2026 15:00, Second Nurse','nothing to add again');assert.equal(cellOf(moved,'Patient Registry'),'In the registry Open their record');
-  assert.equal(w.document.querySelectorAll('i,b').length,0,'nothing typed becomes part of the page');
-  assert.ok(!w.__queries.some(q=>q.table===T&&q.op==='delete'));await press(w,moved.querySelector('[data-hvt="record"]'));assert.deepEqual([...w.eval('calls').at(-1)],['record','p1']);
+  await openPage(w);assert.deepEqual(kept(w).map(tr=>tr.dataset.tempId),['now','gone','moved'],'on the Handover now first, then the ones taken off last');
+  assert.deepEqual($$(w,'#temporary-table thead tr:last-child th').map(text),['Ward','ID number','Patient','Appliance + notes','Added','Taken off']);
+  assert.match(text($(w,'.hv-bannerrow')),/Temporary Patients 3 in all · 1 on the Handover now/);
+  const [now,gone,moved]=kept(w);
+  assert.deepEqual(['Ward','Patient','Added','Taken off'].map(x=>cellOf(now,x)),['SW4 - 12','Now Test','27 Dec 2026 10:00, Example Nurse','On the Handover now']);
+  assert.equal(cellOf(gone,'Taken off'),'27 Dec 2026 15:00, Second Nurse');assert.equal(cellOf(gone,'Patient'),'Gone<i>');assert.equal(gone.querySelector('.hvt-text').textContent,'High output\n<b>two-piece</b>','the whole note, as it was typed');
+  assert.equal(cellOf(moved,'Taken off'),'Admitted from their own record 20 Dec 2026 15:00, Second Nurse');
+  assert.equal(w.document.querySelectorAll('i,b').length,0,'nothing typed becomes part of the page');assert.equal($$(w,'#temporary-body [data-hvt]').length,0,'a list to read');
+  assert.ok(!w.__queries.some(q=>q.table===T&&q.op==='delete'));
 });
 
-test('Temporary Patients: the search and the Show list',async t=>{
-  const w=await setup(t,{patients:[patient('p1',{id_card:'7000001M'})],temps:[temp({id:'a',surname:'Żammit-Test',id_card:'9000001M',ward:'MW5'}),off({id:'b',surname:'Sample',first_name:'Maria',id_card:'7000001M',notes:'Lentell 100mm'}),off({id:'c',surname:'Other',removed_by_name:'Third Nurse'})]});
+test('Temporary Patients: the search',async t=>{
+  const w=await setup(t,{temps:[temp({id:'a',surname:'Żammit-Test',id_card:'9000001M',ward:'MW5'}),off({id:'b',surname:'Sample',first_name:'Maria',id_card:'7000001M',notes:'Lentell 100mm'}),off({id:'c',surname:'Other',removed_by_name:'Third Nurse'})]});
   await openPage(w);assert.deepEqual(search(w,'zammit'),['a']);assert.deepEqual(search(w,'test mw5'),['a']);assert.deepEqual(search(w,'09000001m'),['a'],'an ID card with a zero in front');assert.deepEqual(search(w,'maria LENTELL'),['b']);assert.deepEqual(search(w,'third'),['c']);
-  assert.match(text($(w,'.hv-count')),/^1 of 3 · 1 on the Handover now$/);assert.deepEqual(search(w,'nobody'),[]);assert.match(text($(w,'#temporary-body')),/Nobody matches/);search(w,'');
-  assert.deepEqual([await show(w,'on'),await show(w,'off'),await show(w,'out'),await show(w,'in'),await show(w,'all')],[['a'],['b','c'],['a','c'],['b'],['a','b','c']]);
+  assert.match(text($(w,'.hv-count')),/^1 of 3 · 1 on the Handover now$/);assert.deepEqual(search(w,'nobody'),[]);assert.match(text($(w,'#temporary-body')),/Nobody matches/);
   // a colleague's change is read again without losing what was searched for
   search(w,'other');db(w)[2].notes='Changed';await openPage(w);assert.deepEqual(kept(w).map(tr=>cellOf(tr,'Appliance + notes')),['Changed']);
-});
-
-test('Temporary Patients: Add again goes through the same window and its checks, as a new row',async t=>{
-  const w=await setup(t,{patients:[patient('p1',{surname:'Known',id_card:'7000001M'})],temps:[off({id:'before',surname:'Before',id_card:'9000001M',notes:'Two-piece'}),off({id:'today',surname:'Today',ward:'MW5',bed:'3',removed_at:'2026-12-28T06:00:00Z'})]});
-  await openPage(w);await press(w,'tr[data-temp-id="before"] [data-hvt="again"]');assert.ok($(w,'#page-handover').classList.contains('active'),'on the Handover, where the row will be');
-  assert.equal(text($(w,'#mb h2')),'Temporary patient');assert.ok($(w,'.hvt-banner'));assert.deepEqual(['idcard','surname','first','ward','bed','notes'].map(f=>$(w,'#hvt-'+f).value),['9000001M','Before','Test','','','Two-piece'],'where they were days ago is not taken over');
-  await press(w,'#hvt-save');assert.equal(message(w),'Choose the ward.');fill(w,{ward:'SW1'});await press(w,'#hvt-save');assert.equal(isOpen(w),false);assert.deepEqual(rowNames(w),['temp:Before']);
-  assert.deepEqual(db(w).map(r=>[r.surname,!!r.removed_at]),[['Before',true],['Today',true],['Before',false]],'the earlier stay is kept as it was');
-  await openPage(w);await press(w,'tr[data-temp-id="today"] [data-hvt="again"]');assert.deepEqual(['ward','bed'].map(f=>$(w,'#hvt-'+f).value),['MW5','3'],'taken off by mistake today: everything is there');
-  fill(w,{idcard:'7000001M'});await press(w,'#hvt-save');assert.match(message(w),/This ID card is in the registry: Alex Known/);w.answer=true;await press(w,'#mb [data-hvt="cancel"]');
-  // Show: the Handover at their row
-  await openPage(w);const id=db(w)[2].id;await press(w,`tr[data-temp-id="${id}"] [data-hvt="show"]`);assert.ok($(w,'#page-handover').classList.contains('active')&&$(w,`#hv-table tr[data-temp-id="${id}"]`).classList.contains('hv-temp-new'));
-});
-
-test('Temporary Patients: somebody no longer on the ward is added to the registry without an inpatient visit, and is known there afterwards',async t=>{
-  const w=await setup(t,{temps:[off({id:'a',surname:'Mistyped',notes:'Sore <b>skin</b>'})]});await openPage(w);await press(w,'tr[data-temp-id="a"] [data-hvt="register"]');
-  assert.equal($(w,'#ap-surname').value,'Mistyped');assert.match(text($(w,'#ap-temp')),/^Adding to the Patient Registry , from Temporary Patients\. Their note there: Sore <b>skin<\/b> Back to Temporary Patients$/);
-  db(w,'patients').push(patient('made',{surname:'Correct',id_card:'5000001M'}));const before=w.eval('calls').length;await w.HandoverTemporary.registered('made',{surname:'Correct',first_name:'Alex',id_card:'5000001M'});
-  assert.equal(w.eval('calls').length,before,'no visit is opened');assert.equal(db(w,'patients')[0].inpatient_nurse_notes,null);assert.deepEqual([db(w)[0].surname,db(w)[0].id_card,db(w)[0].removed_reason],['Correct','5000001M','taken_off']);
-  await press(w,'#ap-temp [data-hvt="list"]');assert.equal(cellOf(kept(w)[0],'Patient Registry'),'In the registry Open their record');
-  // in the registry already, under this ID card
-  const known=await setup(t,{patients:[patient('p1',{surname:'Known',id_card:'7000001M'})],temps:[off({id:'a',id_card:'7000001M'})]});
-  known.__FAIL={patients:1};await openPage(known);await press(known,'tr[data-temp-id="a"] [data-hvt="register"]');assert.match(text($(known,'#mb')),/Already in the registry This ID card belongs to Alex Known \. Nothing needs to be added\./);
 });
 
 test('Temporary Patients: empty, before the SQL was run, and when something cannot be read, it says so',async t=>{
   const none=await setup(t);await openPage(none);assert.match(text($(none,'#temporary-body')),/No temporary patients yet .*also after they are taken off/);assert.ok($(none,'#temporary-toolbar').hidden);
   const before=await setup(t,{missing:true});await openPage(before);assert.match(text($(before,'#temporary-body')),/not switched on yet\. Run sql\/add-handover-temporary-patients\.sql once in Supabase, then press Refresh\./);
   const w=await setup(t,{temps:[temp({id:'a',id_card:'9000001M'})],patients:[patient('p1')]});w.__FAIL={[T]:1};await openPage(w);assert.match(text($(w,'#temporary-body')),/could not be loaded\. Nothing is lost: press Refresh to try again\. Simulated network failure/);assert.equal(kept(w).length,0);
-  w.__FAIL={patients:1};await openPage(w);assert.equal(cellOf(kept(w)[0],'Patient Registry'),'Could not be checked 👤 Add to registry','never said to be missing from a registry that was not read');
-  w.__authEmit('SIGNED_OUT',null);await press(w,'tr[data-temp-id="a"] [data-hvt="register"]');assert.equal($(w,'#ap-temp'),null,'nothing about them stays in memory after signing out');
+  await openPage(w);assert.equal(kept(w).length,1);w.__authEmit('SIGNED_OUT',null);w.HandoverTemporary.draw();$(w,'#temporary-body').innerHTML='';w.HandoverTemporary.draw();assert.equal(kept(w).length,0,'nothing about them stays in memory after signing out');
 });
 
 test('index.html and Stoma Roster 2027: Temporary Patients is a page of its own beside the Handover, with live updates',()=>{
   const group=html.slice(html.indexOf("{key:'handover'"),html.indexOf("{key:'ordering'"));assert.deepEqual([...group.matchAll(/label:'([^']+)'/g)].map(m=>m[1]),['Handover','Handover','Postop Discharges','Temporary Patients','Archived Handover']);
   assert.match(read('assets/workspace-2027/app.js'),/\['postop','Postop Discharges'\],\['temporary','Temporary Patients'\],\['snapshots','Archived Handover'\]/);
-  const page=between('<div class="page" id="page-temporary">','<div class="page" id="page-snapshots">');for(const id of ['temporary-toolbar','temporary-search','temporary-show','temporary-body'])assert.ok(page.includes('id="'+id+'"'),id);
-  assert.deepEqual([...page.matchAll(/HandoverTemporary\.(\w+)\(/g)].map(m=>m[1]).sort(),['addNew','draw','draw','page']);assert.match(html,/\.pd-toolbar\[hidden\]\{display:none;\}/);
+  const page=between('<div class="page" id="page-temporary">','<div class="page" id="page-snapshots">');for(const id of ['temporary-toolbar','temporary-search','temporary-body'])assert.ok(page.includes('id="'+id+'"'),id);
+  assert.deepEqual([...page.matchAll(/HandoverTemporary\.(\w+)\(/g)].map(m=>m[1]).sort(),['draw','page']);assert.match(html,/\.pd-toolbar\[hidden\]\{display:none;\}/);
   assert.match(html,/if\(name==='temporary'&&window\.HandoverTemporary\)HandoverTemporary\.page\(\);/);assert.match(html,new RegExp("\\n    temporary:new Set\\(\\['"+T+"'\\]\\)"));
 });
 

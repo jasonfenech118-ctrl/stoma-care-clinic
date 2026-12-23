@@ -1,5 +1,5 @@
-/* Temporary patients on the Handover: someone the team is seeing who is not in the
-   Patient Registry and should not be added to it. They are rows of a small table of
+/* Temporary patients on the Handover: an inpatient the team is seeing who is not in the
+   Patient Registry and should not be added to it. Inpatients only. They are rows of a small table of
    their own (sql/add-handover-temporary-patients.sql). Only the Handover reads it, the
    page Temporary Patients, and Today in Stoma Roster 2027 (WSData.temporary), so they
    cannot turn up in the registry, a search, a count of patients or a report.
@@ -11,7 +11,7 @@
    plainly what a temporary patient is, sends an ID card already in the registry to
    its record, and the row reminds the team after a few days.
    Taking one off the Handover deletes nothing: the page Temporary Patients (page())
-   lists everyone ever added, and who of them is in the registry by now.
+   lists everyone ever added.
    Until the table is in the database the Handover works as before, and the button
    says what is missing. */
 (function(){
@@ -103,13 +103,12 @@
           oninput="hvNoteInput(this)" onchange="HandoverTemporary.field(this,'notes')">${esc(r.notes)}</textarea>
         ${r._clash?`<div class="hv-temp-note">⚠️ ${esc(r._clash)} on this sheet has the same ID card — check the number.</div>`:''}
         ${days<LATE_DAYS?`<div class="hv-temp-line">Not in the registry · added ${esc(shortDay(r.created_at))}${by}</div>`
-          :`<div class="hv-temp-note">⚠️ Temporary for ${days} days${by?', added'+by:''}. If the clinic is following them, press Add to registry.</div>`}
+          :`<div class="hv-temp-note">⚠️ Temporary for ${days} days${by?', added'+by:''}. If the clinic is following them, add them to the Patient Registry.</div>`}
       </div></td>
     <td data-label="Discharge letter">—</td>
     <td data-label="Schedule 5 permit">—</td>
     <td class="hv-actions-cell"><div class="followup-actions">
       <button type="button" class="ncb-btn" style="background:#e8f1fb;color:#0b5aa2;" data-hvt="edit" title="Correct the name, ID card, ward or bed">✏️ Edit</button>
-      <button type="button" class="ncb-btn" style="background:#e8f5ee;color:#127a3e;" data-hvt="register" title="The clinic will follow them: opens Add Patient with these details filled in">👤 Add to registry</button>
       <button type="button" class="ncb-btn" style="background:#fdecea;color:#c0392b;" data-hvt="off" title="Take this temporary patient off the Handover">✕ Take off</button>
     </div></td>
   </tr>`;
@@ -182,22 +181,21 @@
   const who=v=>JSON.stringify([card(v.id_card),plain(v.surname),plain(v.first_name)]);
 
   let opening=false;
-  async function open(id,from){   // from: somebody added before, on the Handover again
+  async function open(id){
     if(opening)return;opening=true;
     try{
       if(state!=='ready')await read(true);
       if(state==='missing')return missingWindow();
       const r=id?byId(id):null;if(id&&!r)return;
-      const label=r?'Save changes':'Add as temporary',p=r||from||{};
+      const label=r?'Save changes':'Add as temporary',p=r||{};
       const name=(id,label,value,max)=>`<div class="fg"><label for="${id}">${label}</label><input type="text" id="${id}" maxlength="${max}" autocomplete="off" value="${esc(value)}" oninput="if(!event.isComposing)formatPatientIdentityInput(this,'name')"/></div>`;
-      show(`<h2>${r?'Edit temporary patient':'Temporary patient'}</h2>
+      show(`<h2>${r?'Edit temporary inpatient':'Temporary inpatient'}</h2>
         <div class="hvt-banner"><div><strong>⚠️ TEMPORARY: not in the Patient Registry</strong>
-          They show on the Handover, with no patient record and no follow-up. Their details are kept separately, in Temporary Patients.</div>
-          <button type="button" class="ncb-btn hvt-instead" data-hvt="instead">Clinic patient? Add to the registry instead</button></div>
+          For inpatients only. They show on the Handover, with no patient record and no follow-up.</div></div>
         <div class="edit-seen-grid hvt-grid">
           <div class="fg"><label for="hvt-idcard">ID card <span class="hvt-hint">(if known)</span></label><input type="text" id="hvt-idcard" maxlength="40" autocomplete="off" value="${esc(p.id_card)}"${r?'':' data-first'} oninput="if(!event.isComposing)formatPatientIdentityInput(this,'id')" onchange="HandoverTemporary.idTyped()"/></div>
           ${name('hvt-surname','Surname *',p.surname,80)}${name('hvt-first','First name',p.first_name,80)}
-          <div class="fg"><label for="hvt-ward">Ward *</label><select id="hvt-ward" onchange="optionAdd(this,'Enter the ward or place')">${wardOptions(p.ward)}<option value="__add__">＋ Another ward or place…</option></select></div>
+          <div class="fg"><label for="hvt-ward">Ward *</label><select id="hvt-ward" onchange="optionAdd(this,'Enter the ward')">${wardOptions(p.ward)}<option value="__add__">＋ Another ward…</option></select></div>
           <div class="fg"><label for="hvt-bed">Bed</label><input type="text" id="hvt-bed" maxlength="20" autocomplete="off" value="${esc(p.bed)}" placeholder="e.g. 15"/></div>
           <div class="fg hvt-wide"><label for="hvt-notes">Note</label><textarea id="hvt-notes" rows="2" maxlength="8000" placeholder="Appliance, and what the next nurse needs to know">${esc(p.notes)}</textarea></div>
         </div>
@@ -288,7 +286,7 @@
   function askOff(id){
     const r=byId(id);if(!r)return;
     show(`<h2>Take ${esc(nameOf(r))} off the Handover?</h2>
-      <div class="msub">${whereOf(r)?esc(whereOf(r))+'. ':''}They are <strong>not in the Patient Registry</strong>. If the clinic will follow them, keep them and press <strong>Add to registry</strong> on their row. Their details stay in <strong>Temporary Patients</strong>.</div>
+      <div class="msub">${whereOf(r)?esc(whereOf(r))+'. ':''}Their details stay in <strong>Temporary Patients</strong>.</div>
       <div id="hvt-msg" class="registry-lookup-note error hvt-msg" role="alert" hidden></div>
       <div class="mact"><button type="button" class="btn-cancel" data-hvt="cancel" data-first>Keep</button><button type="button" class="btn-save" style="background:#b91c1c;" id="hvt-save" data-hvt="off-yes">Take off</button></div>`,{kind:'off',id:r.id,label:'Take off'});
   }
@@ -309,68 +307,15 @@
       hide();await loadHandover();point(id);
     }catch(e){alert('Could not put this patient back: '+why(e));}
   }
-  // ── To the registry after all: Add Patient, with what is known filled in ──
-  let carry=null;   // the ward, bed and note that follow them to their inpatient visit
-  function addPatientPage(v,tempId){
-    switchTab('add-patient');
-    [['ap-idcard',v.id_card],['ap-surname',v.surname],['ap-first',v.first_name]].forEach(([field,value])=>{const el=$(field);if(el&&value)el.value=value;});
-    carry={tempId,off:!!v.removed_at,surname:txt(v.surname),ward:txt(v.ward),bed:txt(v.bed),notes:txt(v.notes),since:v.created_at};
-    // While this note is on the form it is their form; Clear form takes it away.
-    const box=document.createElement('div');box.id='ap-temp';box.className='registry-lookup-note found hvt-carry';
-    const back=(act,label)=>`<button type="button" class="ncb-btn hvt-open" data-hvt="${act}">${label}</button>`;
-    box.innerHTML=carry.off?`Adding to the <strong>Patient Registry</strong>, from Temporary Patients.${carry.notes?`<div class="hvt-text">Their note there: ${esc(carry.notes)}</div>`:''} ${back('list','Back to Temporary Patients')}`
-      :`Adding to the <strong>Patient Registry</strong>, from the Handover. Once added, their inpatient visit opens${carry.ward?' with the ward and bed filled in':''}, and they are on the Handover as an inpatient. ${back('handover','Back to the Handover')}`;
-    $('ap-body')?.querySelector('.ap-card')?.prepend(box);
-    window.scrollTo(0,0);   // the page before was read further down
-  }
-  async function toRegistry(id){
-    const r=byId(id)||keptById(id);if(!r)return;
-    const {matches}=card(r.id_card)?await findRegistryPatientsByIdCard(r.id_card):{};
-    if(!list(matches).length)return addPatientPage(r,r.id);
-    show(`<h2>Already in the registry</h2>
-      <div class="msub">This ID card belongs to <strong>${esc(nameOf(matches[0]))}</strong>. ${r.removed_at?'Nothing needs to be added.':'Open their record and press <strong>＋ Open inpatient visit</strong>. If it is the same person, this temporary row then goes by itself and its note moves to their row.'}</div>
-      <div class="mact"><button type="button" class="btn-cancel" data-hvt="cancel">Cancel</button><button type="button" class="btn-save" data-first data-hvt="record" data-pid="${esc(matches[0].id)}">Open their record</button></div>`,{});
-  }
-  // From the window: what was typed goes along, so nothing is typed twice. A row that
-  // is on the sheet already takes the corrections first.
-  async function instead(){
-    const v=view;if(!v||v.busy)return;
-    const row=typed();
-    if(!v.id){hide();addPatientPage(row,'');return;}
-    if(JSON.stringify(row)!==v.was){
-      if(!complete(row))return;
-      busy(true);
-      try{await change(v.id,row);}catch(e){if(view===v){busy(false);say('⚠️ Not saved. '+esc(why(e)));}return;}
-      if(view!==v)return;
-      loadHandover();
-    }
-    hide();toRegistry(v.id);
-  }
-  // Called by saveNewPatient() in index.html when the form was opened from here.
-  async function registered(pid,saved){
-    const c=carry;carry=null;if(!c)return;
-    // The temporary row takes the details that were registered, so it is known as the same person from now on.
-    if(c.tempId)try{await SB.from(TABLE).update({id_card:txt(saved.id_card),surname:txt(saved.surname)||c.surname,first_name:txt(saved.first_name)}).eq('id',c.tempId);}catch(_){}
-    if(c.off)return;   // no longer on the ward: registered, without an inpatient visit
-    try{
-      if(c.notes){const {error}=await SB.from('patients').update({inpatient_nurse_notes:c.notes}).eq('id',pid);if(error)throw error;}
-      const {data:pat}=await fetchPatientById(pid);
-      await openInpatientVisitFor(pid,pat||null,dayOf(c.since)||TODAY);
-      if(ivWizard&&ivWizard.pid===pid){ivWizard.ward=c.ward;ivWizard.bed=c.bed;renderInpatientStep();}
-    }catch(e){alert('The patient was added to the registry. Open their record and press ＋ Open inpatient visit to put them on the Handover.'+(c.notes?'\n\nNote for their row: '+c.notes:''));}
-  }
-
   // ── Temporary Patients: the page where everyone ever added is kept ──
-  let kept=null,registry=null,asked=0;   // registry: ID card → patient; null not read yet, false could not be read
+  let kept=null,asked=0;
   const onPage=name=>!!$('page-'+name)?.classList.contains('active');
-  const keptById=id=>list(kept).find(r=>String(r.id)===String(id));
-  const patientOf=r=>registry?registry.get(card(r.id_card)):undefined;
   const clock=x=>{const d=new Date(x);return !x||isNaN(d)?'':d.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Malta'});};
-  const readAll=async query=>{try{return await fetchAllRows(query);}catch(error){return {rows:[],error};}};
   async function page(){
     const body=$('temporary-body'),mine=++asked;if(!body)return;
     if(!kept)body.innerHTML='<div class="report-note">Loading the temporary patients…</div>';
-    const {rows:all,error}=await readAll(()=>SB.from(TABLE).select('*'));
+    let all=[],error=null;
+    try{({rows:all,error}=await fetchAllRows(()=>SB.from(TABLE).select('*')));}catch(e){error=e;}
     if(mine!==asked)return;
     if(error){
       kept=null;const bar=$('temporary-toolbar');if(bar)bar.hidden=true;
@@ -382,80 +327,53 @@
     const at=r=>String(r.removed_at||r.created_at);
     kept=list(all).sort((a,b)=>!!a.removed_at-!!b.removed_at||at(b).localeCompare(at(a)));
     draw();
-    if(!kept.some(r=>card(r.id_card)))return;
-    const found=await readAll(()=>SB.from('patients').select('id,id_card'));
-    if(mine!==asked)return;
-    registry=found.error?false:new Map(list(found.rows).filter(p=>card(p.id_card)).map(p=>[card(p.id_card),p]));
-    draw();
   }
   function keptHTML(r){
-    const theirs=patientOf(r),days=daysOn(r),hospital=wardHospitalLabel(r.ward);
-    const cell=(label,html)=>`<td data-label="${label}"><div class="hvt-stack">${html}</div></td>`;
-    const tag=(tone,label)=>`<span class="hvt-state ${tone}">${label}</span>`;
-    const btn=(act,label,look,more)=>`<button type="button" class="ncb-btn hvt-act" style="${look}" data-hvt="${act}"${more||''}>${label}</button>`;
-    const signed=(what,x,name)=>`<div>${what}<span class="hvt-day">${esc(shortDay(x))}</span><span class="hvt-sub">${esc([clock(x),txt(name)].filter(Boolean).join(', '))}</span></div>`;
-    const blue='background:#e8f1fb;color:#0b5aa2;';
+    const hospital=wardHospitalLabel(r.ward);
+    const signed=(label,x,name,what)=>`<td data-label="${label}"><div>${what||''}<span class="hvt-day">${esc(shortDay(x))}</span><span class="hvt-sub">${esc([clock(x),txt(name)].filter(Boolean).join(', '))}</span></div></td>`;
     return `<tr data-temp-id="${esc(r.id)}">
       <td data-label="Ward" style="${wardBlockStyle(r.ward)}" title="${esc(wardBlockTitle(r.ward))}"><div class="hvt-place">${esc(whereOf(r))||'—'}${hospital?`<div class="hv-ward-hosp">${esc(hospital)}</div>`:''}</div></td>
       ${handoverIdCellHTML(r.id_card)}
       <td data-label="Patient"><div><strong>${esc(r.surname)}</strong> ${esc(r.first_name)}</div></td>
       <td data-label="Appliance + notes"><div class="hvt-text">${esc(r.notes)||'—'}</div></td>
-      ${cell('Added',signed('',r.created_at,r.created_by_name))}
-      ${cell('Handover',!r.removed_at?tag(days<LATE_DAYS?'good':'late','On it now'+(days<LATE_DAYS?'':', '+days+' days'))+btn('show','Show',blue,' title="Opens the Handover at their row"')
-        :signed(r.removed_reason==='registered'?'Moved to their own record ':'Taken off ',r.removed_at,r.removed_by_name)+(theirs?'':btn('again','➕ Add again','background:#fff3e0;color:#7a3e00;',' title="On the Handover again, as a temporary patient"')))}
-      ${cell('Patient Registry',theirs?tag('good','In the registry')+btn('record','Open their record',blue,` data-pid="${esc(theirs.id)}"`)
-        :tag('plain',!card(r.id_card)?'No ID card to check':registry?'Not in the registry':registry===false?'Could not be checked':'Checking…')+btn('register','👤 Add to registry','background:#e8f5ee;color:#127a3e;',' title="The clinic will follow them: opens Add Patient with these details filled in"'))}
+      ${signed('Added',r.created_at,r.created_by_name)}
+      ${r.removed_at?signed('Taken off',r.removed_at,r.removed_by_name,r.removed_reason==='registered'?'Admitted from their own record ':''):'<td data-label="Taken off"><span class="hvt-state">On the Handover now</span></td>'}
     </tr>`;
   }
   function draw(){
     const body=$('temporary-body'),bar=$('temporary-toolbar');if(!body||!kept)return;
     if(bar)bar.hidden=!kept.length;
     if(!kept.length){body.innerHTML=emptyStateHTML('⏳','No temporary patients yet','Everyone added with <strong>Temporary patient</strong> on the Handover is kept here, also after they are taken off.');return;}
-    const words=txt($('temporary-search')?.value).split(/\s+/).map(plain).filter(Boolean),only=$('temporary-show')?.value||'all';
+    const words=txt($('temporary-search')?.value).split(/\s+/).map(plain).filter(Boolean);
     const shown=kept.filter(r=>{
-      if((only==='on'&&r.removed_at)||(only==='off'&&!r.removed_at)||(only==='out'&&patientOf(r))||(only==='in'&&!patientOf(r)))return false;
       const hay=[r.surname,r.first_name,r.id_card,r.ward,r.bed,r.notes,r.created_by_name,r.removed_by_name].map(plain).join(' ');
       return words.every(x=>hay.includes(x)||hay.includes(x.replace(/^0+(?=\d)/,'')));   // an ID card also with its zeros in front
     });
     const now=kept.filter(r=>!r.removed_at).length;
-    body.innerHTML=!shown.length?emptyStateHTML('🔍','Nobody matches','Try another name, ID card or ward, or choose Everyone.')
+    body.innerHTML=!shown.length?emptyStateHTML('🔍','Nobody matches','Try another name, ID card or ward.')
       :`<div class="roster-wrap"><table class="hv-xl" id="temporary-table">
-      <colgroup><col style="width:116px"><col style="width:104px"><col style="width:190px"><col><col style="width:128px"><col style="width:158px"><col style="width:158px"></colgroup>
+      <colgroup><col style="width:116px"><col style="width:104px"><col style="width:200px"><col><col style="width:150px"><col style="width:170px"></colgroup>
       <thead>
-        <tr class="hv-bannerrow"><th colspan="7"><span class="hv-date">Temporary Patients</span><span class="hv-count">${shown.length===kept.length?kept.length+' in all':shown.length+' of '+kept.length} · ${now} on the Handover now</span></th></tr>
-        <tr><th>Ward</th><th>ID number</th><th>Patient</th><th>Appliance + notes</th><th>Added</th><th>Handover</th><th>Patient Registry</th></tr>
+        <tr class="hv-bannerrow"><th colspan="6"><span class="hv-date">Temporary Patients</span><span class="hv-count">${shown.length===kept.length?kept.length+' in all':shown.length+' of '+kept.length} · ${now} on the Handover now</span></th></tr>
+        <tr><th>Ward</th><th>ID number</th><th>Patient</th><th>Appliance + notes</th><th>Added</th><th>Taken off</th></tr>
       </thead><tbody>${shown.map(keptHTML).join('')}</tbody></table></div>`;
   }
-  // Adding is always done on the Handover, where the new row is seen.
-  async function toHandover(){if(!onPage('handover'))await switchTab('handover');return onPage('handover');}
-  const addNew=async()=>{if(await toHandover())open();};
-  // Added again it is a new row, through the same window and its checks. Where they were is kept only for the same day.
-  async function again(id){
-    const r=keptById(id);if(!r||!await toHandover())return;
-    open('',dayOf(r.removed_at)===TODAY?r:{...r,ward:'',bed:''});
-  }
 
-  document.addEventListener('click',async e=>{
+  document.addEventListener('click',e=>{
     const b=e.target&&e.target.closest?e.target.closest('[data-hvt]'):null;if(!b)return;
     const id=b.closest('tr')?.dataset.tempId;
     switch(b.dataset.hvt){
       case 'edit':open(id);break;
-      case 'register':toRegistry(id);break;
       case 'off':askOff(id);break;
       case 'off-yes':takeOff();break;
       case 'save':save();break;
-      case 'instead':instead();break;
-      case 'handover':switchTab('handover');break;
-      case 'list':switchTab('temporary');break;
-      case 'again':again(id);break;
-      case 'show':if(await toHandover())point(id);break;
       case 'record':hide();openPatientRecord(b.dataset.pid);break;
       case 'cancel':if(closeModalGuarded())view=null;break;
     }
   });
   // Nothing about a patient stays in memory after signing out.
-  try{SB.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'){rows=[];state='';view=carry=kept=registry=null;}});}catch(_){}
-  window.HandoverTemporary={load,rowHTML,warningHTML,field,open,idTyped,registered,page,draw,addNew};
+  try{SB.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'){rows=[];state='';view=kept=null;}});}catch(_){}
+  window.HandoverTemporary={load,rowHTML,warningHTML,field,open,idTyped,page,draw};
   // On a slow connection the page can be drawn before this file arrives.
   if(onPage('temporary'))page();
   if(typeof handoverLoadVersion!=='undefined'&&handoverLoadVersion&&$('page-handover')?.classList.contains('active'))loadHandover();

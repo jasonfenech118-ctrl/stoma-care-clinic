@@ -54,7 +54,7 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <script src="assets/account.js?v=2026.12.23-1104"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.12.23-1104"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.23-1105"></script>
+<script src="assets/manual.js?v=2026.12.23-1106"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.10.10-504"/>
 <script src="assets/audit-restore.js?v=2026.10.10-504"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -2859,8 +2859,8 @@ html:not(.ws-embed) #page-handover.hv-manual #hv-table :is(td,th,input,textarea,
 <link rel="stylesheet" href="assets/discharge-steps.css?v=2026.12.22-1100"/>
 <script defer src="assets/letter-view.js?v=2026.12.22-1100"></script>
 <script defer src="assets/discharge-steps.js?v=2026.12.22-1100"></script>
-<link rel="stylesheet" href="assets/handover-temporary.css?v=2026.12.23-1105"/>
-<script defer src="assets/handover-temporary.js?v=2026.12.23-1105"></script>
+<link rel="stylesheet" href="assets/handover-temporary.css?v=2026.12.23-1106"/>
+<script defer src="assets/handover-temporary.js?v=2026.12.23-1106"></script>
 <link rel="stylesheet" href="assets/visit-review-editor.css?v=2026.11.01-699"/>
 <script defer src="assets/discharge-archive.js?v=2026.11.30-944"></script>
 <link rel="stylesheet" href="assets/christmas.css?v=2026.11.18-817"/><script src="assets/christmas.js?v=2026.12.10-1007"></script>
@@ -3607,7 +3607,7 @@ html:not(.ws-embed) #page-handover.hv-manual #hv-table :is(td,th,input,textarea,
         <div><h2><span class="page-heading-icon" aria-hidden="true">🏥</span><span>Handover</span></h2><p>The patients on the wards right now — ward, appliance and what still has to be signed</p></div>
         <div class="page-actions" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
           <button class="btn-add" id="hv-newtab" onclick="openHandoverInNewTab()" style="background:var(--navy);">↗ Open handover page</button>
-          <button class="btn-add" id="hv-temp-add" onclick="window.HandoverTemporary&&HandoverTemporary.open()" style="background:#b45309;" title="Someone who is not in the Patient Registry: on the Handover only">➕ Temporary patient</button>
+          <button class="btn-add" id="hv-temp-add" onclick="window.HandoverTemporary&&HandoverTemporary.open()" style="background:#b45309;" title="An inpatient who is not in the Patient Registry: on the Handover only">➕ Temporary patient</button>
           <div role="group" aria-label="Handover font size" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
             <button class="btn-add" aria-label="Decrease handover font size" onclick="changeHandoverFont(-1)">A−</button>
             <output id="hv-font-value" aria-live="polite">Auto</output>
@@ -3637,22 +3637,13 @@ html:not(.ws-embed) #page-handover.hv-manual #hv-table :is(td,th,input,textarea,
     <!-- TEMPORARY PATIENTS — kept apart from the registry (assets/handover-temporary.js) -->
     <div class="page" id="page-temporary">
       <div class="phdr">
-        <div><h2><span class="page-heading-icon" aria-hidden="true">⏳</span><span>Temporary Patients</span></h2><p>Everyone who was added to the Handover as a temporary patient, kept here apart from the Patient Registry, also after they are taken off the Handover</p></div>
+        <div><h2><span class="page-heading-icon" aria-hidden="true">⏳</span><span>Temporary Patients</span></h2><p>Inpatients added to the Handover as temporary, kept here apart from the Patient Registry</p></div>
         <div class="page-actions" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-          <button class="btn-add" onclick="window.HandoverTemporary&&HandoverTemporary.addNew()" style="background:#b45309;" title="Someone who is not in the Patient Registry: opens the Handover to add them">➕ Temporary patient</button>
           <button class="btn-add" onclick="window.HandoverTemporary&&HandoverTemporary.page()">Refresh</button>
         </div>
       </div>
       <div class="pd-toolbar" id="temporary-toolbar" hidden>
         <input type="text" id="temporary-search" aria-label="Search the temporary patients" placeholder="Search by name, ID card, ward, note or nurse…" oninput="HandoverTemporary.draw()"/>
-        <label for="temporary-show">Show:</label>
-        <select id="temporary-show" onchange="HandoverTemporary.draw()">
-          <option value="all">Everyone</option>
-          <option value="on">On the Handover now</option>
-          <option value="off">Taken off the Handover</option>
-          <option value="out">Not in the Patient Registry</option>
-          <option value="in">In the Patient Registry now</option>
-        </select>
       </div>
       <div id="temporary-body"><div class="report-note">Loading the temporary patients…</div></div>
     </div>
@@ -4342,7 +4333,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.23-1105';
+const APP_BUILD='2026.12.23-1106';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -24603,11 +24594,9 @@ async function saveNewPatient(){
       <button class="ncb-btn" style="background:#0369a1;color:white;margin-left:8px;" onclick="openPatientRecord('${made.id}')">Open patient and stoma</button></div>`);
   refreshReminders();
   // Leave the message on screen and give a clean form underneath it.
-  const keep=err?.innerHTML||'', fromHandover=!!document.getElementById('ap-temp');
+  const keep=err?.innerHTML||'';
   renderAddPatientForm();
   const fresh=document.getElementById('ap-error'); if(fresh)fresh.innerHTML=keep;
-  // Added from the Handover's Temporary patient: on to their inpatient visit.
-  if(fromHandover&&window.HandoverTemporary)await HandoverTemporary.registered(made.id,payload);
 }
 
 /* patientOutcome — [text, css class] for one patient's outcome. Worked out
@@ -25214,7 +25203,7 @@ async function loadHandover(){
   const tempWarning=typeof HandoverTemporary==='undefined'?'':HandoverTemporary.warningHTML();
   if(!rows.length&&!temporary.length&&!awaiting.length&&!revDue.length&&!surgDue.length){
     body.innerHTML=tempWarning+emptyStateHTML('🏥','Nobody is on the ward right now',
-      'A patient joins the handover when an inpatient visit is opened on their record. Open them in the Registry and press <strong>＋ Open inpatient visit</strong>. Someone who is not in the Registry can be added with <strong>➕ Temporary patient</strong> above.',
+      'A patient joins the handover when an inpatient visit is opened on their record. Open them in the Registry and press <strong>＋ Open inpatient visit</strong>. An inpatient who is not in the Registry can be added with <strong>➕ Temporary patient</strong> above.',
       `<button class="btn-save" onclick="switchTab('patients')">Go to the Registry</button>`);
     return;
   }
