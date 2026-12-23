@@ -517,6 +517,9 @@ test('form v2: the charge nurse submits without a checklist once the answers and
 test('form v2: amber follows the answers, answers that no longer apply are dropped, the summary reads in words',()=>{
   assert.equal(C.prepareForm({answers:v2({leakFreq:'daily'})}).flags.repeatLeak,true);
   assert.equal(C.prepareForm({answers:v2({leakFreq:'once'})}).flags.repeatLeak,undefined,'a single leak is not repeated leakage');
+  // Purple or black, or heavy bleeding, is urgent from the answer itself; nothing else is.
+  const red=a=>C.escalationLevel(C.prepareForm({answers:a}).flags)==='red';
+  assert.deepEqual([{problems:'colour',colourNow:'purple'},{problems:'colour',colourNow:'black'},{problems:'bleeding',bleedAmount:'heavy'},{problems:'colour',colourNow:'dark'},{problems:'bleeding',bleedAmount:'little'},{problems:'output',outputType:'none'}].map(red),[true,true,true,false,false,false]);
   const g=C.prepareForm({answers:{problems:'output',leaking:'no',leakFreq:'daily',colourNow:'purple',bleedAmount:'heavy'},flags:{seal:true,repeatLeak:true,made_up:true}});
   assert.equal(g.answers.leakFreq,undefined);assert.equal(g.answers.colourNow,undefined);assert.equal(g.answers.bleedAmount,undefined);
   assert.deepEqual(g.flags,{seal:true},'only real flags; repeated leakage comes from the answers');
@@ -732,4 +735,17 @@ test('adding to the register: the team correct the details, a number already on 
   const e2=addByHand(s,users.otherCharge,{},{answers:{...leak,problems:'skin'}});assert.deepEqual(C.registerMatches(s,s.patients.find(x=>x.id===e2.patientId)).map(m=>m.patient.id),[p.id]);
   assert.throws(()=>C.registerNewPatient(s,users.sn,e2.patientId,null,T0+4*H),/already on the register/);
   C.linkNewPatient(s,users.sn,e2.patientId,p.id,T0+4*H);assert.equal(C.canSeePatient(users.otherCharge,p),true);
+});
+
+test('more than one stoma: which one has the problem',()=>{
+  const p=(...t)=>({stomas:t.map(x=>typeof x==='string'?{type:x}:x)}),M='More than one, or not sure';
+  assert.deepEqual(C.stomaChoices(p('Urostomy')),[]);
+  assert.deepEqual(C.stomaChoices(p('End Colostomy','Urostomy')),['End Colostomy','Urostomy',M]);
+  assert.deepEqual(C.stomaChoices(p({type:'Loop Ileostomy',formed:'2026-01-05'},{type:'Loop Ileostomy',formed:'2026-03-09'})),['Loop Ileostomy (operation 5 Jan 2026)','Loop Ileostomy (operation 9 Mar 2026)',M]);
+  assert.deepEqual(C.stomaChoices(p('Urostomy','Urostomy')),['Urostomy','Urostomy — 2',M]);
+  const two=p('End Colostomy','Urostomy');
+  assert.deepEqual(['End Colostomy','Urostomy',M,''].map(v=>C.outputKind(two,v)),['stool','urine','','']);
+  assert.equal(C.outputKind(p('End Ileostomy','Mucus Fistula'),'Mucus Fistula'),'stool');
+  const need=(a,l,c)=>C.formMissing({answers:a,stomaChoices:c},l).includes('Which stoma has the problem'),list=C.stomaChoices(two);
+  assert.deepEqual([need({},'green',list),need({stoma:'Urostomy'},'green',list),need({stoma:'Other'},'green',list),need({},'red',list),need({},'green')],[true,false,true,false,false]);
 });

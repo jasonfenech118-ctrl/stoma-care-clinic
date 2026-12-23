@@ -126,6 +126,12 @@ earlier rules (15 categories, details per category and a nine-item checklist).
    form shows the name and ID card, the bag on file and any open ticket.
    **Change patient** goes back to the ID card search.
 
+   When the patient has **more than one stoma**, the form asks **Which stoma has
+   the problem?** (`stomaChoices`): each stoma by its type, and “More than one,
+   or not sure”. An answer is needed, except for an urgent ticket, and it decides
+   whether urine or stool is asked about in part 3. Two tickets for the same
+   problem can be open together only when they name different stomas.
+
    For a patient who is **not on the list**, this first part is five details to
    fill in instead (`NEW_PATIENT`): **ID card number** (already there from the
    search), **name**, **surname**, **address** and **type of stoma** (Colostomy,
@@ -134,46 +140,39 @@ earlier rules (15 categories, details per category and a nine-item checklist).
    somebody; the urgent instruction shows at once and does not wait for them. What
    is missing is said beside each one. A number already on the service's list is
    refused, and that patient is offered instead.
-2. **Is it urgent?** Six boxes in plain words (`PLAIN_RED`):
-   - the stoma is black, or dark purple;
-   - heavy bleeding, or bleeding that does not stop;
-   - nothing is coming out, with tummy pain, swelling or vomiting;
-   - very watery output with dizziness, or passing very little urine;
-   - the stoma has suddenly become much longer, swollen or dark;
-   - the patient is unwell: fever, confusion, or getting worse quickly.
-
-   Any one makes the level RED. The form says at once to get urgent medical
-   help and not to wait for a reply. Saving opens the ticket as **Escalated**,
-   priority urgent, and nothing else is required. With only an urgent box
-   ticked, the ticket is filed under the matching problem (`RED_TO_PROBLEM`).
-3. **What has been noticed?** Tick all that apply. The form is filled in by the
+2. **What has been noticed?** Tick all that apply. The form is filled in by the
    CommCare (home care) nurse from what the Healthmark nurse reports, so it asks
    what *was* noticed, not what *you* noticed. Each has a one-line hint:
    Leaking, Sore skin, Colour change, Bulge or swelling, Size or shape change,
    Bleeding, Output change, Other. Then:
-   - Colour change asks what colour the stoma is now. Purple or dusky, or
-     black, ticks the first urgent box for the nurse.
-   - Bleeding asks how much. Heavy ticks the urgent bleeding box.
-   - The prototype lets the nurse untick a box ticked this way. Whether the
-     Power App allows that is for clinical governance to decide.
+   - Colour change asks what colour the stoma is now; Bleeding asks how much.
+   - **Purple or dusky, black, or heavy bleeding makes the level RED**
+     (`prepareForm`). The form says at once to get urgent medical help and not to
+     wait for a reply; saving opens the ticket as **Escalated**, priority urgent,
+     and nothing else is required.
+   - There is no separate “Is it urgent?” part (removed at Jason's request, 23
+     December 2026). No output, or watery output, shows advice to get urgent help
+     if the patient is also unwell, but does not change the level by itself.
    - **Description of problem** — always required, at least 50 characters
      (`describeLength`: spaces at the ends or repeated do not count). Show how
      many so far.
    - **When was it noticed?** (a date, not in the future).
-4. **Output and leaks.**
+3. **Output and leaks.**
    - The consistency of the output: watery, loose, thick, formed or nothing,
      each with a plain comparison ("like porridge"). For a urostomy, what the
      urine looks like instead: clear, dark yellow, cloudy, with mucus, pink or
      red, or no urine. The stoma on file decides which is asked (`outputKind`);
-     when it is not known, or there are both, the nurse chooses.
+     when it is not known, or there are both, the nurse chooses. The question
+     waits until the patient (or the type of stoma) is chosen. “On file” means
+     every stoma the patient has now in the Registry, not only the first.
    - The amount compared with usual, and how many times a day the bag is
      emptied or changed (both optional).
    - Has the bag leaked? (Not asked when Leaking is ticked.) If yes, how often:
      every bag, about once a day, a few times a week, or once.
    - How long a bag usually stays on (optional).
-5. **Which kind of bag?** One-piece or two-piece, each with a small drawing.
+4. **Which kind of bag?** One-piece or two-piece, each with a small drawing.
    It decides the second photograph.
-6. **Photographs.** Two every time, each with a faint outline to copy:
+5. **Photographs.** Two every time, each with a faint outline to copy:
    1. the stoma with the bag off;
    2. the newly fitted appliance showing the cut hole. For a one-piece bag,
       through the inspection window. For a two-piece, the flange on its own,
@@ -190,13 +189,13 @@ earlier rules (15 categories, details per category and a nine-item checklist).
    320 × 240). In the Power App, show the outline beside the camera button, or
    over the live view as an image placed on top of the Camera control. Test
    both on the nurses' phones and keep the one that gives sharp pictures.
-7. **Anything else?** (optional)
+6. **Anything else?** (optional)
    - What has been tried so far.
    - What the nurse wants from the Stoma Care Team.
    - Four plain boxes (`PLAIN_AMBER`): it is hard to get the bag to stick; I am
      not sure what the care plan says to do; nurses are doing it in different
      ways; I need someone to show me.
-8. **Send.**
+7. **Send.**
    - What is still missing is listed in plain words, folded.
    - **Save draft** is open to any CommCare nurse.
    - **Save and submit** is for the charge nurse only. RED is never held back.
@@ -431,8 +430,8 @@ two before the build starts.
    waits for Jason's approval. No outside system connects to Supabase until
    this is resolved.
 6. **Clinical governance:** the red/amber/green decision support, the response
-   times and service hours, the use of photographs, and whether a nurse may
-   untick an urgent box that the form ticked from their answers (§4).
+   times and service hours, the use of photographs, and which
+   answers make a ticket urgent (§4).
 
 ## 12. Until the Power App is live
 

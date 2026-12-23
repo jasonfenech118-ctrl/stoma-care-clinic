@@ -60,7 +60,10 @@
       mk('dp7','0000107D','George','Mockup','1944-12-01','Ileostomy',{ward:'Surgical Ward 3 · bed 12 (demo)',appliances:[{name:'Demo 2-piece drainable',code:'DEMO-2030'}]}),
       // Not active any more: CommCare sees only “Deceased” / “Reversed” for these.
       mk('dp8','0000108D','Frank','Formerdemo','1936-04-22','Colostomy',{followup:'deceased',appliances:[{name:'Demo 1-piece closed',code:'DEMO-1001'}]}),
-      mk('dp9','0000109D','Lucy','Reverseddemo','1975-08-08','Ileostomy',{followup:'reversed',appliances:[{name:'Demo 1-piece drainable',code:'DEMO-2011'}]})
+      mk('dp9','0000109D','Lucy','Reverseddemo','1975-08-08','Ileostomy',{followup:'reversed',appliances:[{name:'Demo 1-piece drainable',code:'DEMO-2011'}]}),
+      // Two stomas: the form asks which one has the problem (test scenario 24).
+      mk('dp10','0000110D','Nina','Twostomas','1953-02-11','End Colostomy',{stomas:['End Colostomy','Urostomy'].map((type,i)=>({code:'STO-0000110D-'+'AB'[i],type,formed:new Date(now-40*D).toISOString().slice(0,10)})),
+        appliances:[{name:'Demo 1-piece closed, flat',code:'DEMO-1001'},{name:'Demo 1-piece urostomy',code:'DEMO-3010'}]})
     ],episodes:[],audit:[]};
     const at=k=>now-k*H;
     // Care plans and referrals (dp7 is still on the ward — discharged and referred in test scenario 9).
@@ -78,6 +81,7 @@
     refer('dp6','North','Independent',ccn,700);
     refer('dp8','North','Independent',ccn,800);
     refer('dp9','North','Independent',ccn,900);
+    refer('dp10','North','Requires supervision',ccn,450);
     C.issueCarePlan(s,sn2,'dp2',{summary:'Convex added after leakage review',sections:plan('Demo 2-piece drainable, convex, cut to 32 mm\nSeal ring around the stoma','Barrier film at each change\nStoma powder on moist areas',{accessories:'Adhesive remover spray\nSeal ring'})},at(30));
     // Seen again after the leakage: the updated letter takes the place of the first one (test scenario 20).
     C.updateLetter(s,sn2,'dp2',{text:'DEMO updated discharge letter for Joseph Sample, after the leakage review.\nDemo 2-piece drainable pouch, convex, cut to 32 mm, with a seal ring. Fictional content for testing only.'},at(30));
@@ -137,7 +141,7 @@
   const TEST_SCRIPT=[
     {n:1,as:'demo-chn',steps:'Patients → search 0000103D → Acknowledge receipt.',expect:'The referral shows as acknowledged, with your name and the time.'},
     {n:2,as:'demo-chn',steps:'Home → ＋ Open a ticket → type 0000104D (a South patient).',expect:'No details appear; the page says the number is not on your CommCare North list, to check it against the ID card, and offers ＋ Add this patient (scenario 22).'},
-    {n:3,as:'demo-chn',steps:'Home → ＋ Open a ticket → type 0000101D → Yes, open a ticket → tick “Bleeding” → under “Is it urgent?” tick “Heavy bleeding, or bleeding that does not stop” → Save draft.',expect:'Anna Demo’s details appear as soon as the number is typed; the ticket opens as Escalated with the RED banner; no other question or photograph was required.'},
+    {n:3,as:'demo-chn',steps:'Home → ＋ Open a ticket → type 0000101D → Yes, open a ticket → tick “Bleeding” → choose “Heavy, or it does not stop” → Save draft.',expect:'Anna Demo’s details appear as soon as the number is typed; the ticket opens as Escalated with the RED banner; no other question or photograph was required.'},
     {n:4,as:'demo-chn',steps:'＋ Open a ticket → 0000102D → Yes, open a ticket → tick “Leaking” → Save draft.',expect:'Before you answer Yes, the details list Joseph Sample’s open leakage ticket; saving is refused, with a link to open that ticket.'},
     {n:5,as:'demo-chn',steps:'Home → 📂 Opened tickets → Joseph Sample’s leakage ticket → Acknowledge receipt → send “Intervention implemented” → Move to → Monitoring.',expect:'Monitoring asks for the reason, next action, who is responsible and a reassessment date.'},
     {n:6,as:'demo-sn1',steps:'Same ticket → Move to → Resolved.',expect:'Refused until a clinical outcome is recorded.'},
@@ -155,11 +159,12 @@
     {n:18,as:'demo-sn1',steps:'Tickets → Closed → the leakage ticket closed in scenario 7.',expect:'The referral form and the whole conversation can still be read; there is no reply box — it says the ticket is kept for reference (Move to → Reopened adds to it again).'},
     {n:19,as:'demo-chn',steps:'👥 Our patients → Carmel Fictive → ⏹ Stop the service… → “Independent with stoma care” → Stop the service; then switch to the Stoma Care Team.',expect:'Carmel leaves the CommCare list (her number no longer comes up for CommCare); the Stoma Care Team see “CommCare North stopped the service” under Needs you, press Noted, and can refer her again. Her open ticket has “Close this ticket…”, because CommCare can no longer act on it.'},
     {n:20,as:'demo-chn',steps:'👥 Our patients → Joseph Sample → 📄 Discharge letter; then switch to the Stoma Care Team and open the same card.',expect:'CommCare see one letter only, the latest, marked “Updated since the referral”. The Stoma Care Team also see “Earlier letters (1)”, and when they write an updated letter CommCare see that one instead.'},
-    {n:21,as:'demo-chn',steps:'＋ Open a ticket → type 0000120D (nobody has it) → ＋ Add this patient → fill in the name, surname and address (made-up), choose the type of stoma, tick the first box under “Is it urgent?” → Save draft; then switch to the Stoma Care Team → that ticket → Add to the register….',expect:'The same form opens with the ID card number, name, surname, address and type of stoma on top. Saving with one of them empty is refused and says which. The ticket opens as Escalated; the Stoma Care Team see “New patient to check”, and after they add the patient the ticket says “Patient checked” for both.'},
-    {n:22,as:'demo-chn',steps:'＋ Open a ticket → type 0000104D → ＋ Add this patient → Paul, Example, a made-up address, Ileostomy → tick the first box under “Is it urgent?” → Save draft; then switch to the Stoma Care Team → that ticket → Link to a patient on the register….',expect:'CommCare are not told that the team know the number. The Stoma Care Team see that this ID card is on the register (Paul Example, with CommCare South now); after Link the ticket is on his record and he is on CommCare North’s list.'},
+    {n:21,as:'demo-chn',steps:'＋ Open a ticket → type 0000120D (nobody has it) → ＋ Add this patient → fill in the name, surname and address (made-up), choose the type of stoma, tick “Colour change” → choose “Black” → Save draft; then switch to the Stoma Care Team → that ticket → Add to the register….',expect:'The same form opens with the ID card number, name, surname, address and type of stoma on top. Saving with one of them empty is refused and says which. The ticket opens as Escalated; the Stoma Care Team see “New patient to check”, and after they add the patient the ticket says “Patient checked” for both.'},
+    {n:22,as:'demo-chn',steps:'＋ Open a ticket → type 0000104D → ＋ Add this patient → Paul, Example, a made-up address, Ileostomy → tick “Colour change” → choose “Black” → Save draft; then switch to the Stoma Care Team → that ticket → Link to a patient on the register….',expect:'CommCare are not told that the team know the number. The Stoma Care Team see that this ID card is on the register (Paul Example, with CommCare South now); after Link the ticket is on his record and he is on CommCare North’s list.'},
     {n:23,as:'demo-chn',steps:'＋ Open a ticket → 0000103D (Maria Testcase, urostomy) → Yes, open a ticket → tick “Sore skin” → type a few words under “Description of problem” → Save and submit.',expect:'The form asks what the urine looks like, never the consistency of stool. It is not submitted: the description must have at least 50 characters, and the count under the box shows how many are there.'},
+    {n:24,as:'demo-chn',steps:'＋ Open a ticket → 0000110D (Nina Twostomas, a colostomy and a urostomy) → Yes, open a ticket → under “Which stoma has the problem?” choose Urostomy, then End Colostomy.',expect:'With Urostomy the form asks what the urine looks like; with End Colostomy it asks the consistency of the output. Without a choice the ticket cannot be submitted.'}
   ];
   // Saved demo records from an older shape are replaced by a fresh set (fictional data only).
-  const VERSION=3;
+  const VERSION=4;
   return {USERS,VIEWS,SERVICES,TEST_SCRIPT,VERSION,build,demoImage};
 });

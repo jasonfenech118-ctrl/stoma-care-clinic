@@ -18,7 +18,24 @@
 })(typeof self!=='undefined'?self:this,function(LetterView){
   'use strict';
   const FILE_KEYS=['service','carePlans','appliances','precautions','independence','referral','internalNotes'];
-  const PATIENT_COLS='id,first_name,surname,id_card,date_of_birth,stoma_type,surgery_date,followup_status,deceased_date';
+  const BASIC_COLS='id,first_name,surname,id_card,date_of_birth,stoma_type,surgery_date,followup_status,deceased_date';
+  const PATIENT_COLS=BASIC_COLS+',reversal_date,stoma_superseded_date,initial_stomas,extra_stomas,extra_refashionings,stoma_operation_history';
+  // A database without one of the stoma columns still gives the first stoma.
+  async function readPatients(ask){const r=await ask(PATIENT_COLS);return r.error&&/column|schema/i.test(r.error.message||'')?ask(BASIC_COLS):r;}
+  /* The stomas the patient has now, from the Registry: the first one, any formed with
+     it, later ones and refashionings, without those reversed or replaced. When all are
+     closed, the first one is given. */
+  function currentStomas(row){
+    const J=v=>{if(typeof v==='string'){try{v=JSON.parse(v);}catch(e){v=null;}}return Array.isArray(v)?v.filter(Boolean):[];};
+    const mf=t=>/muc\w*\s*fistula/i.test(String(t||'')),first={uid:'base',type:row.stoma_type,formed_date:row.surgery_date,reversal_date:row.reversal_date,superseded_date:row.stoma_superseded_date};
+    const ended=new Set();J(row.stoma_operation_history).filter(e=>!e.reverted_at).forEach(e=>J(e.affected).forEach(a=>{if(a.state!=='present')ended.add(String(a.uid));}));
+    let now=[first].concat(J(row.initial_stomas).map(x=>Object.assign({},x,{formed_date:row.surgery_date})),J(row.extra_refashionings),J(row.extra_stomas))
+      .filter(x=>String(x.type||'').trim()&&!x.reversal_date&&!x.closure_date&&!x.superseded_date&&!ended.has(String(x.uid)));
+    if(!now.length&&row.stoma_type)now=[first];
+    // Marked as a mucus fistula it is called one, unless no other stoma is a working one.
+    const working=now.some(x=>!x.mucus_fistula&&!mf(x.type));
+    return now.map(x=>({code:'',type:x.mucus_fistula&&working?'Mucus Fistula':String(x.type).trim(),formed:x.formed_date||''}));
+  }
   const clone=v=>JSON.parse(JSON.stringify(v));
   const normId=v=>String(v||'').trim().toUpperCase().replace(/\s+/g,'').replace(/^0+(?=\d)/,'');
   const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
@@ -26,7 +43,7 @@
 
   function basePatient(row,letterAt){
     return {id:row.id,idCard:String(row.id_card||''),firstName:row.first_name||'',surname:row.surname||'',dob:row.date_of_birth||null,
-      stomas:row.stoma_type?[{code:'',type:row.stoma_type,formed:row.surgery_date||''}]:[],
+      stomas:currentStomas(row),
       dischargeLetter:letterAt?{approved:true,file:true}:null,   // on file; its text is read by latestLetter
       // A recorded date of death counts as deceased whatever the status says.
       followup:row.deceased_date?'deceased':String(row.followup_status||'active'),
@@ -74,7 +91,7 @@
     }
     async function patientsFor(ids){
       if(!ids.length)return [];
-      const [{data,error},letters]=await Promise.all([SB.from('patients').select(PATIENT_COLS).in('id',ids),lettersFor(ids)]);
+      const [{data,error},letters]=await Promise.all([readPatients(c=>SB.from('patients').select(c).in('id',ids)),lettersFor(ids)]);
       if(error)throw new Error('Could not load patient details: '+error.message);
       return (data||[]).map(r=>basePatient(r,letters[r.id]));
     }
@@ -101,7 +118,7 @@
     async function findPatients(state,idCard){
       const q=String(idCard||'').replace(/[\s%,()]/g,'').toUpperCase();
       if(q.length<3)return [];
-      const {data,error}=await SB.from('patients').select(PATIENT_COLS).ilike('id_card','%'+q+'%').limit(20);
+      const {data,error}=await readPatients(c=>SB.from('patients').select(c).ilike('id_card','%'+q+'%').limit(20));
       if(error)throw new Error('Could not search patients: '+error.message);
       const rows=data||[],letters=await lettersFor(rows.map(r=>r.id));
       rows.forEach(r=>{if(!state.patients.some(p=>p.id===r.id)){const p=basePatient(r,letters[r.id]);state.patients.push(p);snap.patients.push(clone(p));}});
@@ -111,7 +128,7 @@
        working set the same way; nothing is saved until a Connect entry is made. */
     async function addPatient(state,id){
       if(state.patients.some(p=>p.id===id))return id;
-      const {data,error}=await SB.from('patients').select(PATIENT_COLS).eq('id',id).limit(1);
+      const {data,error}=await readPatients(c=>SB.from('patients').select(c).eq('id',id).limit(1));
       if(error||!data||!data.length)return null;
       const r=data[0],letters=await lettersFor([r.id]);
       const p=basePatient(r,letters[r.id]);state.patients.push(p);snap.patients.push(clone(p));
@@ -129,8 +146,8 @@
       // Exact forms first (with leading zeros, small letters); older rows may also hold
       // spaces, so a wider match runs alongside. Both go through the same exact check.
       const [a,b]=await Promise.all([
-        SB.from('patients').select(PATIENT_COLS).in('id_card',[...tries].flatMap(v=>[v,v.toLowerCase()])).limit(10),
-        m?SB.from('patients').select(PATIENT_COLS).ilike('id_card','%'+m[1]+'%'+m[2]+'%').limit(25):{data:[]}]);
+        readPatients(c=>SB.from('patients').select(c).in('id_card',[...tries].flatMap(v=>[v,v.toLowerCase()])).limit(10)),
+        m?readPatients(c=>SB.from('patients').select(c).ilike('id_card','%'+m[1]+'%'+m[2]+'%').limit(25)):{data:[]}]);
       const bad=[a,b].find(x=>x.error);if(bad)throw new Error('Could not search the Stoma Roster: '+bad.error.message);
       const seen=new Set(),rows=(a.data||[]).concat(b.data||[]).filter(r=>normId(r.id_card)===key&&!seen.has(r.id)&&seen.add(r.id));
       if(!rows.length)return [];
@@ -219,5 +236,5 @@
       stoma_member:(users||[]).map(u=>({stoma_userid:u.id,stoma_name:u.name,stoma_role:u.role}))
     };
   }
-  return {create,dataverseExport,basePatient,FILE_KEYS};
+  return {create,dataverseExport,basePatient,currentStomas,FILE_KEYS};
 });

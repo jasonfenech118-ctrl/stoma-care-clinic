@@ -960,9 +960,11 @@
   }
   /* A urostomy patient is asked about the urine, a colostomy or ileostomy patient about
      the stool. Not known, or both: the nurse chooses. */
-  const outputOf=()=>C.outputKind(draft.np?{stomas:[{type:draft.np.stoma||''}]}:patient(draft.patientId));
+  const outputOf=()=>C.outputKind(draft.np?{stomas:[{type:draft.np.stoma||''}]}:patient(draft.patientId),draft.answers.stoma);
+  const stomasOf=()=>draft.np?[]:C.stomaChoices(patient(draft.patientId));
   function fitOutput(){
     if(!draft)return;
+    if(draft.answers.stoma&&!stomasOf().includes(draft.answers.stoma))delete draft.answers.stoma;
     const kind=outputOf(),a=draft.answers;
     if(kind==='urine'){a.outputType='urine';draft.outputFrom='file';}
     else if(a.outputType==='urine'&&(kind==='stool'||draft.outputFrom==='file')){delete a.outputType;delete a.urineLook;}
@@ -1013,6 +1015,7 @@
       '<p class="cx-muted">'+(mail?'One page in plain words. Fill it in from the CommCare nurse’s email and name them — the ticket shows it came from them.'
         :'One page in plain words, filled in by the CommCare (home care) nurse from what the Healthmark nurse reports — the same form as the Power App. Messages always go Stoma Care ↔ CommCare ↔ Healthmark.')+'</p></div>'+
       '<form data-form="refer" class="cx-refer" novalidate>';
+    const which=stomasOf(),ask=which.length>0&&!a.stoma;
     // 1. Patient — or, for somebody not on the list, their details to fill in.
     if(np)h+='<section class="cx-card cx-newpt">'+step(1,'Patient’s details','This patient is not on your list. Fill in all five; the Stoma Care Team check them when the ticket arrives.')+
       npFields(np)+'<p class="cx-note" data-np-note role="status" hidden></p>'+
@@ -1028,40 +1031,41 @@
       h+='<p class="cx-muted cx-small">'+((pt.stomas||[]).map(s=>esc(s.type)).join(', ')||'Stoma')+((pt.appliances||[]).length?' · Bag on file: '+pt.appliances.map(x=>esc(x.name)+' <span class="cx-id">'+esc(x.code)+'</span>').join(', '):'')+'</p>'+
         (open.length?'<div class="cx-note">Open ticket'+(open.length===1?'':'s')+' for this patient: '+open.map(e=>'<button type="button" class="cx-link" data-ep="'+esc(e.id)+'">'+esc(e.ref)+' — '+esc(C.issueText(e))+'</button>').join(', ')+
           '. If it is the same problem, add to that ticket instead.</div>':'');
+      // More than one stoma: which one the ticket is about. It also decides urine or stool below.
+      if(which.length)h+='<fieldset class="cx-q" data-which-stoma><legend>'+esc(Q.stoma.label)+'</legend><div class="cx-choices">'+
+        which.map(v=>'<label class="cx-choice"><input type="radio" name="ans-stoma" value="'+esc(v)+'"'+(a.stoma===v?' checked':'')+'><span>'+esc(v)+'</span></label>').join('')+'</div></fieldset>';
     }
     h+='</section>';}
-    // 2. Urgent signs first: never held up by the rest of the form.
-    h+='<section class="cx-card cx-urgent">'+step(2,'Is it urgent?','Tick any that apply. If you tick one, get urgent medical help now — do not wait for a reply here.')+
-      '<div class="cx-checks">'+Object.entries(C.PLAIN_RED).map(([k,l])=>'<label class="cx-check"><input type="checkbox" name="flag-'+k+'"'+(draft.flags[k]?' checked':'')+'> '+esc(l)+'</label>').join('')+'</div>'+
-      (level==='red'?'<div class="cx-alert cx-alert-red" role="alert"><strong>Urgent:</strong> start the local urgent medical escalation now. Saving raises the ticket as Escalated straight away — '+(np?'besides the patient’s details above, ':'')+'nothing else on this form is required.</div>':'')+'</section>';
-    // 3. What the nurse sees, in plain words.
-    const colourUrgent=/^(purple|black)$/.test(a.colourNow||''),bleedUrgent=a.bleedAmount==='heavy';
-    h+='<section class="cx-card">'+step(3,'What has been noticed?','Tick all that apply.')+
+    // 2. What the nurse sees, in plain words. A purple or black stoma, or heavy bleeding, is urgent.
+    const help='get urgent medical help now — do not wait for a reply here.',red=on=>on?'<div class="cx-alert cx-alert-red" role="alert"><strong>Urgent:</strong> '+help+' Saving sends this ticket to the Stoma Care Team straight away; '+(np?'besides the patient’s details above, ':'')+'nothing else on this form is required.</div>':'';
+    h+='<section class="cx-card">'+step(2,'What has been noticed?','Tick all that apply.')+
       '<fieldset class="cx-q cx-q-bare"><legend class="cx-sr">What has been noticed?</legend><div class="cx-probs">'+C.FORM_PROBLEMS.map(k=>{const c=C.CATEGORIES[k];
         return '<label class="cx-prob"><input type="checkbox" name="prob-'+k+'"'+(probs.includes(k)?' checked':'')+'><span><b>'+esc(c.plain)+'</b><small>'+esc(c.hint)+'</small></span></label>';}).join('')+'</div></fieldset>'+
-      (probs.includes('colour')?radios('colourNow',colourUrgent?note('A purple or black stoma is an urgent sign'+(draft.flags.ischaemia?' — the urgent box above is ticked.':' — see “Is it urgent?” above.'),true):''):'')+
-      (probs.includes('bleeding')?radios('bleedAmount',bleedUrgent?note('Heavy bleeding is an urgent sign'+(draft.flags.bleeding?' — the urgent box above is ticked.':' — see “Is it urgent?” above.'),true):''):'')+
+      (probs.includes('colour')?radios('colourNow',red(f.flags.ischaemia)):'')+
+      (probs.includes('bleeding')?radios('bleedAmount',red(f.flags.bleeding)):'')+
       '<label class="cx-q cx-q-text"><span>'+esc(Q.describe.label)+'</span><textarea name="ans-describe" rows="3" required minlength="'+Q.describe.min+'" aria-describedby="cx-describe-count">'+esc(a.describe||'')+'</textarea><small class="cx-chars" id="cx-describe-count">'+describeCount(a.describe)+'</small></label>'+
       '<label class="cx-q cx-q-text cx-q-short"><span>'+esc(Q.noticed.label)+'</span><input type="date" name="ans-noticed" value="'+esc(a.noticed||'')+'" max="'+todayInput()+'"></label></section>';
-    // 4. Output and leaks: the stool, or the urine of a urostomy
+    // 3. Output and leaks: the stool, or the urine of a urostomy
     const kind=outputOf();
-    h+='<section class="cx-card">'+step(4,'Output and leaks')+
-      (kind==='urine'?'':radios('outputType',a.outputType==='none'?note('If there is also tummy pain, swelling or vomiting, tick the urgent box above.'):a.outputType==='watery'?note('If the patient is also dizzy or passing very little urine, tick the urgent box above.'):'',kind==='stool'?'urine':''))+
-      (a.outputType==='urine'?radios('urineLook',a.urineLook==='none'?note('If there is also tummy pain, swelling or vomiting, tick the urgent box above.'):''):'')+
+    h+='<section class="cx-card">'+step(3,'Output and leaks')+
+      // A urostomy is asked about the urine, so the patient (or the type of stoma) comes first.
+      ((np?!np.stoma:!pt||ask)?'<div class="cx-q" data-output-wait><b>What is coming out?</b>'+note((np?'Choose the type of stoma':pt?'Choose which stoma has the problem':'Choose the patient')+' at the top first. A urostomy is asked about the urine, any other stoma about the stool.')+'</div>'
+      :kind==='urine'?'':radios('outputType',a.outputType==='none'?note('If there is also tummy pain, swelling or vomiting, '+help,true):a.outputType==='watery'?note('If the patient is also dizzy or passing very little urine, '+help,true):'',kind==='stool'?'urine':''))+
+      (a.outputType==='urine'&&(np?np.stoma:pt&&!ask)?radios('urineLook',a.urineLook==='none'?note('If there is also tummy pain, swelling or vomiting, '+help,true):''):'')+
       radios('outputAmount')+
       '<label class="cx-q cx-q-text cx-q-short"><span>'+esc(Q.outputTimes.label)+opt2('outputTimes')+'</span><input type="number" name="ans-outputTimes" min="0" max="50" inputmode="numeric" value="'+esc(a.outputTimes||'')+'"></label>'+
       (probs.includes('leakage')?'':radios('leaking'))+(leaking?radios('leakFreq'):'')+radios('wear')+'</section>';
-    // 5. Bag type, with drawings: it decides the second photograph.
+    // 4. Bag type, with drawings: it decides the second photograph.
     const onFile=pt&&systemOnFile(pt);
-    h+='<section class="cx-card">'+step(5,'Which kind of bag does the patient use?','It decides how the second photograph is taken.')+
+    h+='<section class="cx-card">'+step(4,'Which kind of bag does the patient use?','It decides how the second photograph is taken.')+
       (onFile?'<p class="cx-note cx-bag-file">Chosen from the bag on file for '+esc(pt.firstName)+': <b>'+(onFile==='one'?'One-piece':'Two-piece')+'</b>. Change it only if the patient now uses a different bag.</p>':'')+
       '<fieldset class="cx-q cx-q-bare"><legend class="cx-sr">'+esc(Q.system.label)+'</legend><div class="cx-bags">'+
       [['one','One-piece','The bag and the sticky part are all one piece. It comes off in one go.'],['two','Two-piece','A flat ring (the flange) stays stuck on the skin; the bag clips or sticks onto it.']].map(([v,t,d])=>
         '<label class="cx-bag"><input type="radio" name="ans-system" value="'+v+'"'+(a.system===v?' checked':'')+'><span class="cx-bag-pic">'+G.svg(v)+'</span><span class="cx-bag-txt"><b>'+t+'</b><small>'+esc(d)+'</small></span></label>').join('')+
       '</div></fieldset></section>';
-    // 6. Photographs: two needed, each with a faint outline to copy; more if they help.
+    // 5. Photographs: two needed, each with a faint outline to copy; more if they help.
     const slots=C.formPhotoSlots({answers:f.answers});
-    h+='<section class="cx-card">'+step(6,'Photographs','Two are needed every time. Take each one to match the faint outline.')+
+    h+='<section class="cx-card">'+step(5,'Photographs','Two are needed every time. Take each one to match the faint outline.')+
       '<p class="cx-warn">Prototype: use test images only — never a real patient photograph.</p>'+
       '<ul class="cx-tips"><li>Good light, no flash glare.</li><li>Only the tummy — never the face.</li><li>Hold the phone straight on, close enough to fill the outline.</li></ul>'+
       (cc?'':'<p class="cx-muted cx-small">Photographs added here are shared with CommCare.</p>')+
@@ -1078,8 +1082,8 @@
         '<p class="cx-tip" data-tip-mini>'+esc(G.tip(xk))+'</p>'+
         '<label class="cx-btn cx-file">＋ Add this photograph<input type="file" accept="image/*" data-slot="+extra" class="cx-file-input"></label></div></div>'+
       '<p class="cx-attach-err" role="alert" hidden></p></section>';
-    // 7. Anything else (optional)
-    h+='<section class="cx-card">'+step(7,'Anything else?','Optional.')+
+    // 6. Anything else (optional)
+    h+='<section class="cx-card">'+step(6,'Anything else?','Optional.')+
       '<label class="cx-q cx-q-text"><span>'+esc(Q.tried.label)+'</span><textarea name="ans-tried" rows="2">'+esc(a.tried||'')+'</textarea></label>'+
       '<label class="cx-q cx-q-text"><span>'+esc(Q.ask.label)+'</span><textarea name="ans-ask" rows="2">'+esc(a.ask||'')+'</textarea></label>'+
       '<fieldset class="cx-q"><legend>Also tick if:</legend><div class="cx-checks">'+Object.entries(C.PLAIN_AMBER).map(([k,l])=>'<label class="cx-check"><input type="checkbox" name="flag-'+k+'"'+(draft.flags[k]?' checked':'')+'> '+esc(l)+'</label>').join('')+'</div></fieldset></section>';
@@ -1095,7 +1099,7 @@
     const f=C.prepareForm(draft),level=C.escalationLevel(f.flags),ep=S.episodes.find(e=>e.id===draft.for&&e.status==='draft');
     const who=draft.np?Object.keys(C.newPatientProblems(draft.np)).map(k=>'Patient: '+C.NEW_PATIENT[k].label):[];
     if(level==='red')return who.length?'<p class="cx-warn">The patient’s details at the top are needed before you save.</p>':'';
-    const left=who.concat(C.formMissing({answers:f.answers},level,now()),C.formMissingPhotos({answers:f.answers},(ep?ep.photos:[]).concat(draft.photos),level).map(x=>'Photograph: '+x));
+    const left=who.concat(C.formMissing({answers:f.answers,stomaChoices:stomasOf()},level,now()),C.formMissingPhotos({answers:f.answers},(ep?ep.photos:[]).concat(draft.photos),level).map(x=>'Photograph: '+x));
     return left.length?'<details class="cx-missing"><summary><b>'+left.length+' still missing</b> — '+(who.length?'fill in the patient’s details to save a draft; the rest can wait.':'you can save a draft and finish it later.')+'</summary><ul>'+
       left.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul></details>':'<p class="cx-ok">✓ Everything the referral needs is filled in.</p>';
   }
@@ -1121,7 +1125,7 @@
     if(fd.get('ccname')!=null)draft.ccname=String(fd.get('ccname'));
     if(draft.np)draft.np=readNp(fd);
     a.problems=C.FORM_PROBLEMS.filter(k=>fd.get('prob-'+k)).join(',');
-    draft.flags={};Object.keys({...C.PLAIN_RED,...C.PLAIN_AMBER}).forEach(k=>{if(fd.get('flag-'+k))draft.flags[k]=true;});
+    draft.flags={};Object.keys(C.PLAIN_AMBER).forEach(k=>{if(fd.get('flag-'+k))draft.flags[k]=true;});
     const sysWas=a.system;
     C.FORM_ORDER.forEach(k=>{if(k==='problems')return;const v=fd.get('ans-'+k);if(v!=null)a[k]=String(v);});
     if(a.system!==sysWas)delete draft.systemFrom;   // the nurse chose the bag type themselves
@@ -1337,11 +1341,8 @@
     if(f.dataset.form!=='refer'||!draft||!f.isConnected)return;
     if(t.dataset.slot!=null){slotPhoto(t);return;}
     if(t.name==='ph-extra-kind'){draft.extraKind=t.value;return guide(t.value);}
-    if(/^(patientId|prob-|flag-|np-stoma$|ans-(leaking|system|colourNow|bleedAmount|outputType|urineLook)$)/.test(t.name)){
+    if(/^(patientId|prob-|flag-|np-stoma$|ans-(stoma|leaking|system|colourNow|bleedAmount|outputType|urineLook)$)/.test(t.name)){
       readDraft(f);
-      // These answers are themselves urgent signs: tick the matching urgent box.
-      if(t.name==='ans-colourNow'&&/^(purple|black)$/.test(t.value))draft.flags.ischaemia=true;
-      if(t.name==='ans-bleedAmount'&&t.value==='heavy')draft.flags.bleeding=true;
       render();refocus(t);return;
     }
     // Anything else changes only what is still missing: the page itself stays as it is.

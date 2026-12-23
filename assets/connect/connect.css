@@ -177,7 +177,6 @@ fieldset{border:1px solid var(--cx-line);border-radius:.8rem;padding:.6rem .8rem
 /* ── referral form in plain words (version 2): tiles, answer buttons, bag type, photo slots ── */
 .cx-step-sub{margin:-.35rem 0 .75rem}
 .cx-opt{font-weight:400;font-size:.8rem;color:var(--cx-muted)}
-.cx-urgent{border-color:#e58a80;border-left:6px solid var(--cx-lv-red)}
 .cx-checks{display:grid;grid-template-columns:repeat(auto-fill,minmax(17rem,1fr));gap:.5rem .9rem}
 .cx-checks .cx-check{align-items:flex-start;line-height:1.35}.cx-checks .cx-check input{margin-top:.12rem}
 .cx-q{border:0;padding:0;margin:1rem 0 0;min-width:0}
@@ -300,7 +299,7 @@ fieldset{border:1px solid var(--cx-line);border-radius:.8rem;padding:.6rem .8rem
   .cx-tag-yellow{background:#3f3405;color:#ffe9a0}.cx-tag-blue{background:#13294d;color:#c4dcff}.cx-tag-purple{background:#2e1a52;color:#dcc9ff}
   .cx-alert{background:#3a2c0a;color:#ffe7a8;border-color:#6b5414}.cx-alert-red{background:#4a1512;color:#ffd6d0;border-color:#8a2c22}
   .cx-alert-yellow{background:#3a3305;color:#fff0a8;border-color:#6b5f14}
-  .cx-flags-red,.cx-urgent{border-color:#8a2c22}.cx-urgent{border-left-color:var(--cx-lv-red)}
+  .cx-flags-red{border-color:#8a2c22}
   .cx-note-red{background:#4a1512;color:#ffd6d0;border-color:#8a2c22}
   .cx-toast{color:#fff}
 }
