@@ -567,3 +567,160 @@ test('the Dataverse export says which form each ticket used, keeps the ticked pr
   assert.equal(JSON.parse(ra.stoma_answers).problems,'skin,leakage');
   assert.ok(!JSON.stringify(out).includes('data:image'),'photographs are not in the export file');
 });
+
+/* ── a patient who is not on CommCare's list, added by hand (23 Dec 2026) ── */
+const typed=x=>Object.assign({idCard:' 0000 777x ',firstName:' Invented ',surname:'Person',address:'12, Demo Street,\n Testville',stoma:'ileostomy'},x||{});
+const leak={problems:'leakage',noticed:'2027-01-03',describe:'Invented',outputType:'loose',leakFreq:'daily',system:'one'};
+const addByHand=(s,user,x,more)=>C.createEpisode(s,user,Object.assign({form:2,newPatient:typed(x),answers:leak,flags:{}},more||{}),T0);
+
+test('added by hand: ID card, name, surname, address and type of stoma are all needed, and nothing is kept until the ticket can be saved',()=>{
+  const s=referred(),n=s.patients.length;
+  assert.deepEqual(Object.values(C.NEW_PATIENT).map(f=>f.label),['ID card number','Name','Surname','Address','Type of stoma']);
+  assert.deepEqual(Object.values(C.STOMA_TYPES).map(f=>f.label),['Colostomy','Ileostomy','Urostomy','Not sure']);
+  for(const k of Object.keys(C.NEW_PATIENT)){
+    assert.deepEqual(Object.keys(C.newPatientProblems(typed({[k]:'  '}))),[k],k+' is needed');
+    assert.throws(()=>addByHand(s,users.ccn,{[k]:''}),e=>e.clinical&&Object.keys(e.fields).join()===k&&/All five are needed/.test(e.message),k);
+    // An urgent ticket needs them too: it has to belong to somebody.
+    assert.throws(()=>addByHand(s,users.ccn,{[k]:''},{flags:{bleeding:true}}),e=>Object.keys(e.fields).join()===k,k+', urgent');
+  }
+  assert.deepEqual(C.newPatientProblems(typed()),{});
+  assert.ok(C.newPatientProblems(typed({idCard:'12'})).idCard&&C.newPatientProblems(typed({idCard:'ABCDE'})).idCard&&C.newPatientProblems(typed({idCard:'12<b>'})).idCard,'not an ID card number');
+  assert.ok(C.newPatientProblems(typed({firstName:'123'})).firstName&&C.newPatientProblems(typed({address:'12'})).address&&C.newPatientProblems(typed({address:'x'.repeat(251)})).address);
+  assert.deepEqual(C.newPatientProblems(typed({firstName:'Ġorġ',surname:'Ħ'})),{},'Maltese letters');
+  assert.ok(C.newPatientProblems(typed({stoma:'toString'})).stoma,'only the four choices');
+  // Complete details, but nothing ticked on the form: refused, and no patient is left behind.
+  assert.throws(()=>addByHand(s,users.ccn,{},{answers:{}}),/Tick what you have noticed/);
+  assert.equal(s.patients.length,n);assert.equal(s.episodes.length,0);assert.ok(!s.audit.some(a=>a.action==='patient.added'));
+  // Only CommCare, and not while a Stoma Care nurse is putting an email on the record (Live needs a registered patient).
+  assert.throws(()=>addByHand(s,users.sn),/Only CommCare/);assert.throws(()=>addByHand(s,users.aud),/Only CommCare/);
+  assert.throws(()=>addByHand(s,C.relayAs(users.sn,{name:'Community Test',service:'North'})),/Register the patient in the Stoma Roster first/);
+  const ep=addByHand(s,users.ccn),p=s.patients.find(x=>x.id===ep.patientId);
+  assert.deepEqual([p.idCard,p.firstName,p.surname,p.address,p.stomas[0].type,p.service],['0000777X','Invented','Person','12, Demo Street, Testville','Ileostomy','North']);
+  assert.deepEqual(C.newPatientRows(ep.newPatient).map(r=>r[1]),['0000777X','Invented','Person','12, Demo Street, Testville','Ileostomy'],'the ticket keeps what was typed');
+  assert.equal(s.audit.filter(a=>a.action==='patient.added').length,1);
+  assert.ok(!s.audit.some(a=>/Invented|0000777X|Demo Street/.test(JSON.stringify(a))),'the audit names nobody');
+});
+
+test('added by hand: on that service’s own list at once, seen by no other service, and never added twice',()=>{
+  const s=referred(),ep=addByHand(s,users.ccn),p=s.patients.find(x=>x.id===ep.patientId);
+  assert.equal(C.awaitingCheck(p),true);
+  assert.equal(C.canSeePatient(users.charge,p),true);assert.equal(C.canSeePatient(users.otherCharge,p),false);assert.equal(C.canSeePatient(users.sn,p),true);
+  assert.equal(C.episodeView(users.otherCharge,ep,s),null);
+  assert.equal(C.searchById(users.charge,s,'0000777x').length,1);assert.deepEqual(C.searchById(users.otherCharge,s,'0000777X'),[]);
+  const v=C.patientView(users.charge,p);assert.equal(v.address,'12, Demo Street, Testville');assert.equal('internalNotes' in v,false);
+  // The same number again (leading zeros do not matter), or a patient already referred to them, is on their list.
+  for(const [id,who] of [['777X','Invented Person'],['0000001x','Fictional One']])
+    assert.throws(()=>addByHand(s,users.charge,{idCard:id},{answers:{...leak,problems:'skin'}}),e=>e.fields.idCard&&e.onList&&e.message.includes('already on your list: '+who),id);
+  s.patients[0].followup='deceased';assert.throws(()=>addByHand(s,users.charge,{idCard:'0000001X'}),/deceased — no ticket can be opened/);s.patients[0].followup='active';
+  // Somebody the team know but this service was never given: CommCare are not told, the ticket simply opens.
+  const known=addByHand(s,users.charge,{idCard:'0000002X',firstName:'Fictional',surname:'Two'});
+  assert.equal(known.newPatient.idCard,'0000002X');assert.ok(!/regist/i.test(JSON.stringify(C.episodeView(users.charge,known,s))),'nothing about the register');
+  // More than one ticket for the same added patient; one per problem as always.
+  assert.equal(C.createEpisode(s,users.charge,{form:2,patientId:p.id,answers:{...leak,problems:'skin'},flags:{}},T0+H).patientId,p.id);
+  assert.throws(()=>C.createEpisode(s,users.charge,{form:2,patientId:p.id,answers:leak,flags:{}},T0+H),/already exists/);
+  // Everything that needs to know who the patient is waits for the check.
+  assert.throws(()=>C.issueCarePlan(s,users.sn,p.id,{summary:'x',sections:{a:'b'}},T0),/Check who it is first/);
+  assert.throws(()=>C.updateLetter(s,users.sn,p.id,{text:'x'},T0),/Check who it is first/);
+  assert.throws(()=>C.referToCommCare(s,users.sn,p.id,{service:'North'},T0),/Check who it is first/);
+  assert.throws(()=>C.stopService(s,users.charge,p.id,{reason:'independent',stoppedOn:'2027-01-04'},T0+H),/have not checked this patient yet/);
+  assert.throws(()=>C.acknowledgeReferral(s,users.charge,p.id,T0),/no referral to acknowledge/);
+});
+
+test('added by hand: an urgent ticket is raised at once, the draft’s details can be put right, and the rest of the ticket works as for anybody',()=>{
+  const s=referred();
+  const red=addByHand(s,users.ccn,{},{answers:{},flags:{bleeding:true}});assert.equal(red.status,'escalated');assert.equal(red.category,'bleeding');
+  const ep=addByHand(s,users.ccn,{idCard:'0000778X',surname:'Persn',stoma:'unsure'}),p=s.patients.find(x=>x.id===ep.patientId);
+  assert.equal(p.stomas[0].type,'Type of stoma not known yet');assert.equal(C.stomaKey(p),'unsure');
+  C.addPhoto(s,users.ccn,ep,{category:'nobag',takenAt:T0-H},T0);C.addPhoto(s,users.ccn,ep,{category:'window',takenAt:T0-H},T0);
+  const edit=(u,x)=>C.updateDraft(s,u,ep,{form:2,newPatient:typed(x),answers:leak,flags:{}},T0+H);
+  assert.throws(()=>edit(users.ccn,{idCard:'0000778X',address:''}),e=>!!e.fields.address);
+  assert.throws(()=>edit(users.ccn,{idCard:'0000777X'}),/already on your list/,'not the number of another patient on the list');
+  assert.equal(p.surname,'Persn','a refused change leaves everything as it was');
+  edit(users.ccn,{idCard:'0000779X'});
+  assert.deepEqual([p.idCard,p.surname,p.stomas[0].type,ep.newPatient.surname],['0000779X','Person','Ileostomy','Person']);
+  assert.ok(ep.photos.every(ph=>ph.patientRef==='0000779X'));
+  C.setStatus(s,users.charge,ep,'submitted',{reason:'r',nextAction:'n',nextOwner:'o'},T0+2*H);
+  C.addEvent(s,users.sn,ep,'instruction',{text:'Do x',confirmShare:true},T0+3*H);C.addEvent(s,users.ccn,ep,'acknowledged',{},T0+4*H);
+  assert.equal(C.episodeView(users.charge,ep,s).events.length,ep.events.length);
+});
+
+test('added by hand: the Stoma Care Team are told to check who it is — once per ticket, urgent first, not while it is a draft',()=>{
+  const s=referred(),ep=addByHand(s,users.ccn),p=s.patients.find(x=>x.id===ep.patientId),kinds=(u,t)=>C.attention(s,u,t||T0+H);
+  let a=kinds(users.sn);assert.equal(a.mine.length,0);assert.equal(a.patientsToAct.length,0);assert.deepEqual(a.waiting.map(x=>x.ep.id),[ep.id],'CommCare’s draft to finish');
+  ['nobag','window'].forEach(k=>C.addPhoto(s,users.ccn,ep,{category:k,takenAt:T0-H},T0));
+  C.setStatus(s,users.charge,ep,'submitted',{reason:'r',nextAction:'n',nextOwner:'o'},T0+H);
+  a=kinds(users.sn);assert.deepEqual(a.mine.map(x=>x.tags.map(t=>t.kind)),[['newpatient','new','noowner']]);assert.equal(a.patientsToAct.length,0,'one card per ticket');
+  assert.ok(!C.notifications(s,users.charge,T0+H).some(n=>n.kind==='newpatient'),'CommCare are not asked to check');
+  // Advice can go out before the check; the check stays with the team although the ticket now waits on CommCare.
+  C.setStatus(s,users.sn,ep,'under_review',{reason:'r',nextAction:'n',nextOwner:'o'},T0+H);C.addEvent(s,users.sn,ep,'instruction',{text:'x',confirmShare:true},T0+H);
+  C.setStatus(s,users.sn,ep,'advice_issued',{reason:'r',nextAction:'n',nextOwner:'o',reassessAt:T0+48*H},T0+H);
+  a=kinds(users.sn);assert.deepEqual([a.mine.length,a.waiting.length],[1,0]);assert.deepEqual(kinds(users.charge).mine.map(x=>x.ep.id),[ep.id],'and CommCare still have theirs');
+  // Closed before anybody checked: the patient is still listed.
+  C.addEvent(s,users.ccn,ep,'acknowledged',{},T0+2*H);C.addEvent(s,users.ccn,ep,'implemented',{text:'x'},T0+2*H);
+  C.setStatus(s,users.sn,ep,'monitoring',{reason:'r',nextAction:'n',nextOwner:'o',reassessAt:T0+48*H},T0+2*H);C.addEvent(s,users.sn,ep,'outcome',{text:'x'},T0+2*H);C.setStatus(s,users.sn,ep,'resolved',{reason:'r'},T0+2*H);
+  a=kinds(users.sn);assert.equal(a.mine.length,0);assert.deepEqual(a.patientsToAct.map(n=>[n.kind,n.patientId]),[['newpatient',p.id]]);
+  C.registerNewPatient(s,users.sn,p.id,null,T0+3*H);assert.equal(kinds(users.sn).patientsToAct.length,0);
+  const red=addByHand(s,users.ccn,{idCard:'0000780X'},{answers:{},flags:{bleeding:true}});
+  assert.deepEqual(kinds(users.sn).mine.find(x=>x.ep.id===red.id).tags.slice(0,2).map(t=>t.kind),['urgent','newpatient']);
+});
+
+test('linking: the ticket moves to the patient on the register, whoever they were with; what blocks it is said plainly',()=>{
+  const s=referred();   // p1 with North; p2 on the register, never referred
+  const ep=addByHand(s,users.ccn,{idCard:'002x',firstName:'Two',surname:'FICTIONAL'}),added=s.patients.find(x=>x.id===ep.patientId);
+  C.addPhoto(s,users.ccn,ep,{category:'nobag',takenAt:T0-H},T0);
+  assert.deepEqual(C.registerMatches(s,added).map(m=>[m.patient.id,m.by]),[['p2','id']],'the same ID card, leading zeros aside');
+  assert.deepEqual(C.registerMatches(s,{id:'z',idCard:'9',firstName:'two',surname:'fictionál'}).map(m=>[m.patient.id,m.by]),[['p2','name']],'the same name, either way round, accents aside');
+  for(const u of [users.ccn,users.charge,users.aud])assert.throws(()=>C.linkNewPatient(s,u,added.id,'p2',T0+H),/Only the Stoma Care Team/);
+  assert.throws(()=>C.linkNewPatient(s,users.sn,added.id,added.id,T0+H),/on the register/);assert.throws(()=>C.linkNewPatient(s,users.sn,added.id,'nobody',T0+H),/on the register/);
+  assert.throws(()=>C.linkNewPatient(s,users.sn,'p2','p1',T0+H),/already been checked/);
+  s.patients[1].followup='deceased';assert.throws(()=>C.linkNewPatient(s,users.sn,added.id,'p2',T0+H),/deceased on the register/);s.patients[1].followup='active';
+  assert.equal(s.patients.includes(added),true,'nothing moved by a refusal');
+  const t=C.linkNewPatient(s,users.sn,added.id,'p2',T0+H);
+  assert.equal(t.id,'p2');assert.equal(ep.patientId,'p2');assert.equal(ep.photos[0].patientRef,'0000002X');assert.equal(s.patients.length,2);
+  assert.equal(C.canSeePatient(users.charge,t),true,'now shared with the service that asked');assert.equal(C.awaitingCheck(t),false);
+  assert.deepEqual([t.referral.status,t.referral.asked.byName,t.referral.issuedByName,!!t.referral.ackAt],['published','Community Test','Specialist Test',true]);
+  assert.ok(!C.notifications(s,users.charge,T0+2*H).some(n=>n.kind==='referral'&&n.patientId==='p2'),'nothing to acknowledge: they asked');
+  assert.match(ep.events[ep.events.length-1].text,/Fictional Two \(0000002X\) is on the register/);assert.equal(ep.newPatient.surname,'FICTIONAL','what they typed stays on the ticket');
+  assert.ok(s.audit.some(a=>a.action==='patient.linked'&&a.target==='p2'&&a.detail===ep.ref));
+  assert.throws(()=>C.linkNewPatient(s,users.sn,added.id,'p2',T0+H),/Patient not found/);
+  // With another service: the patient moves, the earlier referral is kept for the team only, and that service no longer sees them.
+  const e2=addByHand(s,users.otherCharge,{idCard:'0000001X'},{answers:{...leak,problems:'skin'}});
+  C.linkNewPatient(s,users.admin,e2.patientId,'p1',T0+2*H);
+  assert.deepEqual([s.patients[0].service,C.canSeePatient(users.charge,s.patients[0]),C.canSeePatient(users.otherCharge,s.patients[0])],['South',false,true]);
+  assert.deepEqual(s.patients[0].referral.history.map(h=>[h.status,h.stoppedService,h.movedTo]),[['moved','North','South']]);
+  assert.equal('history' in C.patientView(users.otherCharge,s.patients[0]).referral,false);
+  // The same problem already open for that patient: one of the two is closed first.
+  const e3=addByHand(s,users.ccn,{idCard:'0000001X'},{answers:{...leak,problems:'skin'}});
+  assert.throws(()=>C.linkNewPatient(s,users.sn,e3.patientId,'p1',T0+3*H),x=>x.duplicate===e2.ref&&/Close one of the two/.test(x.message));
+  assert.equal(s.patients[0].service,'South','a refused link moves nobody');assert.notEqual(e3.patientId,'p1');
+});
+
+test('linking a patient already on the service’s own list (a mistyped number) changes nothing but the ticket; after a stop it is a new referral',()=>{
+  const s=referred(),was=JSON.stringify(s.patients[0].referral);
+  const e1=addByHand(s,users.ccn,{idCard:'0000001Y',firstName:'Fictional',surname:'One'});
+  C.linkNewPatient(s,users.sn,e1.patientId,'p1',T0+H);
+  assert.equal(JSON.stringify(s.patients[0].referral),was);assert.equal(e1.patientId,'p1');
+  C.stopService(s,users.charge,'p1',{reason:'independent',stoppedOn:'2027-01-04'},T0+2*H);
+  const e2=addByHand(s,users.ccn,{idCard:'0000001X'},{answers:{...leak,problems:'skin'}});
+  C.linkNewPatient(s,users.sn,e2.patientId,'p1',T0+3*H);
+  assert.equal(s.patients[0].referral.status,'published');assert.deepEqual(s.patients[0].referral.history.map(h=>[h.status,h.stopReason]),[['stopped','independent']]);
+  assert.equal(C.canSeePatient(users.charge,s.patients[0]),true);
+});
+
+test('adding to the register: the team correct the details, a number already on it is refused, and the patient is then like any other',()=>{
+  const s=referred(),ep=addByHand(s,users.ccn,{surname:'Persn',stoma:'unsure'}),p=s.patients.find(x=>x.id===ep.patientId);
+  assert.throws(()=>C.registerNewPatient(s,users.charge,p.id,null,T0+H),/Only the Stoma Care Team/);
+  assert.throws(()=>C.registerNewPatient(s,users.sn,p.id,typed({address:''}),T0+H),e=>!!e.fields.address);
+  assert.throws(()=>C.registerNewPatient(s,users.sn,p.id,typed({idCard:'002x'}),T0+H),/already on the register: Fictional Two\. Link the ticket/);
+  assert.equal(p.surname,'Persn');
+  C.registerNewPatient(s,users.sn,p.id,typed({stoma:'urostomy'}),T0+H);
+  assert.deepEqual([p.surname,p.stomas[0].type,ep.newPatient.surname,C.awaitingCheck(p),p.added.checkedByName],['Person','Urostomy','Persn',false,'Specialist Test']);
+  assert.deepEqual([p.service,p.referral.status,p.referral.asked.byName],['North','published','Community Test']);
+  assert.match(ep.events[ep.events.length-1].text,/Invented Person \(0000777X\) is now on the register/);
+  C.issueCarePlan(s,users.sn,p.id,{summary:'First',sections:{appliance:'x'}},T0+2*H);C.acknowledgeCarePlan(s,users.ccn,p.id,1,T0+2*H);
+  C.stopService(s,users.charge,p.id,{reason:'independent',stoppedOn:'2027-01-04'},T0+3*H);assert.equal(C.canSeePatient(users.charge,p),false);
+  // The other service typed the same patient meanwhile: now there is a match to link to.
+  const e2=addByHand(s,users.otherCharge,{},{answers:{...leak,problems:'skin'}});assert.deepEqual(C.registerMatches(s,s.patients.find(x=>x.id===e2.patientId)).map(m=>m.patient.id),[p.id]);
+  assert.throws(()=>C.registerNewPatient(s,users.sn,e2.patientId,null,T0+4*H),/already on the register/);
+  C.linkNewPatient(s,users.sn,e2.patientId,p.id,T0+4*H);assert.equal(C.canSeePatient(users.otherCharge,p),true);
+});

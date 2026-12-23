@@ -34,6 +34,7 @@ that file differ, the file is right and this document must be corrected.
 | Works in | Stoma Care Connect | Power App | Power App | Connect (read-only) |
 | Sees patients | all with a Connect file | referred to **their** service only | referred to **their** service only | all, read-only |
 | Starts a referral (draft) | yes | yes | yes | no |
+| Adds a patient who is not on the list | checks who it is (§4) | yes, with a ticket | yes, with a ticket | no |
 | Submits a referral | — | **yes** (only role that can) | no | no |
 | Internal notes and photographs | writes and reads | **never** | **never** | reads |
 | Specialist instructions | writes (confirms sharing) | reads, acknowledges | reads, acknowledges | reads |
@@ -72,8 +73,9 @@ and colour is used only for the level (red, amber, green) and status.
    - When nothing matches, the answer is the same whatever the reason (never
      referred, referred to another service, or a mistyped number): "not on
      your list", check the number against the ID card, and if it is right,
-     email the Stoma Care Team. It never says that the patient is unknown to
-     the Stoma Care Team.
+     **＋ Add this patient**. The same form opens, with the patient's details to
+     fill in on top (§4). The answer never says whether the Stoma Care Team know
+     the patient.
 3. **Opened tickets** — the service's tickets. Search by name, ID card or COM
    number, then choose **All**, **Needs review** (Submitted, Escalated,
    Reopened), **Pending** (every other open status) or **Closed** (Resolved).
@@ -93,8 +95,9 @@ and colour is used only for the level (red, amber, green) and status.
      box: it is read-only until it is reopened.
    - **Photographs**: add one with the camera, or tick two to compare.
 5. **Our patients** — the active patients referred to this service for stoma
-   care, with when they were referred and whether that is acknowledged. The
-   same ID card search narrows the list.
+   care, with when they were referred and whether that is acknowledged, and any
+   this service added itself ("the Stoma Care Team are checking the details").
+   The same ID card search narrows the list.
 6. **Patient** — the patient's tickets, then the current care plan (acknowledge
    it), the referral (acknowledge it), stoma and appliances with product codes,
    precautions, independence (record an assessment) and the discharge letter:
@@ -106,7 +109,8 @@ and colour is used only for the level (red, amber, green) and status.
    (`stopService`). A ticket still open is then the Stoma Care Team's to close
    (`closeStopped`).
 7. **Referral form** — the one-page form (§4). It is reached only through
-   **Yes** on screen 2, so the patient is always confirmed first.
+   **Yes** or **＋ Add this patient** on screen 2, so the patient is always
+   confirmed or filled in first.
 
 ## 4. The one-page referral form
 
@@ -121,6 +125,15 @@ earlier rules (15 categories, details per category and a nine-item checklist).
 1. **Patient.** Already chosen and confirmed on **Open a ticket** (§3), so the
    form shows the name and ID card, the bag on file and any open ticket.
    **Change patient** goes back to the ID card search.
+
+   For a patient who is **not on the list**, this first part is five details to
+   fill in instead (`NEW_PATIENT`): **ID card number** (already there from the
+   search), **name**, **surname**, **address** and **type of stoma** (Colostomy,
+   Ileostomy, Urostomy or Not sure, each with a plain hint). All five are needed,
+   also for a draft and for an urgent ticket, because a ticket has to belong to
+   somebody; the urgent instruction shows at once and does not wait for them. What
+   is missing is said beside each one. A number already on the service's list is
+   refused, and that patient is offered instead.
 2. **Is it urgent?** Six boxes in plain words (`PLAIN_RED`):
    - the stoma is black, or dark purple;
    - heavy bleeding, or bleeding that does not stop;
@@ -185,8 +198,30 @@ earlier rules (15 categories, details per category and a nine-item checklist).
    - **Save and submit** is for the charge nurse only. RED is never held back.
    - The proposed level is shown as decision support, subject to governance.
 
+**A patient added by hand** (`createEpisode` with `newPatient`,
+`registerMatches`, `linkNewPatient`, `registerNewPatient`):
+
+- The patient is saved only together with the ticket. The ticket works at once;
+  nobody waits for the check. The patient is on that service's own list and no
+  other service sees them.
+- The Stoma Care Team see **New patient to check** and do one of two things. They
+  **link** the ticket to the patient they already have (the same ID card or the
+  same name is found for them, with what differs), or they **add** the patient to
+  the register, correcting a detail if needed. The ticket keeps the details as
+  CommCare typed them, and says **Patient checked** to both sides.
+- After a link, the service that asked sees that patient like any other, with the
+  care plan and the latest discharge letter. If the patient was with another
+  service they move, and that service no longer sees them; the window says so
+  before anything is linked.
+- A link is refused when the patient is deceased or reversed on the register, or
+  has an open ticket for the same problem.
+- Until the check there is no care plan, discharge letter or referral for the
+  patient, and the service cannot be stopped.
+- While the ticket is a draft, CommCare can correct the details.
+
 **Needed before submitting** (`formMissing` and `formMissingPhotos`):
 
+- for a patient added by hand, the five details (a draft needs them too);
 - at least one problem ticked;
 - when it was first noticed;
 - the colour now (Colour change), how much bleeding (Bleeding), a
@@ -263,6 +298,10 @@ Add:
   `stoma_flags` for the safety check; `stoma_dueon` for the response
   deadline; and `stoma_form` (1 or 2), which says which referral rules apply.
   These are already in the Connect export.
+- For a patient added by hand (§4): `stoma_newpatient` on the ticket (the five
+  details as typed), and `stoma_address` and `stoma_added` (service, who, when,
+  checked by, checked on) on the patient file. Such a file has no Stoma Roster ID
+  until the check.
 
 ## 7. Security roles
 
@@ -272,6 +311,8 @@ Add:
 - **CommCare Charge Nurse** and **CommCare Nurse** roles:
   - business-unit read on patient files, tickets, shared events and photographs;
   - create and append on tickets, events and photographs;
+  - a new patient file only through **＋ Add this patient**, which the server
+    creates together with its ticket (§8);
   - no access to internal tables or the audit table.
 - The charge nurse's extra right (submitting) is checked server-side (§8), not
   only by hiding the button.
@@ -286,8 +327,11 @@ Dataverse plug-in or low-code plug-in, so a bad write is refused whatever sends
 it:
 
 - the ID card lookup on **Open a ticket** returns a patient only on an exact
-  match and only when the patient is referred to the nurse's own service, with
-  the same "not on your list" answer otherwise;
+  match and only when the patient is referred to the nurse's own service (or was
+  added by it), with the same "not on your list" answer otherwise;
+- a patient is added by hand only with all five details, only together with a
+  ticket, and never when the number is already on that service's list. Only the
+  Stoma Care Team link or register the patient;
 - allowed status moves and the fields each move needs;
 - the closed loop (instructions ≠ acknowledged ≠ implemented ≠ outcome);
 - a closed ticket takes no entry or photograph until it is reopened;
@@ -352,6 +396,14 @@ Connect itself moves to Dataverse, tickets must exist in both systems.
 - The sync runs as a service identity with the least privilege that works,
   approved by MITA. It is never a nurse's account.
 
+A ticket in Supabase must belong to a registered patient
+(`connect_episodes.patient_id`). A ticket for a patient added by hand (§4)
+therefore reaches the Stoma Care Team on a **to be checked** list, urgent ones
+first, with the details as typed. It is written to `connect_episodes` with the
+patient's ID once a nurse links it, or registers the patient with **Add Patient**
+in the Stoma Roster. A RED ticket must alert the team the moment it arrives, not
+after the check.
+
 The alternative is to move Connect fully to Dataverse and have the Roster read
 ticket summaries only. The Power Platform team and Jason choose between the
 two before the build starts.
@@ -385,6 +437,9 @@ what they emailed where it belongs, naming the CommCare nurse each time:
 
 - **＋ New referral** has "CommCare nurse who emailed". **Save and submit** opens
   the ticket for that nurse (the email counts as their submission).
+- **A patient who is not in the Stoma Roster** is registered there first (**Add
+  Patient**), because a live ticket belongs to a registered patient. ＋ Add this
+  patient is in the demo and in this specification, not in Live.
 - **On a ticket**, the reply box has **As → From a CommCare email**: what they
   wrote, that they acknowledge or carried out the instructions, the information
   asked for, or the outcome.
@@ -401,7 +456,7 @@ account.
    environment with fictional records only.
 2. Server-side rules (§8), passing the Connect unit tests.
 3. The one-page referral and ticket screens, for one service. Test them against
-   the 19 clinical scenarios in `docs/connect/phase2-testing.md`.
+   the 22 clinical scenarios in `docs/connect/phase2-testing.md`.
 4. Notifications.
 5. Sync, or the full move, as decided in §10.
 6. Pilot with one CommCare service, then extend service by service.

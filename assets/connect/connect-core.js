@@ -14,6 +14,8 @@
      confirmed, and only a confirmed outcome can resolve an episode;
    - the referral form: version 2 (plain words, two photographs every time) for
      new tickets, the version 1 rules kept for older ones;
+   - a patient CommCare could not find: the details they type on top of the form,
+     and the Stoma Care Team's check of who it is;
    - the proposed GREEN / AMBER / RED decision support (subject to governance);
    - care-plan versions with comparison and acknowledgement;
    - an append-only audit trail of every action.
@@ -379,12 +381,12 @@
   function canSeePatient(user,p){
     if(!user||!p)return false;
     if(isStoma(user)||isAuditor(user))return true;
-    if(isCommCare(user))return !!p.referral&&p.referral.status==='published'&&p.service===user.service;
+    if(isCommCare(user))return p.service===user.service&&(awaitingCheck(p)||(!!p.referral&&p.referral.status==='published'));
     return false;
   }
   /* The community-facing copy of a patient: only what CommCare may see. Built as
      a new object so internal fields never travel to the CommCare view. */
-  const SHARED_PATIENT=['id','idCard','firstName','surname','dob','service','stomas','dischargeLetter','carePlans','appliances','precautions','independence','referral','followup'];
+  const SHARED_PATIENT=['id','idCard','firstName','surname','dob','address','service','stomas','dischargeLetter','carePlans','appliances','precautions','independence','referral','followup','added'];
   /* Follow-up status, as the Stoma Roster keeps it (patients.followup_status, and a
      date of death). CommCare is shown active patients only: anyone else reads as just
      “Deceased”, “Reversed”, … with no details and no new ticket. Awaiting feedback and
@@ -432,6 +434,7 @@
   function updateLetter(state,user,patientId,info,nowMs){
     if(!isStoma(user)||!(ROLES[user.role]||{}).canAct)throw err('Only the Stoma Care Team writes the discharge letter.');
     const p=(state.patients||[]).find(x=>x.id===patientId);if(!p)throw err('Patient not found.');
+    checkedFirst(p);
     const text=String((info||{}).text||'').trim(),was=p.dischargeLetter&&p.dischargeLetter.approved?p.dischargeLetter:null;
     need(text,'Write the letter.');
     if(was&&was.text===text)throw err('Nothing has changed in the letter.');
@@ -450,6 +453,7 @@
   function referToCommCare(state,user,patientId,info,nowMs){
     if(!isStoma(user)||!(ROLES[user.role]||{}).canAct)throw err('Only the Stoma Care Team can refer a patient to CommCare.');
     const p=state.patients.find(x=>x.id===patientId);if(!p)throw err('Patient not found.');
+    checkedFirst(p);
     if(p.referral&&p.referral.status==='published')throw err('This patient has already been referred to CommCare.');
     const i=info||{};
     need(i.service,'Choose the CommCare service.');
@@ -483,6 +487,7 @@
     if(!isCommCare(user)||!(ROLES[user.role]||{}).canAct)throw err('Only CommCare can stop their service for a patient.');
     const p=(state.patients||[]).find(x=>x.id===patientId);
     if(!p||!canSeePatient(user,p))throw err('This patient is not on your list.');
+    if(awaitingCheck(p))throw err('The Stoma Care Team have not checked this patient yet. Tell them on the ticket that the service has stopped.');
     const i=info||{};
     if(!STOP_REASONS[i.reason])throw err('Choose why the service stopped.');
     if(i.reason==='other')need(i.note,'Describe why the service stopped.');
@@ -511,23 +516,150 @@
   function acknowledgeReferral(state,user,patientId,nowMs){
     const p=state.patients.find(x=>x.id===patientId);
     if(!isCommCare(user)||!canSeePatient(user,p))throw err('Only the assigned CommCare service can acknowledge this referral.');
+    if(!p.referral)throw err('There is no referral to acknowledge.');
     if(p.referral.ackAt)throw err('Already acknowledged.');
     Object.assign(p.referral,{...stampAs(user,'ack'),ackAt:nowMs});
     audit(state,user,'referral.acknowledged',p.id,'',nowMs);
   }
+
+  /* ── A patient who is not on the list (23 Dec 2026) ───────────────────
+     CommCare's ID card search found nobody, so they type the patient's details on top
+     of the same referral form: ID card number, name, surname, address and type of
+     stoma. All five are needed every time, also for an urgent ticket, because a ticket
+     has to belong to somebody (the form says to get urgent help before anything is
+     filled in). The patient is then on that service's own list, and the Stoma Care Team
+     check who it is: the ticket is linked to the record they already have, or the
+     patient is added to the register. CommCare are never told beforehand whether the
+     team know the patient. */
+  const STOMA_TYPES={
+    colostomy:{label:'Colostomy',hint:'Stool comes out, usually thick or formed'},
+    ileostomy:{label:'Ileostomy',hint:'Stool comes out, usually loose or watery'},
+    urostomy:{label:'Urostomy',hint:'Urine comes out'},
+    unsure:{label:'Not sure',hint:'The Stoma Care Team will check',type:'Type of stoma not known yet'}
+  };
+  const NEW_PATIENT={idCard:{label:'ID card number',max:20},firstName:{label:'Name',max:80},surname:{label:'Surname',max:80},
+    address:{label:'Address',max:250},stoma:{label:'Type of stoma'}};
+  const idKey=v=>String(v==null?'':v).replace(/\s+/g,'').toUpperCase();
+  const idNorm=v=>idKey(v).replace(/^0+(?=\d)/,'');   // the Stoma Roster's own rule: leading zeros do not matter
+  const oneLine=v=>String(v==null?'':v).replace(/\s+/g,' ').trim();
+  const fullName=p=>(p.firstName+' '+p.surname).trim();
+  const awaitingCheck=p=>!!(p&&p.added&&!p.added.checkedAt);
+  const checkedFirst=p=>{if(awaitingCheck(p))throw err('CommCare added this patient. Check who it is first.');};
+  function newPatientDetails(d){
+    const x=d||{};
+    return {idCard:idKey(x.idCard),firstName:oneLine(x.firstName),surname:oneLine(x.surname),address:oneLine(x.address),
+      stoma:Object.prototype.hasOwnProperty.call(STOMA_TYPES,x.stoma)?x.stoma:''};
+  }
+  /* What is missing or wrong, as {field: what to do}. Empty when the details are complete. */
+  function newPatientProblems(d){
+    const x=newPatientDetails(d),out={},letters=/\p{L}/u;
+    if(!x.idCard)out.idCard='Type the ID card number.';
+    else if(!/^[A-Z0-9/-]{3,20}$/.test(x.idCard)||!/\d/.test(x.idCard))out.idCard='Check the ID card number: it has only numbers and letters.';
+    [['firstName','name'],['surname','surname']].forEach(([k,w])=>{if(!x[k])out[k]='Type the patient’s '+w+'.';else if(!letters.test(x[k]))out[k]='Check the '+w+'.';});
+    if(!x.address)out.address='Type the patient’s address.';
+    else if(!letters.test(x.address))out.address='Check the address: the street and the town are needed.';
+    Object.keys(NEW_PATIENT).forEach(k=>{const m=NEW_PATIENT[k].max;if(m&&!out[k]&&x[k].length>m)out[k]='Keep this to '+m+' characters or fewer.';});
+    if(!x.stoma)out.stoma='Choose the type of stoma.';
+    return out;
+  }
+  const newPatientRows=d=>Object.keys(NEW_PATIENT).map(k=>[NEW_PATIENT[k].label,k==='stoma'?(STOMA_TYPES[d.stoma]||{label:''}).label:d[k]]);
+  const refuseDetails=bad=>{const k=Object.keys(bad);if(k.length)throw Object.assign(err('Fill in the patient’s details first. All five are needed:\n• '+k.map(x=>bad[x]).join('\n• ')),{fields:bad});};
+  /* Complete, and not somebody already on this service's list. */
+  function checkNewPatient(state,user,details,exceptId){
+    if(!isCommCare(user)||!(ROLES[user.role]||{}).canAct)throw err('Only CommCare add a patient this way.');
+    // Live, until CommCare use their own app: a ticket there belongs to a registered patient.
+    if(user.relayedBy)throw err('Register the patient in the Stoma Roster first, then open the ticket.');
+    refuseDetails(newPatientProblems(details));
+    const d=newPatientDetails(details),on=(state.patients||[]).find(p=>p.id!==exceptId&&idNorm(p.idCard)===idNorm(d.idCard)&&canSeePatient(user,p));
+    if(on){const m=isActivePatient(on)?'This ID card number is already on your list: '+fullName(on)+'.':'This patient is '+followupLabel(on).toLowerCase()+' — no ticket can be opened.';
+      throw Object.assign(err(m),{fields:{idCard:m},onList:on.id});}
+    return d;
+  }
+  const typedIn=d=>({idCard:d.idCard,firstName:d.firstName,surname:d.surname,address:d.address,
+    stomas:[{code:'',type:STOMA_TYPES[d.stoma].type||STOMA_TYPES[d.stoma].label}]});
+  function addNewPatient(state,user,d,nowMs){
+    const p=Object.assign({id:uid('np'),dob:null,service:user.service},typedIn(d),{dischargeLetter:null,carePlans:[],appliances:[],precautions:'',
+      independence:[],referral:null,internalNotes:'',added:{by:user.id,byName:user.name,at:nowMs,service:user.service,checkedAt:null}});
+    state.patients.push(p);
+    audit(state,user,'patient.added',p.id,'CommCare '+user.service,nowMs);
+    return p;
+  }
+  /* Who on the register it may be: the same ID card first, then the same name (either
+     way round, accents ignored). For the Stoma Care Team only. */
+  const plainName=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/ħ/g,'h').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+  const nameKey=p=>[plainName(p.firstName),plainName(p.surname)].sort().join('|');
+  function registerMatches(state,p){
+    const reg=(state.patients||[]).filter(x=>x.id!==p.id&&!awaitingCheck(x));
+    const byId=reg.filter(x=>idNorm(x.idCard)===idNorm(p.idCard)),byName=reg.filter(x=>!byId.includes(x)&&nameKey(x)===nameKey(p));
+    return byId.map(x=>({patient:x,by:'id'})).concat(byName.map(x=>({patient:x,by:'name'}))).slice(0,6);
+  }
+  function toCheck(state,user,patientId){
+    if(!isStoma(user)||!(ROLES[user.role]||{}).canAct)throw err('Only the Stoma Care Team check a patient CommCare added.');
+    const p=(state.patients||[]).find(x=>x.id===patientId);if(!p)throw err('Patient not found.');
+    if(!awaitingCheck(p))throw err('This patient has already been checked.');
+    return p;
+  }
+  /* The patient is now shared with the service that asked, which has nothing to
+     acknowledge: they opened the ticket themselves. Earlier referrals are kept. */
+  function shareAsked(user,p,added,nowMs){
+    const r=p.referral;if(r&&r.status==='published'&&p.service===added.service)return;
+    const last=r?Object.fromEntries(Object.entries(r).filter(([k])=>k!=='history')):null;
+    if(last&&last.status==='published')Object.assign(last,{status:'moved',movedAt:nowMs,movedTo:added.service,stoppedService:p.service});
+    p.service=added.service;
+    p.referral={status:'published',asked:{by:added.by,byName:added.byName,at:added.at},issuedBy:user.id,issuedByName:user.name,issuedAt:nowMs,atDischarge:false,
+      independenceSummary:'',precautions:'',ackBy:added.by,ackByName:added.byName,ackAt:nowMs,history:((r&&r.history)||[]).concat(last?[last]:[])};
+  }
+  const patientChecked=(user,ep,text,nowMs)=>ep.events.push({id:uid('ev'),type:'patient',at:nowMs,...stamp(user),channel:'shared',text});
+  /* The patient is on the register: the tickets move to that record. */
+  function linkNewPatient(state,user,patientId,targetId,nowMs){
+    const p=toCheck(state,user,patientId),t=(state.patients||[]).find(x=>x.id===targetId);
+    if(!t||t===p||awaitingCheck(t))throw err('Choose a patient who is on the register.');
+    if(!isActivePatient(t))throw err(fullName(t)+' is '+followupLabel(t).toLowerCase()+' on the register. Ask CommCare on the ticket who this patient is before you link.');
+    const eps=(state.episodes||[]).filter(e=>e.patientId===p.id);
+    eps.forEach(e=>{const dup=OPEN(e.status)&&openDuplicate(state,t.id,e.category);
+      if(dup)throw Object.assign(err(fullName(t)+' already has an open ticket for the same problem: '+dup.ref+'. Close one of the two, then link.'),{duplicate:dup.ref});});
+    shareAsked(user,t,p.added,nowMs);
+    eps.forEach(e=>{e.patientId=t.id;(e.photos||[]).forEach(ph=>{ph.patientRef=t.idCard;});
+      patientChecked(user,e,'Patient checked by the Stoma Care Team: '+fullName(t)+' ('+t.idCard+') is on the register. This ticket is now on that record.',nowMs);});
+    state.patients.splice(state.patients.indexOf(p),1);
+    audit(state,user,'patient.linked',t.id,eps.map(e=>e.ref).join(', '),nowMs);
+    return t;
+  }
+  /* Nobody on the register: the patient is added to it, with the details corrected if
+     needed. (In the Stoma Roster itself this is Add Patient.) */
+  function registerNewPatient(state,user,patientId,details,nowMs){
+    const p=toCheck(state,user,patientId),x=details||{idCard:p.idCard,firstName:p.firstName,surname:p.surname,address:p.address,stoma:stomaKey(p)};
+    refuseDetails(newPatientProblems(x));
+    const d=newPatientDetails(x),on=registerMatches(state,{id:p.id,idCard:d.idCard}).find(m=>m.by==='id');
+    if(on)throw Object.assign(err('This ID card number is already on the register: '+fullName(on.patient)+'. Link the ticket to that patient instead.'),{fields:{idCard:'Already on the register: '+fullName(on.patient)+'.'}});
+    Object.assign(p,typedIn(d));
+    Object.assign(p.added,{checkedAt:nowMs,checkedBy:user.id,checkedByName:user.name});
+    shareAsked(user,p,p.added,nowMs);
+    (state.episodes||[]).filter(e=>e.patientId===p.id).forEach(e=>{(e.photos||[]).forEach(ph=>{ph.patientRef=p.idCard;});
+      patientChecked(user,e,'Patient checked by the Stoma Care Team: '+fullName(p)+' ('+p.idCard+') is now on the register.',nowMs);});
+    audit(state,user,'patient.registered',p.id,'',nowMs);
+    return p;
+  }
+  /* The stoma type a typed-in patient has, as its key. */
+  const stomaKey=p=>{const t=((p&&p.stomas&&p.stomas[0])||{}).type;return Object.keys(STOMA_TYPES).find(k=>(STOMA_TYPES[k].type||STOMA_TYPES[k].label)===t)||'';};
 
   /* ── Episodes ──────────────────────────────────────────────────────── */
   function openDuplicate(state,patientId,category,exceptId){
     return (state.episodes||[]).find(e=>e.patientId===patientId&&e.category===category&&OPEN(e.status)&&e.id!==exceptId)||null;
   }
   function createEpisode(state,user,input,nowMs){
-    const p=state.patients.find(x=>x.id===input.patientId);
-    if(!canSeePatient(user,p))throw err('You do not have access to this patient.');
-    if(!(ROLES[user.role]||{}).canAct)throw err('Read-only access.');
-    if(isCommCare(user)&&!isActivePatient(p))throw err('This patient is '+followupLabel(p).toLowerCase()+' — no ticket can be opened.');
+    // A patient typed in by hand joins the list only once the ticket itself can be saved.
+    const typed=!input.patientId&&input.newPatient?checkNewPatient(state,user,input.newPatient):null;
+    let p=typed?null:state.patients.find(x=>x.id===input.patientId);
+    if(!typed){
+      if(!canSeePatient(user,p))throw err('You do not have access to this patient.');
+      if(!(ROLES[user.role]||{}).canAct)throw err('Read-only access.');
+      if(isCommCare(user)&&!isActivePatient(p))throw err('This patient is '+followupLabel(p).toLowerCase()+' — no ticket can be opened.');
+    }
     // Version 2 (input.form === 2): the problems ticked decide the category.
     const v2=input.form===2,f=v2?prepareForm(input):null,category=v2?f.category:input.category;
     if(!CATEGORIES[category])throw err(v2?'Tick what you have noticed.':'Choose the clinical issue.');
+    if(typed)p=addNewPatient(state,user,typed,nowMs);
     const dup=openDuplicate(state,p.id,category);
     if(dup)throw Object.assign(err('An open ticket already exists for this problem: '+dup.ref+'. Continue that ticket instead.'),{duplicate:dup.ref});
     const flags=v2?f.flags:{...(input.flags||{})},level=escalationLevel(flags);
@@ -538,6 +670,7 @@
       checklist:v2?{}:{...(input.checklist||{})},photos:[],events:[],nextAction:'',nextOwner:'',reassessAt:null,
       dueBy:null,outcome:'',resolvedAt:null};
     if(v2)ep.form=2;
+    if(typed)ep.newPatient=typed;   // kept on the ticket as CommCare typed it
     ep.events.push({id:uid('ev'),type:'opened',at:nowMs,...stamp(user),channel:'shared',text:'Ticket opened — '+issueText(ep)+'.'});
     state.episodes.push(ep);
     audit(state,user,'episode.opened',ep.ref,category,nowMs);
@@ -556,6 +689,8 @@
     if(ep.status!=='draft')throw err('Only a draft can be edited. Add to the ticket’s conversation instead.');
     const p=state.patients.find(x=>x.id===ep.patientId);
     if(!canSeePatient(user,p)||!(ROLES[user.role]||{}).canAct)throw err('You do not have access to this patient.');
+    // Details typed by hand can be put right until the Stoma Care Team have checked them.
+    const typed=input.newPatient&&ep.newPatient&&awaitingCheck(p)?checkNewPatient(state,user,input.newPatient,p.id):null;
     if(input.form===2||ep.form===2){
       // A draft edited on the version 2 form becomes a version 2 ticket (older answers are kept).
       const f=prepareForm(input);
@@ -577,6 +712,7 @@
       if(input.flags)ep.flags={...input.flags};
       if(input.checklist)ep.checklist={...input.checklist};
     }
+    if(typed){Object.assign(p,typedIn(typed));ep.newPatient=typed;(ep.photos||[]).forEach(ph=>{ph.patientRef=p.idCard;});}
     ep.level=escalationLevel(ep.flags);ep.priority=LEVELS[ep.level].priority;
     audit(state,user,'episode.draft_updated',ep.ref,'',nowMs);
     if(ep.level==='red'){
@@ -730,6 +866,7 @@
   function issueCarePlan(state,user,patientId,plan,nowMs){
     if(!isStoma(user))throw err('Only the Stoma Care Team issues care plans.');
     const p=state.patients.find(x=>x.id===patientId);if(!p)throw err('Patient not found.');
+    checkedFirst(p);
     need(plan&&plan.summary,'Summarise what changed in this version.');
     const secs=plan.sections||{};
     if(!Object.values(secs).some(v=>String(v||'').trim()))throw err('The care plan is empty.');
@@ -788,9 +925,12 @@
   function notifications(state,user,nowMs){
     const out=[];const push=(kind,tone,ep,text)=>out.push({kind,tone,ref:ep&&ep.ref,episodeId:ep&&ep.id,patientId:ep&&ep.patientId,text});
     const eps=(state.episodes||[]).map(e=>episodeView(user,e,state)).filter(Boolean);
+    // Added by CommCare and sent (a draft is still theirs to finish): the team check who it is.
+    const unknown=new Set(isStoma(user)?(state.patients||[]).filter(awaitingCheck).map(p=>p.id):[]),shown=new Set();
     eps.forEach(ep=>{
       if(!OPEN(ep.status))return;
       if(ep.level==='red')push('urgent','red',ep,'Urgent clinical concern');
+      if(unknown.has(ep.patientId)){shown.add(ep.patientId);if(ep.status!=='draft')push('newpatient','orange',ep,'CommCare added this patient: check who it is');}
       if(ep.status==='submitted'){push('new','blue',ep,'New referral awaiting review');if(ep.dueBy&&nowMs>ep.dueBy)push('unreviewed','red',ep,'Referral not reviewed within the response time');}
       if(ep.status==='awaiting_info')push('info','orange',ep,'Additional information requested');
       if(ep.status==='reopened')push('reopened','pink',ep,'Ticket reopened');
@@ -805,6 +945,7 @@
       const v=patientView(user,p);if(!v)return;
       if(isCommCare(user)&&!isActivePatient(p))return;   // CommCare: active patients only
       if(isCommCare(user)&&p.referral&&p.referral.status==='published'&&!p.referral.ackAt)out.push({kind:'referral',tone:'blue',patientId:p.id,text:'New discharge referral to acknowledge — '+p.idCard});
+      if(unknown.has(p.id)&&!shown.has(p.id))out.push({kind:'newpatient',tone:'orange',patientId:p.id,text:'CommCare '+p.added.service+' added this patient: check who it is — '+p.idCard});
       if(isStoma(user)&&serviceStopped(p)&&!p.referral.stopNotedAt)out.push({kind:'stopped',tone:'orange',patientId:p.id,text:stopText(p.referral)+' — '+p.idCard});
       const cp=currentPlan(p);
       if(cp&&p.referral&&p.referral.status==='published'&&!cp.acks.length&&(isCommCare(user)||isStoma(user)))
@@ -848,7 +989,7 @@
   const TURN={draft:'commcare',submitted:'stoma',under_review:'stoma',awaiting_info:'commcare',advice_issued:'commcare',
     monitoring:'monitoring',escalated:'stoma',reopened:'stoma'};
   const TAGS={urgent:'Urgent',new:'New',unreviewed:'Past response time',info:'Information requested',reopened:'Reopened',
-    unack:'Not acknowledged',impl:'Intervention outstanding',overdue:'Reassessment overdue',noowner:'No nurse allocated',photos:'Photos over 72 h'};
+    unack:'Not acknowledged',impl:'Intervention outstanding',overdue:'Reassessment overdue',noowner:'No nurse allocated',photos:'Photos over 72 h',newpatient:'New patient to check'};
   const TONE_RANK={red:0,orange:1,pink:2,yellow:3,blue:4,purple:5};
   /* The work list, one entry per ticket (not one per reason): 'mine' is what this
      account's side must act on, 'waiting' is with the other side, 'monitoring' is
@@ -857,7 +998,8 @@
     const notes=notifications(state,user,nowMs),by={};
     notes.forEach(n=>{if(n.episodeId)(by[n.episodeId]=by[n.episodeId]||[]).push(n);});
     const side=isCommCare(user)?'commcare':'stoma';
-    const out={mine:[],waiting:[],monitoring:[],patients:notes.filter(n=>!n.episodeId&&n.kind!=='stopped'),stopped:notes.filter(n=>n.kind==='stopped')};
+    const ours=n=>!n.episodeId&&(n.kind==='stopped'||n.kind==='newpatient');   // about a patient, and the Stoma Care Team's to do
+    const out={mine:[],waiting:[],monitoring:[],patients:notes.filter(n=>!n.episodeId&&!ours(n)),stopped:notes.filter(ours)};
     const stoppedFor=new Set(side==='stoma'?(state.patients||[]).filter(serviceStopped).map(p=>p.id):[]);
     (state.episodes||[]).map(e=>episodeView(user,e,state)).filter(Boolean).filter(e=>OPEN(e.status)).forEach(ep=>{
       const reasons=by[ep.id]||[];
@@ -871,7 +1013,7 @@
       const item={ep,tone:tone||(tags[0]&&tags[0].tone)||'',overdue,tags};
       // A draft logged from a CommCare email is the Stoma Care Team's to finish.
       const turn=ep.status==='draft'&&(ep.events[0]||{}).relayedBy?'stoma':TURN[ep.status];
-      if(turn===side||(turn==='monitoring'&&overdue)||(side==='stoma'&&ep.level==='red')||stopped)out.mine.push(item);
+      if(turn===side||(turn==='monitoring'&&overdue)||(side==='stoma'&&ep.level==='red')||stopped||reasons.some(r=>r.kind==='newpatient'))out.mine.push(item);
       else if(turn==='monitoring')out.monitoring.push(item);
       else out.waiting.push(item);
     });
@@ -931,6 +1073,7 @@
     isStoma,isCommCare,isAuditor,mayTransition,allowedTransitions,escalationLevel,checklistProblems,missingFields,missingPhotos,
     addWorkingMinutes,nextEpisodeRef,canSeePatient,patientView,followupOf,isActivePatient,followupLabel,episodeView,eventVisible,searchById,updateLetter,referToCommCare,acknowledgeReferral,
     recordDischarge,STOP_REASONS,stopService,noteServiceStopped,stopText,REPLY_PHOTOS_MAX,
+    STOMA_TYPES,NEW_PATIENT,newPatientDetails,newPatientProblems,newPatientRows,awaitingCheck,registerMatches,linkNewPatient,registerNewPatient,stomaKey,sameId:(a,b)=>idNorm(a)===idNorm(b),
     openDuplicate,createEpisode,updateDraft,setStatus,addEvent,addPhoto,photosOutdated,issueCarePlan,currentPlan,acknowledgeCarePlan,compareCarePlans,
     recordIndependence,independenceScore,notifications,dashboard,attention,allocate,TURN,filterEpisodes,measures,audit,
     FORM_PROBLEMS,PROBLEM_ORDER,PLAIN_RED,PLAIN_AMBER,FORM_QUESTIONS:Q,FORM_ORDER,problemsOf,mainProblem,prepareForm,formMissing,

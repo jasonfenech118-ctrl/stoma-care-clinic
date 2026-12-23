@@ -41,6 +41,12 @@ Notes for the Power Platform team:
   with who referred and acknowledged it; a stopped one also has the date, the
   reason (`STOP_REASONS`), who recorded it and who noted it. `history` keeps
   earlier referrals and is for the Stoma Care Team only.
+- A patient CommCare add by hand (23 December 2026) has no Stoma Roster ID until
+  the Stoma Care Team have checked who it is. Dataverse needs `stoma_address` and
+  `stoma_added` (JSON: service, who, when, checked by, checked on) on
+  `stoma_connectpatient`, and `stoma_newpatient` (JSON: the five details exactly as
+  typed) on `stoma_communicationepisode`. The export has none of these: live
+  records hold registered patients only (see `docs/connect/commcare-power-app.md` §4).
 - Discharge letters are not in the export. They stay in the Stoma Roster
   (`patient_discharge_letters`); CommCare may be given only the newest finished
   one (see `docs/connect/commcare-power-app.md` §8).

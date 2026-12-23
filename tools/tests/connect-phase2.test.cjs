@@ -85,16 +85,25 @@ function invariants(st,t){
     }
     for(const p of st.patients){const v=C.patientView(u,p);if(v){assert.equal('internalNotes' in v,false);assert.equal('encounters' in v,false);assert.equal('handover' in v,false);}}
   }
+  // Every ticket belongs to a patient, once each; one added by hand is seen by the service that added them and by no other.
+  assert.equal(new Set(st.patients.map(p=>p.id)).size,st.patients.length,'each patient once');
+  for(const ep of st.episodes)assert.ok(st.patients.some(p=>p.id===ep.patientId),'the ticket’s patient exists');
+  for(const p of st.patients.filter(C.awaitingCheck)){
+    assert.deepEqual(C.newPatientProblems({idCard:p.idCard,firstName:p.firstName,surname:p.surname,address:p.address,stoma:C.stomaKey(p)}),{},'added by hand: complete');
+    assert.equal(p.referral,null,'added by hand: nothing shared before the check');
+    for(const svc of ['North','South'])assert.equal(C.canSeePatient({id:'q',name:'Q',role:'cc_nurse',service:svc},p),p.added.service===svc,'own service only, before the check');
+    assert.ok(st.episodes.some(e=>e.patientId===p.id),'added by hand: always with a ticket');
+  }
   // The auditor never appears as the author of anything.
   assert.ok(st.audit.every(a=>a.role!=='auditor'),'auditor made no changes');
 }
-const ACTIONS=['create','status','message','internal','instruction','ack','implemented','outcome','info','photo','plan','ackplan','draft'];
+const ACTIONS=['create','status','message','internal','instruction','ack','implemented','outcome','info','photo','plan','ackplan','draft','addpt','linkpt','regpt','stopsvc'];
 function simulate(seed,steps){
   const r=rng(seed),pick=a=>a[Math.floor(r()*a.length)];
   let t=new Date(2027,0,4,8,0).getTime();
   const {state:st,users}=D.build(t);
   const people=users.concat([ROLE_USERS.auditor]);
-  let ok=0,refused=0;
+  let ok=0,refused=0,links=0,regs=0;
   for(let i=0;i<steps;i++){
     t+=Math.floor(r()*6*3600000)+60000;
     const u=pick(people),ep=st.episodes.length?pick(st.episodes):null,act=pick(ACTIONS);
@@ -114,6 +123,11 @@ function simulate(seed,steps){
         case 'photo':if(ep)C.addPhoto(st,u,ep,{category:pick(Object.keys(C.PHOTO_TYPES)),takenAt:t-(r()<0.1?-3600000:3600000),channel:r()<0.3?'internal':'shared',confirmShare:r()<0.7},t);break;
         case 'plan':C.issueCarePlan(st,u,pick(st.patients).id,{summary:'v',sections:{a:'line '+i}},t);break;
         case 'ackplan':{const p=pick(st.patients);const cp=C.currentPlan(p);if(cp)C.acknowledgeCarePlan(st,u,p.id,cp.version,t);break;}
+        case 'addpt':C.createEpisode(st,u,{form:2,newPatient:{idCard:r()<0.3?pick(st.patients).idCard:'0'+Math.floor(r()*60+200)+'D',firstName:'Made',surname:'Up',address:r()<0.9?'1, Demo Street':'',stoma:pick(Object.keys(C.STOMA_TYPES))},
+          answers:{problems:pick(C.FORM_PROBLEMS)},flags:r()<0.2?{bleeding:true}:{}},t);break;
+        case 'linkpt':{const p=pick(st.patients.filter(C.awaitingCheck).concat(st.patients[0]));C.linkNewPatient(st,u,p.id,pick(st.patients).id,t);links++;break;}
+        case 'regpt':{const p=pick(st.patients.filter(C.awaitingCheck).concat(st.patients[0]));C.registerNewPatient(st,u,p.id,null,t);regs++;break;}
+        case 'stopsvc':C.stopService(st,u,pick(st.patients).id,{reason:'independent',stoppedOn:new Date(t).toISOString().slice(0,10)},t);break;
         case 'draft':if(ep)C.updateDraft(st,u,ep,{answers:{ask:'y'},flags:r()<0.1?{bleeding:true}:{}},t);break;
       }
       ok++;
@@ -123,12 +137,13 @@ function simulate(seed,steps){
     }
     invariants(st,t);
   }
-  return {st,ok,refused};
+  return {st,ok,refused,links,regs};
 }
 test('random simulations (50 seeds × 400 actions) never break a safety rule',()=>{
-  let ok=0,refused=0,resolved=0,red=0,commcareActs=0;
+  let ok=0,refused=0,resolved=0,red=0,commcareActs=0,added=0,links=0,regs=0;
   for(let seed=1;seed<=50;seed++){
-    const r=simulate(seed,400);ok+=r.ok;refused+=r.refused;
+    const r=simulate(seed,400);ok+=r.ok;refused+=r.refused;links+=r.links;regs+=r.regs;
+    added+=r.st.audit.filter(a=>a.action==='patient.added').length;
     resolved+=r.st.episodes.filter(e=>e.status==='resolved').length;
     red+=r.st.episodes.filter(e=>e.level==='red').length;
     commcareActs+=r.st.audit.filter(a=>a.role&&a.role.startsWith('cc_')).length;
@@ -137,6 +152,7 @@ test('random simulations (50 seeds × 400 actions) never break a safety rule',()
   assert.ok(ok>2000,'accepted actions: '+ok);assert.ok(refused>2000,'refused actions: '+refused);
   assert.ok(red>20,'RED episodes: '+red);assert.ok(commcareActs>500,'CommCare actions: '+commcareActs);
   assert.ok(resolved>=4,'resolved episodes: '+resolved);   // demo data already has one per seed
+  assert.ok(added>50&&links>20&&regs>20,'patients added by hand: '+added+', linked: '+links+', put on the register: '+regs);
 });
 
 test('a long correct loop through every status resolves, reopens and resolves again',()=>{
