@@ -728,7 +728,8 @@ function startServer(){
     await c.waitForFunction(()=>window.ConnectUI&&ConnectUI.unsaved,null,{timeout:15000});await c.waitForSelector('#cx-nav button',{timeout:15000});
     await menuPage(page,'patients');await innerShown(page,'patients');eq(asked,[],'nothing typed: nothing asked');await page.click('.v2-back');
     const c2=await (await page.waitForSelector('#workspace iframe.v2-embed-frame',{timeout:15000})).contentFrame();await c2.waitForSelector('#cx-nav button',{timeout:15000});
-    await c2.click('#cx-nav button:has-text("New referral"), #cx-nav button:has-text("Open a ticket")');const box=c2.locator('#cx-main textarea:visible').first();await box.click();await page.keyboard.type('Made-up words');
+    await c2.selectOption('#cx-mode','demo');await c2.click('#cx-nav button:has-text("New referral")');
+    await c2.selectOption('[data-form=refer] [name=patientId]','dp1');const box=c2.locator('#cx-main textarea:visible').first();await box.click();await page.keyboard.type('Made-up words');
     await menuPage(page,'patients');await page.waitForTimeout(150);eq([asked.splice(0),await box.inputValue()],[[ASKS],'Made-up words'],'staying keeps the words');
     yes=true;await menuPage(page,'patients');await innerShown(page,'patients');eq(asked.length,1,'asked once more, and left');
     eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'page errors');await ctx.close();
@@ -2791,15 +2792,21 @@ function startServer(){
     eq(await page.$$eval('[name=appl-on]',x=>x.map(y=>y.value)),[evil,evil+' typed'],'and as an answer');
     eq([await page.evaluate(()=>window.__xss),await page.locator('#cx-app img[src="x"], #cx-app script').count()],[undefined,0],'nothing injected: the form with its checks');
     await page.click('#cx-nav [data-go="pts"]');await page.click('[data-pt="dp1"]');await page.click('[data-act=plan-diff]');
-    // A patient added by hand: the form, the ticket, the patient's page and both windows of the check.
     await page.click('#cx-dialog [data-close]');
     const clean=async l=>eq([await page.evaluate(()=>window.__xss),await page.locator('#cx-app img[src="x"], #cx-dialog img[src="x"], #cx-app script').count()],[undefined,0],'nothing injected: '+l);
+    // Two stomas: their names and places on the form, in the message of a part that is empty, and on the tickets.
+    await page.evaluate(evil=>{const p=ConnectUI._state().S.patients.find(x=>x.id==='dp10');p.firstName=evil;p.stomas[0].type='Colostomy '+evil;p.stomas[0].location=evil;p.stomas[1].location='';},evil);
+    await page.click('#cx-nav [data-go="open"]');await page.fill('#cx-find-q','0000110D');await page.waitForSelector('.cx-found-card');await clean('two stomas, found');
+    await page.click('[data-act=open-yes]');await page.waitForSelector('.cx-many');for(const n of [0,1])await page.locator('[name=which]').nth(n).check();
+    await page.check('[name=prob-skin]');await page.click('button[value=save]');await until(()=>page.textContent('.cx-refer .cx-err').then(t=>/untick it at the top/.test(t)),3000,'the empty part is named');await clean('two stomas, the form');
+    await page.check('[name=prob-skin]');await page.click('button[value=save]');await page.waitForSelector('.cx-form-card');assert((await page.textContent('.cx-form-card')).includes('Colostomy '+evil),'the stoma, as text');await clean('two stomas, the ticket');
+    // A patient added by hand: the form, the ticket, the patient's page and both windows of the check.
     const np=await page.evaluate(evil=>{const {S}=ConnectUI._state();S.patients.find(p=>p.id==='dp4').surname=evil;
       const e=ConnectCore.createEpisode(S,{id:'demo-chn',name:evil,role:'cc_charge',service:'North'},{form:2,newPatient:{idCard:'0000104D',firstName:evil,surname:evil,address:evil,stoma:'colostomy'},answers:{problems:'other'},flags:{deterioration:true}},Date.now());
       const e2=ConnectCore.createEpisode(S,{id:'demo-chn',name:evil,role:'cc_charge',service:'North'},{form:2,newPatient:{idCard:'0000129D',firstName:evil,surname:evil,address:evil,stoma:'colostomy'},answers:{problems:'other'},flags:{deterioration:true}},Date.now());
       return [e.id,e.patientId,e2.id];},evil);
     await page.click('#cx-nav [data-go="open"]');await page.fill('#cx-find-q','0000120D');await page.click('[data-act=add-patient]');
-    for(const k of ['firstName','surname','address'])await page.fill('[name=np-'+k+']',evil);await page.check('[name=prob-skin]');
+    for(const k of ['firstName','surname','address'])await page.fill('[name=np-'+k+']',evil);for(const k of ['colostomy','urostomy'])await page.check('[name=np-stoma][value='+k+']');await page.check('[name=which][value=Colostomy]');await page.check('[name=prob-skin]');
     await page.fill('[name=np-idCard]','0000101D');assert(await page.locator('[data-np-note]').isVisible(),'the note names the (hostile) patient');await clean('the form');
     for(const who of ['demo-chn','demo-sn1']){await cxAs(page,who);await page.click('#cx-nav [data-go="eps"]');await page.click('[data-ep="'+np[0]+'"]');await clean('the ticket, '+who);
       await page.click('#cx-nav [data-go="pts"]');await clean('the list, '+who);await page.click('[data-pt="'+np[1]+'"]');await clean('the patient, '+who);}
@@ -2834,6 +2841,9 @@ function startServer(){
         for(const v of who==='demo-chn'?['dash','eps','pts','open','uat']:['dash','eps','pts','refer','uat']){await page.click('#cx-nav [data-go="'+v+'"]');
           if(v==='refer'){await page.selectOption('[name=patientId]',{index:1});await page.check('[name=prob-leakage]');await fourWrong(page);await page.check('[name=ans-colourNow][value=black]');}
           if(v==='open'){await page.fill('#cx-find-q','0000104D');await page.waitForSelector('.cx-notfound');await scan(who+' open (not found)');
+            await page.fill('#cx-find-q','0000111D');await page.click('[data-act=open-yes]');await page.waitForSelector('[data-wait]');await scan(who+' three stomas, none ticked');
+            for(const n of ['End Ileostomy','Mucus Fistula','Urostomy'])await page.check('[name=which][value="'+n+'"]');await page.click('[data-act=part][data-stoma=Urostomy]');await page.check('[name=ans-colourNow][value=black]');await scan(who+' three stomas');
+            await page.click('#cx-nav [data-go="open"]');
             await page.fill('#cx-find-q','0000101D');await page.waitForSelector('.cx-found-card');await scan(who+' open (found)');
             await page.click('[data-act=open-yes]');await page.waitForSelector('.cx-refer');
             await page.check('[name=prob-leakage]');await fourWrong(page);await page.check('[name=ans-colourNow][value=black]');
@@ -2871,7 +2881,7 @@ function startServer(){
     const entry=async(type,text,channel)=>{await page.selectOption('[data-form=entry] [name=type]',type);if(channel)await page.selectOption('[data-form=entry] [name=channel]',channel);
       await page.fill('[data-form=entry] [name=text]',text);await page.click('[data-form=entry] button');await page.waitForSelector('.cx-timeline >> text='+text);};
     const roles=await page.evaluate(()=>ConnectData.TEST_SCRIPT.map(t=>t.as));
-    eq(roles.length,27,'27 scenarios');
+    eq(roles.length,30,'30 scenarios');
     eq([...new Set(roles.filter(Boolean))].sort(),['demo-chn','demo-sn1'],'every scenario uses one of the two views');
     const png={name:'test.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=','base64')};
     const ymd=k=>page.evaluate(k=>{const d=new Date(Date.now()+k*86400000);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');},k);
@@ -2935,7 +2945,7 @@ function startServer(){
     await page.click('[data-ep="'+draft+'"]');await page.click('[data-go2=refer]');
     assert(await page.isChecked('[name=prob-other]'),'10: the draft opens with its problem ticked');
     await page.fill('[name=ans-noticed]',await ymd(-1));await page.check('[name=ans-colourNow][value=healthy]');await page.check('[name=ans-urineLook][value=clear]');await page.check('[name=ans-outputAmount][value=same]');
-    await page.check('[name=ans-opening][value=fits]');await page.check('[name=ans-belt][value=none]');await page.check('[name=ans-third][value=yes]');
+    await page.check('[name=ans-opening][value=right]');await page.check('[name=ans-belt][value=none]');await page.check('[name=ans-third][value=yes]');
     await page.check('[name=ans-leaking][value=no]');assert(/Demo 1-piece urostomy/.test(await page.textContent('.cx-appl-now')),'10: the bag on file is said, so nothing to choose');
     await page.setInputFiles('[data-slot=nobag]',png);await page.waitForSelector('[data-slot-kind=nobag].is-filled');
     await page.setInputFiles('[data-slot=window]',png);await page.waitForSelector('[data-slot-kind=window].is-filled');
@@ -3040,25 +3050,25 @@ function startServer(){
   await test('Connect P2: the test-script page records results, survives a demo reset and exports them',async()=>{
     const {page,ctx,errors}=await openConnect();
     await page.click('#cx-nav [data-go="uat"]');
-    eq(await page.locator('.cx-uat-item').count(),27,'27 scenarios listed');
+    eq(await page.locator('.cx-uat-item').count(),30,'30 scenarios listed');
     assert(/View: CommCare/.test(await page.textContent('[data-uat="3"]'))&&/Switch to this view/.test(await page.textContent('[data-uat="3"]')),'each scenario names its view');
     await page.fill('[name=tester]','Test Tester');await page.click('[data-form=uat-tester] button');
     await page.click('[data-uat="3"] [data-act=uat-as]');
     eq(await page.inputValue('#cx-user'),'demo-chn','view switched from the scenario');
     await page.check('[data-uat="3"] [value=pass]');await page.click('[data-uat="3"] [data-form=uat] button');
     await page.check('[data-uat="4"] [value=fail]');await page.fill('[data-uat="4"] [name=comment]','Link was hard to see, "quotes", commas');await page.click('[data-uat="4"] [data-form=uat] button');
-    await until(()=>page.textContent('.cx-uat-sum').then(t=>/Pass 1/.test(t)&&/Fail 1/.test(t)&&/Not tried 25/.test(t)),3000,'summary counts');
+    await until(()=>page.textContent('.cx-uat-sum').then(t=>/Pass 1/.test(t)&&/Fail 1/.test(t)&&/Not tried 28/.test(t)),3000,'summary counts');
     page.once('dialog',d=>d.accept());await page.click('#cx-reset');await page.waitForSelector('.cx-today');
     await page.reload();await page.waitForSelector('#cx-app:not([hidden])');await page.click('#cx-nav [data-go="uat"]');
     assert(await page.isChecked('[data-uat="4"] [value=fail]'),'result kept after reset and reload');
     const txt=await page.evaluate(()=>ConnectUI._uatText());
-    assert(/Tester: Test Tester/.test(txt)&&/Pass 1 · Fail 1 · Not tried 25/.test(txt)&&/Comment: Link was hard to see/.test(txt),'copied text');
+    assert(/Tester: Test Tester/.test(txt)&&/Pass 1 · Fail 1 · Not tried 28/.test(txt)&&/Comment: Link was hard to see/.test(txt),'copied text');
     const csv=await page.evaluate(()=>ConnectUI._uatCSV());
-    eq(csv.split('\r\n').length,28,'CSV header + 27 rows');
+    eq(csv.split('\r\n').length,31,'CSV header + 30 rows');
     assert(csv.startsWith('Scenario,View,')&&csv.includes('"3","CommCare",'),'CSV names the view');
     assert(csv.includes('"Link was hard to see, ""quotes"", commas"'),'CSV quoting');
     page.once('dialog',d=>d.accept());await page.click('[data-act=uat-clear]');
-    await until(()=>page.textContent('.cx-uat-sum').then(t=>/Not tried 27/.test(t)),3000,'cleared');
+    await until(()=>page.textContent('.cx-uat-sum').then(t=>/Not tried 30/.test(t)),3000,'cleared');
     eq(errors,[],'page errors');await ctx.close();
   });
   await test('Connect: Today lists each ticket once, a Stoma Care nurse takes a ticket, search finds names, a plain-words referral keeps its guided photographs',async()=>{
@@ -3144,13 +3154,14 @@ function startServer(){
     assert(/Photograph uploaded/.test(await page.textContent('.cx-timeline')),'photographs in the conversation');
     assert(/Bulge or swelling · Sore skin/.test(await page.textContent('.cx-sub')),'the ticket names both problems');
     assert(/still missing/.test(await page.textContent('.cx-next')),'a draft lists what it still needs');
-    // No "Is it urgent?" part: a dusky or aubergine stoma (stored as black), or heavy bleeding, makes the ticket RED by itself; another answer takes it back.
+    // No "Is it urgent?" part: an aubergine stoma (stored as black), or heavy bleeding, makes the ticket RED by itself; another answer takes it back.
     await openFor('0000101D');
-    await page.check('[name=ans-colourNow][value=dusky]');
+    await page.check('[name=ans-colourNow][value=black]');
     await page.waitForSelector('.cx-refer .cx-alert-red');assert(/get urgent medical help now/.test(await page.textContent('.cx-refer .cx-alert-red')),'says what to do');
     const whole=await page.textContent('.cx-refer');assert(!/Is it urgent|urgent box/.test(whole)&&/RED/.test(await page.textContent('.cx-send')),'the part is gone, the level is RED');
-    eq(await page.$$eval('.cx-refer .cx-step',x=>x.map(y=>y.textContent)),['1','2','3','4','5','6','7','8'],'numbered without a gap');
-    assert(/From the assessment above: Colour change\./.test(await page.textContent('[data-found]')),'a colour change follows from the answer');
+    eq(await page.$$eval('.cx-refer .cx-step',x=>x.map(y=>y.textContent)),['1','2','3','4','5','6','7','8','9'],'numbered without a gap');
+    assert(/From the answers above: Colour change\./.test(await page.textContent('[data-found]')),'a colour change follows from the answer');
+    await page.check('[name=ans-colourNow][value=dusky]');eq([await page.locator('.cx-refer .cx-alert-red').count(),await page.locator('[data-found]').count(),/RED/.test(await page.textContent('.cx-send'))],[0,0,false],'a dusky stoma is not urgent, and is no problem by itself');
     await page.check('[name=ans-colourNow][value=pale]');eq(await page.locator('.cx-refer .cx-alert-red').count(),0,'a pale stoma is not urgent by itself');
     await page.check('[name=ans-colourNow][value=healthy]');eq(await page.locator('[data-found]').count(),0,'a healthy stoma has not changed');
     await page.check('[name=ans-outputType][value=none]');assert(/tummy pain, swelling or vomiting, get urgent medical help now/.test(await page.textContent('.cx-refer')),'advice beside no output');
@@ -3306,7 +3317,7 @@ function startServer(){
     // 0000102D has a two-piece bag on file: two-piece is chosen and the second photo is the flange outline.
     await start('0000102D');
     const form=await page.textContent('#cx-main');
-    for(const t of ['Stoma assessment','What else has been noticed?','Description of problem','When was it noticed?','What is the consistency of the output?','Healthmark'])assert(form.includes(t),'the form says '+t);
+    for(const t of ['Stoma assessment','Stoma output','What does the stool look like?','What else has been noticed?','Description of problem','When was it noticed?','Healthmark'])assert(form.includes(t),'the form says '+t);
     for(const t of ['Describe what was noticed','Something else','Since then','Urine (urostomy)','What have you noticed?','When did you first notice','Anything else you noticed','optional</span>Describe'])assert(!form.includes(t),'old wording gone: '+t);
     eq(await page.getAttribute('[name=ans-describe]','required'),'','the description is required');
     assert(/On file for Joseph\. If something else is on, press Change\./.test(await page.textContent('.cx-appl'))&&/two-piece/.test(await page.textContent('.cx-appl-now')),'two-piece from the bag on file, and says so');
@@ -3332,8 +3343,9 @@ function startServer(){
     const {page,ctx,errors}=await openConnect();await cxAs(page,'demo-chn');
     await page.click('#cx-nav [data-go="open"]');await page.fill('#cx-find-q','0000120D');await page.waitForSelector('.cx-notfound');await page.click('[data-act=add-patient]');await page.waitForSelector('.cx-np');
     const asked=()=>page.evaluate(()=>[!!document.querySelector('[name=ans-outputType]'),!!document.querySelector('[name=ans-outputType][value=urine]'),!!document.querySelector('[name=ans-urineLook]')]);
-    const pick=k=>page.check('[name=np-stoma][value='+k+']');
-    eq([await asked(),/Choose the type of stoma at the top first/.test(await page.textContent('[data-output-wait]'))],[[false,false,false],true],'not asked before the stoma is known');
+    // Tick boxes: the patient may have more than one type. Here one at a time.
+    const pick=async k=>{await page.check('[name=np-stoma][value='+k+']');for(const o of await page.$$eval('[name=np-stoma]:checked',x=>x.map(y=>y.value)))if(o!==k)await page.uncheck('[name=np-stoma][value='+o+']');};
+    const wait=await page.textContent('[data-wait]');eq([await asked(),/Choose the type of stoma first\. These open here:/.test(wait),/Stoma output: stool \(colostomy or ileostomy\) or urine \(urostomy\)/.test(wait)],[[false,false,false],true,true],'not asked before the stoma is known, and the form says what comes');
     await pick('unsure');eq(await asked(),[true,true,false],'not known: the nurse chooses');
     await page.check('[name=ans-outputType][value=urine]');eq(await asked(),[true,true,true],'urine chosen: what it looks like');
     await pick('urostomy');eq(await asked(),[false,false,true],'urostomy: the urine only');
@@ -3343,18 +3355,23 @@ function startServer(){
     if(SHOTS){await page.locator('[name=ans-urineLook][value=cloudy]').scrollIntoViewIfNeeded();await shot(page,'connect-urine');await page.locator('[name=ans-describe]').scrollIntoViewIfNeeded();await shot(page,'connect-describe');}
     await pick('ileostomy');eq(await asked(),[true,false,false],'ileostomy: the stool only');
     assert(/The consistency of the output/.test(await page.textContent('.cx-missing')),'and it is asked again');
+    const steps=await page.$$eval('.cx-refer .cx-step+span',x=>x.map(y=>y.textContent));eq(steps.slice(2,5),['Stoma assessment','Stoma output','What else has been noticed?'],'a step of its own, after the assessment');
     eq(errors,[]);await ctx.close();
   });
   await test('Connect: the output question waits for the patient, then follows the stomas they have now in the Registry',async()=>{
     const {page,ctx,errors}=await openConnect();await cxAs(page,'demo-sn1');
     await page.click('#cx-nav [data-go="refer"]');await page.waitForSelector('.cx-refer [name=patientId]');
-    const asked=()=>page.evaluate(()=>[!!document.querySelector('[data-output-wait]'),!!document.querySelector('[name=ans-outputType]'),[...document.querySelectorAll('[name=ans-urineLook]~span:not(.cx-pic)')].map(x=>x.textContent)]);
+    const asked=()=>page.evaluate(()=>[!!document.querySelector('[data-wait]'),!!document.querySelector('[name=ans-outputType]'),[...document.querySelectorAll('[name=ans-urineLook]~span:not(.cx-pic)')].map(x=>x.textContent)]);
     const urine=['Clear','Pale yellow','Dark yellow','Orange or brown','Cloudy','With mucus (white threads)','Pink or red (blood)','Another colour','No urine'];
-    eq(await asked(),[true,false,[]],'no patient yet');
-    if(SHOTS){await page.locator('[data-output-wait]').scrollIntoViewIfNeeded();await shot(page,'connect-output-wait');}
+    eq([await asked(),/Choose the patient first\./.test(await page.textContent('[data-wait]')),await page.locator('.cx-send').count()],[[true,false,[]],true,0],'no patient yet');
+    if(SHOTS){await page.locator('[data-wait]').scrollIntoViewIfNeeded();await shot(page,'connect-output-wait');}
     const maria=await page.evaluate(()=>ConnectUI._state().S.patients.find(p=>p.idCard==='0000103D').id);
     await page.selectOption('[name=patientId]',maria);eq(await asked(),[false,false,urine],'a urostomy: the urine only');
     await page.selectOption('[name=patientId]','dp1');eq((await asked()).map((x,i)=>i<2?x:x.length),[false,true,0],'another stoma: the stool only');
+    // Two stomas: the ones with a problem are ticked first; another patient starts with none ticked.
+    await page.check('[name=prob-skin]');await page.selectOption('[name=patientId]','dp10');eq([(await asked())[0],await page.locator('[name=which]:checked').count()],[true,0],'two stomas: which one first');
+    await page.check('[name=which][value=Urostomy]');eq(await asked(),[false,false,urine],'the urostomy of a patient with two');
+    await page.selectOption('[name=patientId]','dp11');eq([(await asked())[0],await page.$$eval('[name=which]',x=>x.map(y=>y.checked))],[true,[false,false,false]],'another patient: none ticked');
     const kinds=await page.evaluate(()=>{const k=r=>ConnectCore.outputKind({stomas:ConnectLive.currentStomas(r)}),I={stoma_type:'Loop Ileostomy',surgery_date:'2026-01-01'},U={type:'Urostomy',uid:'u'};
       return [k({stoma_type:'Urostomy'}),k({...I,reversal_date:'2026-05-01',extra_stomas:[U]}),k({...I,extra_stomas:JSON.stringify([U])}),k({...I,extra_stomas:[{...U,reversal_date:'2026-06-01'}]}),
         k({...I,stoma_operation_history:[{affected:[{uid:'base',state:'reversed'}]}],extra_stomas:[U]}),k({stoma_type:'Urostomy',initial_stomas:[{type:'End Colostomy',mucus_fistula:true}]}),k({stoma_type:'Mucus Fistula',initial_stomas:[{type:'End Ileostomy',mucus_fistula:true}]}),k({...I,reversal_date:'2026-05-01'})];});
@@ -3372,24 +3389,131 @@ function startServer(){
     eq(await n(),before,'not submitted');const why=await page.locator('#cx-app').innerText();assert(/50 characters/.test(why),'says why: '+why.slice(0,1800));
     eq(errors,[]);await ctx.close();
   });
-  await test('Connect test script 24: two stomas — the nurse says which one, and that decides urine or stool',async()=>{
-    const {page,ctx,errors}=await openConnect();await cxAs(page,'demo-chn');
-    const open=async id=>{await page.click('#cx-nav [data-go="open"]');await page.fill('#cx-find-q',id);await page.getByRole('button',{name:/Yes, open a ticket/}).click();await page.waitForSelector('.cx-refer');};
-    await open('0000110D');
-    const asked=()=>page.evaluate(()=>[!!document.querySelector('[data-output-wait]'),!!document.querySelector('[name=ans-outputType]'),!!document.querySelector('[name=ans-urineLook]')]);
-    eq(await page.$$eval('[name=ans-stoma]',x=>x.map(y=>y.value)),['End Colostomy','Urostomy','More than one, or not sure'],'the choices');
-    eq(await asked(),[true,false,false],'which stoma first');assert(/Which stoma has the problem/.test(await page.textContent('.cx-send')),'listed as still needed');
-    await page.check('[name=ans-stoma][value=Urostomy]');eq(await asked(),[false,false,true],'urine');
-    if(SHOTS){await page.locator('[data-which-stoma]').scrollIntoViewIfNeeded();await shot(page,'connect-which-stoma');}
-    await page.check('[name=ans-stoma][value="End Colostomy"]');eq(await asked(),[false,true,false],'stool');
-    assert(!/Which stoma has the problem/.test(await page.textContent('.cx-send')),'no longer needed');
-    const file=async()=>{await page.check('[name=prob-skin]');await page.click('button[value=save]');await page.waitForSelector('.cx-refer',{state:'detached'});return page.textContent('#cx-app');};
-    assert(/Which stoma\s*End Colostomy/.test(await file()),'shown on the ticket');
-    // The same problem on the other stoma is a ticket of its own; on the same stoma it is not.
-    await open('0000110D');await page.check('[name=ans-stoma][value=Urostomy]');await file();
-    await open('0000110D');await page.check('[name=ans-stoma][value=Urostomy]');await page.check('[name=prob-skin]');await page.click('button[value=save]');await page.waitForTimeout(200);
-    eq(await page.evaluate(()=>ConnectUI._state().S.episodes.filter(e=>e.patientId==='dp10').map(e=>e.answers.stoma)),['End Colostomy','Urostomy'],'one ticket for each stoma');
-    await open('0000101D');eq(await page.locator('[name=ans-stoma]').count(),0,'one stoma: not asked');
+  /* A patient with two or three stomas (24 Dec 2026): each one that has a problem has questions of its own, and becomes a ticket of its own. */
+  const flat=t=>String(t).replace(/\s+/g,' ').trim();
+  const stomaForm=page=>({
+    open:async id=>{await page.click('#cx-nav [data-go="open"]');await page.fill('#cx-find-q',id);await page.click('[data-act=open-yes]');await page.waitForSelector('.cx-refer');},
+    ticks:()=>page.$$eval('[name=which]',l=>l.map(x=>(x.checked?'✓ ':'– ')+[...x.closest('label').querySelectorAll('span:not(.cx-pic),small')].map(y=>y.textContent).join(' — '))),
+    tick:(n,on)=>page.locator('[name=which][value="'+n+'"]').setChecked(on!==false),
+    // The part that is open, and what it asks: the stool (outputType), the urine (urineLook), where the stoma is.
+    now:()=>page.evaluate(()=>{const q=s=>document.querySelector(s),h=q('.cx-part.is-open h2');return [h?h.textContent.replace(/\s+/g,' ').trim():'',['outputType','urineLook','where'].filter(k=>q('[name=ans-'+k+']')).join('+')];}),
+    others:()=>page.$$eval('.cx-part:not(.is-open) button',l=>l.map(x=>x.textContent.replace(/\s+/g,' ').trim())),
+    part:n=>page.click('[data-act=part][data-stoma="'+n+'"]'),
+    say:async list=>{for(const [k,v] of Object.entries(list))await page.check('[name=ans-'+k+'][value="'+v+'"]');},
+    save:async()=>{await page.click('button[value=save]');await page.waitForSelector('.cx-refer',{state:'detached'});},
+    refused:async re=>{await page.click('button[value=save]');await until(()=>page.textContent('.cx-refer .cx-err').then(t=>re.test(t)),3000,'refused: '+re);},
+    eps:pid=>page.evaluate(pid=>ConnectUI._state().S.episodes.filter(e=>e.patientId===pid).map(e=>[e.answers.stoma||'',e.answers.where||'',e.status,e.level,e.answers.problems]),pid),
+    said:async()=>flat(await page.textContent('#cx-status')).replace(/COM-\d{4}-\d{6}/g,'COM')
+  });
+  await test('Connect test script 24: two stomas — the form says so and where each one is, each has its own questions, and each becomes a ticket',async()=>{
+    const {page,ctx,errors}=await openConnect();await cxAs(page,'demo-chn');const f=stomaForm(page);
+    await page.click('#cx-nav [data-go="open"]');await page.fill('#cx-find-q','0000110D');await page.waitForSelector('.cx-found-card');
+    assert(/2 stomas: End Colostomy \(patient’s left side.*Urostomy \(patient’s right side/.test(flat(await page.textContent('.cx-found-card'))),'said before the ticket is opened: '+flat(await page.textContent('.cx-found-card')));
+    await f.open('0000110D');eq(flat(await page.textContent('.cx-many')),'Nina has 2 stomas.','the form says how many');
+    eq(await f.ticks(),['– 1. End Colostomy — Patient’s left side','– 2. Urostomy — Patient’s right side'],'and where each one is');
+    eq([await page.locator('[name^=ans-],[name^=prob-]').count(),/Tick the stoma that has a problem first\./.test(await page.textContent('[data-wait]')),await page.locator('.cx-send').count()],[0,true,0],'nothing is asked before one is ticked');
+    await f.tick('End Colostomy');eq([await f.now(),await f.others()],[['Stoma 1 of 2 End Colostomy Patient’s left side','outputType'],[]],'the stool of the colostomy');
+    await f.tick('Urostomy');eq([(await f.now())[0],await f.others()],['Stoma 1 of 2 End Colostomy Patient’s left side',['Stoma 2 of 2 Urostomy Patient’s right side Not filled in yet Open']],'a part for each, one open at a time');
+    // The assessment, what is noticed and the description of the first one.
+    const text='The bag of the colostomy leaks at the lower edge after every meal.';
+    await f.say({colourNow:'healthy',outputType:'t4',outputAmount:'same'});await page.check('[name=prob-leakage]');await page.fill('[name=ans-describe]',text);
+    if(SHOTS){await page.locator('[data-which-stoma]').scrollIntoViewIfNeeded();await shot(page,'connect-two-stomas');}
+    // The second one starts empty, with its own appliance and the urine.
+    await f.part('Urostomy');eq(await f.now(),['Stoma 2 of 2 Urostomy Patient’s right side','urineLook'],'the urine of the urostomy');
+    eq([await page.locator('.cx-refer [name^=ans-]:checked,.cx-refer [name^=prob-]:checked').count(),await page.inputValue('[name=ans-describe]')],[0,''],'nothing is carried over from the other stoma');
+    assert(/Demo 1-piece urostomy/.test(await page.textContent('.cx-appl-now')),'its own appliance');
+    eq(await page.evaluate(()=>document.activeElement===document.querySelector('.cx-part.is-open h2')),true,'the cursor goes to its heading');
+    await f.say({colourNow:'dusky',urineLook:'cloudy',outputAmount:'same'});assert(/From the answers above: Output change\./.test(await page.textContent('[data-found]')),'the urine, not the dusky colour');
+    const left=flat(await page.textContent('.cx-send'));assert(/One ticket for each stoma: 2 tickets\.\s*End Colostomy GREEN \d+ still missing.*Urostomy GREEN \d+ still missing/.test(left),'what each one still needs: '+left);
+    await f.part('End Colostomy');eq([await page.isChecked('[name=ans-outputType][value=t4]'),await page.isChecked('[name=prob-leakage]'),await page.inputValue('[name=ans-describe]')],[true,true,text],'kept while the other one was open');
+    assert(/^Stoma 2 of 2 Urostomy Patient’s right side \d+ still missing Open$/.test((await f.others())[0]),'and the other one says what is missing: '+await f.others());
+    await f.save();
+    eq(await f.eps('dp10'),[['End Colostomy','left','draft','green','leakage'],['Urostomy','right','draft','green','output']],'a ticket for each stoma');eq(await f.said(),'COM and COM saved.');
+    // Each ticket says how many stomas there are, which one it is about, and leads to the other.
+    const line=async()=>flat(await page.textContent('.cx-many'));
+    assert(/^Nina has 2 stomas\. This ticket is about stoma 1 of 2: End Colostomy, patient’s left side\. Also open: COM-\d{4}-\d{6} — Urostomy: Output change\.?$/.test(await line()),'the first ticket: '+await line());
+    const rows=async()=>Object.fromEntries(await page.$$eval('.cx-form-card .cx-facts>div',l=>l.map(x=>{const v=x.querySelector('dd').cloneNode(true);v.querySelectorAll('[aria-hidden]').forEach(y=>y.remove());return [x.querySelector('dt').textContent,v.textContent.trim()];})));   // without the small drawings
+    let r=await rows();eq([r['Which stoma'],r['Where it is'],r['What was noticed'],r['Description of problem'],r['Colour now'],r['Urine']],['End Colostomy (stoma 1 of 2)','Patient’s left side','Leaking',text,'Healthy',undefined],'its own answers');
+    await page.click('.cx-many [data-ep]');await page.waitForFunction(()=>/stoma 2 of 2/.test(document.querySelector('.cx-many').textContent));
+    r=await rows();eq([r['Which stoma'],r['Where it is'],r['What was noticed'],r['Colour now'],r['Urine'],r['Description of problem']],['Urostomy (stoma 2 of 2)','Patient’s right side','Output change','Dusky','Cloudy',undefined],'the second ticket');
+    await cxAs(page,'demo-sn1');await page.click('#cx-nav [data-go="eps"]');const list=flat(await page.textContent('#cx-main'));assert(/End Colostomy: Leaking/.test(list)&&/Urostomy: Output change/.test(list),'the Stoma Care Team read the stoma in the list');
+    // The same problem on the same stoma is not opened twice, and nothing is half saved: the message names the stoma and its part opens.
+    await cxAs(page,'demo-chn');await f.open('0000110D');await f.tick('Urostomy');await f.tick('End Colostomy');await page.check('[name=prob-shape]');await f.part('End Colostomy');await page.check('[name=prob-leakage]');await f.part('Urostomy');
+    const n=(await f.eps('dp10')).length;await f.refused(/^End Colostomy: An open ticket already exists for this problem: COM-/);eq([(await f.now())[0].slice(0,12),(await f.eps('dp10')).length],['Stoma 1 of 2',n],'its part is open, and neither was saved');
+    // One stoma: there is nothing to tick.
+    await f.open('0000101D');eq([await page.locator('.cx-many,[name=which],.cx-part').count(),/Colostomy \(patient’s left side\)/.test(await page.textContent('.cx-refer'))],[0,true],'one stoma: not asked, its place is said');
+    eq(errors,[]);await ctx.close();
+  });
+  await test('Connect test script 28: a dusky stoma is not urgent, and a hole cut too tight is put right without a ticket',async()=>{
+    const {page,ctx,errors}=await openConnect();await cxAs(page,'demo-chn');const f=stomaForm(page);await f.open('0000101D');
+    await f.say({colourNow:'dusky',outputType:'t4',outputAmount:'same'});
+    eq([await page.locator('.cx-refer .cx-alert-red,[data-found]').count(),/RED/.test(await page.textContent('.cx-refer'))],[0,false],'dusky: not urgent, and no problem by itself');
+    await page.check('[name=prob-leakage]');await f.say({opening:'right',belt:'none',third:'yes',gas:'no'});assert(/✓ The basics are right/.test(await page.textContent('[data-fix]')),'a gap of 1 to 2 mm is right');
+    await f.say({opening:'tight'});const tip=flat(await page.textContent('[data-q=opening] .cx-tip4'));
+    assert(/Do you think it is being cut too tight\?.*Cut the next hole 1 to 2 mm wider than the stoma all round, and adjust the cutting template\./.test(tip),'asked, with what to do: '+tip);
+    assert(/This looks easy to fix: the hole is cut too tight\./.test(await page.textContent('[data-fix]')),'offered');
+    await f.say({opening:'wide'});assert(/being cut too wide\?.*with a gap of 1 to 2 mm all round/.test(await page.textContent('[data-q=opening] .cx-tip4')),'too wide: the same gap');await f.say({opening:'tight'});
+    if(SHOTS){await page.locator('[data-q=opening]').scrollIntoViewIfNeeded();await shot(page,'connect-too-tight');}
+    await page.click('button[value=fixed]');await page.waitForSelector('h1 .cx-st-done');const t=flat(await page.textContent('#cx-main'));
+    assert(/Fixed by CommCare\. The hole was cut too tight\. Nothing was sent to the Stoma Care Team\./.test(t)&&/Colour now\s*Dusky/.test(t),'the record: '+t.slice(0,500));
+    eq(await page.$$eval('.cx-not-right',x=>x.map(y=>y.textContent.trim())),['⚠Not right: No, too tight — it touches or presses on the stoma'],'what was not right');
+    eq(errors,[]);await ctx.close();
+  });
+  await test('Connect test script 29: three stomas — a place that is not on file is asked, and only mucus is normal for a mucus fistula',async()=>{
+    const {page,ctx,errors}=await openConnect({viewport:{width:390,height:844},mobile:true,touch:true});await cxAs(page,'demo-chn');const f=stomaForm(page);await f.open('0000111D');
+    eq([flat(await page.textContent('.cx-many')),await f.ticks()],['Leo has 3 stomas.',['– 1. End Ileostomy — Patient’s right side','– 2. Mucus Fistula — Patient’s left side','– 3. Urostomy — Where it is: not on file']]);
+    await f.tick('Urostomy');eq(await f.now(),['Stoma 3 of 3 Urostomy','urineLook+where'],'where it is, is asked');assert(/Where the stoma is/.test(await page.textContent('.cx-missing')),'and needed');
+    await f.say({where:'right'});eq([(await f.ticks())[2],/Where the stoma is/.test(await page.textContent('.cx-missing')),await page.evaluate(()=>document.activeElement.value)],['✓ 3. Urostomy — Patient’s right side',false,'right'],'shown at the top, and the cursor stays');
+    if(SHOTS){await page.locator('.cx-part.is-open').scrollIntoViewIfNeeded();await shot(page,'connect-three-stomas-phone');}
+    await f.tick('Urostomy',false);assert(/Tick the stoma that has a problem first\./.test(await page.textContent('[data-wait]')),'unticked: nothing is open');
+    await f.tick('Mucus Fistula');eq([await f.now(),flat(await page.textContent('[data-q=outputType] .cx-choice'))],[['Stoma 2 of 3 Mucus Fistula Patient’s left side','outputType'],'Only mucusNormal for a mucus fistula'],'only mucus comes first');
+    await f.say({outputType:'none'});const note=await page.textContent('[data-q=outputType]');assert(/Nothing, or only mucus, is normal for a mucus fistula\./.test(note)&&!/urgent/.test(note),'nothing at all is normal too');
+    await f.say({outputType:'mucus'});eq([await page.locator('[name=ans-outputAmount],[data-found]').count(),await page.locator('[data-q=gas]').count()],[0,0],'no amount is asked, nothing has changed, and there is no question about gas');
+    // Ticked again: the answer about the urostomy is still there. Both are saved, the fistula first.
+    await f.tick('Urostomy');eq((await f.ticks())[2],'✓ 3. Urostomy — Patient’s right side','kept');await page.check('[name=prob-bleeding]');await f.say({bleedAmount:'spots',colourNow:'healthy'});
+    await f.part('Urostomy');await f.say({colourNow:'pale',urineLook:'clear'});assert(await noHScroll(page),'no sideways scrolling on a phone');await f.save();
+    eq(await f.eps('dp11'),[['Mucus Fistula','left','draft','green','bleeding'],['Urostomy','right','draft','green','colour']]);assert(await noHScroll(page),'nor on the ticket');
+    eq(errors,[]);await ctx.close();
+  });
+  await test('Connect test script 30: a patient typed in by hand with two stomas — one patient, and a ticket for each stoma that has a problem',async()=>{
+    const {page,ctx,errors}=await openConnect();await cxAs(page,'demo-chn');const f=stomaForm(page);
+    await page.click('#cx-nav [data-go="open"]');await page.fill('#cx-find-q','0000121D');await page.click('[data-act=add-patient]');await page.waitForSelector('.cx-np');
+    for(const [k,v] of [['firstName','Newly'],['surname','Twofold'],['address','6, Demo Street, Testville']])await page.fill('[name=np-'+k+']',v);
+    await page.check('[name=np-stoma][value=colostomy]');eq(await page.locator('.cx-many').count(),0,'one type: nothing to tick');await page.check('[name=np-stoma][value=urostomy]');
+    eq([flat(await page.textContent('.cx-many')),await f.ticks()],['This patient has 2 stomas.',['– 1. Colostomy — Where it is: not on file','– 2. Urostomy — Where it is: not on file']]);
+    await f.tick('Urostomy');eq(await f.now(),['Stoma 2 of 2 Urostomy','urineLook+where'],'the urostomy only');await f.say({where:'left',colourNow:'healthy',urineLook:'cloudy',outputAmount:'same'});
+    await f.tick('Colostomy');await f.part('Colostomy');await f.say({where:'right',colourNow:'healthy',outputType:'t4',outputAmount:'same'});await page.check('[name=prob-skin]');await f.save();
+    const made=await page.evaluate(()=>{const {S}=ConnectUI._state(),p=S.patients.filter(x=>x.idCard==='0000121D');return [p.length,p[0].id];});
+    eq([made[0],await f.eps(made[1])],[1,[['Colostomy','right','draft','amber','skin'],['Urostomy','left','draft','green','output']]],'one patient, two tickets, each with its own level');
+    assert(/This patient has 2 stomas\.|Newly has 2 stomas\./.test(await page.textContent('.cx-many'))&&/stoma 1 of 2: Colostomy, patient’s right side/.test(flat(await page.textContent('.cx-many'))),'said on the ticket');
+    assert(/Colostomy, Urostomy/.test(await page.textContent('.cx-col-main')),'both types among the details');
+    // The draft of one of them, with the surname put right: the other ticket has the right name too, and is not opened twice.
+    await page.click('[data-go2=refer]');await page.waitForSelector('.cx-np');eq([await f.ticks(),(await f.now())[0]],[['✓ 1. Colostomy — Patient’s right side','– 2. Urostomy — Where it is: not on file'],'Stoma 1 of 2 Colostomy Patient’s right side'],'the draft opens on its own stoma');
+    await page.fill('[name=np-surname]','Twofold-Smith');await f.save();eq((await f.eps(made[1])).length,2);
+    eq(await page.evaluate(id=>ConnectUI._state().S.episodes.filter(e=>e.patientId===id).map(e=>e.newPatient.surname),made[1]),['Twofold-Smith','Twofold-Smith'],'on both tickets');
+    eq(errors,[]);await ctx.close();
+  });
+  await test('Connect: a patient with two stomas — an empty part is refused, an urgent one never waits, an unticked one is not saved, and Fixed is about one of them',async()=>{
+    const {page,ctx,errors}=await openConnect({viewport:{width:390,height:844},mobile:true,touch:true});await cxAs(page,'demo-chn');const f=stomaForm(page),n=async()=>(await f.eps('dp10')).length;
+    // Fixed: the colostomy is put right, and the form goes on with the urostomy, whose answers are still there.
+    await f.open('0000110D');await f.tick('End Colostomy');await f.tick('Urostomy');await f.part('Urostomy');await f.say({colourNow:'pale',urineLook:'blood'});await f.part('End Colostomy');
+    await f.say({colourNow:'healthy',outputType:'t4',outputAmount:'same'});await page.check('[name=prob-skin]');await f.say({skinLook:'red',opening:'tight',belt:'none',third:'yes',gas:'no'});
+    await page.click('button[value=fixed]');await until(async()=>(await f.now())[0].startsWith('Stoma 2 of 2'),3000,'on to the urostomy');
+    eq([await f.said(),await f.ticks(),await page.isChecked('[name=ans-urineLook][value=blood]')],['✓ End Colostomy: fixed. Nothing was sent. Carry on with the Urostomy.',['– 1. End Colostomy — Patient’s left side','✓ 2. Urostomy — Patient’s right side'],true]);
+    eq(await page.evaluate(()=>ConnectUI._state().S.episodes.filter(e=>e.patientId==='dp10').map(e=>[e.answers.stoma,!!e.fixed])),[['End Colostomy',true]],'only the one that was put right is recorded');
+    // An empty part: said, opened, and nothing is saved until it is filled in or unticked.
+    await f.tick('End Colostomy');await f.refused(/^End Colostomy: Tick what you have noticed\. If this stoma has no problem, untick it at the top\.$/);
+    eq([(await f.now())[0].slice(0,12),await n(),await noHScroll(page)],['Stoma 1 of 2',1,true]);await f.tick('End Colostomy',false);await f.save();
+    eq((await f.eps('dp10')).slice(1),[['Urostomy','right','draft','green','colour,output']],'the unticked one is not saved');
+    // Urgent: it goes at once, whatever is still empty on the other one.
+    await f.open('0000110D');await f.tick('Urostomy');await f.tick('End Colostomy');await page.check('[name=prob-bleeding]');await f.say({bleedAmount:'heavy'});await page.click('button[value=save]');await page.waitForSelector('h1 .cx-st-red');
+    eq([(await f.eps('dp10')).slice(2),await f.said()],[[['Urostomy','right','escalated','red','bleeding']],'COM raised as RED — escalated. End Colostomy: no problem was ticked, so no ticket was made.'],'the urgent one alone');
+    // A draft from before 24 Dec 2026 (“More than one, or not sure”): which one is asked, and the first one ticked keeps the ticket.
+    const old=await page.evaluate(()=>{const {S}=ConnectUI._state(),u={id:'demo-chn',name:'Demo Charge Nurse (North)',role:'cc_charge',service:'North'};
+      return ConnectCore.createEpisode(S,u,{form:2,patientId:'dp10',answers:{problems:'shape',stoma:'More than one, or not sure'},flags:{}},Date.now()).id;});
+    await page.click('#cx-nav [data-go="eps"]');await page.click('[data-ep="'+old+'"]');await page.click('[data-go2=refer]');await page.waitForSelector('[data-wait]');eq((await f.ticks()).map(x=>x[0]),['–','–'],'which one: asked');
+    await f.tick('Urostomy');eq(await page.isChecked('[name=prob-shape]'),true,'its answers are there');await f.tick('End Colostomy');await f.part('End Colostomy');await page.check('[name=prob-bulge]');await f.save();
+    eq(await page.evaluate(old=>{const l=ConnectUI._state().S.episodes.slice(-2);return [l[0].id===old,...l.map(e=>e.answers.stoma+' '+e.answers.problems)];},old),[true,'Urostomy shape','End Colostomy bulge'],'the old draft is the urostomy’s; the other has a ticket of its own');
     eq(errors,[]);await ctx.close();
   });
   await test('Connect: a large picture above every choice — stoma colours with Dusky and Aubergine, the stool chart, the urine chart and the bag, on a computer and a phone',async()=>{
@@ -3402,7 +3526,7 @@ function startServer(){
       const check=async(k,words,where,row,wide)=>{const c=await chart(k);eq(c.words,words,where);eq([c.pics,c.above,c.inside,c.row],[words.length,true,true,phone?row[1]:row[0]],where+': each with its own picture, above the words, so many in a row');assert(c.wide>=(phone?wide[1]:wide[0])&&c.part>.85,where+': large, as wide as its box: '+c.wide+', '+c.part);};
       await open('0000101D');
       await check('colourNow',['Healthy — Pink or red, and moist','Dusky','Aubergine — Or darker','Very pale','Another colour'],'stoma colours',[5,2],[170,130]);
-      await check('opening',['Yes, no skin shows','No, skin shows around the stoma'],'the cut hole',[2,1],[430,270]);
+      await check('opening',['Yes — A gap of 1 to 2 mm all round','No, too wide — More than 2 mm of skin shows','No, too tight — It touches or presses on the stoma'],'the cut hole',[3,1],[280,270]);
       assert(/#41133b/i.test(await page.innerHTML('label:has([value=black])')),'Aubergine is coloured aubergine');assert(!/\bblack\b/i.test(await page.textContent('.cx-refer')),'the word “black” is not on the form');
       for(const t of ['Purple or dusky','Dark red'])assert(!(await page.textContent('.cx-refer')).includes(t),'no longer offered: '+t);
       await check('outputType',['Type 1 — Small hard balls','Type 2 — Hard and lumpy','Type 3 — Firm, with cracks','Type 4 — Soft and smooth','Type 5 — Soft pieces','Type 6 — Loose, like porridge','Type 7 — Watery, like water','Only gas','Nothing'],'stool chart',[5,2],[170,130]);
@@ -3458,7 +3582,7 @@ function startServer(){
     await cxAs(page,'demo-sn1');assert(!(await page.textContent('.cx-today')).includes(ref),'not on Today');
     await page.click('#cx-nav [data-go="eps"]');for(const g of ['review','pending']){await page.click('[data-group='+g+']');assert(!(await page.textContent('#cx-main')).includes(ref),'not among the tickets to do: '+g);}
     await page.click('[data-group=closed]');await page.click('.cx-ep:has-text("'+ref+'")');
-    eq(await page.$$eval('.cx-not-right',x=>x.map(y=>y.textContent.trim())),['⚠Not right: No, skin shows around the stoma','⚠Not right: No — one is on file'],'what was not right, also for a screen reader');
+    eq(await page.$$eval('.cx-not-right',x=>x.map(y=>y.textContent.trim())),['⚠Not right: No, too wide — more than 2 mm of skin shows','⚠Not right: No — one is on file'],'what was not right, also for a screen reader');
     eq(await page.locator('[data-form=entry],[data-form=photo],[data-status]').count(),0,'read only');
     // Back within two weeks: the same answers send the ticket this time.
     await cxAs(page,'demo-chn');await page.click('#cx-nav [data-go="eps"]');await page.click('[data-group=closed]');await page.click('.cx-ep:has-text("'+ref+'")');
@@ -3477,7 +3601,7 @@ function startServer(){
     const two='Demo 2-piece drainable, convex',seal='Demo seal ring';
     // The Stoma Care Team’s form: it waits for the patient, then says the bag, the accessories and the belt on file.
     await cxAs(page,'demo-sn1');await page.click('#cx-nav [data-go="refer"]');await page.waitForSelector('.cx-refer');
-    assert(/Choose the patient at the top first\. The appliance and the stoma belt on file show here\./.test(await part()),'no patient yet');eq(await page.locator('.cx-appl input,.cx-appl select').count(),0,'nothing to fill in yet');
+    assert(/Choose the patient first\. These open here:.*Appliance/.test(await page.textContent('[data-wait]')),'no patient yet');eq(await page.locator('.cx-appl').count(),0,'nothing to fill in yet');
     await page.selectOption('[name=patientId]','dp2');eq((await now()).replace(/\s+/g,' ').trim(),'Bag'+two+' · two-pieceAccessories'+seal+'Stoma beltYes, on file','what is on file for Joseph');
     assert(/A stoma belt is on file for Joseph\./.test(await page.textContent('[data-q=belt]')),'and beside the belt question');
     await page.click('[data-act=appl-change]');await page.selectOption('[name=appl-add]','Powder');
@@ -3512,9 +3636,10 @@ function startServer(){
     // A file that cannot be read is not “none on file”.
     await page.evaluate(()=>{const k=Object.keys(localStorage).find(x=>x.startsWith('scc-proto')),v=JSON.parse(localStorage.getItem(k));v.state.patients.find(p=>p.id==='dp10').appliances.forEach(a=>{delete a.i;});localStorage.setItem(k,JSON.stringify(v));});
     await page.reload();await page.waitForSelector('#cx-app:not([hidden]) .cx-today');eq(await page.evaluate(id=>ConnectUI._state().S.episodes.some(e=>e.id===id),ref),true,'the demo’s own tickets are still there');
-    await cxAs(page,'demo-chn');await open('0000110D');assert(/Choose which stoma has the problem at the top first/.test(await part()),'which stoma first');
-    await page.check('[name=ans-stoma][value=Urostomy]');assert(/Demo 1-piece urostomy/.test(await now())&&!/closed, flat/.test(await now()),'of the urostomy');
-    await page.click('[data-act=appl-change]');await page.selectOption('[name=appl-add]','Hollister 29500');await page.check('[name=ans-stoma][value="End Colostomy"]');assert(/closed, flat/.test(await now())&&!/Hollister/.test(await now()),'of the colostomy, from its own file');
+    await cxAs(page,'demo-chn');await open('0000110D');assert(/Tick the stoma that has a problem first\./.test(await page.textContent('[data-wait]')),'which stoma first');
+    await page.check('[name=which][value=Urostomy]');assert(/Demo 1-piece urostomy/.test(await now())&&!/closed, flat/.test(await now()),'of the urostomy');
+    await page.click('[data-act=appl-change]');await page.selectOption('[name=appl-add]','Hollister 29500');await page.check('[name=which][value="End Colostomy"]');await page.click('[data-act=part][data-stoma="End Colostomy"]');assert(/closed, flat/.test(await now())&&!/Hollister/.test(await now()),'of the colostomy, from its own file');
+    await page.click('[data-act=part][data-stoma=Urostomy]');assert((await ticks()).includes('✓ Hollister 29500'),'what was found on the urostomy is still there');
     await page.evaluate(()=>{const p=ConnectUI._state().S.patients.find(x=>x.id==='dp4');p.service='North';p.referral={status:'published',issuedAt:Date.now(),ackAt:Date.now()};p.appliances=[];p.onFileError=true;});
     await open('0000104D');assert(/What is on file for Paul could not be read just now\./.test(await part())&&!/None on file|none on file/.test(await page.textContent('.cx-refer'))&&!/belt is on file/.test(await page.textContent('[data-q=belt]')),'not read: nothing is claimed: '+await part());
     eq(await page.locator('.cx-bag').count(),2,'the kind of bag is asked');
@@ -3522,7 +3647,7 @@ function startServer(){
   });
   await test('Connect: the checks for a patient typed in by hand, and in the Stoma Care Team’s own form',async()=>{
     const {page,ctx,errors}=await openConnect();const n=()=>page.evaluate(()=>{const {S}=ConnectUI._state();return [S.patients.length,S.episodes.length,S.audit.length];});
-    const answer=async()=>{await page.check('[name=prob-leakage]');for(const [k,v] of [['colourNow','healthy'],['outputType','t5'],['outputAmount','same'],['opening','fits'],['belt','none'],['third','no'],['gas','no']])await page.check('[name=ans-'+k+'][value='+v+']');};
+    const answer=async()=>{await page.check('[name=prob-leakage]');for(const [k,v] of [['colourNow','healthy'],['outputType','t5'],['outputAmount','same'],['opening','right'],['belt','none'],['third','no'],['gas','no']])await page.check('[name=ans-'+k+'][value='+v+']');};
     // Not on the list: the advice is the same; when it is fixed there is nothing to send, and nothing is kept.
     await cxAs(page,'demo-chn');const before=await n();await page.click('#cx-nav [data-go="open"]');await page.fill('#cx-find-q','0000120D');await page.waitForSelector('.cx-notfound');await page.click('[data-act=add-patient]');await page.waitForSelector('.cx-np');
     await page.check('[name=np-stoma][value=ileostomy]');await answer();
@@ -3537,16 +3662,15 @@ function startServer(){
   });
   await test('Connect: a patient not on CommCare’s list is added by hand — the same form with five needed details on top',async()=>{
     const {page,ctx,errors}=await openConnect();
-    const n=()=>page.evaluate(()=>{const {S}=ConnectUI._state();return [S.patients.length,S.episodes.length];}),at=()=>page.evaluate(()=>{const a=document.activeElement;return (a.name||a.id||a.tagName)+(a.type==='radio'?'='+a.value:'');});
+    const n=()=>page.evaluate(()=>{const {S}=ConnectUI._state();return [S.patients.length,S.episodes.length];}),at=()=>page.evaluate(()=>{const a=document.activeElement;return (a.name||a.id||a.tagName)+(/^(radio|checkbox)$/.test(a.type)?'='+a.value:'');});
     const start=async idc=>{await page.click('#cx-nav [data-go="open"]');await page.fill('#cx-find-q',idc);await page.waitForSelector('.cx-notfound');await page.click('[data-act=add-patient]');await page.waitForSelector('.cx-np');};
     await cxAs(page,'demo-chn');const before=await n();
     // From the search: the number is already filled in and the cursor is on the name.
     await start(' 0000 120d ');
     eq([await page.inputValue('[name=np-idCard]'),await at()],['0000120D','np-firstName'],'number filled in, cursor on the name');
-    eq(await page.$$eval('.cx-np .cx-q>span,.cx-np-stoma legend',x=>x.map(y=>y.textContent)),['ID card number','Name','Surname','Address','Type of stoma'],'the five details');
+    eq(await page.$$eval('.cx-np .cx-q>span,.cx-np-stoma legend',x=>x.map(y=>y.textContent)),['ID card number','Name','Surname','Address','Type of stoma tick each one the patient has'],'the five details');
     eq(await page.$$eval('.cx-np-stoma b',x=>x.map(y=>y.textContent)),['Colostomy','Ileostomy','Urostomy','Not sure'],'types of stoma');
-    eq(await page.$$eval('.cx-refer>.cx-card>h2>span:last-child',x=>x.map(y=>y.textContent)),['Patient’s details','Appliance','Stoma assessment','What else has been noticed?','Check these first','Description of problem','Photographs','Anything else?'],'the same form underneath');
-    assert(/nothing is on file/.test(await page.textContent('.cx-appl'))&&!/belt/i.test(await page.textContent('.cx-appl')),'nothing is claimed about their bag or belt');
+    const parts=()=>page.$$eval('.cx-refer>.cx-card>h2>span:last-child',x=>x.map(y=>y.textContent));eq([await parts(),await page.locator('[data-wait] li').count()],[['Patient’s details'],8],'the rest opens once the type of stoma is chosen');
     // Every one is needed, said beside it; nothing is saved meanwhile.
     await page.click('button[value=save]');await page.waitForSelector('#np-err-firstName:not([hidden])');
     eq(await page.$$eval('.cx-np-err:not([hidden])',x=>x.map(y=>y.id.slice(7))),['firstName','surname','address','stoma'],'each missing detail has its message');
@@ -3556,7 +3680,9 @@ function startServer(){
     await page.keyboard.type('Newly');assert(await page.locator('#np-err-firstName').isHidden(),'the message goes as it is put right');
     await page.keyboard.press('Enter');eq(await at(),'np-surname');await page.keyboard.type('Invented');await page.keyboard.press('Enter');eq(await at(),'np-address');
     await page.keyboard.type('1, Demo Street, Testville');await page.keyboard.press('Enter');eq(await at(),'np-stoma=colostomy');
-    await page.check('[name=np-stoma][value=unsure]');
+    await page.check('[name=np-stoma][value=unsure]');eq(await at(),'np-stoma=unsure','the cursor stays where it was');
+    eq(await parts(),['Patient’s details','Appliance','Stoma assessment','Stoma output','What else has been noticed?','Check these first','Description of problem','Photographs','Anything else?'],'the same form underneath');
+    assert(/nothing is on file/.test(await page.textContent('.cx-appl'))&&!/belt/i.test(await page.textContent('.cx-appl')),'nothing is claimed about their bag or belt');
     assert(!/Patient:/.test(await page.textContent('.cx-missing')),'the list of what is missing keeps up');await page.check('[name=prob-other]');
     for(const f of ['[name=np-address]','[name=np-stoma][value=unsure]','[name=ans-outputTimes]']){await page.focus(f);await page.keyboard.press('Enter');}
     await page.waitForTimeout(60);eq([await n(),await page.locator('.cx-np').count()],[before,1],'all five filled in: Enter still saves nothing');
@@ -3571,7 +3697,7 @@ function startServer(){
     const form=await page.textContent('.cx-form-card, .cx-col-main');for(const t of ['as CommCare typed them','0000120D','Newly','Invented','1, Demo Street, Testville','Not sure'])assert(form.includes(t),'the ticket shows '+t);
     // Still a draft: the details can be corrected; the Stoma Care Team are not asked yet.
     await page.click('[data-go2=refer]');await page.waitForSelector('.cx-np');eq(await page.inputValue('[name=np-surname]'),'Invented');
-    await page.fill('[name=np-surname]','Invented-Smith');await page.check('[name=np-stoma][value=urostomy]');await page.click('button[value=save]');await page.waitForSelector('h1 .cx-st-grey');
+    await page.fill('[name=np-surname]','Invented-Smith');await page.uncheck('[name=np-stoma][value=unsure]');await page.check('[name=np-stoma][value=urostomy]');await page.click('button[value=save]');await page.waitForSelector('h1 .cx-st-grey');
     await page.click('#cx-nav [data-go="pts"]');await page.click('#cx-main [data-pt]:has-text("Invented-Smith")');
     let pt=await page.textContent('#cx-main');assert(/not been sent yet/.test(pt)&&/Urostomy/.test(pt)&&!/Care plan|Independence|Discharge letter|Stop the service/.test(pt),'the patient’s page: only what is known: '+pt.slice(0,300));
     await cxAs(page,'demo-sn1');assert(!/New patient to check/.test(await page.textContent('.cx-today')),'a draft is not for the team to check yet');

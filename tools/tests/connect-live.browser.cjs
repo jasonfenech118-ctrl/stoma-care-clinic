@@ -214,7 +214,7 @@ const ME={[JASON.id]:{role:'stoma_admin',is_owner:true,display_name:'Test Jason'
       await page.fill('[name=ccname]','Test Community Nurse');await page.check('[name=prob-leakage]');
       await page.fill('[name=ans-describe]','Leaking on the left side since yesterday, at every bag change');
       await page.fill('[name=ans-noticed]',await page.evaluate(()=>{const d=new Date(Date.now()-864e5);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}));
-      for(const [k,v] of [['colourNow','healthy'],['outputType','t5'],['opening','fits'],['belt','none'],['third','yes'],['gas','no'],['outputAmount','same'],['leakFreq','daily'],['wear','1'],['system','one']]){
+      for(const [k,v] of [['colourNow','healthy'],['outputType','t5'],['opening','right'],['belt','none'],['third','yes'],['gas','no'],['outputAmount','same'],['leakFreq','daily'],['wear','1'],['system','one']]){
         const pick=page.locator('[name=ans-'+k+'][value="'+v+'"]');
         if(await page.locator('[name=ans-'+k+']').count())await (await pick.count()?pick:page.locator('[name=ans-'+k+']').first()).check();}
       await page.setInputFiles('[data-slot=nobag]',png);await page.waitForSelector('[data-slot-kind=nobag].is-filled');
@@ -332,7 +332,7 @@ const ME={[JASON.id]:{role:'stoma_admin',is_owner:true,display_name:'Test Jason'
       await page.click('[data-go2=refer][data-pid]');await page.waitForSelector('.cx-refer');
       const appl=(await page.textContent('.cx-appl-now')).replace(/\s+/g,' ').trim();assert.equal(appl,'BagSalts NDS13 · one-piece (01 Dec 2026)Stoma beltYes, on file (01 Dec 2026)','the bag and the belt on file: '+appl);
       assert.match(await page.textContent('[data-q=belt]'),/A stoma belt is on file for Testa \(01 Dec 2026\)/);
-      await page.check('[name=prob-leakage]');for(const [k,v] of [['colourNow','healthy'],['outputType','t5'],['outputAmount','same'],['opening','fits'],['belt','no'],['third','yes'],['gas','no']])await page.check('[name=ans-'+k+'][value='+v+']');
+      await page.check('[name=prob-leakage]');for(const [k,v] of [['colourNow','healthy'],['outputType','t5'],['outputAmount','same'],['opening','right'],['belt','no'],['third','yes'],['gas','no']])await page.check('[name=ans-'+k+'][value='+v+']');
       await page.click('button[value=fixed]');await page.waitForFunction(()=>/Name the CommCare nurse who emailed/.test(document.querySelector('.cx-refer .cx-send .cx-err').textContent));
       assert.equal((await DB(page,'connect_episodes')).length,0,'nothing saved without the name');
       await page.fill('[name=ccname]','Test Community Nurse');await page.click('button[value=fixed]');await page.waitForSelector('h1 .cx-st-done');
@@ -344,6 +344,29 @@ const ME={[JASON.id]:{role:'stoma_admin',is_owner:true,display_name:'Test Jason'
       assert.ok(!/onFile|NDS13/.test(JSON.stringify(await DB(page,'connect_patient_files')))&&!/onFile/.test(JSON.stringify(e)),'the bag and belt stay in the Stoma Roster');
       await page.waitForFunction(()=>window.__DB.connect_audit.some(a=>a.action==='episode.fixed'&&a.entry.byName==='Test Community Nurse'));
       await page.click('#cx-nav [data-go="dash"]');assert.ok(!(await page.textContent('#cx-main')).includes(e.ref),'nothing on Today');
+      assert.deepEqual(errors,[]);n++;await ctx.close();}
+    // 17. A Roster patient with two stomas: the form says so and where each one is (as recorded there). One email about both becomes
+    //     two tickets under the CommCare nurse's name: the complete one is submitted, the other one is kept as a draft.
+    {const base=db(),seed={patients:[{...base.patients[0],stoma_location:'LIF',extra_stomas:[{uid:'u2',type:'Urostomy',location:'RIF',formed_date:'2026-11-01'}]},base.patients[1]],
+        connect_patient_files:[{patient_id:PT,version:1,record:{service:'North',referral:{status:'published',issuedBy:JASON.id,issuedByName:'Test Jason',issuedAt:Date.now()-864e5,atDischarge:true,independenceSummary:'',precautions:'',ackBy:null,ackByName:null,ackAt:null,history:[]},carePlans:[]}}]};
+      const {page,ctx,errors}=await open(JASON,'live','#pt='+PT,seed);await inLive(page);await page.waitForSelector('.cx-cc-card');
+      assert.match(await page.textContent('#cx-main'),/2 stomas\s*End colostomy \(patient’s left side\)\s*Urostomy \(patient’s right side\)/);
+      await page.click('[data-go2=refer][data-pid]');await page.waitForSelector('.cx-refer');assert.equal(await page.textContent('.cx-many'),'Testa has 2 stomas.');
+      for(const v of ['End colostomy','Urostomy'])await page.check('[name=which][value="'+v+'"]');
+      const say=async l=>{for(const [k,v] of l)await page.check('[name=ans-'+k+'][value="'+v+'"]');};
+      await page.check('[name=prob-leakage]');await say([['colourNow','dusky'],['outputType','t4'],['outputAmount','same'],['leakFreq','daily'],['opening','tight'],['belt','none'],['third','yes'],['gas','no'],['system','one']]);
+      await page.fill('[name=ans-describe]','The bag of the colostomy leaks at the lower edge every evening.');
+      await page.fill('[name=ans-noticed]',await page.evaluate(()=>{const d=new Date(Date.now()-864e5);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}));
+      const png={name:'t.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=','base64')};
+      for(const k of ['nobag','window']){await page.setInputFiles('[data-slot='+k+']',png);await page.waitForSelector('[data-slot-kind='+k+'].is-filled');}
+      await page.click('[data-act=part][data-stoma=Urostomy]');await say([['colourNow','healthy'],['urineLook','cloudy'],['outputAmount','same']]);
+      await page.fill('[name=ccname]','Test Community Nurse');await page.click('[data-form=refer] button[value=submit]');await page.waitForFunction(()=>window.__DB.connect_episodes.length===2);
+      const eps=await DB(page,'connect_episodes'),e=eps.map(x=>x.record);
+      assert.deepEqual(eps.map((x,i)=>[x.status,x.version,e[i].answers.stoma,e[i].answers.where,e[i].answers.problems,e[i].photos.length,e[i].openedByName]),
+        [['submitted',1,'End colostomy','left','leakage',2,'Test Community Nurse'],['draft',1,'Urostomy','right','output',0,'Test Community Nurse']],'one ticket for each stoma');
+      assert.ok(new Set(eps.map(x=>x.id)).size===2&&new Set(eps.map(x=>x.ref)).size===2&&eps.every(x=>/^[0-9a-f-]{36}$/.test(x.id)),'each with its own id and number');
+      const said=await page.textContent('#cx-status');assert.ok(said.includes(eps[0].ref+' submitted.')&&said.includes(eps[1].ref+' is saved as a draft: what is still missing is listed on the ticket.'),said);
+      assert.ok(!/RIF|LIF/.test(JSON.stringify(await DB(page,'connect_patient_files'))),'where a stoma is stays in the Stoma Roster');
       assert.deepEqual(errors,[]);n++;await ctx.close();}
     console.log('connect-live: '+n+' checks passed');
   }finally{await browser.close();server.kill();}

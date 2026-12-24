@@ -120,32 +120,53 @@ Written for community nurses who rarely see a stoma: plain words, a few short
 questions and two guided photographs. It is one scrolling screen, in the same
 order as the referral form in Connect. The rules are the plain-words form
 (version 2) in `connect-core.js`: `FORM_PROBLEMS`, `FORM_QUESTIONS`, `CHECKS`,
-`prepareForm`, `formMissing`, `easyFix`, `formPhotoSlots` and `referralGaps`. A ticket made
-with it stores `form = 2`. Tickets saved before 20 December 2026 keep the
+`prepareForm`, `formMissing`, `easyFix`, `formPhotoSlots`, `referralGaps` and `saveForm`. A ticket
+made with it stores `form = 2`. Tickets saved before 20 December 2026 keep the
 earlier rules (15 categories, details per category and a nine-item checklist).
 
 1. **Patient.** Already chosen and confirmed on **Open a ticket** (§3), so the
    form shows the name and ID card and any open ticket.
    **Change patient** goes back to the ID card search.
 
-   When the patient has **more than one stoma**, the form asks **Which stoma has
-   the problem?** (`stomaChoices`): each stoma by its type, and “More than one,
-   or not sure”. An answer is needed, except for an urgent ticket, and it decides
-   whether urine or stool is asked about in part 3. Two tickets for the same
-   problem can be open together only when they name different stomas.
+   Parts 2 to 9 open once the patient is chosen. Until then the form says “Choose the
+   patient first” and lists what will open.
+
+   When the patient has **two or three stomas** (24 December 2026), the form says so (“Nina
+   has 2 stomas.”) and shows a tile for each one (`stomaNames`): its type, a drawing of the
+   tummy with the stoma where it is, and the side in words, **the patient's own right or
+   left** (`placeOf`, from RIF or LIF in the Stoma Roster). The nurse **ticks each stoma that
+   has a problem**.
+
+   - Each ticked stoma has **parts 2 to 9 of its own**: appliance, assessment, output, what
+     was noticed, the checks, the description and the photographs. One is open at a time,
+     under a band that says which (“Stoma 1 of 2 · End Colostomy · Patient's left side”); the
+     others show how much is still missing, and **Open**. No answer is carried from one stoma
+     to another.
+   - When the Stoma Roster does not say where a stoma is, the form asks: the patient's right
+     side, left side, or the middle of the tummy (`where`).
+   - Saving makes **one ticket for each ticked stoma** (`saveForm`), each with its own number,
+     level and answers, so that each problem is followed until it is solved. They are saved
+     together or not at all. Each ticket says how many stomas the patient has, which one it is
+     about and where that is, and links to the open tickets of the others.
+   - A ticked stoma with nothing noticed is refused (“If this stoma has no problem, untick it at
+     the top.”), unless another one is RED: that one is sent at once, and the empty one is left out.
+   - **Fixed** (below) is about the stoma that is open; the form then goes on with the next one.
+   - Two tickets for the same problem can be open together only when they name different stomas.
+   - “More than one, or not sure” was an answer on 24 December 2026 only (builds 1116 to 1118). It is
+     no longer offered; tickets that have it keep it.
 
    For a patient who is **not on the list**, this first part is five details to
    fill in instead (`NEW_PATIENT`): **ID card number** (already there from the
    search), **name**, **surname**, **address** and **type of stoma** (Colostomy,
-   Ileostomy, Urostomy or Not sure, each with a plain hint). All five are needed,
-   also for a draft and for an urgent ticket, because a ticket has to belong to
-   somebody; the urgent instruction shows at once and does not wait for them. What
+   Ileostomy, Urostomy or Not sure, each with a plain hint; tick each one the patient has).
+   All five are needed, also for a draft and for an urgent ticket, because a ticket has to
+   belong to somebody; the urgent instruction shows at once and does not wait for them. What
    is missing is said beside each one. A number already on the service's list is
    refused, and that patient is offered instead.
 2. **Appliance** (24 December 2026). What the Stoma Roster has on file is stated, with
    nothing to fill in: the **bag** (one-piece or two-piece, with a large drawing), the
    **accessories**, and the **stoma belt**: “Yes, on file” or “None on file”, with the
-   date. With more than one stoma it is the appliance of the stoma that has the problem.
+   date. With more than one stoma it is the appliance of the stoma this part is about.
    - **Change** is for when something else is on. Every item on file is listed with a
      tick: the nurse unticks what is not on and adds what they found, from the same list
      as the Patient Registry (`APPLIANCE_LIST`) or by typing a name. A new bag takes the
@@ -163,30 +184,36 @@ earlier rules (15 categories, details per category and a nine-item checklist).
      (or darker), very pale, another colour. The word “black” is not used (Jason, 24
      December 2026); the stored key of Aubergine is still `black`. “Dark red” and “Purple
      or dusky” were on tickets before build 1118; those keep their words.
-   - **Dusky, aubergine, or heavy bleeding (part 4) makes the level RED**
-     (`prepareForm`). The form says at once to get urgent medical help and not to
-     wait for a reply; saving opens the ticket as **Escalated**, priority urgent,
-     and nothing else is required.
+   - **Aubergine, or heavy bleeding (part 5), makes the level RED** (`prepareForm`). The
+     form says at once to get urgent medical help and not to wait for a reply; saving
+     opens the ticket as **Escalated**, priority urgent, and nothing else is required.
+   - **Dusky is not urgent and is not a problem by itself** (Jason, 24 December 2026). It is
+     written on the ticket, and the other answers decide. Published guidance found on the
+     web asks for a dusky stoma to be reported soon, above all after surgery, so this is one
+     of the points for the clinical sign-off. Tickets from builds before 1119 keep the level
+     they were given.
+4. **Stoma output** (a step of its own since 24 December 2026, on every ticket): what comes
+   out, with a large picture above every answer.
    - **Stool chart** (ileostomy or colostomy): types 1 to 7 of the Bristol stool
      chart, each with a few plain words (“loose, like porridge”), then only gas, and
      nothing.
    - **Urine chart** (urostomy): clear, pale yellow, dark yellow, orange or brown,
      cloudy, with mucus, pink or red, another colour, or no urine.
-   - The stoma on file decides which is asked (`outputKind`); when it is not known,
-     or there are both, the nurse chooses. The question waits until the patient (or
-     the type of stoma) is chosen. “On file” means every stoma the patient has now
-     in the Registry, not only the first.
+   - **Mucus fistula:** the stool chart with “Only mucus” first. Only mucus, or nothing, is
+     normal there, and is no output change.
+   - The stoma on file decides which is asked (`outputKind`); when its type is not known,
+     the nurse chooses.
    - The colours and drawings are our own (`PICS` in
      `assets/connect/connect-guides.js`, SVG). Do not copy the published Bristol
      chart into the app: it is under copyright (Rome Foundation).
    - **The amount compared with usual:** more, about the same, or less. Not asked when
-     nothing or only gas is coming out.
-   - **Colour change** and **Output change** are worked out from these answers
-     (`assessed`): a colour that is not Healthy; output more or less than usual, watery
+     nothing, only gas or only mucus is coming out.
+   - **Colour change** and **Output change** are worked out from parts 3 and 4
+     (`assessed`): a colour that is not Healthy or Dusky; output more or less than usual, watery
      (unless that is usual), only gas, or nothing; or urine that does not look right.
      Nobody ticks them.
-4. **What else has been noticed?** Tick all that apply; it may be left empty when the
-   assessment already found a change. The form is filled in by the CommCare (home care)
+5. **What else has been noticed?** Tick all that apply; it may be left empty when the
+   answers above already show a change. The form is filled in by the CommCare (home care)
    nurse from what the Healthmark nurse reports, so it asks what *was* noticed, not what
    *you* noticed. Each has a one-line hint (`FORM_TICKS`): Leaking, Sore skin, Bulge or
    swelling, Size or shape change, Bleeding, Other. Then:
@@ -198,28 +225,33 @@ earlier rules (15 categories, details per category and a nine-item checklist).
      December 2026). No output, only gas, or watery output shows advice to get
      urgent help if the patient is also unwell, but does not change the level by
      itself.
-5. **Check these first** (24 December 2026). Four things that often cause leaks and
+6. **Check these first** (24 December 2026). Four things that often cause leaks and
    sore skin (`CHECKS`), all needed:
-   - **Opening:** does the cut hole (aperture) fit closely around the stoma, or does
-     skin show around it? Two large drawings; nobody is asked to measure the stoma.
+   - **Opening:** does the cut hole (aperture) fit the stoma? Three large drawings: **Yes**, a
+     gap of 1 to 2 mm all round; **No, too wide**, more than 2 mm of skin shows; **No, too
+     tight**, it touches or presses on the stoma. The nurse compares with the drawings;
+     nobody is asked to measure the stoma. (“Yes, no skin shows”, stored as `fits`, was the
+     answer in builds 1117 and 1118.)
    - **Belt:** is the stoma belt on: yes, no, or the patient has no belt. When a belt
      is on file (`beltOnFile`), the form says so, with the date; when none is, it says that.
    - **1/3 full:** is the bag emptied (or changed) when it is 1/3 full?
    - **Gas:** was the bag full of gas? Gas is output too. Not asked for a urostomy,
-     nor when the output is “Only gas”.
+     nor when the output is “Only gas” or “Only mucus”.
 
    When an answer is not right, what to do shows straight under it (`checkTip`), in
    the wording of the clinic's own care plans. For the opening it starts with a
-   question, “Do you think it is being cut too wide?”, and names what is wetting the
-   skin (loose stool from the ileostomy, stool, or urine). When all four are answered,
-   a box under them says one of three things (`easyFix`):
+   question. “Do you think it is being cut too wide?” names what is wetting the skin (loose
+   stool from the ileostomy, stool, or urine). “Do you think it is being cut too tight?” says
+   that the hole can rub or cut the stoma. Both ask for a gap of 1 to 2 mm all round and
+   for the cutting template to be adjusted. When all four are answered, a box under them
+   says one of three things (`easyFix`):
    - **This looks easy to fix**, with **✓ Fixed — no ticket needed**;
    - **Put this right now and send the ticket as well**, and why;
    - **The basics are right. Carry on with the ticket.**
-6. **Description of problem** — required for a ticket, at least 50 characters
+7. **Description of problem** — required for a ticket, at least 50 characters
    (`describeLength`: spaces at the ends or repeated do not count). Show how many so
    far. Then **When was it noticed?** (a date, not in the future).
-7. **Photographs.** Two every time, each with a faint outline to copy:
+8. **Photographs.** Two every time, each with a faint outline to copy:
    1. the stoma with the bag off;
    2. the newly fitted appliance showing the cut hole. For a one-piece bag,
       through the inspection window. For a two-piece, the flange on its own,
@@ -236,7 +268,7 @@ earlier rules (15 categories, details per category and a nine-item checklist).
    320 × 240). In the Power App, show the outline beside the camera button, or
    over the live view as an image placed on top of the Camera control. Test
    both on the nurses' phones and keep the one that gives sharp pictures.
-8. **Anything else?** (optional)
+9. **Anything else?** (optional)
    - How many times a day the bag is emptied or changed, and how long a bag usually
      stays on.
    - What has been tried so far.
@@ -244,8 +276,8 @@ earlier rules (15 categories, details per category and a nine-item checklist).
    - Four plain boxes (`PLAIN_AMBER`): it is hard to get the bag to stick; I am
      not sure what the care plan says to do; nurses are doing it in different
      ways; I need someone to show me.
-9. **Send.**
-   - What is still missing is listed in plain words, folded.
+10. **Send.**
+   - What is still missing is listed in plain words, folded, for each stoma that is ticked.
    - **Save draft** is open to any CommCare nurse.
    - **Save and submit** is for the charge nurse only. RED is never held back.
    - The proposed level is shown as decision support, subject to governance.
@@ -254,8 +286,8 @@ earlier rules (15 categories, details per category and a nine-item checklist).
 by Jason on 24 December 2026, so that a leak with a plain cause is not sent every time):
 
 - It is offered only for **Leaking** or **Sore skin** (red, not broken), when at least
-  one of the four checks is not right and the stoma assessment is filled in, with a
-  healthy colour and the usual amount of output. No description, photograph or charge
+  one of the four checks is not right and parts 3 and 4 are filled in, with a healthy
+  or dusky colour and the usual amount of output. No description, photograph or charge
   nurse is needed.
 - **Fixed** keeps a record: who, when and what was wrong (“The hole was cut too wide.”),
   status Resolved, with `fixed` on the ticket. Nothing is sent, nobody is notified, and
@@ -263,7 +295,7 @@ by Jason on 24 December 2026, so that a leak with a plain cause is not sent ever
 - The record cannot be reopened or added to. If it is not better, or it is back, a
   new ticket is opened.
 - The ticket goes to the Stoma Care Team instead, and the form says why, when: the
-  skin is broken; the colour of the stoma is not healthy; another problem is ticked too;
+  skin is broken; the stoma is very pale or another colour; another problem is ticked too;
   nothing or only gas is coming out; the output is more or less than usual; the urine is
   orange or brown, cloudy, pink or red, another colour, or there is none; a “show me” box (`PLAIN_AMBER`) is
   ticked; the same problem already has an open ticket; or the same problem was put
@@ -297,14 +329,15 @@ by Jason on 24 December 2026, so that a leak with a plain cause is not sent ever
 **Needed before submitting** (`formMissing` and `formMissingPhotos`):
 
 - for a patient added by hand, the five details (a draft needs them too);
-- which stoma has the problem, when the patient has more than one;
+- when the patient has more than one stoma: which one the ticket is about, and where it is
+  when the Stoma Roster does not say;
 - the colour of the stoma now;
 - the consistency of the output, or what the urine looks like, and the amount compared
-  with usual (not when nothing or only gas is coming out);
-- at least one problem: ticked, or found by the assessment;
+  with usual (not when nothing, only gas or only mucus is coming out);
+- at least one problem: ticked, or shown by the colour or the output;
 - how much bleeding (Bleeding), how the skin looks (Sore skin);
 - whether the bag has leaked, and how often if it has;
-- the four checks (three for a urostomy, or when only gas is coming out);
+- the four checks (three for a urostomy, or when only gas or only mucus is coming out);
 - the description of the problem, at least 50 characters;
 - when it was noticed;
 - one-piece or two-piece, when the appliance on file or found does not say;
@@ -322,8 +355,8 @@ by Jason on 24 December 2026, so that a leak with a plain cause is not sent ever
 
 Rules the form must keep:
 
-- **One open ticket per patient per problem.** A second one is refused with a
-  link to the open ticket. A closed ticket cannot be reopened while another
+- **One open ticket per patient per problem** (and per stoma, when the patient has more
+  than one). A second one is refused with a link to the open ticket. A closed ticket cannot be reopened while another
   open ticket covers the same problem.
 - The **COM-YYYY-NNNNNN** reference comes from the server.
 - Response time starts at submission: urgent 60, soon 240 and routine 480
@@ -428,7 +461,7 @@ it:
   letters are never sent to CommCare, and the app never mentions them
   (`patientView` in `connect-core.js`, `latestLetter` in `connect-live.js`);
 - RED escalates at once;
-- one open ticket per patient and problem;
+- one open ticket per patient, stoma and problem;
 - photographs cannot be dated in the future;
 - a referral is submitted only with what §4 lists as needed (never holding
   back RED);
@@ -517,8 +550,10 @@ two before the build starts.
 6. **Clinical governance:** the red/amber/green decision support, the response
    times and service hours, the use of photographs, which answers make a ticket
    urgent, the advice shown beside the four checks, and what CommCare may put right
-   without a ticket, including the 14 days (§4). Jason approved the wording of the
-   advice and the 14 days on 24 December 2026; the hospital's approval is still needed.
+   without a ticket, including the 14 days (§4). Jason decided on the wording of the
+   advice, the 14 days, and that a dusky stoma is not urgent, on 24 December 2026; the
+   advice for a hole cut too tight came after that, in build 1119. The hospital's approval
+   is still needed for all of it.
 7. **Is it a medical device?** Software that gives advice about one patient's care can
    count as one under EU rules (Regulation 2017/745; guidance MDCG 2019-11). Ask the
    hospital's governance, and the Malta Medicines Authority if they say so, before

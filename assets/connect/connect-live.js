@@ -21,7 +21,7 @@
   'use strict';
   const FILE_KEYS=['service','carePlans','appliances','precautions','independence','referral','internalNotes'];
   const BASIC_COLS='id,first_name,surname,id_card,date_of_birth,stoma_type,surgery_date,followup_status,deceased_date';
-  const PATIENT_COLS=BASIC_COLS+',reversal_date,stoma_superseded_date,initial_stomas,extra_stomas,extra_refashionings,stoma_operation_history';
+  const PATIENT_COLS=BASIC_COLS+',stoma_location,reversal_date,stoma_superseded_date,initial_stomas,extra_stomas,extra_refashionings,stoma_operation_history';
   // A database without one of the stoma columns still gives the first stoma.
   async function readPatients(ask){const r=await ask(PATIENT_COLS);return r.error&&/column|schema/i.test(r.error.message||'')?ask(BASIC_COLS):r;}
   const J=v=>{if(typeof v==='string'){try{v=JSON.parse(v);}catch(e){v=null;}}return Array.isArray(v)?v.filter(Boolean):[];};
@@ -29,19 +29,20 @@
      later ones — each with the id the Registry gives it (alt: the one it had before) and
      whether it ended: reversed, replaced or refashioned (as stomaTimeline in index.html). */
   function stomasOf(row){
-    const out=[],add=(kind,alt,x,formed,ended)=>out.push({kind,alt,uid:String(x.uid||alt),type:String(x.type||'').trim(),mf:!!x.mucus_fistula,target:String(x.target_uid||''),formed:formed||'',ended:!!ended});
-    if(row.surgery_date||String(row.stoma_type||'').trim())add('first','base',{type:row.stoma_type},row.surgery_date,row.reversal_date||row.stoma_superseded_date);
+    const out=[],add=(kind,alt,x,formed,ended)=>out.push({kind,alt,uid:String(x.uid||alt),type:String(x.type||'').trim(),location:String(x.location||'').trim(),mf:!!x.mucus_fistula,target:String(x.target_uid||''),formed:formed||'',ended:!!ended});
+    if(row.surgery_date||String(row.stoma_type||'').trim())add('first','base',{type:row.stoma_type,location:row.stoma_location},row.surgery_date,row.reversal_date||row.stoma_superseded_date);
     J(row.initial_stomas).forEach((x,i)=>add('initial','init:'+(x.type||'')+':'+(x.location||'')+':'+i,x,row.surgery_date,x.reversal_date||x.closure_date||x.superseded_date||row.reversal_date));
     J(row.extra_refashionings).forEach((x,i)=>add('refashion','ref:'+(x.formed_date||'#'+i),x,x.formed_date,x.closure_date||x.superseded_date));
     J(row.extra_stomas).forEach((x,i)=>add('later','new:'+(x.formed_date||'#'+i),x,x.formed_date,x.reversal_date||x.closure_date||x.superseded_date));
     out.sort((x,y)=>String(x.formed||'9999').localeCompare(String(y.formed||'9999')));
     // A refashioning ends the stoma it names, else the last one still open before it; one
-    // that does not say what was made kept the type it remade.
+    // that does not say what was made, or where, kept the type and the place it remade.
     out.forEach((r,i)=>{
       if(r.kind!=='refashion')return;
       const back=ok=>{for(let j=i-1;j>=0;j--)if(ok(out[j]))return out[j];return null;},named=r.target&&out.find(x=>x.uid===r.target&&x!==r);
       const gone=named||back(x=>!x.ended),from=named&&named.type?named:back(x=>x.type);
       if(!r.type&&from){r.type=from.type;r.mf=from.mf;}
+      if(!r.location&&(named||gone))r.location=(named||gone).location;
       if(gone)gone.ended=true;
     });
     J(row.stoma_operation_history).filter(e=>!e.reverted_at).forEach(e=>J(e.affected).forEach(a=>{const x=out.find(q=>q.uid===String(a.uid||''));if(x&&a.state!=='present')x.ended=true;}));
@@ -53,9 +54,9 @@
     if(!now.length)now=all.filter(x=>x.kind==='first'&&x.type);
     // Marked as a mucus fistula it is called one, unless no other stoma is a working one.
     const working=now.some(x=>!x.mf&&!mf(x.type));
-    return now.map(x=>({uid:x.uid,alt:x.alt,type:x.mf&&working?'Mucus Fistula':x.type,formed:x.formed}));
+    return now.map(x=>({uid:x.uid,alt:x.alt,type:x.mf&&working?'Mucus Fistula':x.type,formed:x.formed,location:x.location}));
   }
-  const currentStomas=row=>stomasNow(row).map(x=>({code:'',type:x.type,formed:x.formed}));
+  const currentStomas=row=>stomasNow(row).map(x=>Object.assign({code:'',type:x.type,formed:x.formed},x.location?{location:x.location}:{}));   // where it is, as recorded: RIF, LIF …
 
   /* ── What the patient uses now, from the Patient Registry ──────────────
      Every change of appliance is recorded there: on the admission, from an email, and on
@@ -301,7 +302,7 @@
       stoma_careplan:[].concat(...state.patients.map(p=>(p.carePlans||[]).map(v=>({stoma_patientid:p.id,stoma_version:v.version,stoma_summary:v.summary,
         stoma_sections:JSON.stringify(v.sections),stoma_issuedby:v.byName,stoma_issuedon:iso(v.at),stoma_acknowledgements:JSON.stringify(v.acks||[])})))),
       stoma_communicationepisode:state.episodes.map(e=>({stoma_communicationepisodeid:e.id,stoma_reference:e.ref,stoma_patientid:e.patientId,
-        stoma_category:e.category,stoma_form:e.form||1,stoma_checks:+e.checks||null,stoma_fixed:e.fixed?JSON.stringify(e.fixed):null,stoma_status:e.status,stoma_level:e.level,stoma_priority:e.priority,stoma_openedon:iso(e.openedAt),
+        stoma_category:e.category,stoma_form:e.form||1,stoma_checks:+e.checks||null,stoma_stomachoices:e.stomaChoices?JSON.stringify(e.stomaChoices):null,stoma_fixed:e.fixed?JSON.stringify(e.fixed):null,stoma_status:e.status,stoma_level:e.level,stoma_priority:e.priority,stoma_openedon:iso(e.openedAt),
         stoma_resolvedon:iso(e.resolvedAt),stoma_nextaction:e.nextAction||null,stoma_nextowner:e.nextOwner||null,stoma_reassesson:iso(e.reassessAt),
         stoma_answers:JSON.stringify(e.answers||{}),stoma_checklist:JSON.stringify(e.checklist||{}),stoma_flags:JSON.stringify(e.flags||{}),
         stoma_stomanurse:e.stomaOwner||null,stoma_commcarenurse:e.commcareOwner||null,stoma_dueon:iso(e.dueBy)})),

@@ -123,13 +123,25 @@
   const B1='#6b3f1d',B2='#4a2a11',B3='#85532a',stool=body=>tile(WHITE,body),dot=(x,y,r,c)=>'<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="'+(c||B1)+'"/>';
   const wave=(c,o)=>line('M5 11c5-3 9 3 14 0s9 3 14 0 9 3 14 0 8 2 12 0',c||'#ffffff',1.300,o||'.75'),urine=(c,body,w)=>tile(c,wave(w)+(body||'')),two=(a,b)=>tile(a,shape('M32 .5h26.200a5.300 5.300 0 0 1 5.300 5.300v32.400a5.300 5.300 0 0 1-5.300 5.300H32z',b)+wave());
   // The cut hole, seen from the front: the skin, the sticky part of the bag stuck on it, the hole cut in it, the stoma.
-  // A hole that fits has the shape and size of the stoma; one that is too wide leaves a ring of skin, red and sore.
-  const RED='#d9474f',CUT=' stroke="#7a6846" stroke-width="1.300"';
-  const mark=(x,y,t)=>line('M'+x+' '+y+'L149 21','#4a3a2a',1)+'<circle cx="'+x+'" cy="'+y+'" r="1.600" fill="#4a3a2a"/><text x="153" y="23" font-size="10" font-weight="700" font-family="inherit" fill="#4a3a2a">'+t+'</text>';
-  const hole=(cut,over)=>art(200,100,SKINTONE,'<circle cx="100" cy="50" r="44" fill="#f8f1e2" stroke="#b7a57e"/><circle cx="100" cy="50" r="39.500" fill="none" stroke="#d8caa8" stroke-width=".8"/>'+cut+bud(100,50,19,RED)+over,6.500);
+  // Right: the shape of the stoma with a thin even gap (1 to 2 mm). Too wide: a ring of skin, red and sore. Too tight:
+  // the sticky part lies on the edge of the stoma (the dotted line) and presses on it.
+  const RED='#d9474f',CUT=' stroke="#7a6846" stroke-width="1.300"',PAPER='#f8f1e2',INK='#4a3a2a';
+  const mark=(x,y,t)=>line('M'+x+' '+y+'L101 19',INK,1)+'<circle cx="'+x+'" cy="'+y+'" r="1.700" fill="'+INK+'"/><text x="126" y="14.500" text-anchor="end" font-size="10.500" font-weight="700" font-family="inherit" fill="'+INK+'">'+t+'</text>';
+  const round=r=>'M'+(60-r)+' 57a'+r+' '+r+' 0 1 0 '+2*r+' 0a'+r+' '+r+' 0 1 0 -'+2*r+' 0z';
+  // under: what lies below the sticky part; cut: the edge of the hole, as a path; over: what lies on top of it.
+  const hole=(under,cut,over)=>art(132,106,SKINTONE,under+'<path d="'+round(44)+cut+'" fill="'+PAPER+'" fill-rule="evenodd" stroke="#b7a57e"/><path d="'+round(39.500)+'" fill="none" stroke="#d8caa8" stroke-width=".8"/><path d="'+cut+'" fill="none"'+CUT+'/>'+over,6.500);
+  const push=[20,110,200,290].map(t=>{const c=Math.cos(t*Math.PI/180),n=Math.sin(t*Math.PI/180),p=(r,o)=>(60+r*c-(o||0)*n).toFixed(1)+' '+(57+r*n+(o||0)*c).toFixed(1);return line('M'+p(33.500)+'L'+p(24.500)+'M'+p(28,3)+'L'+p(24.500)+'L'+p(28,-3),'#b3261e',1.700);}).join('');
+  // Where the stoma is: the tummy as the nurse sees it, so the patient's right side is on the left of the picture.
+  const says=(x,t)=>'<text x="'+x+'" y="48" text-anchor="middle" font-size="10.500" font-weight="600" font-family="inherit" fill="#6b6078">'+t+'</text>';
+  const tummy=over=>art(132,88,WHITE,shape('M37 .5c0 17 5 28 5 42 0 15-12 23-14 45h76c-2-22-14-30-14-45 0-14 5-25 5-42z',SKINTONE,' stroke="#a97f68" stroke-width="1.200"')+line('M52 .5c3 9 25 9 28 0M28.500 87.500c14-3 27-9 37.500-9s23.500 6 37.500 9','#a97f68',1.100,'.55')+
+    '<ellipse cx="66" cy="42" rx="1.900" ry="2.800" fill="#a97f68"/>'+says(15,'right')+says(117,'left')+over,8);
+  const place={right:tummy(bud(53,59,8.500,RED)),left:tummy(bud(79,59,8.500,RED)),middle:tummy(bud(66,60,8.500,RED)),
+    '?':tummy('<circle cx="66" cy="61" r="10.500" fill="#ffffff" fill-opacity=".75" stroke="#7d728a" stroke-width="1.300" stroke-dasharray="2.600 2.800"/><text x="66" y="66" text-anchor="middle" font-size="14" font-weight="700" font-family="inherit" fill="#6b6078">?</text>')};
   const PICS={
+    where:{right:place.right,left:place.left,middle:place.middle},
     colourNow:{healthy:stoma(RED),dusky:stoma('#8b1220'),dark:stoma('#8b1220'),purple:stoma('#7a4a86'),black:stoma('#41133b'),pale:stoma('#fbeeea'),other:asking('#7d728a')},
     outputType:{
+      mucus:stool(line('M10 17c6-7 10 5 17 1s6-7 13-4 6 6 13 1M11 27c6-6 9 4 15 1s8-6 14-2 7 4 13-1','#a9b7c0',4.400)+line('M10 17c6-7 10 5 17 1s6-7 13-4 6 6 13 1M11 27c6-6 9 4 15 1s8-6 14-2 7 4 13-1','#f2f7f9',3)),
       t1:stool(dot(14,27,5.4)+dot(25,19,4.700,B2)+dot(27,31,4.900)+dot(38,24,5.300)+dot(47,32,4.400,B2)+dot(50,19,4.900)),
       t2:stool(dot(15,23,6.800)+dot(23,20,7.300)+dot(32,23.500,7.800)+dot(41,20.500,7.300)+dot(49,23.500,6.600)+line('M19 15.500c-1.500 4-1.300 8 .5 12M28 15.500c-1.700 4-1.500 10 .4 14.500M36.500 15c-1.600 4.500-1.400 10 .6 14.500M45 15.500c-1.300 4-1 9 .5 13',B2,1.5)),
       t3:stool('<rect x="9" y="14" width="46" height="16" rx="8" fill="'+B1+'"/>'+line('M17 14.500l2.500 5-2 4M28 14.200l-2 4.500 3 4M38 29.800l1.500-4.500-3-3.500M46.500 14.500l-1.500 5 2 3.500',B2,1.6)),
@@ -149,8 +161,9 @@
       mucus:urine('#f8ea86',line('M12 22c5-5 8 5 13 1s4-6 9-3M31 33c5-4 7 4 12 1s5-5 9-3M40 21c3-3 5 3 9 0','#ffffff',2.800)),
       blood:two('#f0a0a8','#b3121d'),
       other:asking('#7d728a'),none:nothing},
-    opening:{fits:hole(shape(budEdge(100,50,19,1.03),'#7a6846',CUT),mark(116.500,40,'no gap')),
-      wide:hole('<circle cx="100" cy="50" r="33" fill="#f0938a"'+CUT+'/>'+line('M77 31l2 1.800M71.500 47l3 .4M75.500 63.500l2.600-1.400M87 76l1.400-2.600M106 79l0-3M122 71.500l-2-2.200M128.500 52l-3 0M108.500 21l-.6 3M90 23.500l1 2.600','#c2453f',1.300,'.7'),mark(121,35,'gap'))}
+    opening:{right:hole('',budEdge(60,57,20,1.17),bud(60,57,20,RED)+mark(75.200,41.500,'1–2 mm')),
+      wide:hole(shape(round(33),'#f0938a')+line('M37 38l2 1.800M31.500 54l3 .4M35.500 70.500l2.600-1.400M47 83l1.400-2.600M66 86l0-3M82 78.500l-2-2.200M88.500 59l-3 0M68.500 28l-.6 3M50 30.500l1 2.600','#c2453f',1.300,'.7'),round(33),bud(60,57,20,RED)+mark(80,42.500,'too wide')),
+      tight:hole(bud(60,57,20,RED),budEdge(60,57,20,.76),'<path d="'+budEdge(60,57,20,1)+'" fill="none" stroke="#a3343b" stroke-width="1.100" stroke-dasharray="1.600 2.600"/>'+push+mark(70.500,46,'no gap'))}
   };
   const pic=(q,v)=>(Object.prototype.hasOwnProperty.call(PICS,q)&&Object.prototype.hasOwnProperty.call(PICS[q],v)&&PICS[q][v])||'';
   /* How to take each photograph, in plain words (shown under the outline). */
@@ -164,5 +177,5 @@
     underside:'Turn the bag or flange that came off sticky side up. Show where the output got under it.',
     extra:'Anything else that helps the Stoma Care Team understand the problem.'
   };
-  return {svg:k=>G[k]||G.extra,has:k=>Object.prototype.hasOwnProperty.call(G,k),tip:k=>TIPS[k]||TIPS.extra,KINDS:Object.keys(G),TIPS,pic,PICS};
+  return {place:w=>place[w]||place['?'],svg:k=>G[k]||G.extra,has:k=>Object.prototype.hasOwnProperty.call(G,k),tip:k=>TIPS[k]||TIPS.extra,KINDS:Object.keys(G),TIPS,pic,PICS};
 });

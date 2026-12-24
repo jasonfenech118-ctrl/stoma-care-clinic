@@ -103,7 +103,7 @@
   const CATEGORIES={
     leakage:{label:'Appliance leakage',plain:'Leaking',hint:'The bag leaks, or will not stay stuck on',fields:BASE.concat(APPL,['leaks','skin','output','measure']),photos:['nobag','skin','aperture','underside','insitu']},
     skin:{label:'Peristomal skin deterioration',plain:'Sore skin',hint:'Red, broken, weepy or itchy skin around the stoma',fields:BASE.concat(['duration','skin','pain','appliance','code','aperture','accessories']),photos:['nobag','skin','underside']},
-    colour:{label:'Stoma colour changes',plain:'Colour change',hint:'The stoma looks dusky, aubergine or very pale',fields:BASE.concat(['colour','appearance','pain','symptoms','observations']),photos:['nobag']},
+    colour:{label:'Stoma colour changes',plain:'Colour change',hint:'The stoma looks aubergine or very pale',fields:BASE.concat(['colour','appearance','pain','symptoms','observations']),photos:['nobag']},
     bulge:{label:'Bulge or swelling around the stoma',plain:'Bulge or swelling',hint:'A lump or swelling around the stoma',fields:BASE.concat(['appearance','pain','symptoms','appliance','flange']),photos:['nobag','abdomen']},
     shape:{label:'Change in stoma size or shape',plain:'Size or shape change',hint:'Longer, sunk in, bigger or smaller than before',fields:BASE.concat(['appearance','measure','appliance','flange','aperture']),photos:['nobag','abdomen']},
     bleeding:{label:'Stoma bleeding',plain:'Bleeding',hint:'From the stoma or the skin around it',fields:BASE.concat(['duration','appearance','observations','symptoms']),photos:['nobag']},
@@ -122,7 +122,7 @@
 
   /* ── Proposed decision support (subject to clinical governance) ─────── */
   const RED_FLAGS={
-    ischaemia:'Suspected ischaemia or necrosis (dusky or aubergine stoma)',
+    ischaemia:'Suspected ischaemia or necrosis (aubergine or darker stoma)',
     bleeding:'Significant bleeding',
     obstruction:'Suspected obstruction (no output with pain, distension or vomiting)',
     dehydration:'Severe dehydration (high output with dizziness, low urine output)',
@@ -206,6 +206,9 @@
     trend:{label:'Since then, is it…',short:'Better, same or worse',sum:'Since then',type:'choice',optional:true,
       options:{better:'Getting better',same:'About the same',worse:'Getting worse'}},
     stoma:{label:'Which stoma has the problem?',short:'Which stoma has the problem',sum:'Which stoma',type:'text'},
+    // Right and left are the patient's own. A place on file in other words is kept as it is written there.
+    where:{label:'Where is this stoma?',short:'Where the stoma is',sum:'Where it is',type:'choice',
+      options:{right:'Patient’s right side',left:'Patient’s left side',middle:'Middle of the tummy'}},
     colourNow:{label:'What colour is the stoma now?',short:'The colour of the stoma now',sum:'Colour now',type:'choice',
       options:{healthy:'Healthy',dusky:'Dusky',black:'Aubergine',pale:'Very pale',other:'Another colour'},words:{healthy:'Pink or red, and moist',black:'Or darker'},
       old:{dark:'Dark red',purple:'Purple or dusky'}},   // the choices until 24 Dec 2026: older tickets still read as they were sent
@@ -216,8 +219,8 @@
     describe:{label:'Description of problem',short:'Description of problem',sum:'Description of problem',type:'text',min:50},
     outputType:{label:'What is the consistency of the output?',short:'The consistency of the output',sum:'Output',type:'choice',
       // Types 1 to 7 are those of the Bristol stool chart, in our own words and drawings.
-      options:{t1:'Type 1',t2:'Type 2',t3:'Type 3',t4:'Type 4',t5:'Type 5',t6:'Type 6',t7:'Type 7',gas:'Only gas',none:'Nothing',urine:'Urine (urostomy)'},
-      words:{t1:'Small hard balls',t2:'Hard and lumpy',t3:'Firm, with cracks',t4:'Soft and smooth',t5:'Soft pieces',t6:'Loose, like porridge',t7:'Watery, like water'},
+      options:{mucus:'Only mucus',t1:'Type 1',t2:'Type 2',t3:'Type 3',t4:'Type 4',t5:'Type 5',t6:'Type 6',t7:'Type 7',gas:'Only gas',none:'Nothing',urine:'Urine (urostomy)'},
+      words:{mucus:'Normal for a mucus fistula',t1:'Small hard balls',t2:'Hard and lumpy',t3:'Firm, with cracks',t4:'Soft and smooth',t5:'Soft pieces',t6:'Loose, like porridge',t7:'Watery, like water'},
       // The answers before the chart (24 Dec 2026): older tickets still read in words.
       old:{watery:'Watery, like water',loose:'Loose, like porridge',thick:'Thick, like toothpaste',formed:'Formed, soft stool'}},
     urineLook:{label:'What does the urine look like?',short:'What the urine looks like',sum:'Urine',type:'choice',
@@ -229,8 +232,10 @@
     leakFreq:{label:'How often does it leak?',short:'How often it leaks',sum:'How often it leaks',type:'choice',
       options:{every:'Every bag, each time',daily:'About once a day',weekly:'A few times a week',once:'It happened once'}},
     // The four checks (CHECKS below).
-    opening:{label:'Does the cut hole (aperture) fit closely around the stoma?',short:'Whether the cut hole fits the stoma',sum:'Cut hole fits the stoma',type:'choice',
-      options:{fits:'Yes, no skin shows',wide:'No, skin shows around the stoma'}},
+    opening:{label:'Does the cut hole (aperture) fit the stoma?',short:'Whether the cut hole fits the stoma',sum:'Cut hole fits the stoma',type:'choice',
+      options:{right:'Yes',wide:'No, too wide',tight:'No, too tight'},
+      words:{right:'A gap of 1 to 2 mm all round',wide:'More than 2 mm of skin shows',tight:'It touches or presses on the stoma'},
+      old:{fits:'Yes, no skin shows'}},   // builds 1117 and 1118: it could have been right or too tight
     belt:{label:'Is the stoma belt on?',short:'Whether the stoma belt is on',sum:'Stoma belt on',type:'choice',
       options:{yes:'Yes',no:'No',none:'The patient has no belt'}},
     third:{label:'Is the bag emptied (or changed) when it is 1/3 full?',short:'Whether the bag is emptied when it is 1/3 full',sum:'Emptied when 1/3 full',type:'choice',
@@ -248,13 +253,18 @@
     ask:{label:'What would you like from the Stoma Care Team?',short:'What you need from us',sum:'Asks for',type:'text',optional:true}
   };
   /* The order a ticket is read in: the problem in the nurse's own words, then as the form goes. */
-  const FORM_ORDER=['stoma','problems','noticed','trend','describe','appliance','system','colourNow','outputType','urineLook','outputAmount','outputTimes','leaking','leakFreq','skinLook','bleedAmount',
+  const FORM_ORDER=['stoma','where','problems','noticed','trend','describe','appliance','system','colourNow','outputType','urineLook','outputAmount','outputTimes','leaking','leakFreq','skinLook','bleedAmount',
     'opening','belt','third','gas','wear','tried','ask'];
   const filled=v=>String(v==null?'':v).trim()!=='';
   /* How much of the description counts: spaces at the ends or repeated do not. */
   const describeLength=v=>String(v==null?'':v).replace(/\s+/g,' ').trim().length;
-  /* A patient with more than one stoma: the choices for “Which stoma has the problem?”,
-     by type, with the operation date when two are of the same type. [] when there is one. */
+  /* A patient with more than one stoma (24 Dec 2026): the form says how many there are and where
+     each one is, and the nurse ticks each stoma that has a problem. Every one of them gets an
+     assessment, output, findings, checks, description and photographs of its own, and is saved
+     as a ticket of its own (saveForm), so that each problem is followed until it is solved.
+     stomaChoices names them by type, with the operation date when two are of the same type; []
+     when there is one. The last choice is on tickets from before that day only: stomaNames
+     leaves it out. */
   const MORE_STOMAS='More than one, or not sure';
   function stomaChoices(p){
     const l=((p&&p.stomas)||[]).filter(x=>filled(x.type));if(l.length<2)return [];
@@ -262,14 +272,23 @@
     return l.map(x=>{const t=String(x.type).trim();let n=l.filter(y=>String(y.type).trim()===t).length>1?t+day(x):t;
       seen[n]=(seen[n]||0)+1;if(seen[n]>1)n+=' — '+seen[n];return n;}).concat(MORE_STOMAS);
   }
-  /* What comes out: 'urine' (urostomy), 'stool', or '' when it is not known or there are
-     both. With the stoma chosen, only that one counts; a mucus fistula or “not sure”
-     goes by all the stomas. */
+  const stomaNames=p=>stomaChoices(p).slice(0,-1);
+  const stomaAt=(p,chosen)=>{const i=filled(chosen)?stomaChoices(p).indexOf(String(chosen)):-1;return i<0?null:((p&&p.stomas)||[]).filter(x=>filled(x.type))[i]||null;};
+  /* Where a stoma is. The Patient Registry keeps RIF, LIF or Other (older records: free text):
+     'right', 'left' or 'middle', else the words on file; '' when it is not on file, so the form asks. */
+  function placeOf(v){
+    const t=String(v==null?'':v).trim(),r=/\b(rif|ruq|rlq|right)\b/i.test(t),l=/\b(lif|luq|llq|left)\b/i.test(t);
+    return !t||/^other$/i.test(t)?'':r!==l?(r?'right':'left'):!r&&/umbil|midline|middle/i.test(t)?'middle':t;
+  }
+  const placeOnFile=(p,chosen)=>placeOf((stomaAt(p,chosen)||{}).location);
+  const MUCUS=t=>/muc\w*\s*fist/i.test(String(t||''));
+  /* What comes out: 'urine' (urostomy), 'mucus' (mucus fistula), 'stool', or '' when it is not
+     known or there are both. With the stoma chosen, only that one counts. */
   function outputKind(p,chosen){
     const all=((p&&p.stomas)||[]).map(x=>String(x.type||'')),of=list=>{const t=list.join(' '),u=/uro|urin|conduit/i.test(t),b=/colo|ileos|jejun|caec|cec/i.test(t);
       return u&&!b?'urine':b&&!u?'stool':'';};
-    const i=filled(chosen)?stomaChoices(p).indexOf(String(chosen)):-1;
-    return (i>=0&&i<all.length&&of([all[i]]))||of(all);
+    const i=filled(chosen)?stomaChoices(p).indexOf(String(chosen)):-1,one=i>=0&&i<all.length?[all[i]]:all;
+    return one.length&&one.every(MUCUS)?'mucus':of(one)||of(all);
   }
   const dayKey=ms=>{const d=new Date(ms);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
   /* Every ticked problem, most serious first. */
@@ -279,19 +298,22 @@
     return PROBLEM_ORDER.filter(k=>list.includes(k));
   }
   const mainProblem=list=>PROBLEM_ORDER.find(k=>(list||[]).includes(k))||'';
-  /* ASSESSED: what the stoma assessment says by itself. A stoma that is not a healthy colour is
-     a colour change. The output has changed when it is more or less than usual, watery (unless
-     that is usual), only gas or nothing, or when the urine does not look right. */
-  const URINE_OK=/^(clear|pale|dark|mucus)$/,NO_OUTPUT=/^(none|gas)$/;
+  /* ASSESSED: what the stoma assessment and the output say by themselves. A stoma that is
+     aubergine, very pale or another colour is a colour change; a dusky one is not (Jason, 24
+     Dec 2026: it is written on the ticket, but is no problem by itself). The output has changed
+     when it is more or less than usual, watery (unless that is usual), only gas or nothing, or
+     when the urine does not look right. Nothing, or only mucus, is normal for a mucus fistula. */
+  const COLOUR_OK=/^(healthy|dusky)$/,URINE_OK=/^(clear|pale|dark|mucus)$/,NO_OUTPUT=/^(none|gas)$/;
+  const quiet=x=>x.outputType==='mucus'||(x.outputType==='none'&&MUCUS(x.stoma));
   function assessed(a){
     const x=a||{},out=[];
-    if(filled(x.colourNow)&&x.colourNow!=='healthy')out.push('colour');
-    if(NO_OUTPUT.test(x.outputType||'')||/^(more|less)$/.test(x.outputAmount||'')||(/^(t7|watery)$/.test(x.outputType||'')&&x.outputAmount!=='same')||
+    if(filled(x.colourNow)&&!COLOUR_OK.test(x.colourNow))out.push('colour');
+    if((NO_OUTPUT.test(x.outputType||'')&&!quiet(x))||/^(more|less)$/.test(x.outputAmount||'')||(/^(t7|watery)$/.test(x.outputType||'')&&x.outputAmount!=='same')||
       (x.outputType==='urine'&&filled(x.urineLook)&&!URINE_OK.test(x.urineLook)))out.push('output');
     return out;
   }
-  /* The amount is asked unless nothing (or only gas) is coming out. */
-  const asksAmount=a=>!NO_OUTPUT.test((a||{}).outputType||'')&&!((a||{}).outputType==='urine'&&a.urineLook==='none');
+  /* The amount is asked unless nothing (or only gas, or only mucus) is coming out. */
+  const asksAmount=a=>!/^(none|gas|mucus)$/.test((a||{}).outputType||'')&&!((a||{}).outputType==='urine'&&a.urineLook==='none');
   /* What the nurse ticked and assessed → what the ticket stores: the main problem (or,
      with only a red sign, the matching problem, so RED is never held up), answers that no
      longer apply dropped, and the red and amber signs that follow from the answers
@@ -301,7 +323,7 @@
     const src=(input&&input.answers)||{},a={},flags={},f=(input&&input.flags)||{};
     Object.keys(src).forEach(k=>{if(filled(src[k]))a[k]=String(src[k]).trim();});
     Object.keys(RED_FLAGS).concat(Object.keys(PLAIN_AMBER)).forEach(k=>{if(f[k])flags[k]=true;});
-    const ticked=problemsOf({answers:a,category:input&&input.category}).filter(k=>k!=='colour'||a.colourNow!=='healthy'),found=assessed(a);
+    const ticked=problemsOf({answers:a,category:input&&input.category}).filter(k=>k!=='colour'||!COLOUR_OK.test(a.colourNow||'')),found=assessed(a);
     let probs=PROBLEM_ORDER.filter(k=>ticked.includes(k)||found.includes(k));
     if(!probs.length){const r=Object.keys(RED_FLAGS).find(k=>flags[k]);if(r)probs=[RED_TO_PROBLEM[r]];}
     if(probs.length)a.problems=probs.join(',');else delete a.problems;
@@ -312,8 +334,9 @@
     if(!probs.includes('bleeding'))delete a.bleedAmount;
     if(!probs.includes('skin'))delete a.skinLook;
     if(NO_GAS.test(a.outputType||''))delete a.gas;
-    // The form has no “Is it urgent?” part (23 Dec 2026): these two answers say so (black = Aubergine).
-    if(/^(dusky|purple|black)$/.test(a.colourNow||''))flags.ischaemia=true;
+    // The form has no “Is it urgent?” part (23 Dec 2026): these two answers say so (black = Aubergine;
+    // purple = “Purple or dusky”, on tickets from before 24 Dec 2026, which keep their level).
+    if(/^(purple|black)$/.test(a.colourNow||''))flags.ischaemia=true;
     if(a.bleedAmount==='heavy')flags.bleeding=true;
     if(a.leaking==='yes'&&a.leakFreq&&a.leakFreq!=='once')flags.repeatLeak=true;
     if(probs.includes('skin'))flags.earlySkin=true;
@@ -321,8 +344,9 @@
   }
   const has=(o,k)=>!!o&&Object.prototype.hasOwnProperty.call(o,k);
   /* What a version 2 referral still needs before it is submitted (never for RED). The four
-     checks (ep.checks) and the assessment on every ticket (ep.checks 2) are asked on the form
-     itself and on a ticket made with them, so an older ticket is not judged by them. */
+     checks (ep.checks), the assessment on every ticket (ep.checks 2) and where the stoma is (ep.checks
+     3, a patient with more than one) are asked on the form itself and on a ticket made with them, so
+     an older ticket is not judged by them. */
   function formMissing(d,level,nowMs){
     if(level==='red')return [];
     const a=(d&&d.answers)||{},probs=problemsOf(d),out=[];
@@ -331,8 +355,10 @@
       if(q.type==='date')return /^\d{4}-\d{2}-\d{2}$/.test(v);
       return true;};
     // Only a patient with more than one stoma is asked which (stomaChoices is kept on the ticket).
-    if((d&&d.stomaChoices||[]).length&&!d.stomaChoices.includes(a.stoma))out.push(Q.stoma.short);
-    const checks=!!d&&(!d.ref||!!d.checks),always=!!d&&(!d.ref||d.checks===2);
+    const many=(d&&d.stomaChoices||[]).length>0;
+    if(many&&!d.stomaChoices.includes(a.stoma))out.push(Q.stoma.short);
+    const checks=!!d&&(!d.ref||!!d.checks),always=!!d&&(!d.ref||d.checks>=2);
+    if(many&&(!d.ref||d.checks>=3)&&!filled(a.where))out.push(Q.where.short);
     if((always||probs.includes('colour'))&&!ok('colourNow'))out.push(Q.colourNow.short);
     if(!probs.length)out.push(Q.problems.short);
     if(probs.includes('bleeding')&&!ok('bleedAmount'))out.push(Q.bleedAmount.short);
@@ -361,7 +387,7 @@
      there is — a leak or red skin — CommCare put it right and close it themselves:
      kept on record, nothing sent. Decision support: the nurse decides. */
   const CHECKS=['opening','belt','third','gas'];
-  const NO_GAS=/^(urine|gas)$/;                             // a urostomy bag; “Only gas” has said it already
+  const NO_GAS=/^(urine|gas|mucus)$/;                       // a urostomy or a mucus fistula; “Only gas” has said it already
   const checksFor=a=>CHECKS.filter(k=>k!=='gas'||!NO_GAS.test((a||{}).outputType||''));
   /* The appliances on file: Connect's own list, or the newest entry per stoma in the
      Patient Registry (p.onFile, read by connect-live.js). With the stoma chosen, that one. */
@@ -442,19 +468,21 @@
   /* Which of the four are not right. */
   function checksWrong(a,p){
     const x=a||{};
-    return checksFor(x).filter(k=>k==='opening'?x.opening==='wide':k==='belt'?x.belt==='no'||(x.belt==='none'&&!!beltOnFile(p,x.stoma)):k==='third'?x.third==='no':x.gas==='yes');
+    return checksFor(x).filter(k=>k==='opening'?/^(wide|tight)$/.test(x.opening||''):k==='belt'?x.belt==='no'||(x.belt==='none'&&!!beltOnFile(p,x.stoma)):k==='third'?x.third==='no':x.gas==='yes');
   }
   // Each cause as it is said on the form, and on the record once it was put right.
-  const CAUSE={opening:['the hole is cut too wide','the hole was cut too wide'],belt:['the stoma belt is not on','the stoma belt was not on'],
+  const CAUSE={wide:['the hole is cut too wide','the hole was cut too wide'],tight:['the hole is cut too tight','the hole was cut too tight'],belt:['the stoma belt is not on','the stoma belt was not on'],
     third:['the bag gets too full','the bag got too full'],gas:['the bag fills with gas','the bag filled with gas']};
-  const causes=(l,past)=>{const t=l.map(k=>CAUSE[k][past?1:0]);return t.length<2?t.join(''):t.slice(0,-1).join(', ')+' and '+t[t.length-1];};
+  const causes=(l,a,past)=>{const t=l.map(k=>CAUSE[k==='opening'?a.opening:k][past?1:0]);return t.length<2?t.join(''):t.slice(0,-1).join(', ')+' and '+t[t.length-1];};
   /* What to do about one of them, in a few plain words. */
   function checkTip(k,a,p){
     const x=a||{},ileo=/ileos/i.test(((p&&p.stomas)||[]).filter((s,i)=>{const c=stomaChoices(p).indexOf(String(x.stoma||''));return c<0||c===i;}).map(s=>s.type).join(' '));
-    const o=x.outputType||'',wet=o==='urine'?'urine':(/^(t6|t7|loose|watery)$/.test(o)||(ileo&&!/^t[1-5]$/.test(o))?'loose stool':'stool')+(ileo?' from the ileostomy':'');
+    const o=x.outputType||'',wet=o==='urine'?'urine':o==='mucus'||MUCUS(x.stoma)?'mucus':(/^(t6|t7|loose|watery)$/.test(o)||(ileo&&!/^t[1-5]$/.test(o))?'loose stool':'stool')+(ileo?' from the ileostomy':'');
+    if(k==='opening'&&x.opening==='tight')return 'Do you think it is being cut too tight? A hole that touches the stoma can rub or cut it: the stoma gets sore or bleeds, and the bag does not stick well.'+
+      ' Cut the next hole 1 to 2 mm wider than the stoma all round, and adjust the cutting template.';
     if(k==='opening')return 'Do you think it is being cut too wide? '+(problemsOf({answers:x}).includes('skin')
         ?'The skin that shows is wet with '+wet+', and that makes it red and sore.':'The skin that shows gets wet with '+wet+': it gets sore, and the bag leaks.')+
-      ' Cut the next hole to the shape and size of the stoma, so that no skin shows, and adjust the cutting template.';
+      ' Cut the next hole to the shape of the stoma, with a gap of 1 to 2 mm all round, and adjust the cutting template.';
     if(k==='belt')return x.belt==='none'?'A stoma belt is on file for this patient. Check that there is one at home, put it on and keep it on at all times, especially at bedtime.'
       :'Put the stoma belt on, and keep it on at all times, especially at bedtime. It holds the bag against the tummy, so it leaks less.';
     if(k==='third')return 'Empty the bag when it is 1/3 full (a closed bag is changed). A fuller bag is heavy: it pulls away from the skin and leaks.';
@@ -468,7 +496,7 @@
      first), 'right' (all four are right: carry on with the ticket), or '' (too early to
      say, or urgent). */
   function easyFix(state,p,d,nowMs){
-    const f=prepareForm(d),a=f.answers,probs=problemsOf({answers:a}),wrong=checksWrong(a,p),out=(st,x)=>Object.assign({state:st,wrong,causes:causes(wrong)},x||{});
+    const f=prepareForm(d),a=f.answers,probs=problemsOf({answers:a}),wrong=checksWrong(a,p),out=(st,x)=>Object.assign({state:st,wrong,causes:causes(wrong,a)},x||{});
     if(escalationLevel(f.flags)==='red'||!probs.length||checksFor(a).some(k=>!has(Q[k].options,a[k])))return out('');
     if(!wrong.length)return out('right');
     const others=probs.filter(k=>!EASY.includes(k)&&!(k==='output'&&assessed(a).includes(k)));   // the output: said in words below
@@ -477,7 +505,7 @@
     const back=p?lastFix(state,p.id,probs,a.stoma,nowMs):null;
     const why=others.length?'The Stoma Care Team need to know about: '+others.map(k=>CATEGORIES[k].plain).join(', ')+'.'
       :a.skinLook==='broken'?'Broken skin needs the Stoma Care Team.'
-      :a.outputType==='none'?'Nothing is coming out, so the Stoma Care Team need to know.'
+      :a.outputType==='none'&&!quiet(a)?'Nothing is coming out, so the Stoma Care Team need to know.'
       :a.outputType==='gas'?'Only gas is coming out, so the Stoma Care Team need to know.'
       :a.outputType==='t7'&&a.outputAmount==='more'?'The output is watery and more than usual, so the Stoma Care Team need to know.'
       :/^(more|less)$/.test(a.outputAmount||'')?'The '+(a.outputType==='urine'?'urine':'output')+' is '+a.outputAmount+' than usual, so the Stoma Care Team need to know.'
@@ -524,7 +552,7 @@
   function answerText(k,v){
     const s=String(v==null?'':v).trim(),q=Q[k];if(!s)return '';
     if(k==='problems')return s.split(',').map(x=>(CATEGORIES[x.trim()]||{}).plain||x.trim()).join(', ');
-    if(k==='outputType'&&/^t[1-7]$/.test(s))return q.options[s]+' — '+q.words[s].replace(/^./,c=>c.toLowerCase());
+    if((k==='outputType'&&/^t[1-7]$/.test(s))||(k==='opening'&&has(q.words,s)))return q.options[s]+' — '+q.words[s].replace(/^./,c=>c.toLowerCase());
     if(q&&q.options)return (has(q.options,s)&&q.options[s])||(has(q.old,s)&&q.old[s])||s;
     if(q&&q.type==='date'){const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(s);return m?(+m[3])+' '+MONTHS[+m[2]-1]+' '+m[1]:s;}
     return s;
@@ -534,13 +562,13 @@
      differs from the file. Anything else that was stored (for example from an older draft)
      follows, so nothing is hidden. */
   function formRows(ep,p){
-    const a=(ep&&ep.answers)||{},rows=[],wrong=checksWrong(a,p);
+    const a=(ep&&ep.answers)||{},rows=[],wrong=checksWrong(a,p),n=stomaNumber(ep);
     const belt=()=>a.belt!=='yes'?beltOnFile(p,a.stoma)?' — one is on file':'':p&&!p.added&&!p.onFileError&&!beltOnFile(p,a.stoma)?' — none is on file':'';
     FORM_ORDER.forEach(k=>{
       if(k==='outputType'&&a.outputType==='urine'&&filled(a.urineLook))return;
       if(k==='appliance'){rows.push(...applianceRows(a,p));return;}
       const t=answerText(k,a[k]);
-      if(t)rows.push({k,v:String(a[k]).trim(),label:Q[k].sum,text:t+(k==='belt'?belt():''),warn:wrong.includes(k)});});
+      if(t)rows.push({k,v:String(a[k]).trim(),label:Q[k].sum,text:t+(k==='belt'?belt():k==='stoma'&&n?' (stoma '+n.n+' of '+n.of+')':''),warn:wrong.includes(k)});});
     Object.keys(a).filter(k=>!Q[k]&&filled(a[k])).forEach(k=>rows.push({k,v:String(a[k]).trim(),label:F[k]||k,text:String(a[k]).trim(),warn:false}));
     return rows;
   }
@@ -555,10 +583,16 @@
   }
   /* The same as [label, text] pairs. */
   const formSummary=(ep,p)=>formRows(ep,p).map(r=>[r.label,r.text]);
-  /* What a ticket is about, for lists and headings. */
+  /* Which of the patient's stomas a ticket is about: {n, of, name}, or null (one stoma, or not said). */
+  function stomaNumber(ep){
+    const l=((ep&&ep.stomaChoices)||[]).filter(x=>x!==MORE_STOMAS),name=String(((ep&&ep.answers)||{}).stoma||''),i=l.indexOf(name);
+    return i<0?null:{n:i+1,of:l.length,name};
+  }
+  /* What a ticket is about, for lists and headings; the stoma first when the patient has more than one. */
   function issueText(ep){
-    if(ep&&ep.form===2){const l=problemsOf(ep).map(k=>CATEGORIES[k].plain);if(l.length)return l.join(' · ');}
-    return ((CATEGORIES[ep&&ep.category]||{}).label)||'';
+    const n=stomaNumber(ep),st=n?n.name+': ':'';
+    if(ep&&ep.form===2){const l=problemsOf(ep).map(k=>CATEGORIES[k].plain);if(l.length)return st+l.join(' · ');}
+    return st+(((CATEGORIES[ep&&ep.category]||{}).label)||'');
   }
 
   /* ── Response deadlines (PROPOSED — to be agreed with the service) ──── */
@@ -785,10 +819,11 @@
   const fullName=p=>(p.firstName+' '+p.surname).trim();
   const awaitingCheck=p=>!!(p&&p.added&&!p.added.checkedAt);
   const checkedFirst=p=>{if(awaitingCheck(p))throw err('CommCare added this patient. Check who it is first.');};
+  const stomaKeys=v=>{const l=String(v==null?'':v).split(',').map(x=>x.trim());return Object.keys(STOMA_TYPES).filter(k=>l.includes(k));};   // each type the patient has
   function newPatientDetails(d){
     const x=d||{};
     return {idCard:idKey(x.idCard),firstName:oneLine(x.firstName),surname:oneLine(x.surname),address:oneLine(x.address),
-      stoma:Object.prototype.hasOwnProperty.call(STOMA_TYPES,x.stoma)?x.stoma:''};
+      stoma:stomaKeys(x.stoma).join(',')};
   }
   /* What is missing or wrong, as {field: what to do}. Empty when the details are complete. */
   function newPatientProblems(d){
@@ -802,7 +837,7 @@
     if(!x.stoma)out.stoma='Choose the type of stoma.';
     return out;
   }
-  const newPatientRows=d=>Object.keys(NEW_PATIENT).map(k=>[NEW_PATIENT[k].label,k==='stoma'?(STOMA_TYPES[d.stoma]||{label:''}).label:d[k]]);
+  const newPatientRows=d=>Object.keys(NEW_PATIENT).map(k=>[NEW_PATIENT[k].label,k==='stoma'?stomaKeys(d.stoma).map(x=>STOMA_TYPES[x].label).join(', '):d[k]]);
   const refuseDetails=bad=>{const k=Object.keys(bad);if(k.length)throw Object.assign(err('Fill in the patient’s details first. All five are needed:\n• '+k.map(x=>bad[x]).join('\n• ')),{fields:bad});};
   /* Complete, and not somebody already on this service's list. */
   function checkNewPatient(state,user,details,exceptId){
@@ -815,8 +850,8 @@
       throw Object.assign(err(m),{fields:{idCard:m},onList:on.id});}
     return d;
   }
-  const typedIn=d=>({idCard:d.idCard,firstName:d.firstName,surname:d.surname,address:d.address,
-    stomas:[{code:'',type:STOMA_TYPES[d.stoma].type||STOMA_TYPES[d.stoma].label}]});
+  const typedStomas=d=>stomaKeys((d||{}).stoma).map(k=>({code:'',type:STOMA_TYPES[k].type||STOMA_TYPES[k].label}));
+  const typedIn=d=>({idCard:d.idCard,firstName:d.firstName,surname:d.surname,address:d.address,stomas:typedStomas(d)});
   function addNewPatient(state,user,d,nowMs){
     const p=Object.assign({id:uid('np'),dob:null,service:user.service},typedIn(d),{dischargeLetter:null,carePlans:[],appliances:[],precautions:'',
       independence:[],referral:null,internalNotes:'',added:{by:user.id,byName:user.name,at:nowMs,service:user.service,checkedAt:null}});
@@ -855,11 +890,14 @@
     const p=toCheck(state,user,patientId),t=(state.patients||[]).find(x=>x.id===targetId);
     if(!t||t===p||awaitingCheck(t))throw err('Choose a patient who is on the register.');
     if(!isActivePatient(t))throw err(fullName(t)+' is '+followupLabel(t).toLowerCase()+' on the register. Ask CommCare on the ticket who this patient is before you link.');
-    const eps=(state.episodes||[]).filter(e=>e.patientId===p.id);
-    eps.forEach(e=>{const dup=OPEN(e.status)&&openDuplicate(state,t.id,e.category,null,(e.answers||{}).stoma);
+    const eps=(state.episodes||[]).filter(e=>e.patientId===p.id),names=stomaNames(t);
+    // “Colostomy”, as CommCare typed it, is the register's “End Colostomy” when that is the only one it can be.
+    const known=e=>{const own=(e.answers||{}).stoma,n=String(own||(p.stomas.length===1?p.stomas[0].type:'')).toLowerCase(),l=n?names.filter(x=>x.toLowerCase().includes(n)):[];return l.length===1?l[0]:own;};
+    eps.forEach(e=>{const dup=OPEN(e.status)&&openDuplicate(state,t.id,e.category,null,known(e));
       if(dup)throw Object.assign(err(fullName(t)+' already has an open ticket for the same problem: '+dup.ref+'. Close one of the two, then link.'),{duplicate:dup.ref});});
     shareAsked(user,t,p.added,nowMs);
-    eps.forEach(e=>{e.patientId=t.id;(e.photos||[]).forEach(ph=>{ph.patientRef=t.idCard;});
+    eps.forEach(e=>{const n=known(e);e.patientId=t.id;(e.photos||[]).forEach(ph=>{ph.patientRef=t.idCard;});
+      if(n&&names.includes(n)){e.answers.stoma=n;e.stomaChoices=stomaChoices(t);fitStoma(e,t);}
       patientChecked(user,e,'Patient checked by the Stoma Care Team: '+fullName(t)+' ('+t.idCard+') is on the register. This ticket is now on that record.',nowMs);});
     state.patients.splice(state.patients.indexOf(p),1);
     audit(state,user,'patient.linked',t.id,eps.map(e=>e.ref).join(', '),nowMs);
@@ -880,8 +918,8 @@
     audit(state,user,'patient.registered',p.id,'',nowMs);
     return p;
   }
-  /* The stoma type a typed-in patient has, as its key. */
-  const stomaKey=p=>{const t=((p&&p.stomas&&p.stomas[0])||{}).type;return Object.keys(STOMA_TYPES).find(k=>(STOMA_TYPES[k].type||STOMA_TYPES[k].label)===t)||'';};
+  /* The stoma types a typed-in patient has, as their keys with "," between them. */
+  const stomaKey=p=>{const l=((p&&p.stomas)||[]).map(x=>x.type);return Object.keys(STOMA_TYPES).filter(k=>l.includes(STOMA_TYPES[k].type||STOMA_TYPES[k].label)).join(',');};
 
   /* ── Episodes ──────────────────────────────────────────────────────── */
   // One open ticket per patient per problem — and per stoma, when both tickets name a different one.
@@ -890,8 +928,9 @@
     return (state.episodes||[]).find(e=>{const other=one((e.answers||{}).stoma);
       return e.patientId===patientId&&e.category===category&&OPEN(e.status)&&e.id!==exceptId&&!(one(stoma)&&other&&other!==stoma);})||null;
   }
-  // The stoma chosen must be one this patient has.
-  const fitStoma=(f,p)=>{if(f.answers.stoma&&!stomaChoices(p).includes(f.answers.stoma))delete f.answers.stoma;};
+  // The stoma chosen must be one this patient has; where it is comes from the file when it is there.
+  const fitStoma=(f,p)=>{const a=f.answers;if(a.stoma&&!stomaChoices(p).includes(a.stoma))delete a.stoma;
+    if(!a.stoma)delete a.where;else if(placeOnFile(p,a.stoma))a.where=placeOnFile(p,a.stoma);};
   function createEpisode(state,user,input,nowMs){
     // A patient typed in by hand joins the list only once the ticket itself can be saved.
     const typed=!input.patientId&&input.newPatient?checkNewPatient(state,user,input.newPatient):null;
@@ -915,8 +954,9 @@
       level,priority:LEVELS[level].priority,status:'draft',answers:v2?f.answers:{...(input.answers||{})},flags,
       checklist:v2?{}:{...(input.checklist||{})},photos:[],events:[],nextAction:'',nextOwner:'',reassessAt:null,
       dueBy:null,outcome:'',resolvedAt:null};
-    if(v2){ep.form=2;ep.checks=2;const l=stomaChoices(p);if(l.length)ep.stomaChoices=l;}
-    if(typed)ep.newPatient=typed;   // kept on the ticket as CommCare typed it
+    if(v2){ep.form=2;ep.checks=3;const l=stomaChoices(p);if(l.length)ep.stomaChoices=l;}
+    // Kept on the ticket as CommCare typed it (also on the ticket for a second stoma, made with the same form).
+    if(typed)ep.newPatient=typed;else if(input.newPatient&&awaitingCheck(p))ep.newPatient=newPatientDetails(input.newPatient);
     ep.events.push({id:uid('ev'),type:'opened',at:nowMs,...stamp(user),channel:'shared',text:'Ticket opened — '+issueText(ep)+'.'});
     state.episodes.push(ep);
     audit(state,user,'episode.opened',ep.ref,category,nowMs);
@@ -941,13 +981,15 @@
       // A draft edited on the version 2 form becomes a version 2 ticket (older answers are kept).
       const f=prepareForm(input);
       if(!CATEGORIES[f.category])throw err('Tick what you have noticed.');
-      fitStoma(f,p);const list=stomaChoices(p);if(list.length)ep.stomaChoices=list;else delete ep.stomaChoices;
+      const now=typed?{...p,...typedIn(typed)}:p;   // the type of stoma may have been put right as well
+      fitStoma(f,now);const list=stomaChoices(now);
       if(f.category!==ep.category||(f.answers.stoma||'')!==((ep.answers||{}).stoma||'')){
         const dup=openDuplicate(state,ep.patientId,f.category,ep.id,f.answers.stoma);
         if(dup)throw Object.assign(err('An open ticket already exists for this problem: '+dup.ref+'.'),{duplicate:dup.ref});
         ep.category=f.category;
       }
-      ep.form=2;ep.checks=2;ep.answers=f.answers;ep.flags=f.flags;
+      if(list.length)ep.stomaChoices=list;else delete ep.stomaChoices;
+      ep.form=2;ep.checks=3;ep.answers=f.answers;ep.flags=f.flags;
     }else{
       if(input.category&&input.category!==ep.category){
         if(!CATEGORIES[input.category])throw err('Choose the clinical issue.');
@@ -959,7 +1001,9 @@
       if(input.flags)ep.flags={...input.flags};
       if(input.checklist)ep.checklist={...input.checklist};
     }
-    if(typed){Object.assign(p,typedIn(typed));ep.newPatient=typed;(ep.photos||[]).forEach(ph=>{ph.patientRef=p.idCard;});}
+    // Corrected details are the patient's: they also go on the draft for another stoma, made with the same form.
+    if(typed){Object.assign(p,typedIn(typed));ep.newPatient=typed;
+      state.episodes.filter(e=>e.patientId===p.id).forEach(e=>{if(e.newPatient&&e.status==='draft')e.newPatient=typed;(e.photos||[]).forEach(ph=>{ph.patientRef=p.idCard;});});}
     ep.level=escalationLevel(ep.flags);ep.priority=LEVELS[ep.level].priority;
     audit(state,user,'episode.draft_updated',ep.ref,'',nowMs);
     if(ep.level==='red'){
@@ -969,6 +1013,20 @@
         nextOwner:'Attending nurse / medical team'},nowMs,{skipRole:true});
     }
     return ep;
+  }
+  /* One form can be about more than one stoma: each part becomes a ticket of its own (part.id: the
+     draft it changes). They are all tried on a copy first, so that nothing is half saved; the
+     error says which part it is about (x.part). */
+  function saveForm(state,user,parts,nowMs){
+    const run=s=>{let pid='';return parts.map((part,n)=>{
+      const {id,...input}=part;
+      try{
+        const ep=id?updateDraft(s,user,s.episodes.find(e=>e.id===id),input,nowMs):createEpisode(s,user,pid?{...input,patientId:pid}:input,nowMs);
+        pid=ep.patientId;return ep;                             // a patient typed in by hand is added once
+      }catch(x){x.part=n;throw x;}
+    });};
+    if(parts.length>1)run(JSON.parse(JSON.stringify(state)));
+    return run(state);
   }
   const redFlagText=f=>Object.keys(RED_FLAGS).filter(k=>f&&f[k]).map(k=>RED_FLAGS[k]).join('; ');
   const lastIndex=(evs,type)=>{for(let i=evs.length-1;i>=0;i--)if(evs[i].type===type)return i;return -1;};
@@ -1046,7 +1104,7 @@
     const x=easyFix(state,p,{answers:ep.answers,flags:ep.flags,id:ep.id},nowMs);
     if(x.state!=='offer')throw err('This cannot be closed as fixed. '+(x.why||(x.missing?'Answer first: '+x.missing.join(', ')+'.':'Send the ticket instead.')));
     ep.fixed={at:nowMs,...stamp(user),causes:x.wrong.slice()};
-    Object.assign(ep,{status:'resolved',resolvedAt:nowMs,outcome:causes(x.wrong,true).replace(/^./,c=>c.toUpperCase())+'.',nextAction:'',nextOwner:'',reassessAt:null,dueBy:null});
+    Object.assign(ep,{status:'resolved',resolvedAt:nowMs,outcome:causes(x.wrong,ep.answers,true).replace(/^./,c=>c.toUpperCase())+'.',nextAction:'',nextOwner:'',reassessAt:null,dueBy:null});
     ep.events.push({id:uid('ev'),type:'status',at:nowMs,...stamp(user),channel:'shared',from:'draft',to:'resolved',
       reason:'Fixed by CommCare, no ticket needed. '+ep.outcome,nextAction:'',nextOwner:'',reassessAt:null});
     audit(state,user,'episode.fixed',ep.ref,x.wrong.join(', '),nowMs);
@@ -1344,11 +1402,11 @@
     isStoma,isCommCare,isAuditor,mayTransition,allowedTransitions,escalationLevel,checklistProblems,missingFields,missingPhotos,
     addWorkingMinutes,nextEpisodeRef,canSeePatient,patientView,followupOf,isActivePatient,followupLabel,episodeView,eventVisible,searchById,updateLetter,referToCommCare,acknowledgeReferral,
     recordDischarge,STOP_REASONS,stopService,noteServiceStopped,stopText,REPLY_PHOTOS_MAX,
-    STOMA_TYPES,NEW_PATIENT,newPatientDetails,newPatientProblems,newPatientRows,awaitingCheck,registerMatches,linkNewPatient,registerNewPatient,stomaKey,sameId:(a,b)=>idNorm(a)===idNorm(b),
+    STOMA_TYPES,NEW_PATIENT,newPatientDetails,newPatientProblems,newPatientRows,awaitingCheck,registerMatches,linkNewPatient,registerNewPatient,stomaKey,typedStomas,sameId:(a,b)=>idNorm(a)===idNorm(b),
     openDuplicate,createEpisode,updateDraft,setStatus,addEvent,addPhoto,photosOutdated,issueCarePlan,currentPlan,acknowledgeCarePlan,compareCarePlans,
     recordIndependence,independenceScore,notifications,dashboard,attention,allocate,TURN,filterEpisodes,measures,audit,
     FORM_PROBLEMS,FORM_TICKS,PROBLEM_ORDER,PLAIN_AMBER,FORM_QUESTIONS:Q,assessed,asksAmount,FORM_ORDER,problemsOf,mainProblem,prepareForm,formMissing,
-    formPhotoSlots,formMissingPhotos,referralGaps,formComplete,describeLength,outputKind,stomaChoices,answerText,formRows,formSummary,issueText,
+    formPhotoSlots,formMissingPhotos,referralGaps,formComplete,describeLength,outputKind,stomaChoices,stomaNames,stomaNumber,placeOf,placeOnFile,saveForm,answerText,formRows,formSummary,issueText,
     CHECKS,checksFor,checksWrong,checkTip,beltOnFile,systemOnFile,easyFix,lastFix,closeFixed,fixesOf,FIX_AGAIN_DAYS,
     APPLIANCE_LIST,applianceOnFile,applianceNames,applianceText,sameAppliance,applianceKind,systemOfNames,fitsSystem,addAppliance};
 });

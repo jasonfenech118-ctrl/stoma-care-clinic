@@ -284,7 +284,7 @@ fieldset{border:1px solid var(--cx-line);border-radius:.8rem;padding:.6rem .8rem
 @media (prefers-reduced-motion:reduce){.cx-toast,.cx-home-btn{transition:none}.cx-home-btn:hover{transform:none}}
 /* Dark: light fills carry dark text and dark fills light text, so every pair stays at 4.5:1 or more. */
 @media (prefers-color-scheme:dark){
-  .cx-btn-primary,.cx-seg button[aria-pressed=true],.cx-step,.cx-home-open,.cx-home-open .cx-home-ico{color:#150d22}
+  .cx-btn-primary,.cx-seg button[aria-pressed=true],.cx-step,.cx-part .cx-part-n,.cx-home-open,.cx-home-open .cx-home-ico{color:#150d22}
   .cx-home-open .cx-home-txt small{color:rgba(21,13,34,.78)}.cx-home-open .cx-home-ico{background:rgba(21,13,34,.12)}
   .cx-seg button[aria-pressed=true] .cx-count{color:#150d22;background:rgba(21,13,34,.15)}
   .cx-badge,.cx-int{color:#150d22}.cx-int{background:#b292ff}.cx-lv-red{background:#ff8a80;color:#150d22}
@@ -370,13 +370,28 @@ fieldset{border:1px solid var(--cx-line);border-radius:.8rem;padding:.6rem .8rem
 .cx-bag{padding:.7rem .9rem .9rem}.cx-bag small{color:var(--cx-muted);font-size:.9rem;max-width:22rem}
 .cx-bag-pic{display:block;width:min(100%,19rem);color:var(--cx-ink);opacity:.8;pointer-events:none}
 .cx-q>legend+p{margin:0 0 .5rem}
+/* The parts that open once the patient is chosen */
+.cx-wait ol{list-style:none;margin:.6rem 0 0;padding:0;display:grid;gap:.45rem;color:var(--cx-muted)}.cx-wait li{display:flex;gap:.55rem;align-items:center}
+.cx-wait .cx-step{flex:none;background:var(--cx-soft);color:var(--cx-muted);border:1px solid var(--cx-line)}
+/* A patient with two or three stomas: said plainly, each one with where it is, and a part for each that has a problem */
+.cx-many{margin:.8rem 0;padding:.6rem .85rem;border:1px solid var(--cx-violet);border-left-width:6px;border-radius:.7rem;background:var(--cx-soft);font-size:1.05rem}
+.cx-stomas>p{margin:0 0 .6rem}.cx-stomas .cx-charts{grid-template-columns:repeat(auto-fill,minmax(15rem,1fr))}
+.cx-part{scroll-margin-top:4.5rem;border:2px solid var(--cx-purple)}
+.cx-refer .cx-part>h2{margin:0;display:flex;flex-wrap:wrap;gap:.4rem .8rem;align-items:center;font-size:1.15rem;outline:0}.cx-refer .cx-part>h2>span:last-child{padding:0}
+.cx-part small{display:block;font-size:.92rem;font-weight:400;color:var(--cx-muted)}
+.cx-part-n{padding:.2rem .7rem;border-radius:999px;background:var(--cx-purple);color:#fff;font-size:.95rem;white-space:nowrap}
+.cx-part.is-open{background:var(--cx-soft)}.cx-part.is-open .cx-q{margin-top:1rem}
+.cx-part:not(.is-open){padding:0}
+.cx-part h2 button{all:unset;box-sizing:border-box;width:100%;padding:1rem;display:flex;flex-wrap:wrap;gap:.4rem .8rem;align-items:center;cursor:pointer;border-radius:inherit}
+.cx-part h2 button:hover{background:var(--cx-soft)}.cx-part h2 button:focus-visible{outline:3px solid var(--cx-focus);outline-offset:2px}
+.cx-part-go{margin-left:auto;display:flex;gap:.6rem;align-items:center;font-size:.95rem;font-weight:600;color:var(--cx-muted)}
 /* Part 2, the appliance on file and what the nurse found */
 .cx-appl-now{display:flex;flex-wrap:wrap;gap:.5rem 1.6rem;align-items:center;margin:.2rem 0 .8rem}
 .cx-appl-now .cx-bag-pic{flex:none;width:15rem}.cx-appl-now .cx-facts{flex:1 1 17rem;margin:0}
 .cx-appl-add{display:flex;flex-wrap:wrap;gap:.7rem 1rem;margin-top:.9rem}.cx-appl-add .cx-q{flex:1 1 17rem;max-width:27rem;margin:0}.cx-appl-add select,.cx-appl-add input{font-weight:400}
 .cx-appl-belt{margin:.8rem 0 0}.cx-appl .cx-prob:has(input:not(:checked)) b{color:var(--cx-muted);text-decoration:line-through}
 .cx-four{display:flex;flex-wrap:wrap;gap:.7rem}
-.cx-four .cx-q[data-q=opening]{flex-basis:100%}.cx-four .cx-charts{grid-template-columns:repeat(2,minmax(0,1fr))}
+.cx-four .cx-q[data-q=opening]{flex-basis:100%}.cx-four .cx-charts{grid-template-columns:repeat(3,minmax(0,1fr))}
 .cx-four .cx-q{flex:1 1 15rem;min-width:0;box-sizing:border-box;margin:0;padding:.75rem .85rem .85rem;border:1px solid var(--cx-line);border-radius:.8rem}
 .cx-four .cx-q>legend{float:left;width:100%;margin-bottom:.5rem}.cx-four .cx-q>legend+*{clear:both}
 .cx-four .cx-q>p{margin:0 0 .5rem}
@@ -387,7 +402,7 @@ fieldset{border:1px solid var(--cx-line);border-radius:.8rem;padding:.6rem .8rem
 .cx-not-right{color:var(--cx-amber);font-weight:600}
 .cx-facts dd .cx-pic{display:inline-block;width:8rem;margin-right:.5rem;vertical-align:middle}
 @media (max-width:860px){.cx-charts{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media (max-width:600px){.cx-charts{grid-template-columns:repeat(2,minmax(0,1fr));gap:.55rem}.cx-four .cx-charts{grid-template-columns:minmax(0,1fr)}.cx-charts .cx-choice{padding:.4rem .4rem .55rem;font-size:.95rem}
+@media (max-width:600px){.cx-charts,.cx-stomas .cx-charts{grid-template-columns:repeat(2,minmax(0,1fr));gap:.55rem}.cx-four .cx-charts{grid-template-columns:minmax(0,1fr)}.cx-charts .cx-choice{padding:.4rem .4rem .55rem;font-size:.95rem}
   .cx-slots{grid-template-columns:minmax(0,1fr)}.cx-bags{gap:.55rem}.cx-bag{padding:.5rem}.cx-appl-now .cx-bag-pic{width:100%;max-width:17rem;margin:0 auto}}
 /* Dark: the photo outlines stay a light picture, like the charts, so the words on them can be read. */
 @media (prefers-color-scheme:dark){.cx-guide{color:#857e92;opacity:.9}.cx-guide svg{background:#fff}.cx-charts .cx-choice:has(input:checked)::after{color:#1a1226}.cx-tip4,.cx-fix{background:#3a2c0c;border-color:#7a5f1f;color:#ffe9b8}.cx-fix.is-easy,.cx-fix.is-right{background:#123220;border-color:#2f6b45;color:#c9f2d6}}

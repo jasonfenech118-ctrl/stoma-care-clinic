@@ -107,6 +107,16 @@ test('a refashioned stoma is one stoma, not two',()=>{
   assert.deepEqual(k({...ileo,reversal_date:'2026-09-01',initial_stomas:[{type:'Mucus Fistula',mucus_fistula:true}]}),['Loop Ileostomy 2026-01-01'],'all reversed: what they had, as before');
 });
 
+test('where each stoma is, as the Patient Registry has it: RIF, LIF, or nothing when it was not recorded',()=>{
+  const k=r=>L.currentStomas(r).map(s=>s.type+' @ '+s.location),two={...ileo,stoma_location:'RIF',extra_stomas:[{uid:'u1',type:'Urostomy',formed_date:'2026-05-01',location:' LIF '}],initial_stomas:[{type:'Mucus Fistula',location:'LIF'}]};
+  assert.deepEqual(k(two),['Loop Ileostomy @ RIF','Mucus Fistula @ LIF','Urostomy @ LIF']);
+  assert.deepEqual(L.currentStomas(ileo),[{code:'',type:'Loop Ileostomy',formed:'2026-01-01'}],'not recorded: not said');
+  assert.deepEqual(k({...two,extra_refashionings:[{formed_date:'2026-03-01',type:'End Ileostomy',target_uid:'base'}]}),['Mucus Fistula @ LIF','End Ileostomy @ RIF','Urostomy @ LIF'],'refashioned, with no place given: where it was');
+  assert.deepEqual(k({...two,extra_refashionings:[{formed_date:'2026-03-01',type:'End Ileostomy',target_uid:'base',location:'LIF'}]}).slice(1,2),['End Ileostomy @ LIF'],'or where it was moved to');
+  const C=globalThis.ConnectCore||require(path.join(__dirname,'../../assets/connect/connect-core.js')),p=L.basePatient({id:'x',...two});
+  assert.deepEqual(C.stomaNames(p).map(n=>[n,C.placeOnFile(p,n)]),[['Loop Ileostomy','right'],['Mucus Fistula','left'],['Urostomy','left']]);
+});
+
 test('one-piece or two-piece is read from the bag as the Stoma Roster lists it: every name in its catalogue',()=>{
   const src=require('node:fs').readFileSync(path.join(__dirname,'../../index.html'),'utf8'),a=src.indexOf('const APPLIANCE_CATALOGUE=['),b=src.indexOf('];',a)+2;
   assert.ok(a>0&&b>a);const list=new Function(src.slice(a,b)+'return APPLIANCE_CATALOGUE;')();

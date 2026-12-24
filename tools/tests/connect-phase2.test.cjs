@@ -63,7 +63,7 @@ function invariants(st,t){
         assert.equal(e.from,'draft','fixed: only from a draft');assert.ok(ep.events.slice(i+1).every(x=>x.type==='patient'),'fixed: nobody writes on it again (only the note that the team checked who the patient is)');
         assert.ok(st.audit.some(a=>a.action==='episode.fixed'&&a.target===ep.ref&&a.role.startsWith('cc_')),'fixed: by CommCare');
         assert.ok(ep.fixed.causes.length&&ep.level!=='red','fixed: with a cause, never when urgent');
-        assert.ok(ep.answers.colourNow==='healthy'&&!C.assessed(ep.answers).length,'fixed: the stoma is healthy and the output as usual');
+        assert.ok(/^(healthy|dusky)$/.test(ep.answers.colourNow)&&!C.assessed(ep.answers).length,'fixed: no change of colour, and the output as usual');
       }else if(e.to==='resolved'){
         const before=ep.events.slice(0,i),oc=before.map(x=>x.type).lastIndexOf('outcome'),im=before.map(x=>x.type).lastIndexOf('implemented');
         assert.ok(oc>=0&&oc>im&&im>=0,'resolved only after implemented then outcome');
@@ -77,9 +77,12 @@ function invariants(st,t){
     if(ep.level==='red')assert.notEqual(ep.status,'draft','RED is never left as a draft');
     if(ep.status==='resolved')assert.ok(ep.resolvedAt&&ep.outcome,'resolved has outcome');
   }
-  // One open episode per patient and problem.
-  const open=st.episodes.filter(e=>e.status!=='resolved').map(e=>e.patientId+'|'+e.category);
-  assert.equal(new Set(open).size,open.length,'no duplicate open episodes');
+  // One open episode per patient and problem; with two or three stomas, one for each stoma that is named.
+  const by={};st.episodes.filter(e=>e.status!=='resolved').forEach(e=>{const k=e.patientId+'|'+e.category;(by[k]=by[k]||[]).push(e.answers.stoma||'');});
+  Object.entries(by).forEach(([k,l])=>assert.ok(l.length===1||(l.every(Boolean)&&new Set(l).size===l.length),'no duplicate open episodes: '+k));
+  // Where a stoma is comes from the patient's record when it is there, and a ticket names only a stoma that the patient has.
+  st.episodes.filter(e=>e.checks>=3&&e.answers.stoma&&!e.newPatient).forEach(e=>{const p=st.patients.find(x=>x.id===e.patientId),w=C.placeOnFile(p,e.answers.stoma);
+    assert.ok(C.stomaNumber(e),'the stoma is one of the patient’s');if(w)assert.equal(e.answers.where,w,'where the stoma is');});
   // CommCare views never contain internal material; other services see nothing.
   for(const u of Object.values(ROLE_USERS).concat([{id:'z',name:'Z',role:'cc_charge',service:'South'}])){
     if(!C.isCommCare(u))continue;
@@ -103,13 +106,13 @@ function invariants(st,t){
   // The auditor never appears as the author of anything.
   assert.ok(st.audit.every(a=>a.role!=='auditor'),'auditor made no changes');
 }
-const ACTIONS=['create','status','message','internal','instruction','ack','implemented','outcome','info','photo','plan','ackplan','draft','addpt','linkpt','regpt','stopsvc','fix'];
+const ACTIONS=['create','status','message','internal','instruction','ack','implemented','outcome','info','photo','plan','ackplan','draft','addpt','linkpt','regpt','stopsvc','fix','stomas'];
 function simulate(seed,steps){
   const r=rng(seed),pick=a=>a[Math.floor(r()*a.length)];
   let t=new Date(2027,0,4,8,0).getTime();
   const {state:st,users}=D.build(t);
   const people=users.concat([ROLE_USERS.auditor]);
-  let ok=0,refused=0,links=0,regs=0,fixes=0;
+  let ok=0,refused=0,links=0,regs=0,fixes=0,forms=0;
   for(let i=0;i<steps;i++){
     t+=Math.floor(r()*6*3600000)+60000;
     const u=pick(people),ep=st.episodes.length?pick(st.episodes):null,act=pick(ACTIONS);
@@ -139,6 +142,14 @@ function simulate(seed,steps){
             appliance:r()<0.3?'Salts NDS13':'',applianceFile:C.applianceText(C.applianceOnFile(st.patients[0]).map(x=>x.name))};
           C.CHECKS.forEach(k=>{a[k]=any(k);});
           const e=ep&&r()<0.3?ep:C.createEpisode(st,u,{form:2,patientId:pick(st.patients).id,answers:a,flags:r()<0.1?{bleeding:true}:{}},t);C.closeFixed(st,u,e,t);fixes++;break;}
+        // One form about two or three stomas (Nina, Leo, or a patient typed in with two types): all of it is saved, or nothing.
+        case 'stomas':{const q=C.FORM_QUESTIONS,any=k=>pick(Object.keys(q[k].options)),np=r()<0.3?{idCard:'0'+Math.floor(r()*60+300)+'D',firstName:'Made',surname:'Up',address:'1, Demo Street',stoma:'colostomy,urostomy'}:null;
+          const id=pick(['dp10','dp11']),p=np?{stomas:C.typedStomas(np)}:st.patients.find(x=>x.id===id),mine=ep&&ep.status==='draft'&&!np&&ep.patientId===p.id?ep:null;
+          const parts=C.stomaNames(p).filter(()=>r()<0.7).map((stoma,n)=>({id:n===0&&mine?mine.id:undefined,form:2,patientId:np?'':p.id,newPatient:np||undefined,flags:{},
+            answers:{stoma,where:r()<0.5?any('where'):'',problems:pick(C.FORM_TICKS.concat('')),colourNow:r()<0.8?'healthy':any('colourNow'),outputType:any('outputType'),outputAmount:any('outputAmount'),leaking:'no'}}));
+          const was=JSON.stringify(st),n=st.episodes.length;
+          try{C.saveForm(st,u,parts,t);}catch(x){assert.equal(JSON.stringify(st),was,'a refused form saves nothing');throw x;}
+          assert.equal(st.episodes.length,n+parts.filter(x=>!x.id).length,'a ticket for each stoma');if(parts.length>1)forms++;break;}
         case 'draft':if(ep)C.updateDraft(st,u,ep,{answers:{ask:'y'},flags:r()<0.1?{bleeding:true}:{}},t);break;
       }
       ok++;
@@ -148,12 +159,12 @@ function simulate(seed,steps){
     }
     invariants(st,t);
   }
-  return {st,ok,refused,links,regs,fixes};
+  return {st,ok,refused,links,regs,fixes,forms};
 }
 test('random simulations (50 seeds × 400 actions) never break a safety rule',()=>{
-  let ok=0,refused=0,resolved=0,red=0,commcareActs=0,added=0,links=0,regs=0,fixes=0;
+  let ok=0,refused=0,resolved=0,red=0,commcareActs=0,added=0,links=0,regs=0,fixes=0,forms=0;
   for(let seed=1;seed<=50;seed++){
-    const r=simulate(seed,400);ok+=r.ok;refused+=r.refused;links+=r.links;regs+=r.regs;fixes+=r.fixes;
+    const r=simulate(seed,400);ok+=r.ok;refused+=r.refused;links+=r.links;regs+=r.regs;fixes+=r.fixes;forms+=r.forms;
     added+=r.st.audit.filter(a=>a.action==='patient.added').length;
     resolved+=r.st.episodes.filter(e=>e.status==='resolved'&&!e.fixed).length;
     red+=r.st.episodes.filter(e=>e.level==='red').length;
@@ -165,6 +176,7 @@ test('random simulations (50 seeds × 400 actions) never break a safety rule',()
   assert.ok(resolved>=4,'resolved episodes: '+resolved);   // demo data already has one per seed
   assert.ok(added>50&&links>20&&regs>20,'patients added by hand: '+added+', linked: '+links+', put on the register: '+regs);
   assert.ok(fixes>20,'put right by CommCare: '+fixes);
+  assert.ok(forms>20,'one form about more than one stoma: '+forms);
 });
 
 test('a long correct loop through every status resolves, reopens and resolves again',()=>{
