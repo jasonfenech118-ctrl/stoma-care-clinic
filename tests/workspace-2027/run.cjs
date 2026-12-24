@@ -3450,7 +3450,7 @@ function startServer(){
     eq([await page.locator('.cx-refer .cx-alert-red,[data-found]').count(),/RED/.test(await page.textContent('.cx-refer'))],[0,false],'dusky: not urgent, and no problem by itself');
     await page.check('[name=prob-leakage]');await f.say({opening:'right',belt:'none',third:'yes',gas:'no'});assert(/✓ The basics are right/.test(await page.textContent('[data-fix]')),'a gap of 1 to 2 mm is right');
     await f.say({opening:'tight'});const tip=flat(await page.textContent('[data-q=opening] .cx-tip4'));
-    assert(/Do you think it is being cut too tight\?.*Cut the next hole 1 to 2 mm wider than the stoma all round, and adjust the cutting template\./.test(tip),'asked, with what to do: '+tip);
+    assert(/Do you think it is being cut too tight\?.*bottling.*Cut the next hole 1 to 2 mm wider than the stoma all round, and adjust the cutting template\./.test(tip),'asked, with what to do: '+tip);
     assert(/This looks easy to fix: the hole is cut too tight\./.test(await page.textContent('[data-fix]')),'offered');
     await f.say({opening:'wide'});assert(/being cut too wide\?.*with a gap of 1 to 2 mm all round/.test(await page.textContent('[data-q=opening] .cx-tip4')),'too wide: the same gap');await f.say({opening:'tight'});
     if(SHOTS){await page.locator('[data-q=opening]').scrollIntoViewIfNeeded();await shot(page,'connect-too-tight');}

@@ -478,7 +478,7 @@
   function checkTip(k,a,p){
     const x=a||{},ileo=/ileos/i.test(((p&&p.stomas)||[]).filter((s,i)=>{const c=stomaChoices(p).indexOf(String(x.stoma||''));return c<0||c===i;}).map(s=>s.type).join(' '));
     const o=x.outputType||'',wet=o==='urine'?'urine':o==='mucus'||MUCUS(x.stoma)?'mucus':(/^(t6|t7|loose|watery)$/.test(o)||(ileo&&!/^t[1-5]$/.test(o))?'loose stool':'stool')+(ileo?' from the ileostomy':'');
-    if(k==='opening'&&x.opening==='tight')return 'Do you think it is being cut too tight? A hole that touches the stoma can rub or cut it: the stoma gets sore or bleeds, and the bag does not stick well.'+
+    if(k==='opening'&&x.opening==='tight')return 'Do you think it is being cut too tight? A tight hole can cause bottling: it squeezes the stoma, which swells above the hole like a bottle with a narrow neck. The bag does not stick well either.'+
       ' Cut the next hole 1 to 2 mm wider than the stoma all round, and adjust the cutting template.';
     if(k==='opening')return 'Do you think it is being cut too wide? '+(problemsOf({answers:x}).includes('skin')
         ?'The skin that shows is wet with '+wet+', and that makes it red and sore.':'The skin that shows gets wet with '+wet+': it gets sore, and the bag leaks.')+

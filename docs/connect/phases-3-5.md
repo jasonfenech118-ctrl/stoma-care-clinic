@@ -71,8 +71,9 @@ See `docs/connect/commcare-power-app.md` §12.
    used for response times, the use of photographs in Connect, the advice the form
    gives, and what CommCare may put right without a ticket. (Decided by Jason on 24
    December 2026: the wording of the advice, the 14 days, and that a dusky stoma is not
-   urgent. The advice for a hole cut too tight came after that, in build 1119. The
-   hospital's approval is still needed for all of it.)
+   urgent. The advice for a hole cut too tight came after that, in build 1119, and
+   Jason corrected it in build 1121. The hospital's approval is still needed for all of
+   it.)
 5. Data protection: confirm the export file handling and retention.
 6. Add pilot members, tick Pilot, set rollout **pilot**.
 7. After the pilot review, set rollout **all**.

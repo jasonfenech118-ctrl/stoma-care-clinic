@@ -244,9 +244,10 @@ earlier rules (15 categories, details per category and a nine-item checklist).
    the wording of the clinic's own care plans. For the opening it starts with a
    question. “Do you think it is being cut too wide?” names what is wetting the skin (loose
    stool from the ileostomy, stool, or urine). “Do you think it is being cut too tight?” says
-   that the hole can rub or cut the stoma. Both ask for a gap of 1 to 2 mm all round and
-   for the cutting template to be adjusted. When all four are answered, a box under them
-   says one of three things (`easyFix`):
+   that a tight hole can cause bottling: it squeezes the stoma, which swells above the
+   hole. (It does not say that the hole cuts the stoma: Jason, 24 December 2026.) Both ask
+   for a gap of 1 to 2 mm all round and for the cutting template to be adjusted.
+   When all four are answered, a box under them says one of three things (`easyFix`):
    - **This looks easy to fix**, with **✓ Fixed — no ticket needed**;
    - **Put this right now and send the ticket as well**, and why;
    - **The basics are right. Carry on with the ticket.**
@@ -554,8 +555,8 @@ two before the build starts.
    urgent, the advice shown beside the four checks, and what CommCare may put right
    without a ticket, including the 14 days (§4). Jason decided on the wording of the
    advice, the 14 days, and that a dusky stoma is not urgent, on 24 December 2026; the
-   advice for a hole cut too tight came after that, in build 1119. The hospital's approval
-   is still needed for all of it.
+   advice for a hole cut too tight came after that, in build 1119, and Jason corrected it
+   in build 1121. The hospital's approval is still needed for all of it.
 7. **Is it a medical device?** Software that gives advice about one patient's care can
    count as one under EU rules (Regulation 2017/745; guidance MDCG 2019-11). Ask the
    hospital's governance, and the Malta Medicines Authority if they say so, before

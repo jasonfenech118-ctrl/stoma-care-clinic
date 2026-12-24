@@ -827,7 +827,8 @@ test('check these first: what is not right, and what to do about it in the clini
   assert.deepEqual(C.checksWrong(a({outputType:'urine',gas:'yes'}),ileo),[],'not asked, not judged');
   const tip=(k,x,p)=>C.checkTip(k,a(x),p||ileo);
   assert.match(tip('opening',{problems:'skin'}),/^Do you think it is being cut too wide\? .*wet with loose stool from the ileostomy, and that makes it red and sore\. Cut the next hole to the shape of the stoma, with a gap of 1 to 2 mm all round, and adjust the cutting template\.$/);
-  assert.match(tip('opening',{opening:'tight'}),/^Do you think it is being cut too tight\? .*can rub or cut it: the stoma gets sore or bleeds, .*Cut the next hole 1 to 2 mm wider than the stoma all round, and adjust the cutting template\.$/);
+  assert.match(tip('opening',{opening:'tight'}),/^Do you think it is being cut too tight\? A tight hole can cause bottling: it squeezes the stoma, which swells above the hole .*Cut the next hole 1 to 2 mm wider than the stoma all round, and adjust the cutting template\.$/);
+  assert.doesNotMatch(tip('opening',{opening:'tight'}),/cut it|rub|bleed|sore/,'a tight hole does not cut the stoma (Jason, 24 Dec 2026)');
   assert.match(tip('opening',{outputType:'t4'},{stomas:[{type:'End Colostomy'}]}),/gets wet with stool: it gets sore, and the bag leaks/);
   assert.match(tip('opening',{outputType:'urine'},{stomas:[{type:'Urostomy'}]}),/wet with urine/);
   assert.match(tip('belt',{belt:'no'}),/keep it on at all times, especially at bedtime/);assert.match(tip('belt',{belt:'none'}),/on file for this patient/);
