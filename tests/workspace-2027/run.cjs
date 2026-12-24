@@ -3369,7 +3369,7 @@ function startServer(){
     await page.selectOption('[name=patientId]',maria);eq(await asked(),[false,false,urine],'a urostomy: the urine only');
     await page.selectOption('[name=patientId]','dp1');eq((await asked()).map((x,i)=>i<2?x:x.length),[false,true,0],'another stoma: the stool only');
     // Two stomas: the ones with a problem are ticked first; another patient starts with none ticked.
-    await page.check('[name=prob-skin]');await page.selectOption('[name=patientId]','dp10');eq([(await asked())[0],await page.locator('[name=which]:checked').count()],[true,0],'two stomas: which one first');
+    page.on('dialog',d=>d.accept());await page.check('[name=prob-skin]');await page.selectOption('[name=patientId]','dp10');eq([(await asked())[0],await page.locator('[name=which]:checked').count()],[true,0],'two stomas: which one first');
     await page.check('[name=which][value=Urostomy]');eq(await asked(),[false,false,urine],'the urostomy of a patient with two');
     await page.selectOption('[name=patientId]','dp11');eq([(await asked())[0],await page.$$eval('[name=which]',x=>x.map(y=>y.checked))],[true,[false,false,false]],'another patient: none ticked');
     const kinds=await page.evaluate(()=>{const k=r=>ConnectCore.outputKind({stomas:ConnectLive.currentStomas(r)}),I={stoma_type:'Loop Ileostomy',surgery_date:'2026-01-01'},U={type:'Urostomy',uid:'u'};
@@ -3516,6 +3516,34 @@ function startServer(){
     eq(await page.evaluate(old=>{const l=ConnectUI._state().S.episodes.slice(-2);return [l[0].id===old,...l.map(e=>e.answers.stoma+' '+e.answers.problems)];},old),[true,'Urostomy shape','End Colostomy bulge'],'the old draft is the urostomy’s; the other has a ticket of its own');
     eq(errors,[]);await ctx.close();
   });
+  await test('Connect: nothing filled in about one patient, or one stoma, is ever kept for another — changing the patient asks first, then the form starts again',async()=>{
+    const {page,ctx,errors}=await openConnect();await cxAs(page,'demo-sn1');const f=stomaForm(page),asks=[];let yes=false;page.on('dialog',d=>{asks.push(d.message());yes?d.accept():d.dismiss();});
+    const png={name:'test.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mNk+M9Qz0AEYBxVSF+FABJADveWkH6oAAAAAElFTkSuQmCC','base64')},who=()=>page.inputValue('[name=patientId]'),pick=id=>page.selectOption('[name=patientId]',id);
+    const given=async()=>[await page.$$eval('.cx-refer [name^=ans-]:checked,.cx-refer [name^=prob-]:checked,.cx-refer [name^=flag-]:checked',l=>l.map(x=>x.name.replace(/^ans-/,'')+(/^ans-/.test(x.name)?'='+x.value:'')).filter(x=>!/^system=/.test(x)).join(' ')),await page.inputValue('[name=ans-describe]'),await page.locator('.cx-slot.is-filled').count()];
+    await page.click('#cx-nav [data-go="refer"]');await page.waitForSelector('.cx-refer');
+    await pick('dp1');await pick('dp3');await pick('dp1');eq([asks,await given()],[[],['','',0]],'nothing filled in yet: nothing asked');
+    const words='Made-up words about Anna, with photograph',anna=['prob-skin opening=tight',words,1];
+    await page.check('[name=prob-skin]');await f.say({opening:'tight'});await page.fill('[name=ans-describe]',words);await page.setInputFiles('[data-slot=nobag]',png);await page.waitForSelector('[data-slot-kind=nobag].is-filled');
+    await pick('dp10');eq([asks.splice(0),await who(),await given()],[['Change the patient?\n\nWhat you filled in about Anna Demo will be cleared.'],'dp1',anna],'Cancel: still Anna, and nothing is lost');
+    yes=true;await pick('dp10');eq([asks.splice(0).length,await who(),await f.ticks()],[1,'dp10',['– 1. End Colostomy — Patient’s left side','– 2. Urostomy — Patient’s right side']]);
+    await f.tick('End Colostomy');eq(await given(),['','',0],'nothing about Anna on Nina’s form: no answers, words or photograph');
+    await f.say({colourNow:'healthy',outputType:'t4',outputAmount:'same'});await page.check('[name=prob-leakage]');await f.save();
+    eq(await page.evaluate(()=>{const e=ConnectUI._state().S.episodes.filter(x=>x.patientId==='dp10').pop();return [e.answers.problems,e.answers.opening||'',e.answers.describe||'',e.photos.length];}),['leakage','','',0],'nor on Nina’s ticket');
+    // CommCare: “Change patient” asks the same, and the form of the next patient is empty.
+    await cxAs(page,'demo-chn');await f.open('0000101D');await page.check('[name=prob-bleeding]');await page.fill('[name=ans-describe]',words);
+    yes=false;await page.click('.cx-chosen [data-act=open-ticket]');eq([asks.splice(0).length,await given()],[1,['prob-bleeding',words,0]],'Cancel: the form is still there');
+    yes=true;await page.click('.cx-chosen [data-act=open-ticket]');await page.waitForSelector('#cx-find-q');eq([asks.splice(0).length,await page.evaluate(()=>ConnectUI.unsaved())],[1,false],'cleared: nothing left to ask about');
+    await f.open('0000102D');eq([asks,await given()],[[],['','',0]],'the next patient starts empty');
+    // Typed in by hand with two types of stoma: when one is unticked, the other keeps its own answers.
+    await page.click('.cx-chosen [data-act=open-ticket]');await page.fill('#cx-find-q','0000121D');await page.click('[data-act=add-patient]');await page.waitForSelector('.cx-np');
+    await page.check('[name=np-stoma][value=colostomy]');await page.check('[name=np-stoma][value=urostomy]');
+    await f.tick('Colostomy');await f.say({colourNow:'healthy',outputType:'t4'});await page.check('[name=prob-skin]');await f.tick('Urostomy');await f.part('Urostomy');await f.say({colourNow:'pale',urineLook:'cloudy'});
+    await page.uncheck('[name=np-stoma][value=urostomy]');eq([await page.locator('.cx-many').count(),await given()],[0,['colourNow=healthy outputType=t4 prob-skin','',0]],'the colostomy’s own, not those of the urostomy');
+    // A type that is only put right is still the same stoma.
+    await page.uncheck('[name=np-stoma][value=colostomy]');assert(/Choose the type of stoma first\./.test(await page.textContent('[data-wait]')));await page.check('[name=np-stoma][value=ileostomy]');eq((await given())[0],'colourNow=healthy outputType=t4 prob-skin','an ileostomy after all: the answers stay');
+    await page.fill('[name=np-firstName]','Newly');yes=false;await page.click('.cx-newpt [data-act=open-ticket]');eq([asks.splice(0),await page.inputValue('[name=np-firstName]')],[['Change the patient?\n\nWhat you filled in will be cleared.'],'Newly'],'searching for another number asks too');
+    eq(errors,[]);await ctx.close();
+  });
   await test('Connect: a large picture above every choice — stoma colours with Dusky and Aubergine, the stool chart, the urine chart and the bag, on a computer and a phone',async()=>{
     for(const o of [{},{viewport:{width:390,height:844},mobile:true,touch:true}]){
       const {page,ctx,errors}=await openConnect(o),phone=!!o.viewport;await cxAs(page,'demo-chn');
@@ -3605,7 +3633,7 @@ function startServer(){
     await page.selectOption('[name=patientId]','dp2');eq((await now()).replace(/\s+/g,' ').trim(),'Bag'+two+' · two-pieceAccessories'+seal+'Stoma beltYes, on file','what is on file for Joseph');
     assert(/A stoma belt is on file for Joseph\./.test(await page.textContent('[data-q=belt]')),'and beside the belt question');
     await page.click('[data-act=appl-change]');await page.selectOption('[name=appl-add]','Powder');
-    await page.selectOption('[name=patientId]','dp1');assert(/Demo 1-piece closed, flat · one-piece/.test(await now())&&/Stoma belt\s*None on file/.test(await now())&&!/Powder/.test(await part()),'another patient starts from their own file');
+    page.once('dialog',d=>d.accept());await page.selectOption('[name=patientId]','dp1');assert(/Demo 1-piece closed, flat · one-piece/.test(await now())&&/Stoma belt\s*None on file/.test(await now())&&!/Powder/.test(await part()),'another patient starts from their own file');
     assert(/No stoma belt is on file for Anna\./.test(await page.textContent('[data-q=belt]')),'no belt: said too');
     // CommCare: Change opens the list. A one-piece bag takes the place of the two-piece, and the photograph asked for follows.
     await cxAs(page,'demo-chn');await open('0000102D');eq((await kind())[1],'nobag+flange');

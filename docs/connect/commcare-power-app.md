@@ -126,7 +126,9 @@ earlier rules (15 categories, details per category and a nine-item checklist).
 
 1. **Patient.** Already chosen and confirmed on **Open a ticket** (§3), so the
    form shows the name and ID card and any open ticket.
-   **Change patient** goes back to the ID card search.
+   **Change patient** goes back to the ID card search. Whatever was filled in is about the
+   first patient: the form asks, then clears it. No answer, word or photograph is ever
+   carried over to another patient.
 
    Parts 2 to 9 open once the patient is chosen. Until then the form says “Choose the
    patient first” and lists what will open.

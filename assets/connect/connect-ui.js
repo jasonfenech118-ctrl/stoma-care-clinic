@@ -1032,7 +1032,9 @@
     if(n&&draft.for!=='new'&&!stomasOf().includes(draft.own))draft.own=n;   // a draft from before each stoma was ticked
   }
   function fitStomas(){
-    const all=stomasOf(),a=draft.answers;
+    const all=stomasOf(),left=all.length?null:draft.rest[(((about()||{}).stomas||[])[0]||{}).type];
+    if(left)setPart(left);   // one of two types typed in was unticked: the stoma that is left has answers of its own
+    const a=draft.answers;
     draft.picked=all.filter(n=>draft.picked.includes(n));
     Object.keys(draft.rest).forEach(n=>{if(!all.includes(n))delete draft.rest[n];});
     if(!all.includes(a.stoma)){delete a.stoma;delete a.where;}
@@ -1279,13 +1281,21 @@
       '<span class="cx-btn cx-btn-primary cx-btn-sm cx-slot-add" aria-hidden="true">＋ Add photo</span></span>'+
       '<input type="file" accept="image/*" data-slot="'+k+'" class="cx-file-input" aria-label="Add photo: '+esc(title)+'"></label>';
   }
+  /* Something has been filled in about this patient (what comes from their file does not count). */
+  const filledIn=()=>!!draft&&(['firstName','surname','address'].some(k=>String((draft.np||{})[k]||'').trim())||[draft,...Object.values(draft.rest)].some(x=>x.photos.length||x.applOpen||Object.values(x.flags).some(Boolean)||
+    Object.entries(x.answers).some(([k,v])=>!/^(stoma|where|appliance|applianceFile|system)$/.test(k)&&!(k==='outputType'&&v==='urine')&&String(v||'').trim())));
+  /* What was filled in about one patient is never kept for another: asked about, then cleared. */
+  function changePatient(){
+    const p=draft&&!draft.np&&patient(draft.patientId);
+    return !filledIn()||confirm('Change the patient?\n\nWhat you filled in'+(p?' about '+nameOf(p):'')+' will be cleared.');
+  }
   function readDraft(form){
     const fd=new FormData(form),a=draft.answers,ps=form.querySelector('[name=patientId]'),pid=fd.get('patientId')||'',moved=!!ps&&!ps.disabled&&pid!==draft.patientId;
-    if(moved){draft.patientId=pid;draft.picked=[];draft.rest={};delete a.stoma;delete a.where;}   // another patient has other stomas
+    if(moved){draft.patientId=pid;draft.picked=[];draft.rest={};setPart(newPart(''));}   // another patient: nothing is carried over (changePatient asks first)
     if(fd.get('ccname')!=null)draft.ccname=String(fd.get('ccname'));
     if(draft.np)draft.np=readNp(fd);
     // Parts 2 to 9, those of the stoma that is open. They are not on the page before one is chosen.
-    if(form.querySelector('[name^="prob-"]')){
+    if(!moved&&form.querySelector('[name^="prob-"]')){
       a.problems=C.FORM_TICKS.filter(k=>fd.get('prob-'+k)).join(',');
       draft.flags={};Object.keys(C.PLAIN_AMBER).forEach(k=>{if(fd.get('flag-'+k))draft.flags[k]=true;});
       const sysWas=a.system;
@@ -1300,7 +1310,7 @@
       if(a.system!==sysWas){a.appliance=C.applianceText(C.fitsSystem(C.applianceNames(a.appliance),a.system,applFile()));delete draft.systemFrom;}   // the nurse chose the drawing
       draft.photos.forEach((p,i)=>{const t=fromInput(fd.get('ph-taken-'+i));if(t)p.takenAt=t;const d=fd.get('ph-desc-'+i);if(d!=null)p.description=String(d).trim();});
       const xk=fd.get('ph-extra-kind');if(xk)draft.extraKind=xk;
-      if(!moved)fitAppliance();
+      fitAppliance();
     }
     if(!moved&&form.querySelector('[name=which]'))draft.picked=fd.getAll('which').map(String);
     fitOutput();fitAppliance();
@@ -1445,6 +1455,7 @@
       }
       if(act==='detach-photo'){readDraft(b.closest('form'));draft.photos.splice(+b.dataset.i,1);render();return say('Photograph removed.');}
       if(act==='uat-as'){useView(b.dataset.id);render();return say('Now viewing as '+viewLabel(me)+'.');}
+      if(act==='open-ticket'&&view.name==='refer'){const f=b.closest('form');if(f&&draft)readDraft(f);if(!changePatient())return;draft=null;}
       if(act==='open-ticket'||act==='open-for'){finder={q:act==='open-for'?b.dataset.id:'',tried:act==='open-for'};go('open');if(act==='open-ticket')try{$('cx-find-q').focus();}catch(x){}return;}
       if(act==='open-yes'){const pid=b.dataset.reg?addReal(b.dataset.reg):b.dataset.pid;if(!pid)return say('Search again — that result is no longer shown.');
         if(ccInactive(patient(pid)))return say('This patient is not under active follow-up — no ticket can be opened.');
@@ -1523,6 +1534,7 @@
     if(f.dataset.form!=='refer'||!draft||!f.isConnected)return;
     if(t.dataset.slot!=null){slotPhoto(t);return;}
     if(t.name==='ph-extra-kind'){draft.extraKind=t.value;return guide(t.value);}
+    if(t.name==='patientId'&&t.value!==draft.patientId&&!changePatient()){t.value=draft.patientId;return;}
     if(/^(patientId|prob-|flag-|np-stoma$|which$|appl-(on|add)$|ans-(where|leaking|system|colourNow|bleedAmount|skinLook|outputType|urineLook|outputAmount|opening|belt|third|gas)$)/.test(t.name)){
       readDraft(f);
       render();refocus(t);return;
