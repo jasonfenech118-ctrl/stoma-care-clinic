@@ -17,7 +17,7 @@ function ctx(){
     fmtShortDate:v=>String(v||''),
     daysUntilDate:()=>2   // "Due in 2 days" → hv-flange-soon
   });
-  ['flangeDueMeta','handoverRodPrintCarrier'].forEach(n=>vm.runInContext(fn(n),c));
+  ['cutYear','flangeDueMeta','handoverRodPrintCarrier'].forEach(n=>vm.runInContext(fn(n),c));
   return c;
 }
 
@@ -51,6 +51,17 @@ test('the rod reminder\'s Edit date opens the rod on its own, not the complicati
   const block=html.slice(i,html.indexOf('</div>`;',i));
   assert.match(block,/openRodEditor\('\$\{r\.id\}'\)">Edit date/);
   assert.doesNotMatch(block,/openComplicationPicker/);
+});
+
+test('a date saved with its year cut off (0002, 0020) is never counted as overdue: the chip and the print say the day and that the year is missing',()=>{
+  for(const due of ['0002-12-30','0020-12-30','0202-12-30']){
+    const c=ctx();vm.runInContext(fn('fmtShortDate'),c);const out=c.handoverRodPrintCarrier({id:'p1',rod_removal_date:due,rod_removed_date:null});
+    assert.match(out,/<span class="hv-flange-note">30 Dec \(year missing\) · Type the date again<\/span>/,due);
+    assert.match(out,/data-rodprint="rod due 30 Dec \(year missing\)"/,due);
+    assert.match(out,/Tap to open the Encounter and type the date again\./,due);
+    assert.doesNotMatch(out,/Overdue|Due in|000|002/,due);
+    assert.match(out,/onclick="openRodFromHandover\('p1'\)"/,due);
+  }
 });
 
 test('a removed rod, or no rod, shows nothing',()=>{

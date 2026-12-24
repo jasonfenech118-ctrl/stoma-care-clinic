@@ -41,7 +41,7 @@ function eq(a,b,msg){if(JSON.stringify(a)!==JSON.stringify(b))throw new Error((m
 async function until(fn,ms,msg){const end=Date.now()+(ms||5000);let last;while(Date.now()<end){try{last=await fn();if(last)return last;}catch(e){last=e;}await new Promise(r=>setTimeout(r,50));}throw new Error((msg||'timed out')+(last instanceof Error?': '+last.message:''));}
 
 async function newPage(opt={}){
-  const ctx=await browser.newContext({viewport:opt.viewport||{width:1280,height:800},reducedMotion:opt.motion||'reduce',hasTouch:!!opt.touch,isMobile:!!opt.mobile,
+  const ctx=await (opt.browser||browser).newContext({viewport:opt.viewport||{width:1280,height:800},reducedMotion:opt.motion||'reduce',hasTouch:!!opt.touch,isMobile:!!opt.mobile,
     timezoneId:opt.timezone||'Europe/Malta',locale:opt.locale||'en-GB',acceptDownloads:false});
   await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/,r=>{const u=r.request().url();if(/supabase-js/.test(u))return r.fulfill({path:STUB,contentType:'text/javascript'});return r.abort();});
   const db=fixtures(TODAY);
@@ -133,7 +133,24 @@ function startServer(){
 
 (async()=>{
   await startServer();
-  browser=await chromium.launch(process.env.WS_CHROMIUM_PATH?{executablePath:process.env.WS_CHROMIUM_PATH}:{});
+  const LAUNCH=process.env.WS_CHROMIUM_PATH?{executablePath:process.env.WS_CHROMIUM_PATH}:{};
+  browser=await chromium.launch(LAUNCH);
+  // Dates typed by hand, key by key, as a nurse does: in a browser set to day, month, year like the clinic's computers.
+  // (Filling a field from a test sets the whole date at once, which never shows a fault of typing.)
+  let british;
+  const typingPage=async opt=>{
+    british=british||await chromium.launch({...LAUNCH,env:{...process.env,LANGUAGE:'en_GB',LC_ALL:'en_GB.UTF-8'}});
+    const r=await newPage({...opt,browser:british}),probe=await r.ctx.newPage();
+    await probe.setContent('<input type="date" id="d">');await probe.focus('#d');await probe.keyboard.type('01022026');
+    const got=await probe.inputValue('#d');await probe.close();
+    assert(['2026-02-01','2026-01-02'].includes(got),'a date can be typed here: '+got);const dayFirst=got==='2026-02-01';
+    const dm=d=>dayFirst?d.slice(8,10)+d.slice(5,7):d.slice(5,7)+d.slice(8,10);
+    // where: the page or the frame inside it; year: how much of the year is typed (4, 2 for "26", or fewer digits left unfinished).
+    r.typeDate=async(where,sel,iso,{year=4,delay=45}={})=>{await where.focus(sel);await r.page.keyboard.type(dm(iso)+(year===2?iso.slice(2,4):iso.slice(0,year)),{delay});};
+    r.focused=where=>where.evaluate(()=>{const a=document.activeElement;return a.dataset.field||a.id||a.name||a.className||a.tagName;});
+    r.notes=where=>where.evaluate(()=>[...document.querySelectorAll('.date-note')].map(x=>x.textContent));
+    return r;
+  };
 
   /* ===== access and sessions ===== */
   await test('loads for Jason without errors; the overview shows the real figures',async()=>{
@@ -2015,6 +2032,106 @@ function startServer(){
     await ctx.close();
   });
 
+  for(const in2027 of [true,false])await test('a rod removal date typed by hand is saved whole; one saved earlier with its year cut off is not "overdue" and asks to be typed again ('+(in2027?'2027':'current version')+')',async()=>{
+    const plus=n=>addDay(TODAY,n),due=plus(6),cut='0002'+due.slice(4);
+    const {page,ctx,errors,typeDate,focused,notes}=await typingPage({user:in2027?JASON:OTHER,tweak:db=>{
+      const base={sex:'Male',date_of_birth:'1958-04-11',followup_status:'active',is_inpatient:true,inpatient_ward:'SW2',stoma_type:'Loop Ileostomy',surgery_date:plus(-2),inpatient_since:plus(-3)};
+      db.patients.push({...base,id:'rod9',first_name:'Test',surname:'Typed',id_card:'7000091M',inpatient_bed:'9',rod_stoma_uid:null,rod_removal_date:null,rod_removed_date:null},
+        {...base,id:'rod10',first_name:'Test',surname:'Cutyear',id_card:'7000092M',inpatient_bed:'10',rod_stoma_uid:'base',rod_removal_date:cut,rod_removed_date:null});
+      for(const id of ['rod9','rod10'])db.clinical_records.push({id:id+'e',patient_id:id,kind:'episode',record_date:plus(-3),is_current:true,discharge_date:null,title:'Inpatient visit',detail:'Ward SW2'});
+    }});
+    // The save service, as it answers: the encounter as sent, and the rod on the patient.
+    await ctx.addInitScript(()=>{window.__saved=[];window.__RPC={save_jason_encounter:a=>{window.__saved.push(a);const at=new Date().toISOString();
+      Object.assign(window.__DB.patients.find(p=>p.id===a.p_patient_id),a.p_impact.patient_patch);
+      const row={id:'enc'+window.__saved.length,patient_id:a.p_patient_id,episode_id:a.p_episode_id,encounter_date:new Date().toLocaleDateString('en-CA'),created_at:at,created_by_name:'Test Nurse',created_by_email:'nurse.test@example.test',nursing_report:a.p_report,
+        assessment:{schema:2,current_version:1,snapshot:a.p_snapshot,versions:[{version:1,saved_at:at,author_name:'Test Nurse',author_email:'nurse.test@example.test',snapshot:a.p_snapshot,report:a.p_report}]}};
+      (window.__DB.encounters=window.__DB.encounters||[]).push(row);return {data:row,error:null};}};});
+    page.on('dialog',d=>d.accept());
+    let f=page;if(in2027){await openWs(page);f=await innerReady(page);await menuPage(page,'handover');await innerShown(page,'handover');}else await page.goto(CURRENT+'?stay=1#tab=handover');
+    const chip=id=>f.evaluate(id=>{const c=document.querySelector('#hv-table tr[data-pid="'+id+'"] .hv-rodchip');return c&&[c.querySelector('.hv-flange-note').textContent,c.dataset.rodprint,c.title];},id);
+    const short=await until(()=>f.evaluate(d=>document.querySelector('#hv-table tr[data-pid="rod10"]')&&fmtShortDate(d),due),20000,'the Handover');
+    const dayMon=short.replace(/ \d{4}$/,'');
+    if(SHOTS)await shot(page,'rod-cut-year'+(in2027?'-2027':''));
+    // 1. Saved earlier with the year cut off: no thousands of days overdue, on the Handover, its print, the reminders and the profile.
+    let c=await chip('rod10');eq(c.slice(0,2),[dayMon+' (year missing) · Type the date again','rod due '+dayMon+' (year missing)'],'the chip and the print');assert(/Tap to open the Encounter and type the date again/.test(c[2]),c[2]);
+    const bell=()=>f.evaluate(async()=>{await refreshReminders();const d=document.createElement('div');d.innerHTML=renderSitingReminderList((sitingReminders.items||[]).filter(r=>r.id==='rod10'));return d.textContent.replace(/\s+/g,' ').trim();});
+    const b=await bell();assert(b.includes('CHECK DATE')&&b.includes('remove rod '+dayMon+' (year missing) Type the date again.')&&b.includes('Edit date')&&!/OVERDUE|TODAY|Yes, removed|Not yet/.test(b),'the reminder: '+b);
+    await f.evaluate(()=>openPatientRecord('rod10'));await until(()=>f.evaluate(()=>{const v=document.querySelector('#page-patient-record .pd-rod-value');return v&&/\(year missing\)/.test(v.textContent);}),20000,'the profile');
+    eq(await f.textContent('#page-patient-record .pd-rod-value'),'In place · removal due '+dayMon+' (year missing)','the profile');
+    // 2. Typed in the Encounter: the cursor stays, the whole date is kept.
+    await f.evaluate(()=>switchTab('handover'));await f.evaluate(()=>openEncounter('rod9'));await f.waitForSelector('[data-kind="rod"][data-field="present"]',{timeout:15000});await f.check('[data-kind="rod"][data-field="present"]');
+    const D='[data-kind="rod"][data-field="due"]',kept=()=>f.evaluate(()=>JasonEncounters.state.draft.stomas[0].rod.due),saves=()=>f.evaluate(()=>window.__saved.length);
+    await f.waitForSelector(D);await typeDate(f,D,due);
+    eq([await f.inputValue(D),await focused(f)],[due,'due'],'all of the date, and the cursor still in it');
+    await until(async()=>await kept()===due,3000,'kept after a short pause');eq(await focused(f),'due','the page did not move away from the field');assert((await f.textContent('#jenc-report')).includes(due),'the report has it');
+    if(SHOTS)await shot(page,'rod-typed'+(in2027?'-2027':''));
+    // Only the day, then a year of two digits.
+    await f.evaluate(()=>document.activeElement.blur());await f.focus(D);
+    await typeDate(f,D,plus(7),{year:0,delay:300});await until(async()=>await kept()===plus(7).slice(0,8)+plus(7).slice(8)||(await kept()).slice(5)===plus(7).slice(5),3000,'the day and month changed');
+    await f.evaluate(()=>document.activeElement.blur());await typeDate(f,D,due,{year:2});await f.evaluate(()=>document.activeElement.blur());
+    eq([await f.inputValue(D),await kept()],[due,due],'"'+due.slice(2,4)+'" is '+due.slice(0,4));
+    // Half a year is never kept: back to the date before, and it says so. With no date before, nothing can be saved.
+    await typeDate(f,D,plus(8),{year:3});await f.click('#jenc-report');eq([await f.inputValue(D),await kept(),await notes(f)],[due,due,['The date typed was not complete, so it was not changed.']],'an unfinished year');
+    await f.fill(D,'');await typeDate(f,D,due,{year:2+1});await f.click('#jenc-save');await page.waitForTimeout(200);
+    eq([await f.inputValue(D),await saves()],['',0],'nothing saved');assert(/Choose the planned rod removal date/.test(await f.textContent('#jenc-message')),'the Encounter asks for it');
+    eq(await f.evaluate(()=>{const e=document.querySelector('.jenc-actions .jenc-error'),a=e.getBoundingClientRect(),b=document.getElementById('jenc-save').getBoundingClientRect();return [e.textContent,e.getAttribute('role'),document.querySelectorAll('#page-jason-encounters [role=alert]:not(.date-note)').length,b.top-a.bottom>=0&&b.top-a.bottom<40];}),['Choose the planned rod removal date.','alert',1,true],'the reason stands beside the Save button');
+    if(SHOTS)await shot(page,'rod-half-typed'+(in2027?'-2027':''));
+    // Save pressed straight after the last digit: one press, the whole date.
+    await typeDate(f,D,due);await f.click('#jenc-save');await until(async()=>await saves()===1,5000,'saved by one press');
+    eq(await f.evaluate(()=>[window.__saved[0].p_impact.patient_patch.rod_removal_date,window.__saved[0].p_snapshot.stomas[0].rod.due,document.querySelectorAll('.jenc-actions .jenc-error').length]),[due,due,0],'saved whole, and the reason is gone');
+    // 3. The patient with the year cut off: the Encounter does not save it on; typed again, all is as it should be.
+    await f.evaluate(()=>openEncounter('rod10'));await f.waitForFunction(()=>JasonEncounters.state&&JasonEncounters.state.patient&&JasonEncounters.state.patient.id==='rod10');await f.waitForSelector(D);
+    await f.fill('#page-jason-encounters textarea[data-note=""]','Made-up note.');await f.click('#jenc-save');await page.waitForTimeout(200);
+    eq(await saves(),1,'not saved');assert(/The year of the planned rod removal date is not complete\. Type the date again\./.test(await f.textContent('#jenc-message')),'and it says why');
+    await typeDate(f,D,due);await f.click('#jenc-save');await until(async()=>await saves()===2,5000,'saved');
+    eq(await f.evaluate(()=>window.__DB.patients.find(p=>p.id==='rod10').rod_removal_date),due,'corrected');
+    await f.evaluate(()=>switchTab('handover'));await until(async()=>{const x=await chip('rod10'),y=await chip('rod9');return x&&y&&x[1]==='rod due '+short&&y[1]==='rod due '+short;},15000,'both chips');
+    c=await chip('rod10');eq(c[0],short+' · Due in 6 days','the chip counts the days again');eq(await bell(),'No reminders.','no reminder before the day');
+    eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'page errors');await ctx.close();
+  });
+
+  await test('dates typed by hand elsewhere: the flange on the Handover, the Daily Clinic, a missed appointment, a date of birth and the rod window',async()=>{
+    const plus=n=>addDay(TODAY,n);
+    const {page,ctx,errors,typeDate,focused,notes}=await typingPage({user:OTHER,tweak:db=>{
+      const base={first_name:'Test',sex:'Male',date_of_birth:'1958-04-11',followup_status:'active',is_inpatient:true,inpatient_ward:'SW2',surgery_date:plus(-5),inpatient_since:plus(-6)};
+      db.patients.push({...base,id:'fl9',surname:'Flange',id_card:'7000093M',stoma_type:'End Ileostomy',inpatient_bed:'11',inpatient_notes:'Ileo: SH flange 70mm, transparent Bag 70mm',flange_due:plus(2)},
+        {...base,id:'rod11',surname:'Rodwindow',id_card:'7000094M',stoma_type:'Loop Ileostomy',inpatient_bed:'12',rod_stoma_uid:'base',rod_removal_date:'0020'+plus(5).slice(4),rod_removed_date:null});
+      db.clinical_records.push({id:'fl9e',patient_id:'fl9',kind:'episode',record_date:plus(-6),is_current:true,discharge_date:null,title:'Inpatient visit',detail:'Ward SW2'});
+      db.appointments.push({id:'dn9',patient_id:'fl9',appt_date:plus(-1),appt_slot:'09:00',status:'booked'});
+    }});
+    const said=[];page.on('dialog',d=>{said.push(d.message());d.accept();});
+    await page.goto(CURRENT+'?stay=1#tab=handover');const F='#hv-table tr[data-pid="fl9"] .hv-flange-date';await page.waitForSelector(F,{timeout:20000});
+    const saved=()=>page.evaluate(()=>window.__DB.patients.find(p=>p.id==='fl9').flange_due);
+    // Handover: one save for the whole date, not one for each digit of the year.
+    await page.evaluate(()=>{window.__w=[];const was=window.saveHandoverField;window.saveHandoverField=(...a)=>{window.__w.push(a.slice(1));return was(...a);};});
+    await typeDate(page,F,plus(5));await until(async()=>await saved()===plus(5),3000,'the flange date');
+    eq([await page.evaluate(()=>window.__w),/hv-flange-date/.test(await focused(page))],[[['flange_due',plus(5)]],true],'saved once, the cursor still there');
+    await page.keyboard.press('Backspace');await page.waitForTimeout(900);await page.evaluate(()=>document.activeElement.blur());
+    eq([await page.inputValue(F),await page.evaluate(()=>window.__w.length),await notes(page)],[plus(5),1,['The date typed was not complete, so it was not changed.']],'a part deleted and left like that changes nothing');
+    // Daily Clinic: the day is loaded once; at once with Enter or from the calendar.
+    await page.evaluate(()=>switchTab('appointments'));await page.waitForSelector('#appt-date');
+    await page.evaluate(()=>{window.__l=[];const was=window.loadAppts;window.loadAppts=(...a)=>{window.__l.push(document.getElementById('appt-date').value);return was(...a);};});
+    const loads=()=>page.evaluate(()=>window.__l);
+    await typeDate(page,'#appt-date',plus(6));await until(async()=>(await loads()).length,3000,'the day loads');eq(await loads(),[plus(6)],'once, and the right day');
+    await page.evaluate(()=>document.activeElement.blur());await typeDate(page,'#appt-date',plus(7));await page.keyboard.press('Enter');eq(await loads(),[plus(6),plus(7)],'Enter');
+    await page.evaluate(()=>document.activeElement.blur());await page.fill('#appt-date',plus(8));eq((await loads()).at(-1),plus(8),'picked');
+    // A missed appointment: an earlier one typed in; the page counts it without leaving the field.
+    await page.evaluate(()=>openDntuNurseModal('dn9'));await page.waitForSelector('#dw-save',{timeout:8000});await page.click('.dw-addbtn');await page.waitForSelector('#dw-past-0');
+    await typeDate(page,'#dw-past-0',plus(-30));eq([await page.inputValue('#dw-past-0'),await focused(page)],[plus(-30),'dw-past-0'],'the whole date');
+    await until(async()=>/2nd missed appointment/.test(await page.textContent('.dw-count')),3000,'counted');eq([await focused(page),(await page.textContent('#dw-save')).trim()],['dw-past-0','Save as 2nd DNTU'],'still in the field');
+    await page.click('#dw-save');await until(()=>page.evaluate(()=>window.__DB.appointments.find(a=>a.id==='dn9').status==='did_not_attend'),5000,'saved');
+    eq(await page.evaluate(()=>window.__DB.appointments.filter(a=>a.patient_id==='fl9').map(a=>[a.appt_date,a.status]).sort()),[[plus(-30),'did_not_attend'],[plus(-1),'did_not_attend']],'both, with whole dates');
+    // The rod window (patient profile, Edit).
+    await page.evaluate(()=>openRodEditor('rod11'));await page.waitForSelector('#rod-date');await typeDate(page,'#rod-date',plus(5));await page.click('#cmp-rod-body .pf-add-btn');
+    await until(()=>page.evaluate(d=>window.__DB.patients.find(p=>p.id==='rod11').rod_removal_date===d,plus(5)),5000,'the rod window saves the whole date');await page.evaluate(()=>closeModal());
+    // A date of birth: "58" is asked about by its own check, not guessed.
+    await page.evaluate(()=>switchTab('add-patient'));const B=await until(()=>page.evaluate(()=>{const x=[...document.querySelectorAll('input[id$="-dob"]')].find(x=>x.offsetParent);return x&&'#'+x.id;}),8000,'the date of birth field');
+    await typeDate(page,B,'1958-03-15',{year:2});await page.evaluate(()=>document.activeElement.blur());
+    eq((await page.textContent(B+'-error')).trim(),'The year of birth must be 1900 or later.','asked');
+    await typeDate(page,B,'1958-03-15');await page.evaluate(()=>document.activeElement.blur());eq([await page.inputValue(B),await page.isHidden(B+'-error')],['1958-03-15',true],'typed in full');
+    eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'page errors');await ctx.close();
+  });
+
   await test('Encounter notes in 2027: Not seen today and Undo, a day without a record, Add reason, and an addendum on a saved review',async()=>{
     // Monday 28 Dec 2026, 09:30 in Malta. One review, on Wed 23; nothing on Thu 24; a public holiday, a Saturday with a reason and a Sunday.
     const {page,ctx,db,errors}=await newPage({viewport:{width:1366,height:768},at:'2026-12-28T08:30:00Z',tweak:db=>{
@@ -3688,6 +3805,16 @@ function startServer(){
     assert(/CommCare can put it right themselves, without a ticket/.test(await page.textContent('[data-fix]')),'said to the team');eq(await page.locator('button[value=fixed]').count(),0,'no button');
     eq(errors,[]);await ctx.close();
   });
+  await test('Connect: "When was it noticed?" typed by hand stays whole',async()=>{
+    const {page,ctx,errors,typeDate,focused,notes}=await typingPage();
+    await page.goto(CONNECT);await page.waitForSelector('#cx-app:not([hidden]) .cx-today');await cxAs(page,'demo-chn');await page.waitForSelector('.cx-home');
+    await page.click('.cx-home [data-act=open-ticket]');await page.fill('#cx-find-q','0000102D');await page.waitForSelector('.cx-found-card');await page.click('[data-act=open-yes]');await page.waitForSelector('.cx-refer .cx-chosen');
+    const N='[name=ans-noticed]',day=addDay(TODAY,-1);
+    await typeDate(page,N,day);await page.waitForTimeout(900);eq([await page.inputValue(N),await focused(page)],[day,'ans-noticed'],'whole, and still in the field');
+    await typeDate(page,N,day,{year:3});await page.keyboard.press('Tab');await page.keyboard.press('Tab');await page.evaluate(()=>document.activeElement.blur());
+    eq([await page.inputValue(N),await notes(page)],[day,['The date typed was not complete, so it was not changed.']],'an unfinished year is not kept');
+    eq(errors,[],'page errors');await ctx.close();
+  });
   await test('Connect: a patient not on CommCare’s list is added by hand — the same form with five needed details on top',async()=>{
     const {page,ctx,errors}=await openConnect();
     const n=()=>page.evaluate(()=>{const {S}=ConnectUI._state();return [S.patients.length,S.episodes.length];}),at=()=>page.evaluate(()=>{const a=document.activeElement;return (a.name||a.id||a.tagName)+(/^(radio|checkbox)$/.test(a.type)?'='+a.value:'');});
@@ -3793,7 +3920,7 @@ function startServer(){
       eq(errors,[],'page errors');await ctx.close();
     }
   });
-  await browser.close();server.kill();
+  await browser.close();if(british)await british.close();server.kill();
   const failed=results.filter(r=>!r.ok);
   console.log('\n'+(results.length-failed.length)+' passed, '+failed.length+' failed, '+results.length+' total');
   process.exit(failed.length?1:0);

@@ -18,7 +18,7 @@ function ctx(){
     htmlSafe:v=>String(v==null?'':v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;'),
     jsSafe:v=>String(v==null?'':v),fmtShortDate:v=>'d:'+String(v||''),
     patientStomaList:p=>p._stomas||[]});
-  ['stomaTypeCanHaveRod','rodNewStomaCandidates','rodOwnerUid','rodProfileFieldHTML'].forEach(n=>vm.runInContext(fn(n),c));
+  ['cutYear','stomaTypeCanHaveRod','rodNewStomaCandidates','rodOwnerUid','rodProfileFieldHTML'].forEach(n=>vm.runInContext(fn(n),c));
   return c;
 }
 const LOOP={uid:'s1',type:'Loop ileostomy',present:true,formed_date:'2026-10-01'};
@@ -38,6 +38,16 @@ test('a rod in place shows its removal date with Edit; overdue is flagged; remov
     {value:'In place · removal due d:2026-10-08 · overdue',btn:'Edit',cls:'pd-rod-late',uid:'s1',opens:true});
   assert.deepEqual(line(c,{rod_stoma_uid:'s1',rod_removal_date:'2026-10-08',rod_removed_date:'2026-10-09'},LOOP),
     {value:'Removed d:2026-10-09',btn:'Edit',cls:'pd-rod-out',uid:'s1',opens:true});
+});
+
+test('a rod date saved with its year cut off (0002, 0020) is not overdue: the line and the stoma card say the year is missing',()=>{
+  const c=ctx();for(const n of ['rodCardLine','fmtShortDate'])vm.runInContext(fn(n),c);
+  for(const due of ['0002-12-30','0020-12-30']){
+    assert.deepEqual(line(c,{rod_stoma_uid:'s1',rod_removal_date:due,rod_removed_date:null},LOOP),
+      {value:'In place · removal due 30 Dec (year missing)',btn:'Edit',cls:'pd-rod-late',uid:'s1',opens:true},due);
+    assert.equal(c.rodCardLine({rod_stoma_uid:'s1',rod_removal_date:due,rod_removed_date:null},LOOP),'<span class="sm-lineage">🩹 Rod due 30 Dec (year missing)</span>',due);
+  }
+  assert.equal(c.rodCardLine({rod_stoma_uid:'s1',rod_removal_date:'2026-10-14',rod_removed_date:null},LOOP),'<span class="sm-lineage">🩹 Rod due 14 Oct 2026</span>');
 });
 
 test('the rod shows only on its own stoma; an older rod saved without its stoma belongs to the only loop stoma',()=>{

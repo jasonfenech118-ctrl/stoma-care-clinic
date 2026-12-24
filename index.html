@@ -33,11 +33,12 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <link rel="icon" type="image/png" sizes="192x192" href="assets/ql-192.png"/>
 <meta name="theme-color" content="#12304f"/>
 <script src="assets/phone-route.js?v=2026.12.11-1015"></script>
+<script src="assets/date-fields.js?v=2026.12.24-1122"></script>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet"/>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.3"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <link rel="stylesheet" href="assets/dntu-workflow.css?v=2026.09.27-318"/>
-<script src="assets/dntu-workflow.js?v=2026.10.06-436"></script>
+<script src="assets/dntu-workflow.js?v=2026.12.24-1122"></script>
 <link rel="stylesheet" href="assets/cancellations.css?v=2026.11.01-691"/>
 <script src="assets/cancellations.js?v=2026.11.18-819"></script>
 <link rel="stylesheet" href="assets/daily-attendance.css?v=2026.11.26-857"/>
@@ -54,15 +55,15 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <script src="assets/account.js?v=2026.12.24-1118"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.12.23-1104"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.24-1121"></script>
+<script src="assets/manual.js?v=2026.12.24-1122"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.12.23-1109"/>
 <script src="assets/audit-restore.js?v=2026.12.23-1109"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
 <script src="assets/episode-codes.js?v=2026.11.26-895"></script>
 <script defer src="assets/op-summary.js?v=2026.12.01-955"></script>
 <script defer src="assets/clinical-history.js?v=2026.12.01-958"></script>
-<script defer src="assets/holistic-summary.js?v=2026.12.22-1098"></script>
-<script defer src="assets/holistic-summary-next.js?v=2026.12.22-1098"></script>
+<script defer src="assets/holistic-summary.js?v=2026.12.24-1122"></script>
+<script defer src="assets/holistic-summary-next.js?v=2026.12.24-1122"></script>
 <script defer src="assets/research-workspace.js?v=2026.12.02-966"></script>
 <script defer src="assets/connect-hub.js?v=2026.12.24-1117"></script>
 <link rel="stylesheet" href="assets/connect-hub.css?v=2026.12.21-1089"/>
@@ -75,11 +76,11 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <script defer src="assets/email-inbox.js?v=2026.12.10-1006"></script>
 <link rel="stylesheet" href="assets/deceased-registry.css?v=2026.10.09-497"/>
 <script src="assets/deceased-registry.js?v=2026.12.22-1098"></script>
-<link rel="stylesheet" href="assets/jason-encounters.css?v=2026.12.22-1098"/>
+<link rel="stylesheet" href="assets/jason-encounters.css?v=2026.12.24-1122"/>
 <link rel="stylesheet" href="assets/documentation-status.css?v=2026.10.10-507"/>
 <script src="assets/documentation-status.js?v=2026.10.18-579"></script>
 <script defer src="assets/encounter-notes.js?v=2026.12.22-1099"></script>
-<script defer src="assets/jason-encounters.js?v=2026.12.23-1107"></script>
+<script defer src="assets/jason-encounters.js?v=2026.12.24-1122"></script>
 <script defer src="assets/proofread.js?v=2026.12.02-966"></script>
 <script defer src="assets/visit-stoma-review.js?v=2026.12.22-1093"></script>
 <style>
@@ -4343,7 +4344,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.24-1121';
+const APP_BUILD='2026.12.24-1122';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -11708,7 +11709,10 @@ function renderSitingReminderList(items){
     const nm=`${r.first_name||''} ${r.surname||''}`.trim()||'—';
     const eff=String(r.eff||r.surgery_date||r.session_date||'');
     const today=eff===TODAY;
+    const cut=cutYear(eff);
     const tag=r.kind==='nodate'?''
+      :cut
+      ? '<span style="font-size:9px;font-weight:800;background:#fef3c7;color:#8a5a00;padding:1px 6px;border-radius:5px;margin-left:6px;">CHECK DATE</span>'
       :today
       ? '<span style="font-size:9px;font-weight:800;background:#d1fae5;color:#065f46;padding:1px 6px;border-radius:5px;margin-left:6px;">TODAY</span>'
       : '<span style="font-size:9px;font-weight:800;background:#fde2e1;color:#a3241a;padding:1px 6px;border-radius:5px;margin-left:6px;">OVERDUE</span>';
@@ -11720,6 +11724,7 @@ function renderSitingReminderList(items){
       const wb=[wardName(r.inpatient_ward),r.inpatient_bed].filter(Boolean).join(' - ');
       const note=schedule
         ? 'Left in ward '+fmtShortDate(waiting.left)+' · waiting '+waiting.days+' days'
+        : cut?'Flange change '+fmtShortDate(r.eff)+' · type the date again on the Handover'
         : 'Flange change '+fmtShortDate(r.eff)+' · '+(r.days_overdue?'Overdue by '+r.days_overdue+' day'+(r.days_overdue===1?'':'s'):'Due today');
       const statusTag=schedule
         ? '<span style="font-size:9px;font-weight:800;background:var(--schedule-bg);color:var(--schedule-ink);padding:1px 6px;border-radius:5px;margin-left:6px;">OVERDUE</span>':tag;
@@ -11747,11 +11752,11 @@ function renderSitingReminderList(items){
         <div class="clinical-reminder-copy">
           <div class="clinical-reminder-heading"><span>${htmlSafe(nm)}</span>${tag}<span style="font-size:9px;font-weight:800;background:#fde2e1;color:#a3241a;padding:1px 6px;border-radius:5px;margin-left:6px;">ROD REMOVAL</span></div>
           <div class="clinical-reminder-meta">${htmlSafe(r.id_card||'')}${wb?' · '+htmlSafe(wb):''} · remove rod ${htmlSafe(fmtShortDate(r.rod_removal_date))}</div>
-          <div class="clinical-reminder-detail" style="font-weight:700;margin-top:5px;">Rod removed?</div>
+          <div class="clinical-reminder-detail" style="font-weight:700;margin-top:5px;">${cut?'Type the date again.':'Rod removed?'}</div>
         </div>
         <div class="clinical-reminder-actions">
-          <button class="ncb-btn" style="background:#e6f7ec;color:#0a5e33;" onclick="markRodRemoved('${r.id}')">✓ Yes, removed</button>
-          <button class="ncb-btn" style="background:#f1f5f9;color:#334155;" onclick="rodNotRemoved()">Not yet</button>
+          ${cut?'':`<button class="ncb-btn" style="background:#e6f7ec;color:#0a5e33;" onclick="markRodRemoved('${r.id}')">✓ Yes, removed</button>
+          <button class="ncb-btn" style="background:#f1f5f9;color:#334155;" onclick="rodNotRemoved()">Not yet</button>`}
           <button class="ncb-btn" style="background:#fdecea;color:#c0392b;" onclick="closeReminderPanel();closeModal();openRodEditor('${r.id}')">Edit date</button>
         </div>
       </div>`;
@@ -15897,7 +15902,13 @@ function fmtLongDate(v){
 function fmtShortDate(v){
   const d=new Date(String(v)+'T12:00:00');
   if(Number.isNaN(d.getTime()))return String(v||'');
+  if(d.getFullYear()<1000)return d.toLocaleDateString('en-MT',{day:'2-digit',month:'short'})+' (year missing)';
   return d.toLocaleDateString('en-MT',{day:'2-digit',month:'short',year:'numeric'});
+}
+/* A date saved while its year was still being typed (before build 1122): "0002-12-30" for 30 December 2026. The day
+   and the month are the ones typed; the year has to be typed again, so it is never counted as overdue. */
+function cutYear(v){
+  return /^0/.test(String(v||''));
 }
 /* Whole completed years between two ISO dates (an age), and whole days between
    them. Both return null when a date is missing or the span would be negative,
@@ -19257,7 +19268,7 @@ function rodProfileFieldHTML(p,st,keep){
   const mine=!!(due||removed)&&rodOwnerUid(p)===uid;
   let value='',cls='';
   if(mine&&removed){value=`Removed ${fmtShortDate(removed)}`;cls=' pd-rod-out';}
-  else if(mine){const late=due<TODAY;value=`In place · removal due ${fmtShortDate(due)}${late?' · overdue':''}`;cls=late?' pd-rod-late':' pd-rod-in';}
+  else if(mine){const late=due<TODAY;value=`In place · removal due ${fmtShortDate(due)}${late&&!cutYear(due)?' · overdue':''}`;cls=late?' pd-rod-late':' pd-rod-in';}
   else if(st.present!==false&&stomaTypeCanHaveRod(st.type)&&(keep||p.is_inpatient)
     &&(!(due||removed)||rodNewStomaCandidates(p,removed,p.rod_stoma_uid||'').some(s=>String(s.uid||'')===uid)))value='Not recorded';
   else return '';
@@ -24069,7 +24080,7 @@ async function createPatientDischargeLetter(patientId,opts){
 function dischargeLetterRodData(p){
   if(!p||!('rod_removal_date' in p)||!('rod_removed_date' in p))return{state:'unknown',due:'',removed:''};
   const due=String(p.rod_removal_date||'').slice(0,10),removed=String(p.rod_removed_date||'').slice(0,10);
-  return{state:removed?'removed':due?'present':'none',due:removed?'':due,removed};
+  return{state:removed?'removed':due?'present':'none',due:removed||/^0/.test(due)?'':due,removed};
 }
 /* The surgery snapshot on the Overview tab: every surgery the patient has had,
    newest first, each a button that opens its read-only detail. A surgery is a
@@ -25755,12 +25766,12 @@ function handoverRodPrintCarrier(p){
   const due=p&&p.rod_removal_date?String(p.rod_removal_date).slice(0,10):'';
   const removed=p&&p.rod_removed_date?String(p.rod_removed_date).slice(0,10):'';
   if(!due||removed)return '';
-  const m=flangeDueMeta(due);
-  return `<div class="hv-flangebox hv-flange-${m.cls} hv-rod-print hv-rodchip" data-rodprint="rod due ${htmlSafe(fmtShortDate(due))}" role="button" tabindex="0"
+  const when=fmtShortDate(due),m=flangeDueMeta(due);
+  return `<div class="hv-flangebox hv-flange-${m.cls} hv-rod-print hv-rodchip" data-rodprint="rod due ${htmlSafe(when)}" role="button" tabindex="0"
     onclick="openRodFromHandover('${p.id}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openRodFromHandover('${p.id}');}"
-    title="Rod present — planned removal ${htmlSafe(fmtShortDate(due))}. Tap to open the Encounter and record its removal.">
+    title="Rod present — planned removal ${htmlSafe(when)}. Tap to open the Encounter and ${cutYear(due)?'type the date again':'record its removal'}.">
     <span class="hv-flange-cap">🔩 Rod due</span>
-    <span class="hv-flange-note">${htmlSafe(fmtShortDate(due))} · ${htmlSafe(m.note)}</span>${(()=>{let c='';try{const st=(patientStomaList(p)||[]).find(x=>String(x.uid||'')===String(p.rod_stoma_uid||''));c=st&&st.code||'';}catch(e){}return c?`<span class="hv-flange-note" style="opacity:.8;">${htmlSafe(c)}</span>`:'';})()}
+    <span class="hv-flange-note">${htmlSafe(when)} · ${htmlSafe(m.note)}</span>${(()=>{let c='';try{const st=(patientStomaList(p)||[]).find(x=>String(x.uid||'')===String(p.rod_stoma_uid||''));c=st&&st.code||'';}catch(e){}return c?`<span class="hv-flange-note" style="opacity:.8;">${htmlSafe(c)}</span>`:'';})()}
   </div>`;
 }
 // The rod chip opens the Encounter, where the rod is recorded and removed; the
@@ -26073,6 +26084,7 @@ function applianceLineIsTwoPiece(text){
 }
 /* The colour and the short relative note for a flange date. */
 function flangeDueMeta(due){
+  if(cutYear(due))return {cls:'over',note:'Type the date again'};
   const n=daysUntilDate(due);
   if(n===null)return {cls:'set',note:'Set next change'};
   if(n<0)     return {cls:'over',note:'Overdue by '+Math.abs(n)+' day'+(Math.abs(n)===1?'':'s')};

@@ -27,7 +27,7 @@ window.WSData=(()=>{
   const addDays=(d,n)=>{const t=Date.parse(iso(d));return isFinite(t)?new Date(t+n*864e5).toISOString().slice(0,10):'';};
   const days=(a,b)=>{const x=Date.parse(iso(a)),y=Date.parse(iso(b));return isFinite(x)&&isFinite(y)?Math.round((y-x)/864e5):null;};
   const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-  const fmt=v=>{const d=iso(v);if(!d)return '';const [y,m,dd]=d.split('-');return dd+' '+MON[+m-1]+' '+y;};
+  const fmt=v=>{const d=iso(v);if(!d)return '';const [y,m,dd]=d.split('-');return dd+' '+MON[+m-1]+' '+(+y<1000?'(year missing)':y);};
 
   /* ---------- reading ---------- */
   const isMissing=e=>/does not exist|schema cache|relation|Could not find/i.test(String(e&&(e.message||e)));

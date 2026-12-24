@@ -44,7 +44,7 @@ function setup(today='2026-12-05'){
     fmtShortDate:v=>v,refreshReminders:async()=>{},missingColumnFromError:()=>null,
     daysUntilDate:d=>d?(Date.parse(d)-Date.parse(today))/86400000:null});
   for(const n of ['parseEpisodeApplianceRows','applianceStomaUid','currentApplianceNoteRows','looseApplianceRows',
-    'applianceRowIsTwoPiece','applianceLineIsTwoPiece','stripHandoverFlangeDue','flangeDueMeta',
+    'applianceRowIsTwoPiece','applianceLineIsTwoPiece','stripHandoverFlangeDue','cutYear','flangeDueMeta',
     'handoverFlangeStomas','flangeStomaChipHTML','saveFlangeDueStoma','flangeDueChipHTML','saveHandoverField'])
     vm.runInContext(source(n),c);
   const s=html.indexOf('const HANDOVER_REMINDER_COLS='),e=html.indexOf('function renderSitingReminderList(',s);

@@ -53,7 +53,7 @@ window.WSViews2=(()=>{
     return figures(ctx).then(f=>{
       const out=[];
       if(!f.flange)out.push({tone:'warn',title:'Flange changes not checked',text:'The admissions could not be read — look at the Handover',go:ctx.openHandover});
-      (f.flange||[]).forEach(x=>out.push({tone:x.due<f.t?'bad':'warn',title:'Flange change '+(x.due<f.t?'overdue':'due today'),text:x.p._name+' · due '+U().fmt(x.due),go:()=>ctx.openPatient(x.p.id)}));
+      (f.flange||[]).forEach(x=>out.push({tone:x.due<f.t?'bad':'warn',title:'Flange change '+(/^0/.test(x.due)?'— type the date again':x.due<f.t?'overdue':'due today'),text:x.p._name+' · due '+U().fmt(x.due),go:()=>ctx.openPatient(x.p.id)}));
       if(f.sched5.length)out.push({tone:'warn',title:'Schedule V permit not done',text:f.sched5.length+' inpatient'+(f.sched5.length===1?'':'s'),go:ctx.openHandover});
       if(f.letters.length)out.push({tone:'warn',title:'Discharge letter not done',text:f.letters.length+' inpatient'+(f.letters.length===1?'':'s'),go:ctx.openHandover});
       if(f.doubles.length)out.push({tone:'bad',title:'Possible double booking',text:f.doubles.length+' slot'+(f.doubles.length===1?'':'s')+' with two appointments for one nurse',go:()=>ctx.open('appointments',{section:'doubles'})});
@@ -95,7 +95,7 @@ window.WSViews2=(()=>{
       const tomorrowList=f.A.filter(a=>U().iso(a.appt_date)===tomorrow&&live(a)).sort(bySlot);
       const upcoming=f.today.filter(a=>a.status==='booked'&&/^\d{2}:\d{2}$/.test(slotOf(a))&&slotOf(a)>=f.now);
       const flags=p=>{const x=(f.flange||[]).find(y=>String(y.p.id)===String(p.id)),out=[];
-        if(x)out.push(V.chip(x.due<f.t?'Flange overdue':'Flange due today',x.due<f.t?'bad':'warn'));
+        if(x)out.push(V.chip(/^0/.test(x.due)?'Flange date not complete':x.due<f.t?'Flange overdue':'Flange due today',x.due<f.t?'bad':'warn'));
         if(f.sched5.includes(p))out.push(V.chip('Schedule V not done','warn'));
         if(f.letters.includes(p))out.push(V.chip('Letter not done','warn'));
         return out;};

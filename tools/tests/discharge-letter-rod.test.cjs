@@ -122,6 +122,14 @@ test('invalid dates cannot be printed and no removal date is invented',()=>{
   }
 });
 
+test('a planned date saved with its year cut off (0002, 0020) is never printed: the letter says the date is not recorded',()=>{
+  const c=appSession().c;
+  for(const due of ['0002-12-30','0020-12-30']){
+    const rod=plain(c.dischargeLetterRodData({...patient,rod_removal_date:due}));assert.deepEqual(rod,{state:'present',due:'',removed:''},due);
+    const s=letterSession({rod:rod.state,rodDue:rod.due});assert.match(s.plan(),/Rod in situ\. The planned removal date has not been recorded\./);assert.doesNotMatch(s.plan(),/30/);
+  }
+  assert.deepEqual(plain(c.dischargeLetterRodData(patient)),{state:'present',due:'2026-10-05',removed:''});
+});
 test('opening a letter reads the latest removal instead of an old patient card',async()=>{
   let reads=0;
   const s=appSession({fetchPatientById:async()=>{reads++;return {data:{...patient,rod_removed_date:'2026-10-01'},error:null};}});

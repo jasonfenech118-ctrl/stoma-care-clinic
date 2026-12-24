@@ -26,7 +26,7 @@ function context(today='2026-09-30'){
     jsSafe:v=>String(v),
     fmtShortDate:v=>v,wardName:w=>String(w||'').trim()
   });
-  for(const name of ['parseEpisodeApplianceRows','applianceStomaUid','currentApplianceNoteRows','looseApplianceRows','applianceRowIsTwoPiece','applianceLineIsTwoPiece','stripHandoverFlangeDue'])
+  for(const name of ['parseEpisodeApplianceRows','applianceStomaUid','currentApplianceNoteRows','looseApplianceRows','applianceRowIsTwoPiece','applianceLineIsTwoPiece','stripHandoverFlangeDue','cutYear'])
     vm.runInContext(source(name),c);
   const start=html.indexOf('const HANDOVER_REMINDER_COLS=');
   const end=html.indexOf('function renderSitingReminderList(',start);
@@ -221,6 +221,22 @@ test('bell rows include days waiting and navigate to the relevant handover contr
   assert.match(markup,/Open handover/);
   assert.match(markup,/Ileostomy/);
   assert.match(markup,/Due today/);
+});
+
+test('a rod or a flange date saved with its year cut off is never announced as overdue, and the rod cannot be ticked as removed from it',()=>{
+  const c=context('2026-12-24');vm.runInContext(source('fmtShortDate'),c);
+  for(const due of ['0002-12-30','0020-12-30']){
+    const rod=c.renderSitingReminderList([{...patient(),kind:'rod',eff:due,rod_removal_date:due}]);
+    assert.match(rod,/CHECK DATE/,due);assert.match(rod,/remove rod 30 Dec \(year missing\)/);assert.match(rod,/Type the date again\./);
+    assert.match(rod,/openRodEditor\('patient-1'\)">Edit date/);
+    assert.doesNotMatch(rod,/OVERDUE|TODAY|markRodRemoved|rodNotRemoved|Rod removed\?/,due);
+    const flange=c.renderSitingReminderList([{...patient(),kind:'flange',eff:due,days_overdue:739245,stoma_labels:['S1 · Ileostomy']}]);
+    assert.match(flange,/CHECK DATE/);assert.match(flange,/Flange change 30 Dec \(year missing\) · type the date again on the Handover/);
+    assert.doesNotMatch(flange,/739245|OVERDUE|overdue/);
+  }
+  // A whole date works as before.
+  const late=c.renderSitingReminderList([{...patient(),kind:'rod',eff:'2026-12-20',rod_removal_date:'2026-12-20'}]);
+  assert.match(late,/OVERDUE/);assert.match(late,/markRodRemoved\('patient-1'\)/);assert.doesNotMatch(late,/CHECK DATE/);
 });
 
 test('a current episode pulls back a patient whose inpatient flag drifted off',async()=>{

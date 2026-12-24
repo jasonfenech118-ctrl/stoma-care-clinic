@@ -1267,7 +1267,7 @@
     }
     // 5. A rod past its planned removal.
     if(isoDay(p.rod_removal_date)&&!isoDay(p.rod_removed_date)&&p.rod_removal_date<t&&present.some(x=>/loop/i.test(String(x.type||''))))
-      {const n=daysBetween(p.rod_removal_date,t);add('rod','Rod removal was planned for '+esc(fd(p.rod_removal_date))+' ('+n+' day'+(n===1?'':'s')+' ago) and is not recorded as done — check the rod.','Planned rod removal date','panel:stomas');}
+      {const n=daysBetween(p.rod_removal_date,t);add('rod',/^0/.test(p.rod_removal_date)?'Planned rod removal: '+esc(fd(p.rod_removal_date))+' — type the date again.':'Rod removal was planned for '+esc(fd(p.rod_removal_date))+' ('+n+' day'+(n===1?'':'s')+' ago) and is not recorded as done — check the rod.','Planned rod removal date','panel:stomas');}
     // 6–8. While an inpatient after an operation.
     const cur=(c.P||[]).find(x=>x.open);
     const encUser=fn('isEncounterUser')&&global.isEncounterUser();
@@ -1286,7 +1286,7 @@
       if(tr){const items=arr(tr.teaching.items).filter(i=>i&&i.level!=='N/A'),done=items.filter(i=>i&&i.done).length;
         if(done<items.length)add('teaching','Stoma teaching '+done+' of '+items.length+' steps — '+(items.length-done)+' still to achieve before discharge.','Teaching plan, '+fdS(tr.d),'rec:encounter:'+tr.id);}
       // 9. A flange change past its due date.
-      if(K.H)present.forEach(x=>{const e=(K.H.get(x.uid)||[])[0];if(e&&isoDay(e.flange_due)&&e.flange_due<t)add('flange','Flange change for the '+esc(tyOf(x))+' was due '+esc(fd(e.flange_due))+'.','Appliance set '+fdS(e.date),'panel:appliances');});
+      if(K.H)present.forEach(x=>{const e=(K.H.get(x.uid)||[])[0];if(e&&isoDay(e.flange_due)&&e.flange_due<t)add('flange','Flange change for the '+esc(tyOf(x))+' was due '+esc(fd(e.flange_due))+(/^0/.test(e.flange_due)?' — type the date again.':'.'),'Appliance set '+fdS(e.date),'panel:appliances');});
     }
     // 10. A present stoma with no appliance recorded.
     if(K.H)present.forEach(x=>{if(!(K.H.get(x.uid)||[]).length)add('no-appliance','No appliance recorded for the '+esc(tyOf(x))+'.','Appliances & accessories','panel:appliances');});

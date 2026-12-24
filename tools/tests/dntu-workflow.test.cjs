@@ -45,7 +45,7 @@ test('recording an older miss preserves follow-up after a later Seen appointment
 });
 test('future, impossible, blank, unordered and duplicate date-only events are refused',()=>{
   const future=state();future.appt.appt_date=future.date='2026-10-01';assert.throws(()=>plan(future),/future/);
-  for(const dates of [['2026-02-31'],[''],['2026-09-16'],['2026-09-02','2026-09-01'],['2026-09-01','2026-09-01']]){const s=state();s.pastEvents=dates;assert.throws(()=>plan(s),/valid date|before the appointment|date order/);}
+  for(const dates of [['2026-02-31'],['0002-09-01'],['0202-09-01'],[''],['2026-09-16'],['2026-09-02','2026-09-01'],['2026-09-01','2026-09-01']]){const s=state();s.pastEvents=dates;assert.throws(()=>plan(s),/valid date|before the appointment|date order/);}
   const duplicate=state([appt('booked','2026-09-01','booked','14:30')]);duplicate.pastEvents=['2026-09-01'];assert.throws(()=>plan(duplicate),/appointment is already recorded/);
 });
 test('saved history cannot be reduced by an editable count because the count is calculated from records',()=>{

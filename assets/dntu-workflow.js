@@ -87,12 +87,22 @@ function dntuRemovePastEvent(i){
 // Re-read the fields and repaint so the count, the "when you save" note and the
 // button keep up as a date or the time is entered — otherwise they show the
 // figure from the last repaint and a third miss can look like a second.
+// The fields themselves stay as they are: drawing them again took the cursor out
+// of a date while its year was being typed, and "2" was kept as the year.
 function dntuRecount(){
   if(!dntuNurseState||dntuNurseState.saving)return;
   dntuRememberFields();
-  dntuRenderForm();
+  const form=document.getElementById('mb'),next=dntuRenderForm(document.createElement('div'));
+  const swap=sel=>{const was=form.querySelector(sel),now=next.querySelector(sel);if(was&&now)was.replaceWith(now);};
+  const seen=form.querySelector('.dw-recorded'),list=next.querySelector('.dw-recorded');
+  if(seen&&list)list.open=seen.open;
+  if(seen)seen.remove();
+  if(list)form.querySelector('.dw-summary').before(list);
+  swap('.dw-count');swap('.dw-summary');
+  // The button keeps its place, only its words change: this can run between the press and the release of a click on it.
+  form.querySelector('#dw-save').textContent=next.querySelector('#dw-save').textContent;
 }
-function dntuRenderForm(){
+function dntuRenderForm(target){
   const s=dntuNurseState;if(!s)return;
   const c=dntuFormContext(s);
   const already=!c.record;
@@ -106,7 +116,7 @@ function dntuRenderForm(){
       <button type="button" class="dw-past-remove" title="Remove this date" onclick="dntuRemovePastEvent(${i})">✕</button>
     </div>`).join('');
   const actionSummary=`${already?'Keep':'Mark'} ${dntuWhen(s.date,s.slot)} as ${dntuOrdinal(c.target)} DNTU.`;
-  const mb=document.getElementById('mb');mb.className='mb mb-wide dw-modal';
+  const mb=target||document.getElementById('mb');mb.className='mb mb-wide dw-modal';
   // Legacy appointment save fields are deliberately absent from this form.
   mb.dataset.dntuEditMode='0';
   mb.innerHTML=`<h2>Did not turn up <span class="dw-abbr">DNTU</span></h2>
@@ -126,6 +136,7 @@ function dntuRenderForm(){
     <div class="dw-summary" role="status"><strong>When you save</strong><p>${htmlSafe(actionSummary)}</p>${c.past.length?`<p>${c.past.length} previous DNTU event${c.past.length===1?'':'s'} will also be added.</p>`:''}${willPause?'<p id="dw-pause-note">Three or more DNTUs in a row: follow-up will be paused.</p>':((preview?.willSchedule||(!preview&&c.record))?'<p>The follow-up due month will be set according to clinic availability.</p>':'')}</div>
     <div class="dw-error" id="dw-error" role="alert" hidden></div>
     <div class="mact"><button type="button" class="btn-cancel" onclick="closeModal()">Cancel</button><button type="button" id="dw-save" class="btn-save" onclick="saveDntuNurseForm()">${already?(c.past.length?'Save previous DNTU events':'Save changes'):`Save as ${dntuOrdinal(c.target)} DNTU`}</button></div>`;
+  return mb;
 }
 function dntuHistoryFingerprint(rows){
   return rows.map(a=>[a.id,a.patient_id,a.status,a.appt_date,String(a.appt_slot||'').slice(0,5),a.assigned_to||'',a.bank_staff_id||''].join('|')).sort().join('\n');
@@ -137,7 +148,7 @@ function dntuHistoryFingerprint(rows){
    typed, and the current appointment is touched only when it is being marked. */
 function dntuBuildSavePlan(s,resolved){
   const c=dntuFormContext(s),record=c.record;
-  const validDate=d=>/^\d{4}-\d{2}-\d{2}$/.test(d||'')&&!Number.isNaN(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d;
+  const validDate=d=>/^[12]\d{3}-\d{2}-\d{2}$/.test(d||'')&&!Number.isNaN(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d;
   const validTime=t=>/^([01]\d|2[0-3]):[0-5]\d$/.test(t||'');
   if(record&&(!validDate(s.date)||!validTime(s.slot)))throw new Error('Enter the missed appointment date and time.');
   if(record&&s.date>TODAY)throw new Error('This appointment is in the future, so it cannot be marked as missed yet.');

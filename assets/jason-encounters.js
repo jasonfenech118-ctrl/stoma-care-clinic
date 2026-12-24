@@ -608,7 +608,14 @@
     appliances:s.appliances,accessories:s.accessories,flange_due:s.flange_due||''}));}
   function parentPage(){let el=document.getElementById('page-jason-encounters');if(!el){el=document.createElement('section');el.id='page-jason-encounters';el.className='page';document.querySelector('#app .main').append(el);
     el.addEventListener('click',click);el.addEventListener('change',change);el.addEventListener('input',input);}return el;}
-  function error(message){const el=document.getElementById('jenc-message');if(el)el.innerHTML='<div class="jenc-error" role="alert">'+esc(message)+'</div>';}
+  // The reason stands at the top and beside Save: on a long form the top is out of sight when Save is pressed.
+  function error(message){
+    const el=document.getElementById('jenc-message'),bar=document.getElementById('jenc-save')?.closest('.jenc-actions');
+    const says=alert=>'<div class="jenc-error"'+(alert?' role="alert"':'')+'>'+esc(message)+'</div>';
+    if(el)el.innerHTML=says(!bar);clearRefusal();
+    if(bar)bar.insertAdjacentHTML('afterbegin',says(true));
+  }
+  function clearRefusal(){document.querySelectorAll('.jenc-actions .jenc-error').forEach(x=>x.remove());}
   function dirty(){return !!ctx&&ctx.editable&&!same(ctx.draft,ctx.baseline);}
   function editableSnapshot(snapshot){const value=copy(snapshot);delete value.save_request_id;return value;}
   // Bound the entire wait, including a fetch that ignores cancellation. A lost
@@ -757,6 +764,15 @@
   // One tick: "Rod present". Ticking it shows the planned removal date; unticking
   // a rod that was in place records it as removed (today, adjustable).
   const rodText=r=>r?.status==='In place'?'Present'+(r.due?' · removal '+r.due:''):r?.status==='Removed'?'Removed'+(r.removed?' '+r.removed:''):'Not present';
+  // "Show changes": the rod's red mark follows its date without drawing the field again.
+  function markRod(el,s){
+    const box=el.closest('.jenc-rod');if(!box)return;
+    const old=list(ctx.comparison?.stomas).find(x=>x.uid===s.uid)?.rod,changed=!!(ctx.compare&&ctx.comparison)&&!same(rodText(old),rodText(s.rod));
+    box.classList.toggle('jenc-changed',changed);box.querySelector('.jenc-previous')?.remove();
+    if(changed){const was=document.createElement('div');was.className='jenc-previous';was.textContent='Previously: '+rodText(old);box.append(was);}
+  }
+  // A year that starts with 0 was cut off while it was typed (before build 1122).
+  const cutYear=d=>/^0/.test(String(d||''));
   function rodHTML(s,extra,old){
     const r=s.rod||{},was=ctx.baseline?.stomas?.find(x=>x.uid===s.uid)?.rod||{},on=r.status==='In place',lock=ctx.editable?'':' disabled';
     const changed=ctx.compare&&ctx.comparison&&!same(rodText(old?.rod),rodText(r));
@@ -1224,6 +1240,9 @@
       let v=list(obj[field]).filter(x=>x!==el.value);if(el.checked)v.push(el.value);
       if(field==='output')v=nilExclusive(v,el.checked?el.value:'');obj[field]=v;
     }else obj[field]=el.value;
+    // A date changes nothing else on the form. Drawing it all again took the cursor out of the field while the year was
+    // being typed, so "2" or "20" was kept as the year.
+    if(el.type==='date'){if(kind==='rod')markRod(el,st);refreshReport();return;}
     if(kind==='skin'){if(field==='status'&&st.skin.status!=='Not healthy')st.skin.problems=[];linkSkin(st);}
     if(kind==='rod'&&field==='status'){if(el.value==='Removed'){st.rod.removed=TODAY;}else if(el.value==='Not recorded'){st.rod.due='';st.rod.removed='';}else st.rod.removed='';}
     // The multi-select picker collapses on each choice (reopen it to add another).
@@ -1287,6 +1306,7 @@
     });patch.complications=JSON.stringify(comps);expected.complications=p.complications??null;}
     const rodChanges=draft.stomas.filter(s=>!same(s.rod,base.stomas.find(b=>b.uid===s.uid)?.rod));
     if(rodChanges.some(s=>s.rod?.status==='In place'&&!s.rod.due))throw new Error('Choose the planned rod removal date.');
+    if(draft.stomas.some(s=>s.rod?.status==='In place'&&cutYear(s.rod.due)))throw new Error('The year of the planned rod removal date is not complete. Type the date again.');
     const rod=rodChanges.length?(draft.stomas.filter(s=>s.rod?.status==='In place').sort((a,b)=>a.rod.due.localeCompare(b.rod.due))[0]||rodChanges[0]):null;
     if(rod){
       Object.assign(patch,{rod_stoma_uid:rod.uid,rod_removal_date:rod.rod.due||null,rod_removed_date:rod.rod.status==='Removed'?(rod.rod.removed||TODAY):null});
@@ -1310,7 +1330,7 @@
     const empty=ctx.draft.stomas.filter(s=>updates.appliances.some(a=>a.stoma_uid===s.uid&&!list(a.appliances).length));
     if(empty.length)return error('Choose the appliance for '+empty.map(s=>stomaName(s,ctx.draft.stomas)).join(', ')+' — press Modify appliance, or Keep same appliance.');
     const savedCtx=ctx,owner={};ctx.saveOwner=owner;ctx.saving=true;ctx.savePhase='Saving…';const button=document.getElementById('jenc-save');if(button){button.textContent=ctx.savePhase;}
-    const message=document.getElementById('jenc-message');if(message)message.innerHTML='';
+    const message=document.getElementById('jenc-message');if(message)message.innerHTML='';clearRefusal();
     parentPage().querySelectorAll('select,input,textarea,button').forEach(el=>el.disabled=true);
     let pending=ctx.pendingSave;
     try{
