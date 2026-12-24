@@ -214,7 +214,7 @@ const ME={[JASON.id]:{role:'stoma_admin',is_owner:true,display_name:'Test Jason'
       await page.fill('[name=ccname]','Test Community Nurse');await page.check('[name=prob-leakage]');
       await page.fill('[name=ans-describe]','Leaking on the left side since yesterday, at every bag change');
       await page.fill('[name=ans-noticed]',await page.evaluate(()=>{const d=new Date(Date.now()-864e5);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}));
-      for(const [k,v] of [['outputType','formed'],['outputAmount','usual'],['leakFreq','daily'],['wear','1'],['system','one']]){
+      for(const [k,v] of [['outputType','t5'],['opening','fits'],['belt','none'],['third','yes'],['gas','no'],['outputAmount','same'],['leakFreq','daily'],['wear','1'],['system','one']]){
         const pick=page.locator('[name=ans-'+k+'][value="'+v+'"]');
         if(await page.locator('[name=ans-'+k+']').count())await (await pick.count()?pick:page.locator('[name=ans-'+k+']').first()).check();}
       await page.setInputFiles('[data-slot=nobag]',png);await page.waitForSelector('[data-slot-kind=nobag].is-filled');
@@ -320,6 +320,28 @@ const ME={[JASON.id]:{role:'stoma_admin',is_owner:true,display_name:'Test Jason'
       await page.waitForSelector('.cx-letter');t=await card.textContent();
       assert.match(await shown(),/THIRDLETTER 30 mm/);assert.doesNotMatch(t,/newer|earlier|not finished|FOURTH/i,'CommCare are not told of another letter: '+t);
       assert.doesNotMatch(await page.evaluate(()=>JSON.stringify(Object.values(localStorage))),/LETTER|Liveone/);
+      assert.deepEqual(errors,[]);n++;await ctx.close();}
+    // 16. The stoma belt and the bag come from the Stoma Roster. An easy problem a CommCare nurse wrote about, already put right,
+    //     is recorded under their name: closed at once, nothing for the team to do, and the belt is not copied into Connect.
+    {const seed={clinical_records:[{id:'c1',patient_id:PT,kind:'episode',record_date:'2026-12-01',created_at:'2026-12-01T09:00:00Z',appliances:[{stoma_uid:'base',appliances:['Salts NDS13'],accessories:['Stoma Belt'],changed_on:'2026-12-01'}]}],
+        appointments:[{id:'a1',patient_id:PT,appt_date:'2026-12-10',created_at:'2026-12-01T09:00:00Z',status:'booked',appliances:'Closed Bag 57mm'}],
+        connect_patient_files:[{patient_id:PT,version:1,record:{service:'North',referral:{status:'published',issuedBy:JASON.id,issuedByName:'Test Jason',issuedAt:Date.now()-864e5,atDischarge:true,independenceSummary:'',precautions:'',ackBy:null,ackByName:null,ackAt:null,history:[]},carePlans:[]}}]};
+      const {page,ctx,errors}=await open(JASON,'live','#pt='+PT,seed);
+      await inLive(page);await page.waitForSelector('.cx-cc-card');
+      const facts=await page.textContent('#cx-main');assert.match(facts,/Salts NDS13/);assert.match(facts,/Stoma belt\s*On file \(01 Dec 2026\)/);
+      await page.click('[data-go2=refer][data-pid]');await page.waitForSelector('.cx-refer');
+      assert.equal(await page.isChecked('[name=ans-system][value=one]'),true,'one-piece, from the bag on file');
+      assert.match(await page.textContent('[data-q=belt]'),/A stoma belt is on file for Testa \(01 Dec 2026\)/);
+      await page.check('[name=prob-leakage]');for(const [k,v] of [['outputType','t5'],['opening','fits'],['belt','no'],['third','yes'],['gas','no']])await page.check('[name=ans-'+k+'][value='+v+']');
+      await page.click('button[value=fixed]');await page.waitForFunction(()=>/Name the CommCare nurse who emailed/.test(document.querySelector('.cx-refer .cx-send .cx-err').textContent));
+      assert.equal((await DB(page,'connect_episodes')).length,0,'nothing saved without the name');
+      await page.fill('[name=ccname]','Test Community Nurse');await page.click('button[value=fixed]');await page.waitForSelector('h1 .cx-st-done');
+      await page.waitForFunction(()=>window.__DB.connect_episodes.length===1&&window.__DB.connect_episodes[0].status==='resolved');
+      const e=(await DB(page,'connect_episodes'))[0].record;
+      assert.deepEqual([e.outcome,e.fixed.causes,e.fixed.byName,e.fixed.relayedByName],['The stoma belt was not on.',['belt'],'Test Community Nurse','Test Jason']);
+      assert.ok(!/onFile|NDS13/.test(JSON.stringify(await DB(page,'connect_patient_files'))+JSON.stringify(e)),'the bag and belt stay in the Stoma Roster');
+      await page.waitForFunction(()=>window.__DB.connect_audit.some(a=>a.action==='episode.fixed'&&a.entry.byName==='Test Community Nurse'));
+      await page.click('#cx-nav [data-go="dash"]');assert.ok(!(await page.textContent('#cx-main')).includes(e.ref),'nothing on Today');
       assert.deepEqual(errors,[]);n++;await ctx.close();}
     console.log('connect-live: '+n+' checks passed');
   }finally{await browser.close();server.kill();}

@@ -71,6 +71,13 @@ const ep=(n,status,pid,by)=>({id:'40000000-0000-4000-8000-00000000000'+n,ref:'CO
     await page.waitForFunction(()=>/now Monitoring/.test(document.getElementById('connect-alerts').textContent));n++;
     await page.evaluate(id=>{const e=window.__DB.connect_episodes.find(x=>x.ref==='COM-2027-000001');e.status='under_review';e.updated_by=id;return ConnectHub.refresh();},JASON.id);
     assert.doesNotMatch(await page.textContent('#connect-alerts'),/COM-2027-000001/,'own change: no alert');n++;
+    // CommCare put an easy problem right themselves: the record arrives closed, and nothing rings.
+    {const box=()=>page.textContent('#connect-alerts'),was=[await box(),await page.textContent('#connect-badge')];
+      await page.evaluate(e=>{window.__DB.connect_episodes.push(e);return ConnectHub.refresh();},ep(8,'draft','ph01',JASON.id));
+      await page.evaluate(()=>{const e=window.__DB.connect_episodes.find(x=>x.ref==='COM-2027-000008');e.status='resolved';e.updated_by='x';return ConnectHub.refresh();});
+      await page.evaluate(e=>{window.__DB.connect_episodes.push(e);return ConnectHub.refresh();},ep(9,'resolved','ph01'));
+      assert.deepEqual([await box(),await page.textContent('#connect-badge')],was,'fixed by CommCare: no alert, same count');n++;
+      await page.evaluate(()=>{window.__DB.connect_episodes=window.__DB.connect_episodes.filter(x=>!/00000[89]$/.test(x.ref));return ConnectHub.refresh();});}
     // Alerts stay until dismissed; Dismiss removes one.
     const before=await page.locator('.connect-alert').count();await page.locator('.connect-alert .ca-close').first().click();
     assert.equal(await page.locator('.connect-alert').count(),before-1);n++;

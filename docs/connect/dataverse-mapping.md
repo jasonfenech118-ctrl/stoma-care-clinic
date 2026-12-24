@@ -23,7 +23,7 @@ Columns by table:
   `stoma_acknowledgements` (JSON).
 - **stoma_communicationepisode**: `stoma_communicationepisodeid`, `stoma_reference`
   (COM-YYYY-NNNNNN), `stoma_patientid`, `stoma_category`, `stoma_form`,
-  `stoma_status`, `stoma_level`, `stoma_priority`, `stoma_openedon`, `stoma_resolvedon`,
+  `stoma_fixed` (JSON), `stoma_status`, `stoma_level`, `stoma_priority`, `stoma_openedon`, `stoma_resolvedon`,
   `stoma_nextaction`, `stoma_nextowner`, `stoma_reassesson`, `stoma_answers` (JSON),
   `stoma_checklist` (JSON), `stoma_flags` (JSON), `stoma_stomanurse`,
   `stoma_commcarenurse`, `stoma_dueon`.
@@ -65,5 +65,14 @@ Notes for the Power Platform team:
   serious first) and the answers named in `FORM_QUESTIONS`; `stoma_category`
   is the most serious problem; `stoma_checklist` is empty. Form 1 tickets keep
   their category fields and checklist.
+- `stoma_fixed` is filled only for a problem CommCare put right without a ticket (24
+  December 2026): when, by whom, who logged it if it came by email, and `causes` (the
+  checks that were not right: `opening`, `belt`, `third`, `gas`). Its status is
+  `resolved`. Leave these records out of response times and ticket counts.
+- Answer keys in `stoma_answers` that read differently on the screen: `colourNow` =
+  `black` is shown as **Aubergine**; `outputType` = `t1` to `t7` are the types of the
+  Bristol stool chart (`watery`, `loose`, `thick` and `formed` are from tickets before
+  24 December 2026).
+- The bag and stoma belt on file are read from the Stoma Roster and are not in the export.
 - Photograph types (`PHOTO_TYPES`) now include `window` (one-piece bag on,
   through the inspection window), `flange` (two-piece flange on) and `extra`.

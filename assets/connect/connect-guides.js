@@ -7,7 +7,11 @@
    each value is a complete SVG and can be saved as an .svg file.
    Kinds: nobag, window (one-piece through the inspection window), flange (two-piece
    flange, bag off), fitted (bag type not chosen yet), skin, abdomen, underside,
-   extra; one and two are the small drawings that help tell the bag types apart. */
+   extra; one and two are the small drawings that help tell the bag types apart.
+   PICS are the small coloured pictures beside the answers of the form (24 Dec 2026):
+   the colour of the stoma, the stool types 1 to 7, the urine of a urostomy, and a cut
+   hole that fits or is too wide. pic(question, answer) gives one; every one is our own
+   drawing (the Bristol chart's own pictures and wording are not used). */
 (function(root,factory){
   const api=factory();
   if(typeof module==='object'&&module.exports)module.exports=api;else root.ConnectGuides=api;
@@ -96,6 +100,47 @@
       '<path d="M130 10h36c12 0 22 10 22 22v58c0 12-10 22-22 22h-36c-12 0-22-10-22-22V32c0-12 10-22 22-22z"/>'+
       '<circle cx="148" cy="47" r="23" stroke-width="4" stroke-opacity=".55"/>')
   };
+  /* Small coloured pictures beside an answer. The colours are fixed (not the page's), on a
+     tile of their own, so that they look the same on a light and on a dark page. */
+  const tile=(back,body)=>'<svg class="cx-pic-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 44" aria-hidden="true" focusable="false" stroke-linecap="round" stroke-linejoin="round">'+
+    '<rect x="1" y="1" width="62" height="42" rx="9" fill="'+back+'" stroke="#6b6078" stroke-opacity=".45" stroke-width="1.2"/>'+body+'</svg>';
+  const SKINTONE='#f4dccb',WHITE='#fbf8f4',shape=(d,fill,more)=>'<path d="'+d+'" fill="'+fill+'"'+(more||'')+'/>',line=(d,c,w,o)=>'<path d="'+d+'" fill="none" stroke="'+c+'" stroke-width="'+w+'"'+(o?' stroke-opacity="'+o+'"':'')+'/>';
+  // A stoma in one colour, seen from the front on the skin.
+  const stoma=c=>tile(SKINTONE,shape('M32 6c10 0 17 6 17 16s-7 16-17 16-17-6-17-16S22 6 32 6z',c,' stroke="#2a0f14" stroke-opacity=".28"')+
+    '<ellipse cx="33.500" cy="22.500" rx="4" ry="2.800" fill="#1c060b" fill-opacity=".38"/>'+line('M20.500 17.500c1.800-4 5-6.300 9.500-6.700','#ffffff',2,'.55'));
+  const asking=(c)=>tile(WHITE,'<circle cx="32" cy="22" r="14" fill="none" stroke="'+c+'" stroke-width="1.6" stroke-dasharray="3 3.500"/>'+line('M28.200 18.600c.4-5 7.800-5 7.700-.3 0 3-3.700 3.200-3.800 6.200',c,2)+'<circle cx="32.100" cy="28.800" r="1.300" fill="'+c+'"/>');
+  const nothing=tile(WHITE,'<circle cx="32" cy="22" r="12.500" fill="none" stroke="#7d728a" stroke-width="2"/>'+line('M23.500 31L40.500 13','#7d728a',2));
+  // Stool, and urine as a filled window of the bag.
+  const B1='#6b3f1d',B2='#4a2a11',B3='#85532a',stool=body=>tile(WHITE,body),dot=(x,y,r,c)=>'<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="'+(c||B1)+'"/>';
+  const urine=(c,body)=>tile(c,line('M5 12c5-3 9 3 14 0s9 3 14 0 9 3 14 0 8 2 12 0','#ffffff',1.6,'.7')+(body||''));
+  // The cut hole: the sticky part of the bag, the skin that shows, the stoma.
+  const hole=(r,skin,st)=>tile('#e6dccb','<circle cx="32" cy="22" r="'+r+'" fill="'+skin+'" stroke="#7a6a52" stroke-width="1.600" stroke-dasharray="2.600 2.200"/>'+
+    '<circle cx="32" cy="22" r="'+st+'" fill="#d9474f" stroke="#7c1c22" stroke-opacity=".5"/>'+'<ellipse cx="33" cy="22.300" rx="2.600" ry="1.900" fill="#1c060b" fill-opacity=".38"/>');
+  const PICS={
+    colourNow:{healthy:stoma('#d9474f'),dark:stoma('#8b1220'),purple:stoma('#7a4a86'),black:stoma('#41133b'),pale:stoma('#fbeeea'),other:asking('#7d728a')},
+    outputType:{
+      t1:stool(dot(14,27,5.4)+dot(25,19,4.700,B2)+dot(27,31,4.900)+dot(38,24,5.300)+dot(47,32,4.400,B2)+dot(50,19,4.900)),
+      t2:stool(dot(15,23,6.800)+dot(23,20,7.300)+dot(32,23.500,7.800)+dot(41,20.500,7.300)+dot(49,23.500,6.600)+line('M19 15.500c-1.500 4-1.300 8 .5 12M28 15.500c-1.700 4-1.500 10 .4 14.500M36.500 15c-1.600 4.500-1.400 10 .6 14.500M45 15.500c-1.300 4-1 9 .5 13',B2,1.5)),
+      t3:stool('<rect x="9" y="14" width="46" height="16" rx="8" fill="'+B1+'"/>'+line('M17 14.500l2.500 5-2 4M28 14.200l-2 4.500 3 4M38 29.800l1.500-4.500-3-3.500M46.500 14.500l-1.500 5 2 3.500',B2,1.6)),
+      t4:stool(line('M13 29c5-13 14-13 19-5.500S46 28 51 15.500',B1,11)+line('M12.500 26.500c5-11.500 13-11.700 18.500-4','#a06a3c',2,'.8')),
+      t5:stool(shape('M7 27c-1-6 4-10 9-9s8 5 6 10-6 6-10 5-4.500-3-5-6z',B3)+shape('M24 14c2-6 10-7 14-4s4 9-1 12-9 1-12-1-2-4-1-7z',B3)+shape('M28 33c1-5 6-7 11-5s5 8 0 10-12 0-11-5z',B3)+shape('M44 23c0-6 6-9 11-7s5 9 1 12-12 1-12-5z',B3)+
+        line('M10.500 24c1-2.500 3-3.700 5-3.500M27.500 13.500c1.500-2.500 4-3.300 6.500-2.800M47 21.500c.8-2 2.500-3 4.500-3','#b98a5a',1.500,'.85')),
+      t6:stool(shape('M8 31c-2-4 3-5 3-8s4-3 6-5 3-5 7-4 5-3 9-2 3 3 7 3 4 3 6 5 5 2 5 5 4 4 3 7-5 2-8 4-6 0-10 1-7 0-11 0-6 1-9-1-7-1-8-5z','#8a5a2c')+
+        shape('M20 27c2-3 6-2 8-4s5-1 6 1-2 4-5 4-8 3-9-1zM39 28c1-2 4-2 5 0s-6 3-5 0z','#a8743f')),
+      t7:stool(shape('M5 29c4-4 8-1 12-4s6-6 11-5 6 4 11 3 8-2 11 1 8 1 9 5-5 7-12 7-12 2-20 2-14-1-18-3-6-4-4-6z','#c39a55')+line('M17 31c5 1.500 9 1.500 14 0M37 31.500c4 1 7 .8 10-.3','#e3c993',1.6)+dot(23,11,2.200,'#c39a55')+dot(41,13,2.600,'#c39a55')),
+      gas:stool('<circle cx="23" cy="25" r="8.500" fill="#dfeaf3" stroke="#6f8fa8" stroke-width="1.500"/><circle cx="39.500" cy="17.500" r="6.500" fill="#dfeaf3" stroke="#6f8fa8" stroke-width="1.500"/><circle cx="42" cy="32" r="4" fill="#dfeaf3" stroke="#6f8fa8" stroke-width="1.500"/>'+
+        line('M18.500 23c.6-2 2-3.200 4-3.500M36.500 16c.5-1.400 1.400-2.200 2.700-2.400','#ffffff',1.800)),
+      none:nothing,
+      urine:stool(shape('M32 6c6 8 11 13 11 19a11 11 0 0 1-22 0c0-6 5-11 11-19z','#f2d648',' stroke="#a88a12" stroke-width="1.200"'))},
+    urineLook:{clear:urine('#eef6fa'),pale:urine('#f8ea86'),dark:urine('#dca414'),
+      brown:tile('#e07f1f',shape('M32 1h22a9 9 0 0 1 9 9v24a9 9 0 0 1-9 9H32z','#6b3d17')+line('M5 12c5-3 9 3 14 0s9 3 14 0 9 3 14 0 8 2 12 0','#ffffff',1.6,'.7')),
+      cloudy:urine('#e4d592','<g fill="#ffffff" fill-opacity=".72"><ellipse cx="20" cy="26" rx="11" ry="6"/><ellipse cx="34" cy="21" rx="11" ry="6"/><ellipse cx="45" cy="31" rx="11" ry="6"/></g>'),
+      mucus:urine('#f8ea86',line('M12 22c5-5 8 5 13 1s4-6 9-3M31 33c5-4 7 4 12 1s5-5 9-3M40 21c3-3 5 3 9 0','#ffffff',2.800)),
+      blood:tile('#f0a0a8',shape('M32 1h22a9 9 0 0 1 9 9v24a9 9 0 0 1-9 9H32z','#b3121d')+line('M5 12c5-3 9 3 14 0s9 3 14 0 9 3 14 0 8 2 12 0','#ffffff',1.6,'.7')),
+      other:asking('#7d728a'),none:nothing},
+    opening:{fits:hole(12.200,'#f4dccb',10.600),wide:hole(18.500,'#ee8f86',10.600)}
+  };
+  const pic=(q,v)=>(Object.prototype.hasOwnProperty.call(PICS,q)&&Object.prototype.hasOwnProperty.call(PICS[q],v)&&PICS[q][v])||'';
   /* How to take each photograph, in plain words (shown under the outline). */
   const TIPS={
     nobag:'Take the bag off and clean the skin. Show the whole stoma and the skin around it, straight on.',
@@ -107,5 +152,5 @@
     underside:'Turn the bag or flange that came off sticky side up. Show where the output got under it.',
     extra:'Anything else that helps the Stoma Care Team understand the problem.'
   };
-  return {svg:k=>G[k]||G.extra,has:k=>Object.prototype.hasOwnProperty.call(G,k),tip:k=>TIPS[k]||TIPS.extra,KINDS:Object.keys(G),TIPS};
+  return {svg:k=>G[k]||G.extra,has:k=>Object.prototype.hasOwnProperty.call(G,k),tip:k=>TIPS[k]||TIPS.extra,KINDS:Object.keys(G),TIPS,pic,PICS};
 });

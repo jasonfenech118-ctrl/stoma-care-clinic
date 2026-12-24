@@ -52,7 +52,7 @@
       internalNotes:'Internal Stoma Care note (never shown to CommCare).',encounters:['Demo ward review'],handover:'Demo handover text'},extra||{});
     const s={patients:[
       mk('dp1','0000101D','Anna','Demo','1950-03-14','Colostomy',{appliances:[{name:'Demo 1-piece closed, flat',code:'DEMO-1001'}]}),
-      mk('dp2','0000102D','Joseph','Sample','1946-07-02','Ileostomy',{appliances:[{name:'Demo 2-piece drainable, convex',code:'DEMO-2040'},{name:'Demo seal ring',code:'DEMO-0301'}],precautions:'Anticoagulated — gentle skin care'}),
+      mk('dp2','0000102D','Joseph','Sample','1946-07-02','Ileostomy',{appliances:[{name:'Demo 2-piece drainable, convex',code:'DEMO-2040'},{name:'Demo seal ring',code:'DEMO-0301'},{name:'Demo stoma belt',code:'DEMO-0410'}],precautions:'Anticoagulated — gentle skin care'}),
       mk('dp3','0000103D','Maria','Testcase','1961-11-20','Urostomy',{appliances:[{name:'Demo 1-piece urostomy',code:'DEMO-3010'}]}),
       mk('dp4','0000104D','Paul','Example','1958-01-09','Ileostomy',{appliances:[{name:'Demo 1-piece drainable',code:'DEMO-2011'}]}),
       mk('dp5','0000105D','Rita','Placeholder','1939-05-30','Colostomy',{appliances:[{name:'Demo 1-piece closed, soft convex',code:'DEMO-1080'}]}),
@@ -82,7 +82,7 @@
     refer('dp8','North','Independent',ccn,800);
     refer('dp9','North','Independent',ccn,900);
     refer('dp10','North','Requires supervision',ccn,450);
-    C.issueCarePlan(s,sn2,'dp2',{summary:'Convex added after leakage review',sections:plan('Demo 2-piece drainable, convex, cut to 32 mm\nSeal ring around the stoma','Barrier film at each change\nStoma powder on moist areas',{accessories:'Adhesive remover spray\nSeal ring'})},at(30));
+    C.issueCarePlan(s,sn2,'dp2',{summary:'Convex added after leakage review',sections:plan('Demo 2-piece drainable, convex, cut to 32 mm\nSeal ring around the stoma','Barrier film at each change\nStoma powder on moist areas',{accessories:'Adhesive remover spray\nSeal ring\nStoma belt, kept on at all times'})},at(30));
     // Seen again after the leakage: the updated letter takes the place of the first one (test scenario 20).
     C.updateLetter(s,sn2,'dp2',{text:'DEMO updated discharge letter for Joseph Sample, after the leakage review.\nDemo 2-piece drainable pouch, convex, cut to 32 mm, with a seal ring. Fictional content for testing only.'},at(30));
     C.acknowledgeCarePlan(s,chn,'dp1',1,at(290));
@@ -93,7 +93,8 @@
     ind('dp2',chn,['independent','supervision','supervision','assistance','assistance','supervision','supervision','independent'],350);
     // Referrals on the plain-words form (version 2): answers as a community nurse gives them.
     const day=k=>{const d=new Date(now-k*D);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
-    // Every referral carries a description of what the Healthmark nurse reported (required).
+    // Every referral carries a description of what the Healthmark nurse reported (required), and the four checks.
+    const right={opening:'fits',belt:'none',third:'yes',gas:'no'};
     const refer2=(by,pid,answers,t,flags)=>C.createEpisode(s,by,{form:2,patientId:pid,answers:Object.assign({describe:'Demo: as the Healthmark nurse reported it (fictional).'},answers),flags:flags||{}},at(t));
     // The two photographs every referral sends, plus any extra ones.
     const photos=(ep,by,t,more)=>C.formPhotoSlots(ep).concat(more||[]).forEach(c=>C.addPhoto(s,by,ep,{category:c,takenAt:at(t+1),description:'Demo photograph',src:demoImage(c,SHORT[c]||c)},at(t)));
@@ -101,20 +102,20 @@
     const ev=(ep,by,type,text,t,extra)=>C.addEvent(s,by,ep,type,Object.assign({text},extra||{}),at(t));
 
     // 1. Leaking — advice issued, waiting for CommCare to acknowledge.
-    let e=refer2(ccn,'dp2',{problems:'leakage',noticed:day(5),outputType:'loose',outputAmount:'same',outputTimes:'6',leakFreq:'daily',wear:'day',system:'two',
+    let e=refer2(ccn,'dp2',{problems:'leakage',noticed:day(5),outputType:'t6',outputAmount:'same',outputTimes:'6',leakFreq:'daily',...right,belt:'yes',wear:'day',system:'two',
       tried:'Changed the bag more often; added the seal ring',ask:'Advice on a better seal, mostly leaks at night'},50);
     photos(e,ccn,49,['underside']);st(e,chn,'submitted',48);st(e,sn2,'under_review',46);
     ev(e,sn2,'message','Internal: likely needs convexity — check stock first.',45,{channel:'internal'});
     ev(e,sn2,'instruction','Change to the demo convex 2-piece, cut to 32 mm, add a seal ring. Review the seal at the next visit.',44,{confirmShare:true});
     st(e,sn2,'advice_issued',44,{reassessAt:now+24*H,nextAction:'Acknowledge and apply the new appliance',nextOwner:'CommCare North'});
     // 2. Sore skin — submitted, not yet reviewed (past the response time).
-    e=refer2(ccn,'dp1',{problems:'skin',noticed:day(3),outputType:'formed',leaking:'no',wear:'day',system:'one',tried:'Barrier film at each change'},30);
+    e=refer2(ccn,'dp1',{problems:'skin',skinLook:'broken',noticed:day(3),outputType:'t4',leaking:'no',...right,wear:'day',system:'one',tried:'Barrier film at each change'},30);
     photos(e,ccn,29,['skin']);st(e,chn,'submitted',28);
     // 3. Colour change — RED, escalated at once (photographs never hold it up).
     e=refer2(chn,'dp6',{problems:'colour',colourNow:'purple',noticed:day(0)},2,{ischaemia:true});
     C.addPhoto(s,chn,e,{category:'nobag',takenAt:at(2),description:'Demo photograph',src:demoImage('nobag',SHORT.nobag)},at(2));
     // 4. Output change — resolved.
-    e=refer2(ccs,'dp4',{problems:'output',noticed:day(14),outputType:'watery',outputAmount:'more',outputTimes:'10',leaking:'no',system:'one'},300);
+    e=refer2(ccs,'dp4',{problems:'output',noticed:day(14),outputType:'t7',outputAmount:'more',outputTimes:'10',leaking:'no',...right,system:'one'},300);
     photos(e,ccs,300);st(e,chs,'submitted',299);st(e,sn,'under_review',297);
     ev(e,sn,'instruction','Increase oral fluids with oral rehydration; record output for 48 h.',296,{confirmShare:true});
     st(e,sn,'advice_issued',296,{reassessAt:at(250)});
@@ -123,11 +124,11 @@
     ev(e,ccs,'outcome','Output thickened to 900 ml/day; patient well.',240);
     st(e,sn,'resolved',239,{reason:'Outcome confirmed by CommCare'});
     // 5. Size or shape change (looks sunk in) — awaiting information.
-    e=refer2(chs,'dp5',{problems:'shape',noticed:day(6),describe:'The stoma looks sunk in when she sits down, and flat when she lies',outputType:'formed',leaking:'yes',leakFreq:'weekly',wear:'days',system:'one'},80);
+    e=refer2(chs,'dp5',{problems:'shape',noticed:day(6),describe:'The stoma looks sunk in when she sits down, and flat when she lies',outputType:'t4',leaking:'yes',leakFreq:'weekly',...right,wear:'days',system:'one'},80);
     photos(e,chs,79);st(e,chs,'submitted',78);
     st(e,sn,'awaiting_info',70,{nextAction:'Send a photograph of the abdomen lying and sitting',nextOwner:'CommCare South',reason:'Need contours to judge convexity'});
     // 6. Bulge or swelling — monitoring.
-    e=refer2(ccn,'dp2',{problems:'bulge',noticed:day(12),outputType:'loose',leaking:'no',system:'two',ask:'Is a support garment needed?'},200);
+    e=refer2(ccn,'dp2',{problems:'bulge',noticed:day(12),outputType:'t5',leaking:'no',...right,belt:'yes',system:'two',ask:'Is a support garment needed?'},200);
     photos(e,ccn,199,['abdomen']);st(e,chn,'submitted',198);st(e,sn,'under_review',196);
     ev(e,sn,'instruction','Measure for a support garment; avoid heavy lifting.',195,{confirmShare:true});
     st(e,sn,'advice_issued',195,{reassessAt:at(150)});
@@ -159,12 +160,14 @@
     {n:18,as:'demo-sn1',steps:'Tickets → Closed → the leakage ticket closed in scenario 7.',expect:'The referral form and the whole conversation can still be read; there is no reply box — it says the ticket is kept for reference (Move to → Reopened adds to it again).'},
     {n:19,as:'demo-chn',steps:'👥 Our patients → Carmel Fictive → ⏹ Stop the service… → “Independent with stoma care” → Stop the service; then switch to the Stoma Care Team.',expect:'Carmel leaves the CommCare list (her number no longer comes up for CommCare); the Stoma Care Team see “CommCare North stopped the service” under Needs you, press Noted, and can refer her again. Her open ticket has “Close this ticket…”, because CommCare can no longer act on it.'},
     {n:20,as:'demo-chn',steps:'👥 Our patients → Joseph Sample → 📄 Discharge letter; then switch to the Stoma Care Team and open the same card.',expect:'CommCare see one letter only, the latest, marked “Updated since the referral”. The Stoma Care Team also see “Earlier letters (1)”, and when they write an updated letter CommCare see that one instead.'},
-    {n:21,as:'demo-chn',steps:'＋ Open a ticket → type 0000120D (nobody has it) → ＋ Add this patient → fill in the name, surname and address (made-up), choose the type of stoma, tick “Colour change” → choose “Black” → Save draft; then switch to the Stoma Care Team → that ticket → Add to the register….',expect:'The same form opens with the ID card number, name, surname, address and type of stoma on top. Saving with one of them empty is refused and says which. The ticket opens as Escalated; the Stoma Care Team see “New patient to check”, and after they add the patient the ticket says “Patient checked” for both.'},
-    {n:22,as:'demo-chn',steps:'＋ Open a ticket → type 0000104D → ＋ Add this patient → Paul, Example, a made-up address, Ileostomy → tick “Colour change” → choose “Black” → Save draft; then switch to the Stoma Care Team → that ticket → Link to a patient on the register….',expect:'CommCare are not told that the team know the number. The Stoma Care Team see that this ID card is on the register (Paul Example, with CommCare South now); after Link the ticket is on his record and he is on CommCare North’s list.'},
+    {n:21,as:'demo-chn',steps:'＋ Open a ticket → type 0000120D (nobody has it) → ＋ Add this patient → fill in the name, surname and address (made-up), choose the type of stoma, tick “Colour change” → choose “Aubergine” → Save draft; then switch to the Stoma Care Team → that ticket → Add to the register….',expect:'The same form opens with the ID card number, name, surname, address and type of stoma on top. Saving with one of them empty is refused and says which. The ticket opens as Escalated; the Stoma Care Team see “New patient to check”, and after they add the patient the ticket says “Patient checked” for both.'},
+    {n:22,as:'demo-chn',steps:'＋ Open a ticket → type 0000104D → ＋ Add this patient → Paul, Example, a made-up address, Ileostomy → tick “Colour change” → choose “Aubergine” → Save draft; then switch to the Stoma Care Team → that ticket → Link to a patient on the register….',expect:'CommCare are not told that the team know the number. The Stoma Care Team see that this ID card is on the register (Paul Example, with CommCare South now); after Link the ticket is on his record and he is on CommCare North’s list.'},
     {n:23,as:'demo-chn',steps:'＋ Open a ticket → 0000103D (Maria Testcase, urostomy) → Yes, open a ticket → tick “Sore skin” → type a few words under “Description of problem” → Save and submit.',expect:'The form asks what the urine looks like, never the consistency of stool. It is not submitted: the description must have at least 50 characters, and the count under the box shows how many are there.'},
-    {n:24,as:'demo-chn',steps:'＋ Open a ticket → 0000110D (Nina Twostomas, a colostomy and a urostomy) → Yes, open a ticket → under “Which stoma has the problem?” choose Urostomy, then End Colostomy.',expect:'With Urostomy the form asks what the urine looks like; with End Colostomy it asks the consistency of the output. Without a choice the ticket cannot be submitted.'}
+    {n:24,as:'demo-chn',steps:'＋ Open a ticket → 0000110D (Nina Twostomas, a colostomy and a urostomy) → Yes, open a ticket → under “Which stoma has the problem?” choose Urostomy, then End Colostomy.',expect:'With Urostomy the form shows the urine chart, with a colour beside each choice; with End Colostomy it shows the stool chart, types 1 to 7. Without a choice the ticket cannot be submitted.'},
+    {n:25,as:'demo-chn',steps:'＋ Open a ticket → 0000102D (Joseph Sample, ileostomy) → Yes, open a ticket → tick “Sore skin” → “Red, but not broken” → Type 6 → under “Check these first”: “No, skin shows around the stoma”, stoma belt “No”, 1/3 full “Yes”, gas “No” → ✓ Fixed — no ticket needed; then switch to the Stoma Care Team.',expect:'The form asks if the hole is being cut too wide, and says that a stoma belt is on file for Joseph and to put it on. No description or photograph is asked for. The Stoma Care Team get nothing under Needs you; the record is under Tickets → Closed as “Fixed by CommCare”, with what was wrong.'},
+    {n:26,as:'demo-chn',steps:'After scenario 25: open a ticket for Joseph Sample again, with the same answers.',expect:'The form says that it was put right before and is back, so this time the ticket is sent; the Fixed button is not offered.'}
   ];
   // Saved demo records from an older shape are replaced by a fresh set (fictional data only).
-  const VERSION=4;
+  const VERSION=5;
   return {USERS,VIEWS,SERVICES,TEST_SCRIPT,VERSION,build,demoImage};
 });

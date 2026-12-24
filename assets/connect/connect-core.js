@@ -14,6 +14,8 @@
      confirmed, and only a confirmed outcome can resolve an episode;
    - the referral form: version 2 (plain words, two photographs every time) for
      new tickets, the version 1 rules kept for older ones;
+   - the four checks before a ticket is sent (cut hole, stoma belt, 1/3 full, gas), what
+     to say when one is not right, and the easy problem CommCare put right themselves;
    - a patient CommCare could not find: the details they type on top of the form,
      and the Stoma Care Team's check of who it is;
    - the proposed GREEN / AMBER / RED decision support (subject to governance);
@@ -72,7 +74,7 @@
     return who.some(w=>w==='stoma'?isStoma(user):w==='commcare'?isCommCare(user):w==='charge'?user.role==='cc_charge'||!!user.relayedBy:false);
   }
   function allowedTransitions(user,ep){
-    if(!ep)return [];
+    if(!ep||ep.fixed)return [];      // put right by CommCare: if it is back, a new ticket is opened
     return Object.keys(TRANSITIONS[ep.status]||{}).filter(to=>mayTransition(user,ep.status,to));
   }
 
@@ -101,7 +103,7 @@
   const CATEGORIES={
     leakage:{label:'Appliance leakage',plain:'Leaking',hint:'The bag leaks, or will not stay stuck on',fields:BASE.concat(APPL,['leaks','skin','output','measure']),photos:['nobag','skin','aperture','underside','insitu']},
     skin:{label:'Peristomal skin deterioration',plain:'Sore skin',hint:'Red, broken, weepy or itchy skin around the stoma',fields:BASE.concat(['duration','skin','pain','appliance','code','aperture','accessories']),photos:['nobag','skin','underside']},
-    colour:{label:'Stoma colour changes',plain:'Colour change',hint:'The stoma looks darker, purple, black or very pale',fields:BASE.concat(['colour','appearance','pain','symptoms','observations']),photos:['nobag']},
+    colour:{label:'Stoma colour changes',plain:'Colour change',hint:'The stoma looks darker, purple, aubergine or very pale',fields:BASE.concat(['colour','appearance','pain','symptoms','observations']),photos:['nobag']},
     bulge:{label:'Bulge or swelling around the stoma',plain:'Bulge or swelling',hint:'A lump or swelling around the stoma',fields:BASE.concat(['appearance','pain','symptoms','appliance','flange']),photos:['nobag','abdomen']},
     shape:{label:'Change in stoma size or shape',plain:'Size or shape change',hint:'Longer, sunk in, bigger or smaller than before',fields:BASE.concat(['appearance','measure','appliance','flange','aperture']),photos:['nobag','abdomen']},
     bleeding:{label:'Stoma bleeding',plain:'Bleeding',hint:'From the stoma or the skin around it',fields:BASE.concat(['duration','appearance','observations','symptoms']),photos:['nobag']},
@@ -120,7 +122,7 @@
 
   /* ── Proposed decision support (subject to clinical governance) ─────── */
   const RED_FLAGS={
-    ischaemia:'Suspected ischaemia or necrosis (dusky, purple or black stoma)',
+    ischaemia:'Suspected ischaemia or necrosis (dusky, purple or aubergine stoma)',
     bleeding:'Significant bleeding',
     obstruction:'Suspected obstruction (no output with pain, distension or vomiting)',
     dehydration:'Severe dehydration (high output with dizziness, low urine output)',
@@ -179,7 +181,9 @@
      with the bag off, and the newly fitted appliance showing the cut hole — through
      the inspection window of a one-piece bag, or the two-piece flange on its own.
      No checklist. A ticket saved before this keeps the version 1 rules above.
-     Stored as ep.form = 2; answers.problems lists every ticked problem. */
+     Stored as ep.form = 2; answers.problems lists every ticked problem.
+     Since 24 Dec 2026 the output is chosen from a chart (stool types 1 to 7, or the
+     urine of a urostomy) and four checks come before the description: see CHECKS. */
   const FORM_PROBLEMS=['leakage','skin','colour','bulge','shape','bleeding','output','other'];
   // Most serious first. It only decides which problem a ticket is filed under
   // (lists, filters and the one-open-ticket-per-problem rule).
@@ -199,20 +203,35 @@
       options:{better:'Getting better',same:'About the same',worse:'Getting worse'}},
     stoma:{label:'Which stoma has the problem?',short:'Which stoma has the problem',sum:'Which stoma',type:'text'},
     colourNow:{label:'What colour is the stoma now?',short:'The colour of the stoma now',sum:'Colour now',type:'choice',
-      options:{dark:'Dark red',purple:'Purple or dusky',black:'Black',pale:'Very pale',other:'Another colour'}},
+      options:{dark:'Dark red',purple:'Purple or dusky',black:'Aubergine',pale:'Very pale',other:'Another colour'},words:{black:'Or darker'}},
     bleedAmount:{label:'How much is it bleeding?',short:'How much it is bleeding',sum:'Bleeding',type:'choice',
       options:{spots:'A few spots when cleaning',more:'More than spots, but it stops',heavy:'Heavy, or it does not stop'}},
+    skinLook:{label:'How does the skin look?',short:'How the skin looks',sum:'Skin',type:'choice',
+      options:{red:'Red, but not broken',broken:'Broken, weepy or bleeding'}},
     describe:{label:'Description of problem',short:'Description of problem',sum:'Description of problem',type:'text',min:50},
     outputType:{label:'What is the consistency of the output?',short:'The consistency of the output',sum:'Output',type:'choice',
-      options:{watery:'Watery, like water',loose:'Loose, like porridge',thick:'Thick, like toothpaste',formed:'Formed, soft stool',urine:'Urine (urostomy)',none:'Nothing'}},
+      // Types 1 to 7 are those of the Bristol stool chart, in our own words and drawings.
+      options:{t1:'Type 1',t2:'Type 2',t3:'Type 3',t4:'Type 4',t5:'Type 5',t6:'Type 6',t7:'Type 7',gas:'Only gas',none:'Nothing',urine:'Urine (urostomy)'},
+      words:{t1:'Small hard balls',t2:'Hard and lumpy',t3:'Firm, with cracks',t4:'Soft and smooth',t5:'Soft pieces',t6:'Loose, like porridge',t7:'Watery, like water'},
+      // The answers before the chart (24 Dec 2026): older tickets still read in words.
+      old:{watery:'Watery, like water',loose:'Loose, like porridge',thick:'Thick, like toothpaste',formed:'Formed, soft stool'}},
     urineLook:{label:'What does the urine look like?',short:'What the urine looks like',sum:'Urine',type:'choice',
-      options:{clear:'Clear',dark:'Dark yellow',cloudy:'Cloudy',mucus:'With mucus (white threads)',blood:'Pink or red (blood)',none:'No urine'}},
+      options:{clear:'Clear',pale:'Pale yellow',dark:'Dark yellow',brown:'Orange or brown',cloudy:'Cloudy',mucus:'With mucus (white threads)',blood:'Pink or red (blood)',other:'Another colour',none:'No urine'}},
     outputAmount:{label:'Compared with usual, the amount is…',short:'The amount compared with usual',sum:'Amount',type:'choice',optional:true,
       options:{more:'More than usual',same:'About the same',less:'Less than usual'}},
     outputTimes:{label:'How many times a day is the bag emptied or changed?',short:'Times emptied or changed a day',sum:'Emptied or changed a day',type:'number',optional:true},
     leaking:{label:'Has the bag leaked?',short:'Whether the bag has leaked',sum:'Leaks',type:'choice',options:{yes:'Yes',no:'No'}},
     leakFreq:{label:'How often does it leak?',short:'How often it leaks',sum:'How often it leaks',type:'choice',
       options:{every:'Every bag, each time',daily:'About once a day',weekly:'A few times a week',once:'It happened once'}},
+    // The four checks (CHECKS below).
+    opening:{label:'Does the cut hole (aperture) fit closely around the stoma?',short:'Whether the cut hole fits the stoma',sum:'Cut hole fits the stoma',type:'choice',
+      options:{fits:'Yes, no skin shows',wide:'No, skin shows around the stoma'}},
+    belt:{label:'Is the stoma belt on?',short:'Whether the stoma belt is on',sum:'Stoma belt on',type:'choice',
+      options:{yes:'Yes',no:'No',none:'The patient has no belt'}},
+    third:{label:'Is the bag emptied (or changed) when it is 1/3 full?',short:'Whether the bag is emptied when it is 1/3 full',sum:'Emptied when 1/3 full',type:'choice',
+      options:{yes:'Yes',no:'No, it gets fuller'}},
+    gas:{label:'Was the bag full of gas?',short:'Whether the bag was full of gas',sum:'Bag full of gas',type:'choice',
+      options:{no:'No',yes:'Yes'}},
     wear:{label:'How long does a bag usually stay on?',short:'How long a bag stays on',sum:'A bag stays on',type:'choice',optional:true,
       options:{hours:'Less than a day',day:'About a day',days:'2–3 days',long:'4 days or more'}},
     system:{label:'Which kind of bag does the patient use?',short:'One-piece or two-piece bag',sum:'Bag',type:'choice',
@@ -220,7 +239,9 @@
     tried:{label:'What has been tried so far?',short:'What has been tried',sum:'Tried so far',type:'text',optional:true},
     ask:{label:'What would you like from the Stoma Care Team?',short:'What you need from us',sum:'Asks for',type:'text',optional:true}
   };
-  const FORM_ORDER=['stoma','problems','noticed','trend','colourNow','bleedAmount','describe','outputType','urineLook','outputAmount','outputTimes','leaking','leakFreq','wear','system','tried','ask'];
+  /* The order a ticket is read in (the form itself asks for the description after the checks). */
+  const FORM_ORDER=['stoma','problems','noticed','trend','colourNow','bleedAmount','skinLook','describe','outputType','urineLook','outputAmount','outputTimes','leaking','leakFreq',
+    'opening','belt','third','gas','wear','system','tried','ask'];
   const filled=v=>String(v==null?'':v).trim()!=='';
   /* How much of the description counts: spaces at the ends or repeated do not. */
   const describeLength=v=>String(v==null?'':v).replace(/\s+/g,' ').trim().length;
@@ -266,38 +287,137 @@
     if(a.outputType!=='urine')delete a.urineLook;
     if(!probs.includes('colour'))delete a.colourNow;
     if(!probs.includes('bleeding'))delete a.bleedAmount;
-    // The form has no “Is it urgent?” part (23 Dec 2026): these two answers say so.
+    if(!probs.includes('skin'))delete a.skinLook;
+    if(NO_GAS.test(a.outputType||''))delete a.gas;
+    // The form has no “Is it urgent?” part (23 Dec 2026): these two answers say so (black = Aubergine).
     if(/^(purple|black)$/.test(a.colourNow||''))flags.ischaemia=true;
     if(a.bleedAmount==='heavy')flags.bleeding=true;
     if(a.leaking==='yes'&&a.leakFreq&&a.leakFreq!=='once')flags.repeatLeak=true;
     if(probs.includes('skin'))flags.earlySkin=true;
     return {category:mainProblem(probs),answers:a,flags};
   }
-  /* What a version 2 referral still needs before it is submitted (never for RED). */
+  const has=(o,k)=>!!o&&Object.prototype.hasOwnProperty.call(o,k);
+  /* What a version 2 referral still needs before it is submitted (never for RED). The four
+     checks are asked on the form itself and on a ticket made with them (ep.checks), so a
+     ticket sent before 24 Dec 2026 is not judged by them. */
   function formMissing(d,level,nowMs){
     if(level==='red')return [];
     const a=(d&&d.answers)||{},probs=problemsOf(d),out=[];
     const ok=k=>{if(!filled(a[k]))return false;const v=String(a[k]).trim(),q=Q[k];
-      if(q.options)return Object.prototype.hasOwnProperty.call(q.options,v);
+      if(q.options)return has(q.options,v)||has(q.old,v);
       if(q.type==='date')return /^\d{4}-\d{2}-\d{2}$/.test(v);
       return true;};
     // Only a patient with more than one stoma is asked which (stomaChoices is kept on the ticket).
     if((d&&d.stomaChoices||[]).length&&!d.stomaChoices.includes(a.stoma))out.push(Q.stoma.short);
+    const checks=!!d&&(!d.ref||!!d.checks);
     if(!probs.length)out.push(Q.problems.short);
-    if(!ok('noticed'))out.push(Q.noticed.short);
-    else if(nowMs&&String(a.noticed)>dayKey(nowMs))out.push(Q.noticed.short+' — the date cannot be in the future');
     if(probs.includes('colour')&&!ok('colourNow'))out.push(Q.colourNow.short);
     if(probs.includes('bleeding')&&!ok('bleedAmount'))out.push(Q.bleedAmount.short);
-    // Always required, and long enough to say something: the home-care nurse passes on what was seen.
-    const len=describeLength(a.describe),min=Q.describe.min;
-    if(len<min)out.push(Q.describe.short+' — at least '+min+' characters'+(len?' ('+len+' so far)':''));
+    if(checks&&probs.includes('skin')&&!ok('skinLook'))out.push(Q.skinLook.short);
     if(!ok('outputType'))out.push(Q.outputType.short);
     else if(a.outputType==='urine'&&!ok('urineLook'))out.push(Q.urineLook.short);
     const leaking=a.leaking==='yes'||probs.includes('leakage');
     if(!leaking&&!ok('leaking'))out.push(Q.leaking.short);
     if(leaking&&!ok('leakFreq'))out.push(Q.leakFreq.short);
+    if(checks)checksFor(a).forEach(k=>{if(!ok(k))out.push(Q[k].short);});
+    // Always required, and long enough to say something: the home-care nurse passes on what was seen.
+    const len=describeLength(a.describe),min=Q.describe.min;
+    if(len<min)out.push(Q.describe.short+' — at least '+min+' characters'+(len?' ('+len+' so far)':''));
+    if(!ok('noticed'))out.push(Q.noticed.short);
+    else if(nowMs&&String(a.noticed)>dayKey(nowMs))out.push(Q.noticed.short+' — the date cannot be in the future');
     if(!ok('system'))out.push(Q.system.short);
     return out;
+  }
+
+  /* ── Check these first (24 Dec 2026) ───────────────────────────────────
+     Four things that often cause a leak or sore skin, asked on every ticket: does the
+     cut hole fit, is the stoma belt on, is the bag emptied when it is 1/3 full, was it
+     full of gas (gas is output too). When an answer is not right the form says what to
+     do, in the words of the clinic's own care plan where it has them. If that is all
+     there is — a leak or red skin — CommCare put it right and close it themselves:
+     kept on record, nothing sent. Decision support: the nurse decides. */
+  const CHECKS=['opening','belt','third','gas'];
+  const NO_GAS=/^(urine|gas)$/;                             // a urostomy bag; “Only gas” has said it already
+  const checksFor=a=>CHECKS.filter(k=>k!=='gas'||!NO_GAS.test((a||{}).outputType||''));
+  /* The appliances on file: Connect's own list, or the newest entry per stoma in the
+     Patient Registry (p.onFile, read by connect-live.js). With the stoma chosen, that one. */
+  function onFileOf(p,chosen){
+    const own=((p&&p.appliances)||[]).map(x=>String(x.name||'').trim()).filter(Boolean);
+    let reg=(p&&p.onFile)||[];const i=filled(chosen)?stomaChoices(p).indexOf(String(chosen)):-1;
+    if(i>=0&&i<stomaChoices(p).length-1)reg=reg.filter(x=>x.i===i||x.i<0);   // i -1: which stoma was not recorded
+    return {own,reg};
+  }
+  const BELT=t=>/\bbelts?\b/i.test(t)&&!/\bno (?:stoma )?belt/i.test(t);
+  /* Is a stoma belt on file? {on: its date, or ''} — or null. */
+  function beltOnFile(p,chosen){
+    const f=onFileOf(p,chosen);
+    if(f.own.some(BELT))return {on:''};
+    const r=f.reg.find(x=>(x.extras||[]).concat(x.bags||[]).some(BELT));if(r)return {on:r.on||''};
+    const cp=currentPlan(p);
+    return cp&&Object.values(cp.sections||{}).some(BELT)?{on:''}:null;
+  }
+  /* One-piece ('one') or two-piece ('two'), from what is on file; '' when it does not say. */
+  function systemOnFile(p,chosen){
+    const f=onFileOf(p,chosen);
+    for(const n of f.own){if(/\b(2|two)[\s-]*piece\b|flange/i.test(n))return 'two';if(/\b(1|one)[\s-]*piece\b/i.test(n))return 'one';}
+    const kinds=[...new Set(f.reg.map(x=>x.system).filter(Boolean))];
+    return kinds.length===1?kinds[0]:'';
+  }
+  /* Which of the four are not right. */
+  function checksWrong(a,p){
+    const x=a||{};
+    return checksFor(x).filter(k=>k==='opening'?x.opening==='wide':k==='belt'?x.belt==='no'||(x.belt==='none'&&!!beltOnFile(p,x.stoma)):k==='third'?x.third==='no':x.gas==='yes');
+  }
+  // Each cause as it is said on the form, and on the record once it was put right.
+  const CAUSE={opening:['the hole is cut too wide','the hole was cut too wide'],belt:['the stoma belt is not on','the stoma belt was not on'],
+    third:['the bag gets too full','the bag got too full'],gas:['the bag fills with gas','the bag filled with gas']};
+  const causes=(l,past)=>{const t=l.map(k=>CAUSE[k][past?1:0]);return t.length<2?t.join(''):t.slice(0,-1).join(', ')+' and '+t[t.length-1];};
+  /* What to do about one of them, in a few plain words. */
+  function checkTip(k,a,p){
+    const x=a||{},ileo=/ileos/i.test(((p&&p.stomas)||[]).filter((s,i)=>{const c=stomaChoices(p).indexOf(String(x.stoma||''));return c<0||c===i;}).map(s=>s.type).join(' '));
+    const o=x.outputType||'',wet=o==='urine'?'urine':(/^(t6|t7|loose|watery)$/.test(o)||(ileo&&!/^t[1-5]$/.test(o))?'loose stool':'stool')+(ileo?' from the ileostomy':'');
+    if(k==='opening')return 'Do you think it is being cut too wide? '+(problemsOf({answers:x}).includes('skin')
+        ?'The skin that shows is wet with '+wet+', and that makes it red and sore.':'The skin that shows gets wet with '+wet+': it gets sore, and the bag leaks.')+
+      ' Cut the next hole to the shape and size of the stoma, so that no skin shows, and adjust the cutting template.';
+    if(k==='belt')return x.belt==='none'?'A stoma belt is on file for this patient. Check that there is one at home, put it on and keep it on at all times, especially at bedtime.'
+      :'Put the stoma belt on, and keep it on at all times, especially at bedtime. It holds the bag against the tummy, so it leaks less.';
+    if(k==='third')return 'Empty the bag when it is 1/3 full (a closed bag is changed). A fuller bag is heavy: it pulls away from the skin and leaks.';
+    if(k==='gas')return 'Gas is output too. Let it out, or change the bag, before the bag fills up: a bag full of gas lifts off the skin and leaks. Check that the filter is not wet or covered.';
+    return '';
+  }
+  const FIX_AGAIN_DAYS=14;   // PROPOSED: back within this time, it is sent to the Stoma Care Team
+  const EASY=['leakage','skin'];
+  const URINE_OK=/^(clear|pale|dark|mucus)$/;
+  /* Can CommCare put this right themselves? state: 'offer' (yes: only easy causes),
+     'send' (put it right, but the ticket is needed too: why), 'wait' (answer `missing`
+     first), 'right' (all four are right: carry on with the ticket), or '' (too early to
+     say, or urgent). */
+  function easyFix(state,p,d,nowMs){
+    const f=prepareForm(d),a=f.answers,probs=problemsOf({answers:a}),wrong=checksWrong(a,p),out=(st,x)=>Object.assign({state:st,wrong,causes:causes(wrong)},x||{});
+    if(escalationLevel(f.flags)==='red'||!probs.length||checksFor(a).some(k=>!has(Q[k].options,a[k])))return out('');
+    if(!wrong.length)return out('right');
+    const others=probs.filter(k=>!EASY.includes(k));
+    const dup=p?openDuplicate(state,p.id,f.category,d&&d.id,a.stoma):null;
+    if(dup)return out('send',{dup:dup.ref,why:dup.ref+' is already open for this problem. Add to that ticket instead.'});
+    const back=p?lastFix(state,p.id,probs,a.stoma,nowMs):null;
+    const why=others.length?'The Stoma Care Team need to know about: '+others.map(k=>CATEGORIES[k].plain).join(', ')+'.'
+      :a.skinLook==='broken'?'Broken skin needs the Stoma Care Team.'
+      :a.outputType==='none'?'Nothing is coming out, so the Stoma Care Team need to know.'
+      :a.outputType==='gas'?'Only gas is coming out, so the Stoma Care Team need to know.'
+      :a.outputType==='t7'&&a.outputAmount==='more'?'The output is watery and more than usual, so the Stoma Care Team need to know.'
+      :a.outputType==='urine'&&filled(a.urineLook)&&!URINE_OK.test(a.urineLook)?'The Stoma Care Team need to know about the urine.'
+      :Object.keys(PLAIN_AMBER).some(k=>f.flags[k])?'You asked for help under “Anything else?”.'
+      :back?'It was put right on '+answerText('noticed',dayKey(back.fixed.at))+' and it is back.':'';
+    if(why)return out('send',{why,back:back?back.ref:''});
+    const missing=[probs.includes('skin')&&!filled(a.skinLook)&&'skinLook',!filled(a.outputType)&&'outputType',a.outputType==='urine'&&!filled(a.urineLook)&&'urineLook',
+      a.outputType==='t7'&&!filled(a.outputAmount)&&'outputAmount'].filter(Boolean).map(k=>Q[k].short);
+    return missing.length?out('wait',{missing}):out('offer');
+  }
+  /* The last time CommCare put the same problem right, if that was not long ago. */
+  function lastFix(state,patientId,probs,stoma,nowMs){
+    const one=v=>filled(v)&&v!==MORE_STOMAS?v:'';
+    return (state&&state.episodes||[]).filter(e=>e.fixed&&e.patientId===patientId&&nowMs-e.fixed.at<=FIX_AGAIN_DAYS*86400000&&problemsOf(e).some(k=>probs.includes(k))&&
+      !(one(stoma)&&one((e.answers||{}).stoma)&&one(stoma)!==one(e.answers.stoma))).sort((x,y)=>y.fixed.at-x.fixed.at)[0]||null;
   }
   /* The two photographs every version 2 referral sends. Until the bag type is
      known the second one is just "the new bag on" ('fitted'). */
@@ -328,18 +448,23 @@
   function answerText(k,v){
     const s=String(v==null?'':v).trim(),q=Q[k];if(!s)return '';
     if(k==='problems')return s.split(',').map(x=>(CATEGORIES[x.trim()]||{}).plain||x.trim()).join(', ');
-    if(q&&q.options)return q.options[s]||s;
+    if(k==='outputType'&&/^t[1-7]$/.test(s))return q.options[s]+' — '+q.words[s].replace(/^./,c=>c.toLowerCase());
+    if(q&&q.options)return (has(q.options,s)&&q.options[s])||(has(q.old,s)&&q.old[s])||s;
     if(q&&q.type==='date'){const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(s);return m?(+m[3])+' '+MONTHS[+m[2]-1]+' '+m[1]:s;}
     return s;
   }
-  /* The version 2 referral as [label, text] rows in form order; anything else that
+  /* The version 2 referral as rows in form order: {k, v, label, text, warn}. warn marks a
+     check that was not right (p: the patient, for the belt on file). Anything else that
      was stored (for example from an older draft) follows, so nothing is hidden. */
-  function formSummary(ep){
-    const a=(ep&&ep.answers)||{},rows=[];
-    FORM_ORDER.forEach(k=>{if(k==='outputType'&&a.outputType==='urine'&&filled(a.urineLook))return;const t=answerText(k,a[k]);if(t)rows.push([Q[k].sum,t]);});
-    Object.keys(a).filter(k=>!Q[k]&&filled(a[k])).forEach(k=>rows.push([F[k]||k,String(a[k]).trim()]));
+  function formRows(ep,p){
+    const a=(ep&&ep.answers)||{},rows=[],wrong=checksWrong(a,p);
+    FORM_ORDER.forEach(k=>{if(k==='outputType'&&a.outputType==='urine'&&filled(a.urineLook))return;const t=answerText(k,a[k]);
+      if(t)rows.push({k,v:String(a[k]).trim(),label:Q[k].sum,text:t+(k==='belt'&&a.belt!=='yes'&&beltOnFile(p,a.stoma)?' — one is on file':''),warn:wrong.includes(k)});});
+    Object.keys(a).filter(k=>!Q[k]&&filled(a[k])).forEach(k=>rows.push({k,v:String(a[k]).trim(),label:F[k]||k,text:String(a[k]).trim(),warn:false}));
     return rows;
   }
+  /* The same as [label, text] pairs. */
+  const formSummary=(ep,p)=>formRows(ep,p).map(r=>[r.label,r.text]);
   /* What a ticket is about, for lists and headings. */
   function issueText(ep){
     if(ep&&ep.form===2){const l=problemsOf(ep).map(k=>CATEGORIES[k].plain);if(l.length)return l.join(' · ');}
@@ -411,7 +536,7 @@
   }
   /* The community-facing copy of a patient: only what CommCare may see. Built as
      a new object so internal fields never travel to the CommCare view. */
-  const SHARED_PATIENT=['id','idCard','firstName','surname','dob','address','service','stomas','dischargeLetter','carePlans','appliances','precautions','independence','referral','followup','added'];
+  const SHARED_PATIENT=['id','idCard','firstName','surname','dob','address','service','stomas','dischargeLetter','carePlans','appliances','onFile','precautions','independence','referral','followup','added'];
   /* Follow-up status, as the Stoma Roster keeps it (patients.followup_status, and a
      date of death). CommCare is shown active patients only: anyone else reads as just
      “Deceased”, “Reversed”, … with no details and no new ticket. Awaiting feedback and
@@ -700,7 +825,7 @@
       level,priority:LEVELS[level].priority,status:'draft',answers:v2?f.answers:{...(input.answers||{})},flags,
       checklist:v2?{}:{...(input.checklist||{})},photos:[],events:[],nextAction:'',nextOwner:'',reassessAt:null,
       dueBy:null,outcome:'',resolvedAt:null};
-    if(v2){ep.form=2;const l=stomaChoices(p);if(l.length)ep.stomaChoices=l;}
+    if(v2){ep.form=2;ep.checks=true;const l=stomaChoices(p);if(l.length)ep.stomaChoices=l;}
     if(typed)ep.newPatient=typed;   // kept on the ticket as CommCare typed it
     ep.events.push({id:uid('ev'),type:'opened',at:nowMs,...stamp(user),channel:'shared',text:'Ticket opened — '+issueText(ep)+'.'});
     state.episodes.push(ep);
@@ -732,7 +857,7 @@
         if(dup)throw Object.assign(err('An open ticket already exists for this problem: '+dup.ref+'.'),{duplicate:dup.ref});
         ep.category=f.category;
       }
-      ep.form=2;ep.answers=f.answers;ep.flags=f.flags;
+      ep.form=2;ep.checks=true;ep.answers=f.answers;ep.flags=f.flags;
     }else{
       if(input.category&&input.category!==ep.category){
         if(!CATEGORIES[input.category])throw err('Choose the clinical issue.');
@@ -760,6 +885,7 @@
   /* Every status change records when, who, why, what next, who next and (where
      it applies) when to reassess. */
   function setStatus(state,user,ep,to,info,nowMs,opts){
+    if(ep.fixed)throw err(FIXED_MSG);
     if(!(opts&&opts.skipRole)&&!mayTransition(user,ep.status,to))
       throw err('You cannot move this ticket from '+STATUSES[ep.status].label+' to '+(STATUSES[to]||{label:to}).label+'.');
     const i=info||{};
@@ -820,11 +946,29 @@
     audit(state,user,'episode.status',ep.ref,from+'→resolved · service stopped',nowMs);
     return ep;
   }
+  /* An easy problem CommCare put right themselves: the draft is closed at once and kept on
+     record with what was wrong. Nothing is sent, and nobody is notified. */
+  function closeFixed(state,user,ep,nowMs){
+    if(!isCommCare(user)||!(ROLES[user.role]||{}).canAct)throw err('Only CommCare close a problem this way.');
+    const p=(state.patients||[]).find(x=>x.id===ep.patientId);
+    if(!canSeePatient(user,p))throw err('You do not have access to this patient.');
+    if(ep.status!=='draft')throw err('This ticket has already been sent — continue it instead.');
+    const x=easyFix(state,p,{answers:ep.answers,flags:ep.flags,id:ep.id},nowMs);
+    if(x.state!=='offer')throw err('This cannot be closed as fixed. '+(x.why||(x.missing?'Answer first: '+x.missing.join(', ')+'.':'Send the ticket instead.')));
+    ep.fixed={at:nowMs,...stamp(user),causes:x.wrong.slice()};
+    Object.assign(ep,{status:'resolved',resolvedAt:nowMs,outcome:causes(x.wrong,true).replace(/^./,c=>c.toUpperCase())+'.',nextAction:'',nextOwner:'',reassessAt:null,dueBy:null});
+    ep.events.push({id:uid('ev'),type:'status',at:nowMs,...stamp(user),channel:'shared',from:'draft',to:'resolved',
+      reason:'Fixed by CommCare, no ticket needed. '+ep.outcome,nextAction:'',nextOwner:'',reassessAt:null});
+    audit(state,user,'episode.fixed',ep.ref,x.wrong.join(', '),nowMs);
+    return ep;
+  }
+  /* Problems of this patient that CommCare put right, newest first. */
+  const fixesOf=(state,patientId,exceptId)=>(state.episodes||[]).filter(e=>e.fixed&&e.patientId===patientId&&e.id!==exceptId).sort((a,b)=>b.fixed.at-a.fixed.at);
   function addEvent(state,user,ep,type,data,nowMs){
     if(!(ROLES[user.role]||{}).canAct)throw err('Read-only access.');
     const p=state.patients.find(x=>x.id===ep.patientId);
     if(!canSeePatient(user,p))throw err('You do not have access to this patient.');
-    if(!OPEN(ep.status))throw err(CLOSED_MSG);
+    if(!OPEN(ep.status))throw err(ep.fixed?FIXED_MSG:CLOSED_MSG);
     const d=data||{};
     const channel=d.channel==='internal'?'internal':'shared';
     if(channel==='internal'&&!isStoma(user))throw err('Only the Stoma Care Team can write internal notes.');
@@ -870,11 +1014,12 @@
   }
   const REPLY_PHOTOS_MAX=4;
   const CLOSED_MSG='This ticket is closed — it stays here for reference. Reopen it to add to it.';
+  const FIXED_MSG='CommCare put this right without a ticket. If it is back, open a new ticket.';
   function addPhoto(state,user,ep,photo,nowMs){
     if(!(ROLES[user.role]||{}).canAct)throw err('Read-only access.');
     const p=state.patients.find(x=>x.id===ep.patientId);
     if(!canSeePatient(user,p))throw err('You do not have access to this patient.');
-    if(!OPEN(ep.status))throw err(CLOSED_MSG);
+    if(!OPEN(ep.status))throw err(ep.fixed?FIXED_MSG:CLOSED_MSG);
     if(!P[photo.category])throw err('Choose what the photograph shows.');
     if(!photo.takenAt)throw err('Enter when the photograph was taken.');
     if(photo.takenAt>nowMs+60000)throw err('The photograph cannot be taken in the future.');
@@ -977,7 +1122,8 @@
       const v=patientView(user,p);if(!v)return;
       if(isCommCare(user)&&!isActivePatient(p))return;   // CommCare: active patients only
       if(isCommCare(user)&&p.referral&&p.referral.status==='published'&&!p.referral.ackAt)out.push({kind:'referral',tone:'blue',patientId:p.id,text:'New discharge referral to acknowledge — '+p.idCard});
-      if(unknown.has(p.id)&&!shown.has(p.id))out.push({kind:'newpatient',tone:'orange',patientId:p.id,text:'CommCare '+p.added.service+' added this patient: check who it is — '+p.idCard});
+      const theirs=eps.filter(e=>e.patientId===p.id),putRight=theirs.length>0&&theirs.every(e=>e.fixed);   // nothing was sent
+      if(unknown.has(p.id)&&!shown.has(p.id)&&!putRight)out.push({kind:'newpatient',tone:'orange',patientId:p.id,text:'CommCare '+p.added.service+' added this patient: check who it is — '+p.idCard});
       if(isStoma(user)&&serviceStopped(p)&&!p.referral.stopNotedAt)out.push({kind:'stopped',tone:'orange',patientId:p.id,text:stopText(p.referral)+' — '+p.idCard});
       const cp=currentPlan(p);
       if(cp&&p.referral&&p.referral.status==='published'&&!cp.acks.length&&(isCommCare(user)||isStoma(user)))
@@ -998,7 +1144,8 @@
       monitoring:count(e=>e.status==='monitoring'),
       overdue:n.filter(x=>x.kind==='overdue'||x.kind==='unreviewed').length,
       escalated:count(e=>e.status==='escalated'),
-      resolved:count(e=>e.status==='resolved'),
+      resolved:count(e=>e.status==='resolved'&&!e.fixed),
+      fixed:count(e=>!!e.fixed),
       reopened:count(e=>e.status==='reopened'),
       carePlanAcks:n.filter(x=>x.kind==='careplan').length,
       drafts:count(e=>e.status==='draft')
@@ -1078,7 +1225,8 @@
   /* ── Audit measures (definitions only — computed from recorded timestamps) ── */
   function timeline(ep,type){const e=ep.events.find(x=>x.type===type||(x.type==='status'&&x.to===type));return e?e.at:null;}
   function measures(state){
-    const eps=(state.episodes||[]).filter(e=>e.status!=='draft');
+    // Put right by CommCare and never sent: counted on their own, not as tickets.
+    const eps=(state.episodes||[]).filter(e=>e.status!=='draft'&&!e.fixed);
     const mins=(a,b)=>a!=null&&b!=null&&b>=a?Math.round((b-a)/60000):null;
     const med=arr=>{const v=arr.filter(x=>x!=null).sort((a,b)=>a-b);if(!v.length)return null;const m=Math.floor(v.length/2);return v.length%2?v[m]:Math.round((v[m-1]+v[m])/2);};
     const rows=eps.map(ep=>{
@@ -1097,6 +1245,7 @@
       medianPhotoToReferralMin:med(rows.map(r=>r.photoToReferral)),
       reopened:rows.filter(r=>r.reopened).length,
       completeReferrals:rows.filter(r=>r.complete).length,
+      fixedByCommCare:(state.episodes||[]).filter(e=>e.fixed).length,
       rows};
   }
 
@@ -1109,5 +1258,6 @@
     openDuplicate,createEpisode,updateDraft,setStatus,addEvent,addPhoto,photosOutdated,issueCarePlan,currentPlan,acknowledgeCarePlan,compareCarePlans,
     recordIndependence,independenceScore,notifications,dashboard,attention,allocate,TURN,filterEpisodes,measures,audit,
     FORM_PROBLEMS,PROBLEM_ORDER,PLAIN_AMBER,FORM_QUESTIONS:Q,FORM_ORDER,problemsOf,mainProblem,prepareForm,formMissing,
-    formPhotoSlots,formMissingPhotos,referralGaps,formComplete,describeLength,outputKind,stomaChoices,answerText,formSummary,issueText};
+    formPhotoSlots,formMissingPhotos,referralGaps,formComplete,describeLength,outputKind,stomaChoices,answerText,formRows,formSummary,issueText,
+    CHECKS,checksFor,checksWrong,checkTip,beltOnFile,systemOnFile,easyFix,lastFix,closeFixed,fixesOf,FIX_AGAIN_DAYS};
 });

@@ -9,6 +9,8 @@
      appended to connect_audit.
    - The discharge letter is READ from the Stoma Roster (patient_discharge_letters) when
      somebody opens it, and is never kept in Connect's records (latestLetter).
+   - The bag, the accessories and the stoma belt are READ from the Patient Registry
+     (ward, email and clinic visit entries) and never saved here (onFileNow).
    - Each row carries a version; a save that lost a race is refused by the database
      and reported as a conflict, so nobody overwrites a colleague's entry.
    - UUIDs are generated here and kept, so the records can move to Dataverse later. */
@@ -22,28 +24,90 @@
   const PATIENT_COLS=BASIC_COLS+',reversal_date,stoma_superseded_date,initial_stomas,extra_stomas,extra_refashionings,stoma_operation_history';
   // A database without one of the stoma columns still gives the first stoma.
   async function readPatients(ask){const r=await ask(PATIENT_COLS);return r.error&&/column|schema/i.test(r.error.message||'')?ask(BASIC_COLS):r;}
-  /* The stomas the patient has now, from the Registry: the first one, any formed with
-     it, later ones and refashionings, without those reversed or replaced. When all are
-     closed, the first one is given. */
-  function currentStomas(row){
-    const J=v=>{if(typeof v==='string'){try{v=JSON.parse(v);}catch(e){v=null;}}return Array.isArray(v)?v.filter(Boolean):[];};
-    const mf=t=>/muc\w*\s*fistula/i.test(String(t||'')),first={uid:'base',type:row.stoma_type,formed_date:row.surgery_date,reversal_date:row.reversal_date,superseded_date:row.stoma_superseded_date};
-    const ended=new Set();J(row.stoma_operation_history).filter(e=>!e.reverted_at).forEach(e=>J(e.affected).forEach(a=>{if(a.state!=='present')ended.add(String(a.uid));}));
-    let now=[first].concat(J(row.initial_stomas).map(x=>Object.assign({},x,{formed_date:row.surgery_date})),J(row.extra_refashionings),J(row.extra_stomas))
-      .filter(x=>String(x.type||'').trim()&&!x.reversal_date&&!x.closure_date&&!x.superseded_date&&!ended.has(String(x.uid)));
-    if(!now.length&&row.stoma_type)now=[first];
+  const J=v=>{if(typeof v==='string'){try{v=JSON.parse(v);}catch(e){v=null;}}return Array.isArray(v)?v.filter(Boolean):[];};
+  /* Every stoma in the Registry — the first one, any formed with it, refashionings and
+     later ones — each with the id the Registry gives it (alt: the one it had before) and
+     whether it ended: reversed, replaced or refashioned (as stomaTimeline in index.html). */
+  function stomasOf(row){
+    const out=[],add=(kind,alt,x,formed,ended)=>out.push({kind,alt,uid:String(x.uid||alt),type:String(x.type||'').trim(),mf:!!x.mucus_fistula,target:String(x.target_uid||''),formed:formed||'',ended:!!ended});
+    if(row.surgery_date||String(row.stoma_type||'').trim())add('first','base',{type:row.stoma_type},row.surgery_date,row.reversal_date||row.stoma_superseded_date);
+    J(row.initial_stomas).forEach((x,i)=>add('initial','init:'+(x.type||'')+':'+(x.location||'')+':'+i,x,row.surgery_date,x.reversal_date||x.closure_date||x.superseded_date||row.reversal_date));
+    J(row.extra_refashionings).forEach((x,i)=>add('refashion','ref:'+(x.formed_date||'#'+i),x,x.formed_date,x.closure_date||x.superseded_date));
+    J(row.extra_stomas).forEach((x,i)=>add('later','new:'+(x.formed_date||'#'+i),x,x.formed_date,x.reversal_date||x.closure_date||x.superseded_date));
+    out.sort((x,y)=>String(x.formed||'9999').localeCompare(String(y.formed||'9999')));
+    // A refashioning ends the stoma it names, else the last one still open before it; one
+    // that does not say what was made kept the type it remade.
+    out.forEach((r,i)=>{
+      if(r.kind!=='refashion')return;
+      const back=ok=>{for(let j=i-1;j>=0;j--)if(ok(out[j]))return out[j];return null;},named=r.target&&out.find(x=>x.uid===r.target&&x!==r);
+      const gone=named||back(x=>!x.ended),from=named&&named.type?named:back(x=>x.type);
+      if(!r.type&&from){r.type=from.type;r.mf=from.mf;}
+      if(gone)gone.ended=true;
+    });
+    J(row.stoma_operation_history).filter(e=>!e.reverted_at).forEach(e=>J(e.affected).forEach(a=>{const x=out.find(q=>q.uid===String(a.uid||''));if(x&&a.state!=='present')x.ended=true;}));
+    return out;
+  }
+  /* The ones the patient has now; when all are closed, the first one. */
+  function stomasNow(row){
+    const mf=t=>/muc\w*\s*fistula/i.test(t),all=stomasOf(row);let now=all.filter(x=>x.type&&!x.ended);
+    if(!now.length)now=all.filter(x=>x.kind==='first'&&x.type);
     // Marked as a mucus fistula it is called one, unless no other stoma is a working one.
-    const working=now.some(x=>!x.mucus_fistula&&!mf(x.type));
-    return now.map(x=>({code:'',type:x.mucus_fistula&&working?'Mucus Fistula':String(x.type).trim(),formed:x.formed_date||''}));
+    const working=now.some(x=>!x.mf&&!mf(x.type));
+    return now.map(x=>({uid:x.uid,alt:x.alt,type:x.mf&&working?'Mucus Fistula':x.type,formed:x.formed}));
+  }
+  const currentStomas=row=>stomasNow(row).map(x=>({code:'',type:x.type,formed:x.formed}));
+
+  /* ── What the patient uses now, from the Patient Registry ──────────────
+     Every change of appliance is recorded there: on the admission, from an email, and on
+     an attended clinic visit. The newest entry of each stoma counts, as on the patient's
+     profile. An entry that names no stoma belongs to the only one the patient has, or to
+     the one of the same type; when that does not settle it, it is given with i -1.
+     Gives [{i (which stoma), bags, extras (accessories, the stoma belt too), on, system}]. */
+  const RENAMED={'filler paste':'Filler Paste with Alcohol','welland xpop513':'Lentell 201150/ XPOP513','welland nds13':'Salts NDS13'};
+  function namesOf(v){
+    if(typeof v==='string'){const t=v.trim();if(/^[[{]/.test(t)){try{v=JSON.parse(t);}catch(e){}}if(typeof v==='string')v=t.split(/\s*[;,\n]\s*/);}
+    return [...new Set((v==null?[]:Array.isArray(v)?v:[v]).map(x=>String(x==null?'':x).trim()).map(x=>RENAMED[x.toLowerCase()]||x).filter(x=>x&&x!=='None'))];
+  }
+  /* One-piece or two-piece, by the names in the clinic's appliance list (a test keeps this
+     the same as APPLIANCE_CATALOGUE in index.html); '' for a name it does not know. */
+  const TWO=/flange|deep\s*convex|microporous|\bbag\s+\d+\s*mm\b|\bhollister\s+(?:24730|25300|25760|27300|27420|27830|34200)\b/i;
+  const ONE=/^(?:salts|welland|lentell|hollister 29500|little ones|stomadress|wound manager|high-output fistula bag)\b/i;
+  function systemOf(names){const k=[...new Set((names||[]).map(n=>TWO.test(n)?'two':ONE.test(n)?'one':'').filter(Boolean))];return k.length===1?k[0]:'';}
+  function onFileNow(row,used){
+    const all=stomasOf(row),now=stomasNow(row),best={},low=t=>String(t||'').trim().toLowerCase();
+    const put=(x,date,time,uid)=>{
+      const bags=namesOf(x.appliances),extras=namesOf(x.accessories),on=String(date||'').slice(0,10),is=s=>s.uid===uid||s.alt===uid;
+      if(!bags.length&&!extras.length)return;
+      let i=uid?now.findIndex(is):-1;
+      if(i<0){
+        if(uid&&all.some(is))return;                              // a stoma the patient no longer has
+        const could=now.map((s,j)=>j).filter(j=>!(on&&now[j].formed&&on<String(now[j].formed).slice(0,10)));
+        if(!could.length&&now.length)return;                      // older than the stoma
+        const type=could.filter(j=>low(now[j].type)===low(x.stoma_type));
+        i=could.length===1&&now.length===1?0:type.length===1?type[0]:-1;
+      }
+      const was=best[i];if(was&&(on<was.on||(on===was.on&&String(time||'')<was.time)))return;
+      best[i]={i,bags,extras,on,time:String(time||''),system:systemOf(bags)};
+    };
+    const rows=v=>J(v).filter(x=>typeof x==='object'),idOf=x=>{const u=String(x.stoma_uid||x.uid||'');return u==='unassigned'?'':u;};
+    ((used&&used.records)||[]).forEach(r=>{
+      const l=rows(r.appliances);l.forEach(x=>put(x,x.changed_on||r.record_date,x.changed_at||r.created_at,idOf(x)));
+      if(!l.length&&r.kind==='appliance')put({appliances:r.title,accessories:r.detail},r.record_date,r.created_at,'');
+    });
+    ((used&&used.visits)||[]).filter(a=>a.status==='attended').forEach(a=>{
+      const l=rows(a.stoma_appliances);if(l.length)l.forEach(x=>put(x,a.appt_date,a.created_at,idOf(x)));else put(a,a.appt_date,a.created_at,'');
+    });
+    return Object.values(best).map(x=>({i:x.i,bags:x.bags,extras:x.extras,on:x.on,system:x.system})).sort((x,y)=>(x.i<0)-(y.i<0)||x.i-y.i);
   }
   const clone=v=>JSON.parse(JSON.stringify(v));
   const normId=v=>String(v||'').trim().toUpperCase().replace(/\s+/g,'').replace(/^0+(?=\d)/,'');
   const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
   const conflictError=()=>Object.assign(new Error('Someone else changed this record while you were working. Your last change was not saved — the page will reload the latest version.'),{conflict:true,clinical:true});
 
-  function basePatient(row,letterAt){
+  function basePatient(row,letterAt,used){
     return {id:row.id,idCard:String(row.id_card||''),firstName:row.first_name||'',surname:row.surname||'',dob:row.date_of_birth||null,
       stomas:currentStomas(row),
+      onFile:onFileNow(row,used),                                // read each time, never saved (not in FILE_KEYS)
       dischargeLetter:letterAt?{approved:true,file:true}:null,   // on file; its text is read by latestLetter
       // A recorded date of death counts as deceased whatever the status says.
       followup:row.deceased_date?'deceased':String(row.followup_status||'active'),
@@ -69,6 +133,17 @@
       (data||[]).forEach(r=>{if(!out[r.patient_id]||r.created_at>out[r.patient_id])out[r.patient_id]=r.created_at;});
       return out;
     }
+    /* The appliance entries of these patients in the Patient Registry. They must never stop a
+       patient from opening: when they cannot be read, the form does not know the bag. */
+    async function usedBy(ids){
+      const out={},parts=[];ids.forEach(id=>{out[id]={records:[],visits:[]};});
+      for(let i=0;i<ids.length;i+=25)parts.push(ids.slice(i,i+25));
+      const read=async(key,ask)=>{try{const {data,error}=await ask();if(!error)(data||[]).forEach(r=>{if(out[r.patient_id])out[r.patient_id][key].push(r);});}catch(e){}};
+      await Promise.all(parts.flatMap(part=>[
+        read('records',()=>SB.from('clinical_records').select('patient_id,kind,record_date,created_at,appliances,title,detail').in('patient_id',part).in('kind',['episode','appliance']).order('record_date',{ascending:false})),
+        read('visits',()=>SB.from('appointments').select('patient_id,appt_date,created_at,status,appliances,accessories,stoma_appliances').in('patient_id',part).eq('status','attended').order('appt_date',{ascending:false}))]));
+      return out;
+    }
     /* The one letter that counts for a patient: the newest finished one. A newer letter with
        parts still to be filled in is being written, so it takes the place of the last one only
        when it is finished; when none is finished, the newest is given with what is missing.
@@ -91,9 +166,9 @@
     }
     async function patientsFor(ids){
       if(!ids.length)return [];
-      const [{data,error},letters]=await Promise.all([readPatients(c=>SB.from('patients').select(c).in('id',ids)),lettersFor(ids)]);
+      const [{data,error},letters,used]=await Promise.all([readPatients(c=>SB.from('patients').select(c).in('id',ids)),lettersFor(ids),usedBy(ids)]);
       if(error)throw new Error('Could not load patient details: '+error.message);
-      return (data||[]).map(r=>basePatient(r,letters[r.id]));
+      return (data||[]).map(r=>basePatient(r,letters[r.id],used[r.id]));
     }
     async function load(){
       const [m,f,e,a]=await Promise.all([
@@ -120,8 +195,8 @@
       if(q.length<3)return [];
       const {data,error}=await readPatients(c=>SB.from('patients').select(c).ilike('id_card','%'+q+'%').limit(20));
       if(error)throw new Error('Could not search patients: '+error.message);
-      const rows=data||[],letters=await lettersFor(rows.map(r=>r.id));
-      rows.forEach(r=>{if(!state.patients.some(p=>p.id===r.id)){const p=basePatient(r,letters[r.id]);state.patients.push(p);snap.patients.push(clone(p));}});
+      const rows=data||[],ids=rows.map(r=>r.id),[letters,used]=await Promise.all([lettersFor(ids),usedBy(ids)]);
+      rows.forEach(r=>{if(!state.patients.some(p=>p.id===r.id)){const p=basePatient(r,letters[r.id],used[r.id]);state.patients.push(p);snap.patients.push(clone(p));}});
       return rows.map(r=>r.id);
     }
     /* One Roster patient by id (the patient profile's 💬 link), added to the
@@ -130,8 +205,8 @@
       if(state.patients.some(p=>p.id===id))return id;
       const {data,error}=await readPatients(c=>SB.from('patients').select(c).eq('id',id).limit(1));
       if(error||!data||!data.length)return null;
-      const r=data[0],letters=await lettersFor([r.id]);
-      const p=basePatient(r,letters[r.id]);state.patients.push(p);snap.patients.push(clone(p));
+      const r=data[0],[letters,used]=await Promise.all([lettersFor([r.id]),usedBy([r.id])]);
+      const p=basePatient(r,letters[r.id],used[r.id]);state.patients.push(p);snap.patients.push(clone(p));
       return r.id;
     }
     /* Look a patient up in the Stoma Roster by ID card, read-only, for the demo's
@@ -151,8 +226,8 @@
       const bad=[a,b].find(x=>x.error);if(bad)throw new Error('Could not search the Stoma Roster: '+bad.error.message);
       const seen=new Set(),rows=(a.data||[]).concat(b.data||[]).filter(r=>normId(r.id_card)===key&&!seen.has(r.id)&&seen.add(r.id));
       if(!rows.length)return [];
-      const letters=await lettersFor(rows.map(r=>r.id));
-      return rows.slice(0,5).map(r=>basePatient(r,letters[r.id]));
+      const ids=rows.map(r=>r.id),[letters,used]=await Promise.all([lettersFor(ids),usedBy(ids)]);
+      return rows.slice(0,5).map(r=>basePatient(r,letters[r.id],used[r.id]));
     }
     /* Write what changed since the last load / save. Order: patient files, then
        episodes, then the audit entries describing them. */
@@ -225,7 +300,7 @@
       stoma_careplan:[].concat(...state.patients.map(p=>(p.carePlans||[]).map(v=>({stoma_patientid:p.id,stoma_version:v.version,stoma_summary:v.summary,
         stoma_sections:JSON.stringify(v.sections),stoma_issuedby:v.byName,stoma_issuedon:iso(v.at),stoma_acknowledgements:JSON.stringify(v.acks||[])})))),
       stoma_communicationepisode:state.episodes.map(e=>({stoma_communicationepisodeid:e.id,stoma_reference:e.ref,stoma_patientid:e.patientId,
-        stoma_category:e.category,stoma_form:e.form||1,stoma_status:e.status,stoma_level:e.level,stoma_priority:e.priority,stoma_openedon:iso(e.openedAt),
+        stoma_category:e.category,stoma_form:e.form||1,stoma_fixed:e.fixed?JSON.stringify(e.fixed):null,stoma_status:e.status,stoma_level:e.level,stoma_priority:e.priority,stoma_openedon:iso(e.openedAt),
         stoma_resolvedon:iso(e.resolvedAt),stoma_nextaction:e.nextAction||null,stoma_nextowner:e.nextOwner||null,stoma_reassesson:iso(e.reassessAt),
         stoma_answers:JSON.stringify(e.answers||{}),stoma_checklist:JSON.stringify(e.checklist||{}),stoma_flags:JSON.stringify(e.flags||{}),
         stoma_stomanurse:e.stomaOwner||null,stoma_commcarenurse:e.commcareOwner||null,stoma_dueon:iso(e.dueBy)})),
@@ -236,5 +311,5 @@
       stoma_member:(users||[]).map(u=>({stoma_userid:u.id,stoma_name:u.name,stoma_role:u.role}))
     };
   }
-  return {create,dataverseExport,basePatient,currentStomas,FILE_KEYS};
+  return {create,dataverseExport,basePatient,currentStomas,onFileNow,systemOf,FILE_KEYS};
 });

@@ -58,7 +58,12 @@ function invariants(st,t){
       assert.ok(String(e.reason).trim(),'reason');
       if(e.to!=='resolved'){assert.ok(String(e.nextAction).trim(),'next action');assert.ok(String(e.nextOwner).trim(),'owner');}
       if(e.to==='advice_issued'||e.to==='monitoring')assert.ok(e.reassessAt,'reassessment date');
-      if(e.to==='resolved'){
+      // An easy problem CommCare put right themselves: straight from the draft, by CommCare, and never opened or written on again.
+      if(e.to==='resolved'&&ep.fixed){
+        assert.equal(e.from,'draft','fixed: only from a draft');assert.ok(ep.events.slice(i+1).every(x=>x.type==='patient'),'fixed: nobody writes on it again (only the note that the team checked who the patient is)');
+        assert.ok(st.audit.some(a=>a.action==='episode.fixed'&&a.target===ep.ref&&a.role.startsWith('cc_')),'fixed: by CommCare');
+        assert.ok(ep.fixed.causes.length&&ep.level!=='red','fixed: with a cause, never when urgent');
+      }else if(e.to==='resolved'){
         const before=ep.events.slice(0,i),oc=before.map(x=>x.type).lastIndexOf('outcome'),im=before.map(x=>x.type).lastIndexOf('implemented');
         assert.ok(oc>=0&&oc>im&&im>=0,'resolved only after implemented then outcome');
       }
@@ -97,13 +102,13 @@ function invariants(st,t){
   // The auditor never appears as the author of anything.
   assert.ok(st.audit.every(a=>a.role!=='auditor'),'auditor made no changes');
 }
-const ACTIONS=['create','status','message','internal','instruction','ack','implemented','outcome','info','photo','plan','ackplan','draft','addpt','linkpt','regpt','stopsvc'];
+const ACTIONS=['create','status','message','internal','instruction','ack','implemented','outcome','info','photo','plan','ackplan','draft','addpt','linkpt','regpt','stopsvc','fix'];
 function simulate(seed,steps){
   const r=rng(seed),pick=a=>a[Math.floor(r()*a.length)];
   let t=new Date(2027,0,4,8,0).getTime();
   const {state:st,users}=D.build(t);
   const people=users.concat([ROLE_USERS.auditor]);
-  let ok=0,refused=0,links=0,regs=0;
+  let ok=0,refused=0,links=0,regs=0,fixes=0;
   for(let i=0;i<steps;i++){
     t+=Math.floor(r()*6*3600000)+60000;
     const u=pick(people),ep=st.episodes.length?pick(st.episodes):null,act=pick(ACTIONS);
@@ -128,6 +133,9 @@ function simulate(seed,steps){
         case 'linkpt':{const p=pick(st.patients.filter(C.awaitingCheck).concat(st.patients[0]));C.linkNewPatient(st,u,p.id,pick(st.patients).id,t);links++;break;}
         case 'regpt':{const p=pick(st.patients.filter(C.awaitingCheck).concat(st.patients[0]));C.registerNewPatient(st,u,p.id,null,t);regs++;break;}
         case 'stopsvc':C.stopService(st,u,pick(st.patients).id,{reason:'independent',stoppedOn:new Date(t).toISOString().slice(0,10)},t);break;
+        case 'fix':{const q=C.FORM_QUESTIONS,any=k=>pick(Object.keys(q[k].options)),a={problems:pick(['leakage','skin','leakage,skin','skin,bulge']),skinLook:any('skinLook'),outputType:any('outputType'),outputAmount:any('outputAmount'),urineLook:any('urineLook'),leaking:'no',leakFreq:any('leakFreq')};
+          C.CHECKS.forEach(k=>{a[k]=any(k);});
+          const e=ep&&r()<0.3?ep:C.createEpisode(st,u,{form:2,patientId:pick(st.patients).id,answers:a,flags:r()<0.1?{bleeding:true}:{}},t);C.closeFixed(st,u,e,t);fixes++;break;}
         case 'draft':if(ep)C.updateDraft(st,u,ep,{answers:{ask:'y'},flags:r()<0.1?{bleeding:true}:{}},t);break;
       }
       ok++;
@@ -137,14 +145,14 @@ function simulate(seed,steps){
     }
     invariants(st,t);
   }
-  return {st,ok,refused,links,regs};
+  return {st,ok,refused,links,regs,fixes};
 }
 test('random simulations (50 seeds × 400 actions) never break a safety rule',()=>{
-  let ok=0,refused=0,resolved=0,red=0,commcareActs=0,added=0,links=0,regs=0;
+  let ok=0,refused=0,resolved=0,red=0,commcareActs=0,added=0,links=0,regs=0,fixes=0;
   for(let seed=1;seed<=50;seed++){
-    const r=simulate(seed,400);ok+=r.ok;refused+=r.refused;links+=r.links;regs+=r.regs;
+    const r=simulate(seed,400);ok+=r.ok;refused+=r.refused;links+=r.links;regs+=r.regs;fixes+=r.fixes;
     added+=r.st.audit.filter(a=>a.action==='patient.added').length;
-    resolved+=r.st.episodes.filter(e=>e.status==='resolved').length;
+    resolved+=r.st.episodes.filter(e=>e.status==='resolved'&&!e.fixed).length;
     red+=r.st.episodes.filter(e=>e.level==='red').length;
     commcareActs+=r.st.audit.filter(a=>a.role&&a.role.startsWith('cc_')).length;
   }
@@ -153,6 +161,7 @@ test('random simulations (50 seeds × 400 actions) never break a safety rule',()
   assert.ok(red>20,'RED episodes: '+red);assert.ok(commcareActs>500,'CommCare actions: '+commcareActs);
   assert.ok(resolved>=4,'resolved episodes: '+resolved);   // demo data already has one per seed
   assert.ok(added>50&&links>20&&regs>20,'patients added by hand: '+added+', linked: '+links+', put on the register: '+regs);
+  assert.ok(fixes>20,'put right by CommCare: '+fixes);
 });
 
 test('a long correct loop through every status resolves, reopens and resolves again',()=>{

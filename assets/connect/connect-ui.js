@@ -220,6 +220,16 @@
   const pname=p=>p?esc(p.firstName+' '+p.surname)+' <span class="cx-id">'+esc(p.idCard)+'</span>':'';
   const chip=s=>{const x=C.STATUSES[s];return '<span class="cx-st cx-st-'+x.tone+'" title="'+esc(x.meaning)+'"><span aria-hidden="true">'+x.icon+'</span> '+esc(x.label)+'</span>';};
   const lvl=l=>'<span class="cx-lv cx-lv-'+l+'">'+esc(l.toUpperCase())+'</span>';
+  // The status of a ticket — or that CommCare put it right themselves and nothing was sent.
+  const epChip=e=>e.fixed?'<span class="cx-st cx-st-done" title="CommCare put this right themselves. Nothing was sent to the Stoma Care Team."><span aria-hidden="true">✓</span> Fixed by CommCare</span>':chip(e.status);
+  // The bag, the accessories and the stoma belt on file: the patient's own list here, or the
+  // newest entry of each stoma in the Patient Registry, with its date.
+  function bagOnFile(p,sep){
+    const own=(p.appliances||[]).map(x=>esc(x.name)+' <span class="cx-id">'+esc(x.code)+'</span>'),st=p.stomas||[];
+    return (own.length?own:(p.onFile||[]).map(x=>(st.length>1?'<b>'+esc((st[x.i]||{}).type||'Stoma not recorded')+':</b> ':'')+
+      x.bags.concat(x.extras).map(esc).join(', ')+(x.on?' <span class="cx-muted">('+fmtDay(x.on)+')</span>':''))).join(sep||'<br>');
+  }
+  const beltText=b=>b?'On file'+(b.on?' ('+fmtDay(b.on)+')':''):'None on file';
   const opt=(obj,sel,blank)=>(blank!=null?'<option value="">'+esc(blank)+'</option>':'')+Object.entries(obj).map(([k,v])=>'<option value="'+esc(k)+'"'+(k===sel?' selected':'')+'>'+esc(typeof v==='string'?v:v.label)+'</option>').join('');
   const visibleEps=f=>C.filterEpisodes(S,me,f||{});
   const count=n=>'<span class="cx-count">'+n+'</span>';
@@ -332,8 +342,8 @@
   function ticketRow(e){
     const p=patient(e.patientId);
     return '<li><button type="button" class="cx-ticket cx-ep cx-lvl-'+e.level+'" data-ep="'+esc(e.id)+'">'+
-      '<span class="cx-t-main"><b class="cx-ref">'+esc(e.ref)+'</b> '+pname(p)+newTag(p)+'</span><span class="cx-t-status">'+chip(e.status)+'</span>'+
-      '<span class="cx-t-sub">'+esc(C.issueText(e))+' · '+(e.status==='resolved'?'Closed '+fmtShort(e.resolvedAt):toClose(e)?'CommCare service stopped — Next: close this ticket':e.nextAction?'Next: '+esc(e.nextAction)+(e.nextOwner?' — '+esc(e.nextOwner):''):'Opened '+fmtShort(e.openedAt))+'</span>'+
+      '<span class="cx-t-main"><b class="cx-ref">'+esc(e.ref)+'</b> '+pname(p)+newTag(p)+'</span><span class="cx-t-status">'+epChip(e)+'</span>'+
+      '<span class="cx-t-sub">'+esc(C.issueText(e))+' · '+(e.fixed?esc(e.outcome):e.status==='resolved'?'Closed '+fmtShort(e.resolvedAt):toClose(e)?'CommCare service stopped — Next: close this ticket':e.nextAction?'Next: '+esc(e.nextAction)+(e.nextOwner?' — '+esc(e.nextOwner):''):'Opened '+fmtShort(e.openedAt))+'</span>'+
       '<span class="cx-t-when">Updated '+fmtShort(lastActivity(e))+'</span></button></li>';
   }
   // Added by CommCare and not checked yet (the Stoma Care Team's lists; Today says so in its own tags).
@@ -370,7 +380,7 @@
     const moves=gone?t.filter(s=>!/^(submitted|awaiting_info|advice_issued|monitoring)$/.test(s)):t;
     const canTake=act&&C.isStoma(me)&&ep.status!=='draft'&&ep.status!=='resolved'&&ep.stomaOwner!==me.name;
     let h='<p class="cx-crumb"><button type="button" class="cx-link" data-go2="eps">← '+(C.isCommCare(me)?'Opened tickets':'Tickets')+'</button></p>'+
-      '<h1>'+esc(ep.ref)+' '+chip(ep.status)+' '+lvl(ep.level)+'</h1>'+
+      '<h1>'+esc(ep.ref)+' '+epChip(ep)+' '+(ep.fixed?'':lvl(ep.level))+'</h1>'+
       '<p class="cx-sub"><button type="button" class="cx-link" data-pt="'+esc(p.id)+'">'+pname(p)+'</button> · '+esc(C.issueText(ep))+profileLink(p.id)+'</p>';
     if(ep.level==='red'&&ep.status!=='resolved')h+='<div class="cx-alert cx-alert-red" role="alert"><strong>RED — urgent pathway.</strong> Follow the local urgent medical escalation now; do not wait for this platform, photographs or a reply. <em>Decision support proposed for governance approval.</em></div>';
     h+=newPatientCard(p,true);
@@ -378,11 +388,13 @@
     // Next step: what happens now, by when, and the moves this account may make.
     const late=ms=>ms&&nowMs>ms?' <b class="cx-red">overdue</b>':'';
     const when=gone?'':[ep.status==='submitted'&&ep.dueBy?'Response due '+fmtShort(ep.dueBy)+late(ep.dueBy):'',ep.reassessAt&&ep.status!=='resolved'?'Reassess by '+fmtShort(ep.reassessAt)+late(ep.reassessAt):''].filter(Boolean).join(' · ');
-    h+='<section class="cx-next" aria-label="Next step"><p class="cx-next-what">'+(ep.status==='resolved'?'<b>Closed</b>'+(ep.outcome?' — '+esc(ep.outcome):''):
+    h+='<section class="cx-next" aria-label="Next step"><p class="cx-next-what">'+(ep.fixed?'<b>Fixed by CommCare.</b> '+esc(ep.outcome)+' Nothing was sent to the Stoma Care Team.':ep.status==='resolved'?'<b>Closed</b>'+(ep.outcome?' — '+esc(ep.outcome):''):
         gone?'<b>Next:</b> close this ticket <span class="cx-muted">— Stoma Care Team</span>':
         ep.nextAction?'<b>Next:</b> '+esc(ep.nextAction)+(ep.nextOwner?' <span class="cx-muted">— '+esc(ep.nextOwner)+'</span>':''):
         ep.status==='draft'?'<b>Draft:</b> '+(mailOK()?'open <b>Edit the referral</b> to complete and submit it.':'complete the referral; the charge nurse submits it.'):'<b>Next:</b> specialist review')+'</p>'+
       (when?'<p class="cx-next-when">'+when+'</p>':'')+
+      (ep.fixed&&act?'<p class="cx-row"><span>Not better, or it is back?</span> '+(C.isCommCare(me)?'<button type="button" class="cx-btn cx-btn-sm" data-act="open-for" data-id="'+esc(p.idCard)+'">＋ Open a ticket</button>'
+        :'<button type="button" class="cx-btn cx-btn-sm" data-go2="refer" data-pid="'+esc(p.id)+'">＋ New referral</button>')+'</p>':'')+
       (act&&C.isCommCare(me)&&ins&&!ackDone?'<div class="cx-alert cx-alert-yellow">New specialist instructions are waiting. <button type="button" class="cx-btn cx-btn-primary" data-act="ack">Acknowledge receipt</button></div>':'')+
       (raw.status==='draft'?draftGaps(raw,nowMs):'')+
       (raw.status==='draft'&&canAct()?'<p><button type="button" class="cx-btn" data-go2="refer" data-arg="'+esc(ep.id)+'">Edit the referral</button></p>':'')+
@@ -391,8 +403,10 @@
       (moves.length||canTake?'<div class="cx-row cx-moves">'+(moves.length?'<span class="cx-muted">Move to</span>'+moves.map(s=>'<button type="button" class="cx-btn cx-btn-sm" data-status="'+s+'">'+chip(s)+'</button>').join(''):'')+
         (canTake?'<button type="button" class="cx-btn cx-btn-sm" data-act="take">'+(ep.stomaOwner?'Take over this ticket':'Take this ticket')+'</button>':'')+'</div>':'')+
       '</section>';
-    h+='<div class="cx-cols"><div class="cx-col-main">'+referralCard(ep,raw)+conversation(ep,act,ins,ackDone,gone)+'</div><aside class="cx-col-side" aria-label="Ticket details">'+
-      detailsCard(ep)+photosCard(ep,nowMs)+'</aside></div>';
+    // Put right by CommCare: nothing was said between the teams, so there is no conversation to show.
+    const talk=!ep.fixed||ep.events.some(e=>!/^(opened|status)$/.test(e.type));
+    h+='<div class="cx-cols"><div class="cx-col-main">'+referralCard(ep,raw)+(talk?conversation(ep,act,ins,ackDone,gone):'')+'</div><aside class="cx-col-side" aria-label="Ticket details">'+
+      detailsCard(ep)+(ep.fixed&&!ep.photos.length?'':photosCard(ep,nowMs))+'</aside></div>';
     return h;
   }
   function draftGaps(raw,nowMs){
@@ -409,6 +423,7 @@
   function conversation(ep,act,ins,ackDone,gone){
     let h='<section class="cx-card cx-convo" aria-labelledby="cx-convo-h"><h2 id="cx-convo-h">Conversation</h2><ol class="cx-timeline">'+
       ep.events.slice().sort((a,b)=>a.at-b.at).map(e=>eventHTML(e,ep)).join('')+'</ol>';
+    if(ep.fixed)return h+'<p class="cx-closed"><span aria-hidden="true">🔒</span> <span><b>Put right by CommCare '+fmtShort(ep.resolvedAt)+'</b> — kept here for reference, for CommCare and the Stoma Care Team.</span></p></section>';
     if(ep.status==='resolved')return h+'<p class="cx-closed"><span aria-hidden="true">🔒</span> <span><b>Closed'+(ep.resolvedAt?' '+fmtShort(ep.resolvedAt):'')+'</b> — kept here for reference, for CommCare and the Stoma Care Team.'+
       (act?' To add to it, reopen it with <b>Move to → Reopened</b>.':'')+'</span></p></section>';
     if(act){
@@ -453,9 +468,15 @@
   }
   const fact=(k,v)=>'<div><dt>'+esc(k)+'</dt><dd>'+v+'</dd></div>';
   const detailsCard=ep=>'<section class="cx-card"><h2>Details</h2><dl class="cx-facts cx-facts-1">'+
+    (ep.fixed?fact('Put right',fmtShort(ep.fixed.at)+' · '+esc(ep.fixed.byName)+loggedBy(ep.fixed.relayedByName,ep.fixed.via)):
     fact('Opened',fmtShort(ep.openedAt)+' · '+esc(ep.openedByName))+fact('CommCare nurse',esc(ep.commcareOwner||'—'))+fact('Stoma Care nurse',esc(ep.stomaOwner||'Not allocated'))+
     fact('Priority',esc(cap(ep.priority)))+(ep.status==='submitted'&&ep.dueBy?fact('Response due',fmt(ep.dueBy)):'')+(ep.reassessAt?fact('Reassess by',fmt(ep.reassessAt)):'')+
-    (ep.outcome?fact('Outcome',esc(ep.outcome)):'')+'</dl></section>';
+    (ep.outcome?fact('Outcome',esc(ep.outcome)):''))+putRightBefore(ep)+'</dl></section>';
+  /* What CommCare put right for this patient before, so both teams see that it came back. */
+  function putRightBefore(ep){
+    const l=C.fixesOf({episodes:visibleEps({})},ep.patientId,ep.id).filter(e=>e.fixed.at<=ep.openedAt||!ep.fixed).slice(0,3);
+    return l.length?fact('Fixed by CommCare before',l.map(e=>'<button type="button" class="cx-link" data-ep="'+esc(e.id)+'">'+fmtDay(e.fixed.at)+'</button> — '+esc(e.outcome)).join('<br>')):'';
+  }
   /* Which photographs can be added to a ticket, most needed first. Version 2 tickets
      offer the form's types; older tickets every type. */
   function photoChoices(ep){
@@ -488,10 +509,11 @@
     const ans=Object.entries(ep.answers||{}).filter(([,v])=>String(v).trim());
     const flags=Object.keys(ep.flags||{}).filter(k=>ep.flags[k]).map(k=>C.RED_FLAGS[k]||C.AMBER_FLAGS[k]).filter(Boolean);
     const exc=Object.entries(ep.checklist||{}).filter(([,v])=>v&&typeof v==='object');
-    const rows=raw.form===2?C.formSummary(ep):ans.map(([k,v])=>[C.FIELDS[k]||k,String(v)]);
+    const rows=raw.form===2?C.formRows(ep,patient(ep.patientId)):ans.map(([k,v])=>({k:'',v:'',label:C.FIELDS[k]||k,text:String(v)}));
+    const said=r=>{const pic=G.pic(r.k,r.v);return (pic?'<span class="cx-pic" aria-hidden="true">'+pic+'</span> ':'')+(r.warn?'<span class="cx-not-right"><span aria-hidden="true">⚠</span><span class="cx-sr">Not right:</span> '+esc(r.text)+'</span>':esc(r.text));};
     return '<details class="cx-card cx-fold-card cx-form-card" open><summary><h2>📋 Referral form</h2><span class="cx-muted cx-small">Opened '+fmtShort(ep.openedAt)+' by '+esc(ep.openedByName||'')+' · seen by CommCare and the Stoma Care Team</span></summary>'+
       (raw.newPatient?'<h3>Patient’s details, as CommCare typed them</h3><dl class="cx-facts">'+C.newPatientRows(raw.newPatient).map(([k,v])=>fact(k,esc(v))).join('')+'</dl>':'')+(flags.length?'<p><b>Flags:</b> '+flags.map(esc).join('; ')+'</p>':'')+
-      (rows.length?'<dl class="cx-facts cx-facts-1">'+rows.map(([k,v])=>fact(k,esc(v))).join('')+'</dl>':'<p class="cx-muted">No details recorded.</p>')+
+      (rows.length?'<dl class="cx-facts cx-facts-1">'+rows.map(r=>fact(r.label,said(r))).join('')+'</dl>':'<p class="cx-muted">No details recorded.</p>')+
       (exc.length?'<p><b>Checklist exceptions:</b></p><ul>'+exc.map(([k,v])=>'<li>'+esc(C.CHECKLIST[k])+' — '+esc(v.exception)+'</li>').join('')+'</ul>':'')+'</details>';
   }
   const EV_LABEL={opened:'Ticket opened',urgent:'Urgent pathway',status:'Status changed',message:'Reply',instruction:'Specialist instructions',
@@ -573,7 +595,7 @@
     h+='<section class="cx-card"><h2>Stoma and appliances</h2><dl class="cx-facts">'+
       fact('Stoma',(p.stomas||[]).map(s=>esc(s.type)+' <span class="cx-id">'+esc(s.code)+'</span>').join('<br>')||'—')+
       (p.address?fact('Address',esc(p.address)):'')+
-      fact('Appliances',(p.appliances||[]).map(a=>esc(a.name)+' <span class="cx-id">'+esc(a.code)+'</span>').join('<br>')||'—')+
+      fact('Appliances',bagOnFile(p)||'—')+fact('Stoma belt',esc(beltText(C.beltOnFile(p))))+
       fact('Precautions',esc(p.precautions||(p.referral&&p.referral.precautions)||'—'))+'</dl></section>';
     // independence
     h+='<section class="cx-card"><h2>Independence</h2>'+(ind?'<p>'+fmtShort(ind.at)+' · '+esc(ind.byName)+' · score '+C.independenceScore(ind)+'%'+(ind.barriers?' · Barriers: '+esc(ind.barriers):'')+'</p>'+
@@ -677,7 +699,7 @@
   /* A patient CommCare could not find and typed in themselves. The Stoma Care Team check who
      it is, on the ticket or the patient's page; CommCare only read that it is being checked. */
   const nameOf=p=>p.firstName+' '+p.surname;
-  const wasSent=p=>S.episodes.some(e=>e.patientId===p.id&&e.status!=='draft');
+  const wasSent=p=>S.episodes.some(e=>e.patientId===p.id&&e.status!=='draft'&&!e.fixed);
   function newPatientCard(p,onTicket){
     if(!C.awaitingCheck(p))return '';
     const cc=C.isCommCare(me),a=p.added,sent=wasSent(p);
@@ -891,7 +913,7 @@
     return '<section class="cx-card cx-found-card'+(real?' cx-real':'')+'" aria-labelledby="cx-found-h">'+(real?realTag:'')+'<h2 id="cx-found-h">'+pname(p)+'</h2><dl class="cx-facts">'+
         (p.dob?fact('Born',fmtDay(p.dob)):'')+(p.address?fact('Address',esc(p.address)):'')+
         fact('Stoma',real?stomaFact(p):(p.stomas||[]).map(x=>esc(x.type)).join(', ')||'—')+
-        fact('Bag on file',(p.appliances||[]).map(x=>esc(x.name)+' <span class="cx-id">'+esc(x.code)+'</span>').join('<br>')||'—')+
+        fact('Bag on file',bagOnFile(p)||'—')+
         fact('CommCare',esc(p.service||'—')+(real?' · test only, not a real referral':C.awaitingCheck(p)?' · added by '+esc(p.added.byName)+', being checked by the Stoma Care Team':p.referral?(p.referral.ackAt?' · referral acknowledged':' · referral not yet acknowledged'):''))+
         fact('Care plan',cp?'V'+cp.version+' — '+esc(cp.summary):'None yet')+'</dl>'+
       (open.length?'<div class="cx-note">Already open for this patient: '+open.map(e=>'<button type="button" class="cx-link" data-ep="'+esc(e.id)+'">'+esc(e.ref)+' — '+esc(C.issueText(e))+'</button> ('+esc(C.STATUSES[e.status].label)+')').join(', ')+
@@ -902,7 +924,7 @@
   function registryHTML(rows){
     const r=rows[0];
     return '<section class="cx-card cx-found-card cx-real" aria-labelledby="cx-found-h">'+realTag+'<h2 id="cx-found-h">'+pname(r)+'</h2><dl class="cx-facts">'+
-        fact('Born',fmtDay(r.dob))+fact('Stoma',stomaFact(r))+
+        fact('Born',fmtDay(r.dob))+fact('Stoma',stomaFact(r))+fact('Bag on file',bagOnFile(r)||'—')+
         fact('Discharge letter',r.dischargeLetter?'On file in the Stoma Roster':'None on file')+
         fact('CommCare','For this test, treated as referred to CommCare '+esc(me.service||'')+' (not a real referral)')+'</dl>'+
       (rows.length>1?'<div class="cx-note">'+rows.length+' Stoma Roster records have this ID card — check them in the Stoma Roster. This shows the first.</div>':'')+
@@ -941,18 +963,12 @@
   const EXTRA_KINDS=['skin','abdomen','underside','extra'];
   const todayInput=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
   const clinical=m=>Object.assign(new Error(m),{clinical:true});
-  /* One-piece or two-piece, from the bag on file for the chosen patient — so the second
-     photograph's outline (one-piece bag on, or two-piece flange on) matches that patient.
-     The nurse can still change it; a choice they made is never overwritten. */
-  function systemOnFile(p){
-    for(const x of (p&&p.appliances)||[]){const n=String(x.name||'');
-      if(/\b(2|two)[\s-]*piece\b|flange/i.test(n))return 'two';
-      if(/\b(1|one)[\s-]*piece\b/i.test(n))return 'one';}
-    return '';
-  }
+  /* One-piece or two-piece comes from the bag on file for the chosen patient (C.systemOnFile),
+     so the second photograph's outline matches that patient. The nurse can still change it;
+     a choice they made is never overwritten. */
   function fitSystem(){
     if(!draft)return;
-    const want=systemOnFile(patient(draft.patientId)),a=draft.answers;
+    const a=draft.answers,want=C.systemOnFile(patient(draft.patientId),a.stoma);
     if(!a.system||draft.systemFrom==='file'){
       if(want){a.system=want;draft.systemFrom='file';}
       else if(draft.systemFrom==='file'){delete a.system;delete draft.systemFrom;}
@@ -960,7 +976,9 @@
   }
   /* A urostomy patient is asked about the urine, a colostomy or ileostomy patient about
      the stool. Not known, or both: the nurse chooses. */
-  const outputOf=()=>C.outputKind(draft.np?{stomas:[{type:draft.np.stoma||''}]}:patient(draft.patientId),draft.answers.stoma);
+  // Who the form is about: the patient, or the stoma type typed in for somebody not on the list.
+  const about=()=>draft.np?{stomas:[{type:(C.STOMA_TYPES[draft.np.stoma]||{}).label||''}]}:patient(draft.patientId);
+  const outputOf=()=>C.outputKind(about(),draft.answers.stoma);
   const stomasOf=()=>draft.np?[]:C.stomaChoices(patient(draft.patientId));
   function fitOutput(){
     if(!draft)return;
@@ -1006,10 +1024,15 @@
     // Patients CommCare look after now (one whose service stopped would not see the ticket).
     const pts=S.patients.filter(p=>p.referral&&C.canSeePatient(me,p)&&(p.referral.status==='published'||p.id===draft.patientId)),pt=patient(draft.patientId);
     const step=(n,t,sub)=>'<h2><span class="cx-step" aria-hidden="true">'+n+'</span> <span>'+t+'</span></h2>'+(sub?'<p class="cx-muted cx-step-sub">'+sub+'</p>':'');
-    const opt2=k=>Q[k].optional?' <span class="cx-opt">optional</span>':'';
-    const radios=(k,note,skip)=>'<fieldset class="cx-q"><legend>'+esc(Q[k].label)+opt2(k)+'</legend><div class="cx-choices">'+
-      Object.entries(Q[k].options).filter(([v])=>v!==skip).map(([v,l])=>'<label class="cx-choice"><input type="radio" name="ans-'+k+'" value="'+esc(v)+'"'+(a[k]===v?' checked':'')+'><span>'+esc(l)+'</span></label>').join('')+
-      '</div>'+(note||'')+'</fieldset>';
+    const opt2=k=>Q[k].optional&&k!=='wear'?' <span class="cx-opt">optional</span>':'';   // the last step is optional as a whole
+    // One question. Where there is a picture of an answer (a colour, a type of stool) it stands beside it.
+    const radios=(k,note,skip,sub)=>{
+      const q=Q[k],list=Object.entries(q.options).filter(([v])=>v!==skip),pics=list.some(([v])=>G.pic(k,v));
+      if((q.old||{})[a[k]])list.unshift([a[k],q.old[a[k]]]);   // a draft from before the chart keeps its answer
+      return '<fieldset class="cx-q" data-q="'+k+'"><legend>'+esc(q.label)+opt2(k)+'</legend>'+(sub||'')+'<div class="cx-choices'+(pics?' cx-charts':'')+'">'+
+        list.map(([v,l])=>'<label class="cx-choice'+(pics&&!(q.words||{})[v]?' is-one-line':'')+'"><input type="radio" name="ans-'+k+'" value="'+esc(v)+'"'+(a[k]===v?' checked':'')+'><span>'+esc(l)+'</span>'+
+          ((q.words||{})[v]?'<small>'+esc(q.words[v])+'</small>':'')+(pics?'<span class="cx-pic" aria-hidden="true">'+G.pic(k,v)+'</span>':'')+'</label>').join('')+
+        '</div>'+(note||'')+'</fieldset>';};
     const note=(t,red)=>'<p class="cx-note'+(red?' cx-note-red':'')+'">'+t+'</p>';
     let h='<div class="cx-head"><h1>'+(editing?'Edit referral '+esc(editing.ref):'New referral')+'</h1>'+
       '<p class="cx-muted">'+(mail?'One page in plain words. Fill it in from the CommCare nurse’s email and name them — the ticket shows it came from them.'
@@ -1028,7 +1051,7 @@
       (pts.length?'':'<p class="cx-note">No patient is referred to CommCare yet. Find the patient under <button type="button" class="cx-link" data-go2="pts">Patients</button>, open them and press <b>Refer to CommCare…</b> first.</p>'));
     if(pt){
       const open=visibleEps({}).filter(e=>e.patientId===pt.id&&e.status!=='resolved'&&e.id!==draft.for);
-      h+='<p class="cx-muted cx-small">'+((pt.stomas||[]).map(s=>esc(s.type)).join(', ')||'Stoma')+((pt.appliances||[]).length?' · Bag on file: '+pt.appliances.map(x=>esc(x.name)+' <span class="cx-id">'+esc(x.code)+'</span>').join(', '):'')+'</p>'+
+      h+='<p class="cx-muted cx-small">'+((pt.stomas||[]).map(s=>esc(s.type)).join(', ')||'Stoma')+(bagOnFile(pt)?' · Bag on file: '+bagOnFile(pt,', '):'')+'</p>'+
         (open.length?'<div class="cx-note">Open ticket'+(open.length===1?'':'s')+' for this patient: '+open.map(e=>'<button type="button" class="cx-link" data-ep="'+esc(e.id)+'">'+esc(e.ref)+' — '+esc(C.issueText(e))+'</button>').join(', ')+
           '. If it is the same problem, add to that ticket instead.</div>':'');
       // More than one stoma: which one the ticket is about. It also decides urine or stool below.
@@ -1036,36 +1059,47 @@
         which.map(v=>'<label class="cx-choice"><input type="radio" name="ans-stoma" value="'+esc(v)+'"'+(a.stoma===v?' checked':'')+'><span>'+esc(v)+'</span></label>').join('')+'</div></fieldset>';
     }
     h+='</section>';}
-    // 2. What the nurse sees, in plain words. A purple or black stoma, or heavy bleeding, is urgent.
+    // 2. What the nurse sees, in plain words. A purple or aubergine stoma, or heavy bleeding, is urgent.
     const help='get urgent medical help now — do not wait for a reply here.',red=on=>on?'<div class="cx-alert cx-alert-red" role="alert"><strong>Urgent:</strong> '+help+' Saving sends this ticket to the Stoma Care Team straight away; '+(np?'besides the patient’s details above, ':'')+'nothing else on this form is required.</div>':'';
     h+='<section class="cx-card">'+step(2,'What has been noticed?','Tick all that apply.')+
       '<fieldset class="cx-q cx-q-bare"><legend class="cx-sr">What has been noticed?</legend><div class="cx-probs">'+C.FORM_PROBLEMS.map(k=>{const c=C.CATEGORIES[k];
         return '<label class="cx-prob"><input type="checkbox" name="prob-'+k+'"'+(probs.includes(k)?' checked':'')+'><span><b>'+esc(c.plain)+'</b><small>'+esc(c.hint)+'</small></span></label>';}).join('')+'</div></fieldset>'+
-      (probs.includes('colour')?radios('colourNow',red(f.flags.ischaemia)):'')+
+      (probs.includes('colour')?radios('colourNow',red(f.flags.ischaemia),'','<p class="cx-healthy"><span class="cx-pic" aria-hidden="true">'+G.pic('colourNow','healthy')+'</span> A healthy stoma is pink or red, and moist.</p>'):'')+
       (probs.includes('bleeding')?radios('bleedAmount',red(f.flags.bleeding)):'')+
-      '<label class="cx-q cx-q-text"><span>'+esc(Q.describe.label)+'</span><textarea name="ans-describe" rows="3" required minlength="'+Q.describe.min+'" aria-describedby="cx-describe-count">'+esc(a.describe||'')+'</textarea><small class="cx-chars" id="cx-describe-count">'+describeCount(a.describe)+'</small></label>'+
-      '<label class="cx-q cx-q-text cx-q-short"><span>'+esc(Q.noticed.label)+'</span><input type="date" name="ans-noticed" value="'+esc(a.noticed||'')+'" max="'+todayInput()+'"></label></section>';
-    // 3. Output and leaks: the stool, or the urine of a urostomy
-    const kind=outputOf();
+      (probs.includes('skin')?radios('skinLook'):'')+'</section>';
+    // 3. Output and leaks: the stool chart, or the urine chart of a urostomy
+    const kind=outputOf(),tummy=note('If there is also tummy pain, swelling or vomiting, '+help,true);
+    const stoolNote={none:note('Gas is output too: if there is gas in the bag, choose “Only gas”.')+tummy,gas:note('Gas is output too: let it out before the bag fills up.')+tummy,
+      t7:note('If the patient is also dizzy or passing very little urine, '+help,true)};stoolNote.watery=stoolNote.t7;
+    const urineNote={none:tummy,dark:note('Dark urine often means that the patient needs to drink more.'),mucus:note('Some mucus is normal with a urostomy.'),
+      cloudy:note('Cloudy urine with a bad smell, fever or pain can be an infection: send the ticket.'),blood:note('If there is a lot of blood, or clots, '+help,true)};
     h+='<section class="cx-card">'+step(3,'Output and leaks')+
       // A urostomy is asked about the urine, so the patient (or the type of stoma) comes first.
       ((np?!np.stoma:!pt||ask)?'<div class="cx-q" data-output-wait><b>What is coming out?</b>'+note((np?'Choose the type of stoma':pt?'Choose which stoma has the problem':'Choose the patient')+' at the top first. A urostomy is asked about the urine, any other stoma about the stool.')+'</div>'
-      :kind==='urine'?'':radios('outputType',a.outputType==='none'?note('If there is also tummy pain, swelling or vomiting, '+help,true):a.outputType==='watery'?note('If the patient is also dizzy or passing very little urine, '+help,true):'',kind==='stool'?'urine':''))+
-      (a.outputType==='urine'&&(np?np.stoma:pt&&!ask)?radios('urineLook',a.urineLook==='none'?note('If there is also tummy pain, swelling or vomiting, '+help,true):''):'')+
-      radios('outputAmount')+
-      '<label class="cx-q cx-q-text cx-q-short"><span>'+esc(Q.outputTimes.label)+opt2('outputTimes')+'</span><input type="number" name="ans-outputTimes" min="0" max="50" inputmode="numeric" value="'+esc(a.outputTimes||'')+'"></label>'+
-      (probs.includes('leakage')?'':radios('leaking'))+(leaking?radios('leakFreq'):'')+radios('wear')+'</section>';
-    // 4. Bag type, with drawings: it decides the second photograph.
-    const onFile=pt&&systemOnFile(pt);
-    h+='<section class="cx-card">'+step(4,'Which kind of bag does the patient use?','It decides how the second photograph is taken.')+
+      :kind==='urine'?'':radios('outputType',stoolNote[a.outputType]||'',kind==='stool'?'urine':'','<p class="cx-muted cx-small">Types 1 to 7 are those of the Bristol stool chart.</p>'))+
+      (a.outputType==='urine'&&(np?np.stoma:pt&&!ask)?radios('urineLook',urineNote[a.urineLook]||''):'')+
+      radios('outputAmount')+(probs.includes('leakage')?'':radios('leaking'))+(leaking?radios('leakFreq'):'')+'</section>';
+    // 4. Four things to check before sending. When one is not right the form says what to do, and
+    // an easy problem (a leak or red skin with a cause that is plain to see) needs no ticket.
+    const who=about(),wrong=C.checksWrong(f.answers,who),belt=pt&&C.beltOnFile(pt,a.stoma);
+    h+='<section class="cx-card cx-first4">'+step(4,'Check these first','Leaks and sore skin often start with one of these.')+'<div class="cx-four">'+
+      C.checksFor(f.answers).map(k=>radios(k,wrong.includes(k)?'<p class="cx-tip4"><span aria-hidden="true">💡</span> <span>'+esc(C.checkTip(k,f.answers,who))+'</span></p>':'','',
+        k==='belt'&&belt?'<p class="cx-muted cx-small">A stoma belt is on file for '+esc(pt.firstName)+(belt.on?' ('+fmtDay(belt.on)+')':'')+'.</p>':'')).join('')+'</div><div data-fix aria-live="polite">'+fixHTML()+'</div></section>';
+    // 5. In the nurse's own words
+    h+='<section class="cx-card">'+step(5,esc(Q.describe.label),'From here on, only to send a ticket.')+
+      '<label class="cx-q cx-q-text cx-q-bare"><span class="cx-sr">'+esc(Q.describe.label)+'</span><textarea name="ans-describe" rows="3" required minlength="'+Q.describe.min+'" aria-describedby="cx-describe-count">'+esc(a.describe||'')+'</textarea><small class="cx-chars" id="cx-describe-count">'+describeCount(a.describe)+'</small></label>'+
+      '<label class="cx-q cx-q-text cx-q-short"><span>'+esc(Q.noticed.label)+'</span><input type="date" name="ans-noticed" value="'+esc(a.noticed||'')+'" max="'+todayInput()+'"></label></section>';
+    // 6. Bag type, with drawings: it decides the second photograph.
+    const onFile=pt&&C.systemOnFile(pt,a.stoma);
+    h+='<section class="cx-card">'+step(6,'Which kind of bag does the patient use?','It decides how the second photograph is taken.')+
       (onFile?'<p class="cx-note cx-bag-file">Chosen from the bag on file for '+esc(pt.firstName)+': <b>'+(onFile==='one'?'One-piece':'Two-piece')+'</b>. Change it only if the patient now uses a different bag.</p>':'')+
       '<fieldset class="cx-q cx-q-bare"><legend class="cx-sr">'+esc(Q.system.label)+'</legend><div class="cx-bags">'+
       [['one','One-piece','The bag and the sticky part are all one piece. It comes off in one go.'],['two','Two-piece','A flat ring (the flange) stays stuck on the skin; the bag clips or sticks onto it.']].map(([v,t,d])=>
         '<label class="cx-bag"><input type="radio" name="ans-system" value="'+v+'"'+(a.system===v?' checked':'')+'><span class="cx-bag-pic">'+G.svg(v)+'</span><span class="cx-bag-txt"><b>'+t+'</b><small>'+esc(d)+'</small></span></label>').join('')+
       '</div></fieldset></section>';
-    // 5. Photographs: two needed, each with a faint outline to copy; more if they help.
+    // 7. Photographs: two needed, each with a faint outline to copy; more if they help.
     const slots=C.formPhotoSlots({answers:f.answers});
-    h+='<section class="cx-card">'+step(5,'Photographs','Two are needed every time. Take each one to match the faint outline.')+
+    h+='<section class="cx-card">'+step(7,'Photographs','Two are needed every time. Take each one to match the faint outline.')+
       '<p class="cx-warn">Prototype: use test images only — never a real patient photograph.</p>'+
       '<ul class="cx-tips"><li>Good light, no flash glare.</li><li>Only the tummy — never the face.</li><li>Hold the phone straight on, close enough to fill the outline.</li></ul>'+
       (cc?'':'<p class="cx-muted cx-small">Photographs added here are shared with CommCare.</p>')+
@@ -1082,8 +1116,10 @@
         '<p class="cx-tip" data-tip-mini>'+esc(G.tip(xk))+'</p>'+
         '<label class="cx-btn cx-file">＋ Add this photograph<input type="file" accept="image/*" data-slot="+extra" class="cx-file-input"></label></div></div>'+
       '<p class="cx-attach-err" role="alert" hidden></p></section>';
-    // 6. Anything else (optional)
-    h+='<section class="cx-card">'+step(6,'Anything else?','Optional.')+
+    // 8. Anything else (optional)
+    h+='<section class="cx-card">'+step(8,'Anything else?','Optional.')+
+      '<label class="cx-q cx-q-text cx-q-short"><span>'+esc(Q.outputTimes.label)+'</span><input type="number" name="ans-outputTimes" min="0" max="50" inputmode="numeric" value="'+esc(a.outputTimes||'')+'"></label>'+
+      radios('wear')+
       '<label class="cx-q cx-q-text"><span>'+esc(Q.tried.label)+'</span><textarea name="ans-tried" rows="2">'+esc(a.tried||'')+'</textarea></label>'+
       '<label class="cx-q cx-q-text"><span>'+esc(Q.ask.label)+'</span><textarea name="ans-ask" rows="2">'+esc(a.ask||'')+'</textarea></label>'+
       '<fieldset class="cx-q"><legend>Also tick if:</legend><div class="cx-checks">'+Object.entries(C.PLAIN_AMBER).map(([k,l])=>'<label class="cx-check"><input type="checkbox" name="flag-'+k+'"'+(draft.flags[k]?' checked':'')+'> '+esc(l)+'</label>').join('')+'</div></fieldset></section>';
@@ -1093,6 +1129,18 @@
       '<p class="cx-err" hidden></p><div class="cx-row"><button class="cx-btn cx-btn-primary" name="go" value="save">'+(editing?'Update draft':'Save draft')+'</button>'+
       (mail?'<button class="cx-btn" name="go" value="submit">Save and submit</button>':me.role==='cc_charge'?'<button class="cx-btn" name="go" value="submit">Save and submit to the Stoma Care Team</button>':cc?'<span class="cx-muted">Your charge nurse submits the referral.</span>':'')+'</div></section></form>';
     return h;
+  }
+  /* Under the four checks: what they say together, and the button that closes an easy problem. */
+  function fixHTML(){
+    const p=about();if(!p||(!draft.np&&!draft.patientId))return '';
+    const x=C.easyFix(S,p,{answers:draft.answers,flags:draft.flags,id:draft.for},now()),own=C.isCommCare(me)||mailOK();
+    const link=ref=>{const e=S.episodes.find(y=>y.ref===ref);return e?'<button type="button" class="cx-link" data-ep="'+esc(e.id)+'">'+esc(ref)+'</button>':esc(ref);};
+    if(x.state==='offer')return '<div class="cx-fix is-easy"><p><b>This looks easy to fix: '+esc(x.causes)+'.</b></p>'+(own
+      ?'<p>Do it now, or ask the nurse who is with the patient to do it. When it is done, press Fixed: nothing is sent to the Stoma Care Team.</p><p><button class="cx-btn cx-btn-primary" name="go" value="fixed">✓ Fixed — no ticket needed</button></p><p class="cx-muted cx-small">If it is not better at the next visit, open a ticket.</p>'
+      :'<p>CommCare can put it right themselves, without a ticket.</p>')+'</div>';
+    if(x.state==='send')return '<div class="cx-fix"><p><b>Put this right now ('+esc(x.causes)+')'+(x.dup?'.</b> ':' and send the ticket as well.</b> ')+(x.dup?esc(x.why).replace(esc(x.dup),link(x.dup)):x.back?esc(x.why).replace(' and it is back',' ('+link(x.back)+') and it is back'):esc(x.why))+'</p></div>';
+    if(x.state==='wait')return '<div class="cx-fix"><p><b>This may be easy to fix.</b> Answer first, above: '+esc(x.missing.join(', '))+'.</p></div>';
+    return x.state==='right'?'<div class="cx-fix is-right"><p><b>✓ The basics are right.</b> Carry on with the ticket.</p></div>':'';
   }
   /* What still has to be filled in, above the buttons. */
   function leftHTML(){
@@ -1159,7 +1207,7 @@
     const m=C.measures(S),mins=v=>v==null?'—':v<120?v+' min':(v/60).toFixed(1)+' h';
     return '<div class="cx-head"><h1>Audit</h1></div><p class="cx-warn">Calculated from the recorded entries — these are not validated clinical statistics. Definitions: time from submission to the first specialist instruction; from that instruction to the recorded intervention; from submission to resolution; from the first photograph to submission. A complete referral has every required detail answered and, on the plain-words form, both photographs.</p>'+
       '<dl class="cx-stats">'+[['Tickets (excluding drafts)',m.episodes],['Median referral → advice',mins(m.medianReferralToAdviceMin)],['Median advice → implementation',mins(m.medianAdviceToImplementationMin)],
-        ['Median to resolution',mins(m.medianToResolutionMin)],['Median photo → referral',mins(m.medianPhotoToReferralMin)],['Reopened',m.reopened],['Complete referrals',m.completeReferrals]].map(([l,v])=>'<div><dt>'+esc(l)+'</dt><dd>'+esc(v)+'</dd></div>').join('')+'</dl>'+
+        ['Median to resolution',mins(m.medianToResolutionMin)],['Median photo → referral',mins(m.medianPhotoToReferralMin)],['Reopened',m.reopened],['Complete referrals',m.completeReferrals],['Fixed by CommCare, nothing sent',m.fixedByCommCare]].map(([l,v])=>'<div><dt>'+esc(l)+'</dt><dd>'+esc(v)+'</dd></div>').join('')+'</dl>'+
       '<h2>Audit trail</h2><div class="cx-scroll"><table class="cx-table"><thead><tr><th>When</th><th>Who</th><th>Role</th><th>Action</th><th>Record</th><th>Detail</th></tr></thead><tbody>'+
       S.audit.slice().reverse().slice(0,300).map(a=>'<tr><td>'+fmt(a.at)+'</td><td>'+esc(a.byName)+loggedBy(a.relayedByName,a.via)+'</td><td>'+esc((C.ROLES[a.role]||{}).label||a.role)+'</td><td>'+esc(a.action)+'</td><td>'+esc(a.target)+'</td><td>'+esc(a.detail)+'</td></tr>').join('')+'</tbody></table></div>';
   }
@@ -1341,7 +1389,7 @@
     if(f.dataset.form!=='refer'||!draft||!f.isConnected)return;
     if(t.dataset.slot!=null){slotPhoto(t);return;}
     if(t.name==='ph-extra-kind'){draft.extraKind=t.value;return guide(t.value);}
-    if(/^(patientId|prob-|flag-|np-stoma$|ans-(stoma|leaking|system|colourNow|bleedAmount|outputType|urineLook)$)/.test(t.name)){
+    if(/^(patientId|prob-|flag-|np-stoma$|ans-(stoma|leaking|system|colourNow|bleedAmount|skinLook|outputType|urineLook|outputAmount|opening|belt|third|gas)$)/.test(t.name)){
       readDraft(f);
       render();refocus(t);return;
     }
@@ -1414,6 +1462,14 @@
         // Live: filled in from a CommCare email — the ticket is theirs, logged by this nurse.
         const mail=mailOK()&&String(draft.ccname||'').trim(),who=mail?byEmail(patient(draft.patientId),draft.ccname):me;
         if(goSubmit&&mailOK()&&!mail)throw clinical('Name the CommCare nurse who emailed — the ticket is submitted for them.');
+        const fixed=e.submitter&&e.submitter.value==='fixed';
+        if(fixed){
+          if(mailOK()&&!mail)throw clinical('Name the CommCare nurse who emailed — it is recorded as put right by them.');
+          const x=C.easyFix(S,about(),{...input,id:draft.for},now());
+          if(x.state!=='offer')throw clinical(x.why||'Answer the four checks first, or send the ticket.');
+          // Typed in by hand and not on the list: there is no patient to keep it on.
+          if(draft.for==='new'&&draft.np){draft=null;go('dash');return say('✓ Fixed. Nothing was sent, and nothing was saved: the patient is not on your list.');}
+        }
         let ep;
         if(draft.for!=='new'){ep=S.episodes.find(x=>x.id===draft.for);C.updateDraft(S,who,ep,input,now());if(mail)ep.commcareOwner=who.name;}
         else ep=C.createEpisode(S,who,input,now());
@@ -1422,6 +1478,7 @@
         // (the form says they are shared with CommCare).
         const pics=draft.photos||[];draft=null;let lost=0;
         pics.forEach(ph=>{try{C.addPhoto(S,who,ep,{...ph,confirmShare:true},now());}catch(x){lost++;}});
+        if(fixed){C.closeFixed(S,who,ep,now());save();go('ep',ep.id);return say('✓ Fixed. Nothing was sent to the Stoma Care Team.'+(lost?' '+lost+' photograph'+(lost===1?'':'s')+' could not be kept.':''));}
         save();
         if(lost){go('ep',ep.id);return say(ep.ref+' saved — '+lost+' photograph'+(lost===1?'':'s')+' could not be added; add '+(lost===1?'it':'them')+' on the ticket.');}
         if(goSubmit&&ep.status==='draft'){

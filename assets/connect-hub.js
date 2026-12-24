@@ -99,6 +99,8 @@
     if(known){
       eps.forEach(e=>{
         const was=known[e.id];
+        // Closed the first time it is seen here: CommCare put it right themselves and sent nothing.
+        if(e.status==='resolved'&&(!was||was==='draft'))return;
         if(!was){if(String(e.created_by||'')!==me)alertBox(e,'New CommCare ticket');}
         else if(was!==e.status&&String(e.updated_by||'')!==me)alertBox(e,'Ticket update — now '+(LABEL[e.status]||e.status));
       });
