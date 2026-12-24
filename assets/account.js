@@ -77,15 +77,35 @@ window.ClinicAccount=(()=>{
     if(!mayUse2027())return;
     if(/[?&]((stay|embed)=1\b|phoneFrame=)/.test(location.search))return;
     if(!RV().prefers2027(user))return;
-    if(location.hash==='#handover'){location.replace('index.html?stay=1&look=2027#handover');return;}   // the Handover in a tab of its own
+    if(location.hash==='#handover'){location.replace('index.html?stay=1&look=2027#handover');return true;}   // the Handover in a tab of its own
     const to=/^#(patient|tab)=([^&]+)/.exec(location.hash);
     location.replace(RV().PAGE_2027+(to?'#page='+(to[1]==='patient'?'record:':'')+to[2]:''));
+    return true;
   }
+
+  /* What this nurse may open is ticked by Jason (Staff access, assets/staff-access.js) and asked again every five
+     minutes, so a page left open follows a change. Inside Stoma Roster 2027 the outer page does this. */
+  let ticks=null;
+  const in2027=()=>{const look=document.documentElement.classList;return look.contains('ws-embed')&&!look.contains('ws-own-tab');};
+  function watchTicks(){
+    if(!window.StaffAccess||in2027())return;
+    ticks=setInterval(()=>{
+      if(!user||document.hidden)return;
+      SB.auth.getUser().then(({data})=>{
+        if(!data?.user||data.user.id!==user?.id)return;
+        user=data.user;if(StaffAccess.set(user))staffAccessChanged();
+      }).catch(()=>{});
+    },5*60*1000);
+  }
+  const signInPage=()=>{if(/[?&]phoneFrame=quick-look\b/.test(location.search))location.href='quicklook.html?phoneFrame=quick-look';else location.reload();};
+  // Sign out and start again, from a page that covers the app.
+  function signOut(){clear();return Promise.resolve(SB.auth.signOut()).catch(()=>{}).then(signInPage);}
   function clear(){
     removePreview();
     if(typeof manualResetAccount==='function')manualResetAccount();
     const testingBanner=$('sr-testing-banner');if(testingBanner)testingBanner.hidden=true;
     window.ClinicAccess?.stop();
+    window.StaffAccess?.set(null);clearInterval(ticks);
     user=null;request++;offset=0;
     $('login-audit-button').hidden=true;
     $('profile-audit-tools').hidden=true;$('profile-audit-tools').open=false;
@@ -104,29 +124,31 @@ window.ClinicAccount=(()=>{
     const u=window.authUserQuick?await window.authUserQuick():await SB.auth.getUser().then(r=>r.data?.user||null).catch(()=>null);
     if(!u)return;
     user=u;
+    window.StaffAccess?.set(user);
     window.ClinicAccess?.start(SB,user.id);
     installPreview();
-    maybeOpen2027();
-    watchLaunch();
+    const leaving=maybeOpen2027();
+    watchLaunch();watchTicks();
     $('profile-email').textContent=user.email||'';
     $('profile-name').value=user.user_metadata?.full_name||'';
     $('login-audit-button').hidden=!isAdmin();
     $('profile-audit-tools').hidden=!isAdmin();
     // Let the rest of the app re-apply admin-gated visibility (roster OT/TIL).
     try{window.applyRosterOTTILVisibility&&window.applyRosterOTTILVisibility();}catch(e){}
+    if(!leaving&&!in2027())window.StaffAccess?.welcome(SB,user,signOut);   // a new staff member chooses their own password first
   }
   /* A sign-in can end by itself: the nurse signed out on another computer, or this one was off for long. The clinic's
      data opens only to signed-in nurses, so the page is covered and the same nurse signs in again on the spot: what was
      typed stays. Inside Stoma Roster 2027 the outer page does this. */
   function heard(event,session){
-    const box=$('signin-again'),look=document.documentElement.classList;
+    const box=$('signin-again');
     if(session?.user&&box){   // signed in again, here or in another tab; somebody else starts with a fresh page
       if(session.user.id!==user?.id){location.reload();return;}
       box.close();box.remove();
       try{stopClinicRealtime();startClinicRealtime();}catch(e){}   // live updates again, and what changed meanwhile
       return;
     }
-    if(event!=='SIGNED_OUT'||box||getComputedStyle($('app')).display==='none'||(look.contains('ws-embed')&&!look.contains('ws-own-tab')))return;
+    if(event!=='SIGNED_OUT'||box||getComputedStyle($('app')).display==='none'||in2027())return;
     if(user)askAgain();
     else{$('app').style.display='none';$('login-screen').style.display='flex';}   // still opening, or Sign Out was pressed
   }
@@ -148,7 +170,7 @@ window.ClinicAccount=(()=>{
       if(!error)return heard('SIGNED_IN',data);
       $('sa-err').textContent=/invalid/i.test(error.message||'')?'Wrong password. Try again.':'Not signed in. Check the connection and try again.';pass.select();
     };
-    form.querySelector('.sa-other').onclick=()=>{if(/[?&]phoneFrame=quick-look\b/.test(location.search))location.href='quicklook.html?phoneFrame=quick-look';else location.reload();};
+    form.querySelector('.sa-other').onclick=signInPage;
     box.showModal();pass.focus();
   }
   // A request was refused as "not signed in": ask again when no sign-in is left (not when only the connection is down).
@@ -202,5 +224,5 @@ window.ClinicAccount=(()=>{
   function openProfile(){ $('profile-audit-tools').open=false; $('profile-password').value='';$('profile-confirm').value='';$('profile-status').textContent=''; }
   // Testing mode (see RosterVersion.testing): only for the server-verified account.
   const testing=()=>!!user&&!!window.RosterVersion&&!!RosterVersion.testing&&RosterVersion.testing(user);
-  return {sync,clear,save,audit,isJason,isAdmin,openProfile,testing,heard,refused};
+  return {sync,clear,save,audit,isJason,isAdmin,openProfile,testing,heard,refused,signOut};
 })();

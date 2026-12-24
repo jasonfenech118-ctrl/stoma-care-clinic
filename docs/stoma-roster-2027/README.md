@@ -20,6 +20,7 @@ sees no change.
 | `assets/workspace-2027/data.js` | Read-only data layer over the existing Supabase tables. |
 | `assets/workspace-2027/ws.css` | V2 design tokens and components (light and dark, responsive, reduced motion). |
 | `assets/roster-version.js` | Which version an account prefers, the designer layout; the kill switch. Used by both versions. |
+| `assets/staff-access.js` · `sql/staff-access.sql` | Staff access: the list of pages Jason ticks for each person, used by both versions, and the database's part of it. |
 | `assets/account.js` | Current version: the switch button on Jason's profile and the remembered-version redirect. |
 | `design-kit/` | The V2 design kit (contract, design bible, tokens, motion spec, prototype, synthetic reference screenshots). |
 | `docs/stoma-roster-2027/V2-PARITY.md` · `V2-REPORT.md` · `screens/` | Feature parity matrix, test report and rollback, screenshots (synthetic data). |
@@ -37,6 +38,10 @@ sees no change.
   queries with the signed-in account, so row-level security applies exactly as
   in the current version. It never writes clinical data (the browser tests
   check that every query is a read).
+* **Staff access.** Under Administration → Staff access, Jason ticks the pages each person may open and adds staff
+  members. Both versions follow the ticks (`assets/staff-access.js`), which are kept on the person's own account, and so
+  does the database (`sql/staff-access.sql`): its rules only ever take access away. **A new page of the app must be added
+  to the list in `assets/staff-access.js`**; `tools/tests/staff-access-list.test.cjs` checks that none is missing.
 * **Remembered version.** The choice is saved per account (this device, and the
   account's own `user_metadata.sr2027`, which Supabase merges with the
   existing metadata). With 2027 chosen, signing in opens it; `?stay=1` on the

@@ -6,7 +6,8 @@
    with the server and must be Jason's account id; anyone else is shown
    nothing and sent back to the current version. Sign-out (here or in another
    tab), an expired session or another account signing in wipes everything
-   from the page at once. Every workspace is read-only.
+   from the page at once. Every workspace is read-only. What else an account may
+   open is ticked by Jason (Staff access, assets/staff-access.js).
 
    Shell: navy sidebar (collapsible) on a computer, bottom navigation with a
    More menu on a phone; search (Ctrl+K or /) over pages, patients,
@@ -23,7 +24,7 @@
 (function(){
   'use strict';
   const $=id=>document.getElementById(id);
-  const RV=window.RosterVersion,V=window.WSViews,V2=window.WSViews2,D=window.WSDesigner,I=n=>WSIcons.svg(n);
+  const RV=window.RosterVersion,V=window.WSViews,V2=window.WSViews2,D=window.WSDesigner,SA=window.StaffAccess,I=n=>WSIcons.svg(n);
   const CONFIG={url:'https://gkixdimdmechujeqzfkl.supabase.co',key:'sb_publishable_o3y-iFcJ80dKRfrHA3mHuw_XI2qqjvS'};
   const NAV=[
     {id:'overview',label:'Today',icon:'overview',keys:'overview dashboard command centre home today'},
@@ -34,12 +35,13 @@
     {id:'inventory',label:'Inventory',icon:'inventory',keys:'orders mml catalogue products codes appliances esrf'},
     {id:'analytics',label:'Analytics',icon:'analytics',keys:'intelligence research metrics reports service activity data quality'},
     {id:'admin',label:'Administration',icon:'admin',keys:'account audit access preview switch settings profile password sign out reports'},
+    {id:'staff',label:'Staff access',icon:'idCard',keys:'staff access nurses permissions ticks add staff member new user add users account limit restrict'},
     {id:'library',label:'Stoma Library',icon:'book',keys:'library books reading chapters index reference textbook'},
     {id:'vision',label:'Stoma Vision',mobileLabel:'Stoma Vision',icon:'camera',keys:'stoma vision camera photo picture image upload practice'}];
   const TITLES=Object.assign(Object.fromEntries(NAV.map(n=>[n.id,n.label])),{patient:'Patient',care:'Open complications',connect:'CommCare communication'});
   const LEDE={overview:'',patients:'Every patient, their stomas and follow-up status.',appointments:'Clinic day, awaiting appointments, cancellations, sitings.',care:'Patients with a complication that is still open.',
     roster:'Shifts by month, week or day, with the same codes as the current roster.',inventory:'The weekly stores order catalogue and this week’s order.',analytics:'Defined metrics with filters and drill-down; predictive analytics inactive.',
-    admin:'Your account, the reports and this device.',
+    admin:'Your account, the reports and this device.',staff:'Tick what each person can open.',
     library:'Clinical references and licensed books, with private access where required.',vision:'Educational image assessment and matching clinical atlas references.',patient:''};
   // Old 2027 V1 links keep working.
   const ALIAS={registry:'patients',holistic:'patient',handover:'care',intelligence:'analytics',service:'analytics',dashboard:'overview'};
@@ -72,7 +74,7 @@
       ['library','All books','library']]],
     ['vision','Stoma Vision','#0d9488','vision',[['vision','Camera','vision']]],
     ['admin','Administration','#64748b','admin',[
-      ['admin','Administration','admin'],['profile','My Profile'],['login-audit','App Access Audit']]]
+      ['admin','Administration','admin'],['staff','Staff access','staff'],['profile','My Profile'],['login-audit','App Access Audit']]]
   ];
   // Pages that run the current version's own page inside 2027 (same data, same
   // saving), shown without the Classic top bars and with the 2027 look.
@@ -94,8 +96,8 @@
   const embedUrl=(tab,p)=>EMBED_VIEW[tab]?'../index.html?stay=1&embed=1&view='+EMBED_VIEW[tab][1]+'#tab='+EMBED_VIEW[tab][0]:'../index.html?stay=1&embed=1#'+(String(tab).startsWith('record:')?'patient='+encodeURIComponent(tab.slice(7)):'tab='+encodeURIComponent(tab)
     +(tab==='appointments'&&p&&/^\d{4}-\d{2}-\d{2}$/.test(String(p.date||''))?'&date='+p.date+(p.print==='1'?'&print=1':''):''));
   const pageLabel=tab=>PAGE_LABEL[tab]||(String(tab).startsWith('record:')?'Patient record':String(tab).replace(/-/g,' ').replace(/^./,c=>c.toUpperCase()));
-  const AREA_BY_ROUTE={overview:'today',roster:'calendar',appointments:'appointments',care:'handover',inventory:'ordering',patients:'patients',patient:'patients',analytics:'audit',admin:'admin',library:'library',vision:'vision'};
-  const DEFAULT_PAGE={overview:'overview',roster:'roster',appointments:'appointments',care:'complications',inventory:'ordering',patients:'patients',patient:'patients',analytics:'analytics',admin:'admin',library:'library',vision:'vision'};
+  const AREA_BY_ROUTE={overview:'today',roster:'calendar',appointments:'appointments',care:'handover',inventory:'ordering',patients:'patients',patient:'patients',analytics:'audit',admin:'admin',staff:'admin',library:'library',vision:'vision'};
+  const DEFAULT_PAGE={overview:'overview',roster:'roster',appointments:'appointments',care:'complications',inventory:'ordering',patients:'patients',patient:'patients',analytics:'analytics',admin:'admin',staff:'staff',library:'library',vision:'vision'};
   let areaOpen=null,lastActiveArea=null,sideOpen=false;
   const phone=matchMedia('(max-width:760px)'), reduce=matchMedia('(prefers-reduced-motion: reduce)');
   let SB=null,user=null,lockedFor='',lastCheck=0,current=null,lastFocus=null;
@@ -105,12 +107,21 @@
   // Administrators: Jason, Jacqueline, or the server-set clinic_admin flag (same as the current version).
   const isAdminUser=u=>!!u&&(RV.isOwner(u)||/jacqueline\.?sammut/i.test(String(u.email||''))||!!(u.app_metadata&&u.app_metadata.clinic_admin===true));
   const visionAllowed=()=>!!(user&&RV.isOwner(user));
-  const navItems=()=>NAV.filter(n=>n.id!=='vision'||visionAllowed());
-  // Audit Trail and App Access Audit open only for the owner, in the current version too.
-  const OWNER_PAGES=['audit-trail','login-audit'];
+  // Audit Trail and App Access Audit open only for the owner, in the current version too; so does Staff access.
+  const OWNER_PAGES=['audit-trail','login-audit','staff'];
+  /* What this account may open (assets/staff-access.js), by the name the page has there. */
+  const pageOf=(id,p)=>id==='page'?String(p&&p.tab||''):id==='patient'?'patient-record':id==='appointments'&&p&&/^(awaiting|cancelled)$/.test(p.section)?p.section:DEFAULT_PAGE[id]||id;
+  const mayOpen=(id,p)=>SA.may(pageOf(id,p))&&(id!=='vision'||visionAllowed())&&(id!=='staff'||RV.isOwner(user));
+  const navItems=()=>NAV.filter(n=>n.id==='care'?SA.may('handover'):mayOpen(n.id));
   const visibleAreas=()=>AREAS.filter(a=>a[0]!=='vision'||visionAllowed())
-    .map(a=>RV.isOwner(user)?a:[...a.slice(0,4),a[4].filter(p=>!OWNER_PAGES.includes(p[0]))]);
-  const bottomItems=()=>visionAllowed()?[...BOTTOM,'vision']:BOTTOM;
+    .map(a=>[...a.slice(0,4),a[4].filter(p=>SA.may(p[0])&&(RV.isOwner(user)||!OWNER_PAGES.includes(p[0])))]).filter(a=>a[4].length);
+  const bottomItems=()=>(visionAllowed()?[...BOTTOM,'vision']:BOTTOM).filter(id=>navItems().some(n=>n.id===id));
+  // Where 2027 starts: Today, or the first page this account may open.
+  function homeEntry(n){
+    const pages=AREAS.flatMap(a=>a[4]),key=SA.first(k=>pages.some(p=>p[0]===k))||'admin';
+    const [,,route,params]=pages.find(p=>p[0]===key),id=route||'page',at=route?params||{}:{tab:key};
+    return {id,params:at,key:keyOf(id,at),n:n||0};
+  }
 
   /* ---------- leaving / access (same rules as V1) ---------- */
   const currentUrl=hash=>'../index.html?stay=1'+(hash?'#'+hash:'');
@@ -145,6 +156,7 @@
     try{WSData.wipe();}catch(e){}
     try{window.WSLibrary&&WSLibrary.wipe();}catch(e){}
     try{window.ClinicAccess&&ClinicAccess.stop();}catch(e){}
+    $('sa-first')?.remove();
     pageCache.clear();stack.length=0;current=null;user=null;palIndex=null;stopLive();dropInner();
     closeOverlays();try{if($('v2-palette').open)$('v2-palette').close();if($('v2-confirm').open)$('v2-confirm').close();}catch(e){}
     reminders=null;orderDue=false;$('v2-newer').hidden=true;
@@ -155,6 +167,8 @@
       gate('Stoma Roster','Returning to Stoma Roster…',[h('a',{class:'ws-btn ws-btn-primary',href:'../index.html?stay=1'},'Continue')]);
       setTimeout(()=>location.replace('../index.html?stay=1'),1500);
     }else if(reason==='switched')gate('Account changed','Sign in again to continue.',[signInLink()]);
+    else if(reason==='nothing')gate('Nothing to open yet',SA.NOTHING,[h('button',{type:'button',class:'ws-btn ws-btn-primary',onclick:()=>location.reload()},'Try again'),
+      h('button',{type:'button',class:'ws-btn',onclick:()=>SB.auth.signOut().catch(()=>{}).then(()=>{location.href='../index.html';})},'Sign out')]);
     else if(reason==='unavailable')gate('Cannot load','The page could not load what it needs (no connection?). Check the connection and reload.',[h('button',{type:'button',class:'ws-btn ws-btn-primary',onclick:()=>location.reload()},'Reload')]);
     else gate('You are signed out','Sign in to the Stoma Care Clinic to continue.',[signInLink()]);
   }
@@ -175,10 +189,34 @@
     if(!user)return;
     if(r.id!==user.id)return lock(RV.isAllowed(r)?'switched':'not-authorised');
     if(!RV.isAllowed(r))return lock('not-authorised');
+    if(SA.set(r)||!onOpenPage())accessChanged(r);
   }
+  // Is the page on screen (still) open for this account?
+  const onOpenPage=()=>!current||mayOpen(current.id,current.at?{tab:current.at.tab}:current.params);
+  // Jason changed what this account may open while 2027 is on screen.
+  function accessChanged(u){
+    if(SA.nothing())return lock('nothing');
+    try{const api=innerApi();if(api)api.access(u);}catch(e){console.error(e);}
+    freshData();orderDue=false;if(!SA.may('bell'))reminders=null;   // a list read while its page was closed came back empty
+    buildNav();accessButtons();setBadge(0);refreshAlerts();checkOrder();
+    if(!current)return;
+    if(onOpenPage()){
+      // What 2027 draws from the records itself is drawn again, with the ticks of now.
+      if(!/^(page|connect|library|vision|staff)$/.test(current.id)){const keep=current,y=window.scrollY;current=null;show(keep,true);window.scrollTo(0,y);}
+      return;
+    }
+    if(!leaveOk())return;   // something typed there is not saved: it stays, and is asked again at the next check
+    closeOverlays();dropInner();stack.length=0;
+    const e=homeEntry(current.n);current=null;
+    history.replaceState(stateOf(e),'',hashOf(e));
+    show(e);toast(SA.REFUSED);warmSoon();
+  }
+  // "+ New" and the bell go when there is nothing in them for this account; the search names only what it finds.
+  const searchWords=()=>SA.limited()?'Search'+(SA.may('patient-record')?' patients and pages':' pages'):'Search patients, appointments, staff, codes or pages';
+  function accessButtons(){$('v2-new').hidden=!quick().length;$('v2-alerts').hidden=!SA.may('bell');$('v2-search').querySelector('span').textContent=searchWords();}
   async function boot(){
     applyTheme(localTheme());
-    if(!window.supabase||!window.WSData||!RV||!V||!V2||!D){lock('unavailable');return;}
+    if(!window.supabase||!window.WSData||!RV||!V||!V2||!D||!SA){lock('unavailable');return;}
     SB=supabase.createClient(CONFIG.url,CONFIG.key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});
     let r;
     try{const {data}=await SB.auth.getSession();if(!data||!data.session)return lock('signed-out');r=await verify();}catch(e){return lock('unavailable');}
@@ -198,6 +236,7 @@
   }
   let wired=false;
   function unlock(u){
+    SA.set(u);if(SA.nothing())return lock('nothing');
     user=u;lockedFor='';lastCheck=Date.now();
     WSData.init(SB,u.id);
     $('ws-user').textContent=u.email||'';$('ws-user').hidden=!u.email;
@@ -210,7 +249,7 @@
     // Official from the launch: no way back to the current version.
     try{$('ws-return').hidden=RV.launched();}catch(e){}
     dropInner();
-    buildNav();
+    buildNav();accessButtons();
     startConnect(u);
     setCollapsed(!phone.matches&&localGet('sr2027-collapsed:'+u.id)==='1',false);
     dataNote();startLive();
@@ -220,12 +259,13 @@
     const was=history.state,n=Number(was&&was.n)||0;
     history.replaceState({n},'',location.pathname+location.search);
     current=null;stack.length=0;
-    show({id:'overview',params:{},key:keyOf('overview',{}),n},true);
+    show(homeEntry(n),true);
     if(was&&was.ws==='page'&&validTab(was.at)&&was.params&&validTab(was.params.tab))open('page',was.params,{inner:deeper(was)});
     else if(to&&to.id!=='overview')open(to.id,to.params);
     refreshAlerts();
     warmSoon();
     checkOrder();
+    SA.welcome(SB,u,signOut);   // a new staff member chooses their own password first
   }
 
   /* ---------- small storage helpers (layout, theme, recent ids only) ---------- */
@@ -249,6 +289,8 @@
     openHandover,
     waiting:drawWaiting,
     currentUrl,classic:classicUrl,
+    may:page=>SA.may(page),
+    rpc:(name,args)=>SB.rpc(name,args),   // Staff access: saved by the database's own functions
     get isAdmin(){return isAdminUser(user);},
     user:()=>user||{},
     libraryToken:async()=>{
@@ -282,6 +324,7 @@
     inventory:p=>V2.inventory(ctx,p),
     analytics:p=>V2.analytics(ctx,p),
     admin:()=>V2.admin(ctx),
+    staff:p=>V2.staff(ctx,p),
     library:p=>window.WSLibrary?WSLibrary.view(ctx,p):{el:h('p',{class:'ws-alert'},'The library could not load.')},
     vision:()=>visionAllowed()&&window.WSLibrary?.visionView?WSLibrary.visionView(ctx):{el:h('p',{class:'ws-alert'},'Stoma Vision is not available for this account.')},
     // 💬 CommCare communication: Stoma Care Connect inside this page (not a new tab).
@@ -316,7 +359,8 @@
     if(ORIGINAL_PAGE[id]&&!o.summary&&!(params&&(params.section||otherDay||params.q))){params={tab:ORIGINAL_PAGE[id]};id='page';}
     if(id==='care'&&(!params||!params.tab||params.tab==='handover')){id='page';params={tab:'handover'};}
     else if(id==='care'&&params.tab==='rotation'){id='page';params={tab:'surgical-rotation'};}
-    if(!user||!routes[id]||(id==='vision'&&!visionAllowed()))return;
+    if(!user||!routes[id]||((id==='vision'||id==='staff')&&!mayOpen(id)))return;
+    if(!mayOpen(id,params)){toast(SA.REFUSED);return;}
     const key=keyOf(id,params),same=!!current&&current.key===key;
     if((same&&id!=='page')||!leaveOk())return;
     // Choosing the page that is already open starts it again: from its first screen, with today's date.
@@ -334,13 +378,13 @@
   // Handover is the current version's own Handover page (colour codes, editing).
   function openHandover(){open('page',{tab:'handover'});}
   function stash(){
-    if(!current||current.id==='page')return;   // the frame keeps its page itself
+    if(!current||current.id==='page'||current.id==='staff')return;   // the frame keeps its page itself; the staff list is read again
     const el=$('workspace').firstElementChild;
     if(el&&current.id==='vision'){el._disposeView?.();pageCache.delete(current.key);return;}
     if(el&&el.classList.contains('v2-page'))pageCache.set(current.key,{el,scroll:window.scrollY});
   }
   function show(entry,initial){
-    if(entry.id==='vision'&&!visionAllowed())entry={id:'overview',params:{},key:keyOf('overview',{})};
+    if(!mayOpen(entry.id,entry.params))entry=homeEntry(entry.n);
     current=entry;document.documentElement.dataset.workspace=entry.id;closeOverlays();
     // Something was saved since these figures were read: read them again. After a colleague's
     // change only Today is, so a list in use keeps its filters.
@@ -402,9 +446,9 @@
     if(s?.ws&&!Object.hasOwn(routes,s.ws)){
       history.replaceState({n:s.n},'',location.pathname+location.search);
       stack.length=0;
-      return show({id:'overview',params:{},key:keyOf('overview',{}),n:s.n});
+      return show(homeEntry(s.n));
     }
-    const entry=s&&s.ws?{id:s.ws,params:s.params||{}}:{id:'overview',params:{}};
+    const entry=s&&s.ws?{id:s.ws,params:s.params||{}}:homeEntry();
     entry.key=keyOf(entry.id,entry.params);entry.n=Number(s&&s.n)||0;
     if(entry.id==='page'&&validTab(s.at))entry.inner=deeper(s);
     // The same page can be in the history twice: the one at this place in it.
@@ -542,6 +586,7 @@
     if(current&&current.id==='connect'){   // Stoma Care Connect: a reply or a referral being typed
       try{const c=$('workspace').querySelector('iframe').contentWindow.ConnectUI;if(c&&c.unsaved()&&!window.confirm('You have typed something here that is not saved. Leave without saving it?'))return false;}catch(e){}
     }
+    if($('workspace').querySelector('[data-unsaved]')&&!window.confirm('These ticks are not saved. Leave without saving them?'))return false;
     const api=innerApi(),shown=innerShown();
     if(!api||(!shown&&!all))return true;
     let r;try{r=api.leave(!!all);}catch(e){console.error(e);return true;}
@@ -623,6 +668,7 @@
     markAreas();
   }
   function buildNav(){
+    const connect=$('v2-connect')?.closest('.v2-connect-group')||connectNav();   // kept as it is when the menu is drawn again
     $('v2-nav').replaceChildren(...visibleAreas().map(([id,label,color,icon,pages])=>{
       const direct=id==='today'||id==='vision';
       const listId='v2-group-'+id;
@@ -635,7 +681,7 @@
           h('li',null,route
             ?h('button',{type:'button',class:'v2-area-choice',dataset:{areaPage:key,nav:route},onclick:()=>chooseAreaRoute(route,params)},label)
             :h('button',{type:'button',class:'v2-area-choice',dataset:{areaPage:key,nav:'page'},onclick:()=>chooseAreaRoute('page',{tab:key})},label)))));
-    }),connectNav());
+    }),connect);
     const menu=h('button',{type:'button',id:'v2-menu-btn','aria-haspopup':'dialog','aria-expanded':'false','aria-controls':'v2-sidebar',onclick:()=>toggleSidebar()},I('more'),h('span',null,'Menu'));
     $('v2-bottom').replaceChildren(...bottomItems().map(id=>{const n=NAV.find(x=>x.id===id);return h('button',{type:'button',dataset:{nav:id},onclick:()=>chooseAreaRoute(id,id==='care'?{tab:'handover'}:null)},I(n.icon),h('span',null,n.mobileLabel||n.label));}),menu);
     markAreas();
@@ -723,11 +769,12 @@
   }
   function restoreFocus(){if(lastFocus&&document.body.contains(lastFocus))try{lastFocus.focus();}catch(e){}lastFocus=null;}
   const QUICK=[['Add a patient','add-patient'],['Book an appointment','appointments'],['Siting session','siting'],['Handover review','handover'],['Overtime or TIL entry','roster'],['Weekly order','ordering'],['To-do or reminder','bell']];
+  const quick=()=>QUICK.filter(([,tab])=>SA.may(tab));
   function toggleNew(){
     const m=$('v2-new-menu'),opening=m.hidden;closeOverlays(opening?'new':null);
     if(!opening){restoreFocus();return;}
     lastFocus=$('v2-new');m.hidden=false;$('v2-new').setAttribute('aria-expanded','true');
-    m.replaceChildren(...QUICK.map(([l,tab])=>h('button',{type:'button',role:'menuitem',onclick:()=>{closeOverlays();open('page',{tab});}},I('plus'),l)));
+    m.replaceChildren(...quick().map(([l,tab])=>h('button',{type:'button',role:'menuitem',onclick:()=>{closeOverlays();open('page',{tab});}},I('plus'),l)));
     m.querySelector('button').focus();
   }
   function toggleAlerts(){
@@ -749,6 +796,7 @@
   let reminders=null,orderDue=false,alertCount=0;
   const openReminders=()=>{closeOverlays();lastFocus=null;open('page',{tab:'bell'});};
   function gotReminders(m){
+    if(!SA.may('bell'))return;
     const n=x=>Math.max(0,Math.floor(Number(x))||0);
     reminders={n:n(m.n),flange:n(m.flange),failed:m.failed===true};
     setBadge(alertCount);drawWaiting();
@@ -766,7 +814,7 @@
   }
   // Saturday from 06:30, until somebody has sent it (assets/ordering.js).
   function checkOrder(){
-    const O=window.ClinicOrdering;if(!O||!user)return;
+    const O=window.ClinicOrdering;if(!O||!user||!SA.may('ordering'))return;
     O.init({db:SB});
     O.isDue().then(on=>{if(user&&on!==orderDue){orderDue=on;drawWaiting();}}).catch(()=>{});
   }
@@ -790,7 +838,7 @@
   }
   // The flange changes are in both lists: counted once.
   function setBadge(alerts){alertCount=alerts;const n=alerts+(reminders?Math.max(0,reminders.n-reminders.flange):0),b=$('v2-alert-count');b.hidden=!n;b.textContent=String(n);$('v2-alerts').setAttribute('aria-label','Alerts'+(n?', '+n+' need attention':''));}
-  function refreshAlerts(){V2.alerts(ctx).then(items=>{if(user)setBadge(items.length);}).catch(()=>{});}
+  function refreshAlerts(){if(!user||!SA.may('bell'))return;V2.alerts(ctx).then(items=>{if(user)setBadge(items.length);}).catch(()=>{});}
   function confirmBox(text){
     return new Promise(resolve=>{
       const d=$('v2-confirm');const back=document.activeElement;
@@ -807,14 +855,16 @@
   let palIndex=null,palSel=0,palItems=[],palScope='all',palRequest=0;
   async function buildIndex(){
     const items=navItems().map(n=>({kind:'Page',label:n.label,text:(n.label+' '+n.keys).toLowerCase(),go:()=>open(n.id,{})}));
-    items.push({kind:'Page',label:'Reminders',text:'reminders bell to-do todo task dated reminder',go:openReminders},{kind:'Page',label:'Help',text:'help manual how to guide',go:()=>open('page',{tab:'help'})});
-    const [p,a,s]=await Promise.all([WSData.patients().catch(()=>({rows:[]})),WSData.appointments().catch(()=>({rows:[]})),WSData.staff().catch(()=>({rows:[]}))]);
+    if(SA.may('bell'))items.push({kind:'Page',label:'Reminders',text:'reminders bell to-do todo task dated reminder',go:openReminders});
+    items.push({kind:'Page',label:'Help',text:'help manual how to guide',go:()=>open('page',{tab:'help'})});
+    const none={rows:[]},read=(page,get)=>SA.may(page)?get().catch(()=>none):none;
+    const [p,a,s]=await Promise.all([read('patient-record',WSData.patients),read('appointments',WSData.appointments),read('roster',WSData.staff)]);
     p.rows.forEach(x=>items.push({kind:'Patient',label:[x._name,x.id_card,x._kind].filter(Boolean).join(' · '),text:(x._search+' '+x._kind).toLowerCase(),go:()=>ctx.openPatient(x.id)}));
     const U=WSData.util,t=U.today(),pb=new Map(p.rows.map(x=>[String(x.id),x]));
     a.rows.filter(x=>U.iso(x.appt_date)>=t&&x.status!=='cancelled').slice(0,400).forEach(x=>{const pt=pb.get(String(x.patient_id));if(!pt)return;
       items.push({kind:'Appointment',label:U.fmt(x.appt_date)+' '+WSViews.timeOf(x)+' · '+pt._name,text:(pt._search+' '+x.appt_date+' '+U.fmt(x.appt_date)).toLowerCase(),go:()=>open('appointments',{date:U.iso(x.appt_date)})});});
     s.rows.forEach(x=>{const n=x.full_name||x.name;if(n)items.push({kind:'Staff',label:n,text:String(n).toLowerCase(),go:()=>open('roster',{})});});
-    const O=window.ClinicOrdering;if(O)[].concat(O.PART1||[],O.PART2||[]).forEach(x=>{if(x.code)items.push({kind:'Product',label:x.code+' · '+x.desc,text:(x.code+' '+x.desc).toLowerCase(),go:()=>open('inventory',{q:x.code,part:(O.PART2||[]).includes(x)?2:1})});});
+    const O=window.ClinicOrdering;if(O&&SA.may('ordering'))[].concat(O.PART1||[],O.PART2||[]).forEach(x=>{if(x.code)items.push({kind:'Product',label:x.code+' · '+x.desc,text:(x.code+' '+x.desc).toLowerCase(),go:()=>open('inventory',{q:x.code,part:(O.PART2||[]).includes(x)?2:1})});});
     return items;
   }
   function openPalette(scope='all'){
@@ -824,7 +874,7 @@
     palScope=scope==='patient'?'patient':'all';palItems=[];
     d.setAttribute('aria-label',palScope==='patient'?'Find a patient':'Search');
     input.setAttribute('aria-label',palScope==='patient'?'Patient name or ID card':'Search');
-    input.placeholder=palScope==='patient'?'Name or ID card':'Search patients, appointments, staff, codes or pages';
+    input.placeholder=palScope==='patient'?'Name or ID card':searchWords();
     input.value='';$('v2-results').replaceChildren();
     if(!d.open)d.showModal();input.focus();
     if(!palIndex)palIndex=buildIndex().catch(()=>[]);

@@ -161,7 +161,7 @@ test('the Siting tab opens on desktop and mobile, and refreshes after shared sit
     CLINIC_ROSTER_TABLES:new Set(),CLINIC_REMINDER_TABLES:new Set(),clinicRealtimeDirty:new Set(['siting_sessions'])});
   w.eval(html.slice(html.indexOf('const TAB_GROUPS='),html.indexOf('function groupForTab('))
     .replace('const TAB_GROUPS=','var TAB_GROUPS=').replace('const TAB_LABELS=','var TAB_LABELS=')
-    +['groupForTab','currentTabName','hexAlpha','tabIconHTML','badgeHTML','alertDotHTML','renderPrimaryTabs',
+    +['openGroups','groupForTab','currentTabName','hexAlpha','tabIconHTML','badgeHTML','alertDotHTML','renderPrimaryTabs',
       'renderSubTabs','renderMobileNav','switchTab','flushClinicRealtime'].map(fn).join('\n'));
   w.switchTab('siting-cancelled');
   assert.equal(loaded,1);

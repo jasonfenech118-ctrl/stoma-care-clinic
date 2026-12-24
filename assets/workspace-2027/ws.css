@@ -675,3 +675,25 @@ dialog.v2-palette[open]{animation:v2-pop var(--t-drawer) var(--ease)}
 .v2-nav .v2-ext{width:14px;height:14px;flex:0 0 14px;opacity:.75}
 .v2-collapsed .v2-nav .v2-ext{display:none}
 .v2-collapsed .v2-connect-group .v2-badge{position:absolute;top:2px;right:2px;min-width:18px;height:18px;font-size:11px}
+
+/* ---------- Staff access (Jason only) ---------- */
+.v2-staff .v2-toolbar{align-items:flex-end;gap:12px;margin-top:0}
+.v2-staff-who{display:grid;gap:4px;color:var(--muted);font-size:13px;font-weight:600}
+.v2-staff-who select,.v2-staff-fields input{width:100%;min-height:var(--touch);border:1px solid var(--line-strong);border-radius:var(--r-control);padding:6px 12px;background:var(--surface);color:var(--ink);font-weight:400;font-size:15px}
+.v2-staff-who select{width:min(420px,80vw)}
+.v2-staff .v2-card h2{margin:0 0 4px;font-size:20px}
+.v2-staff .v2-card h3{margin:18px 0 4px;font-size:16px}
+.v2-staff-tick{display:flex;align-items:flex-start;gap:10px;min-height:34px;padding:6px 0;cursor:pointer}
+.v2-staff-tick input{flex:0 0 20px;width:20px;height:20px;margin:1px 0 0;accent-color:var(--accent);cursor:pointer}
+.v2-staff-tick:is(.is-all,.is-area){font-weight:700}
+.v2-staff-tick.is-all{padding:10px 0 14px}
+.v2-staff-areas{columns:3 240px;column-gap:28px}
+.v2-staff-areas fieldset{break-inside:avoid;min-width:0;margin:0 0 14px;padding:6px 0 0;border:0;border-top:1px solid var(--line)}
+.v2-staff-areas .v2-staff-tick:not(.is-area){padding-left:30px}
+.v2-staff-save{position:sticky;bottom:0;display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:6px -18px -18px;padding:12px 18px;border-top:1px solid var(--line);border-radius:0 0 var(--r-card) var(--r-card);background:var(--surface)}
+.v2-staff-save .ws-btn{min-width:96px}
+.v2-staff-says{margin:0}
+.v2-staff-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px 16px;margin-top:10px}
+.v2-staff-fields label{display:grid;align-content:end;gap:4px;font-size:13.5px;font-weight:600}
+.v2-staff-added pre{margin:10px 0 14px;padding:14px 16px;border-radius:var(--r-control);background:var(--surface-2);font:15px/1.6 var(--font);white-space:pre-wrap;overflow-wrap:anywhere;user-select:all}
+@media(max-width:760px){.v2-staff-save{bottom:calc(64px + env(safe-area-inset-bottom))}.v2-staff-tick{min-height:var(--touch);align-items:center}.v2-staff-tick input{margin:0}}

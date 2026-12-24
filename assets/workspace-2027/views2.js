@@ -51,14 +51,14 @@ window.WSViews2=(()=>{
   }
   function alerts(ctx){
     return figures(ctx).then(f=>{
-      const out=[];
-      if(!f.flange)out.push({tone:'warn',title:'Flange changes not checked',text:'The admissions could not be read — look at the Handover',go:ctx.openHandover});
-      (f.flange||[]).forEach(x=>out.push({tone:x.due<f.t?'bad':'warn',title:'Flange change '+(/^0/.test(x.due)?'— type the date again':x.due<f.t?'overdue':'due today'),text:x.p._name+' · due '+U().fmt(x.due),go:()=>ctx.openPatient(x.p.id)}));
-      if(f.sched5.length)out.push({tone:'warn',title:'Schedule V permit not done',text:f.sched5.length+' inpatient'+(f.sched5.length===1?'':'s'),go:ctx.openHandover});
-      if(f.letters.length)out.push({tone:'warn',title:'Discharge letter not done',text:f.letters.length+' inpatient'+(f.letters.length===1?'':'s'),go:ctx.openHandover});
-      if(f.doubles.length)out.push({tone:'bad',title:'Possible double booking',text:f.doubles.length+' slot'+(f.doubles.length===1?'':'s')+' with two appointments for one nurse',go:()=>ctx.open('appointments',{section:'doubles'})});
-      if(f.fu&&f.fu.rows.length)out.push({tone:'warn',title:'Follow-ups to book',text:f.fu.rows.length+' patient'+(f.fu.rows.length===1?'':'s')+' due with no appointment',go:()=>ctx.open('page',{tab:'staff-audit',from:'today'})});
-      return out;
+      const out=[];   // page: where it leads (the ticks of Staff access)
+      if(!f.flange)out.push({page:'handover',tone:'warn',title:'Flange changes not checked',text:'The admissions could not be read — look at the Handover',go:ctx.openHandover});
+      (f.flange||[]).forEach(x=>out.push({page:'patient-record',tone:x.due<f.t?'bad':'warn',title:'Flange change '+(/^0/.test(x.due)?'— type the date again':x.due<f.t?'overdue':'due today'),text:x.p._name+' · due '+U().fmt(x.due),go:()=>ctx.openPatient(x.p.id)}));
+      if(f.sched5.length)out.push({page:'handover',tone:'warn',title:'Schedule V permit not done',text:f.sched5.length+' inpatient'+(f.sched5.length===1?'':'s'),go:ctx.openHandover});
+      if(f.letters.length)out.push({page:'handover',tone:'warn',title:'Discharge letter not done',text:f.letters.length+' inpatient'+(f.letters.length===1?'':'s'),go:ctx.openHandover});
+      if(f.doubles.length)out.push({page:'appointments',tone:'bad',title:'Possible double booking',text:f.doubles.length+' slot'+(f.doubles.length===1?'':'s')+' with two appointments for one nurse',go:()=>ctx.open('appointments',{section:'doubles'})});
+      if(f.fu&&f.fu.rows.length)out.push({page:'staff-audit',tone:'warn',title:'Follow-ups to book',text:f.fu.rows.length+' patient'+(f.fu.rows.length===1?'':'s')+' due with no appointment',go:()=>ctx.open('page',{tab:'staff-audit',from:'today'})});
+      return out.filter(x=>ctx.may(x.page));
     });
   }
 
@@ -72,7 +72,8 @@ window.WSViews2=(()=>{
   const MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
   const plural=(n,w)=>n+' '+w+(n===1?'':'s');
   function overview(ctx){
-    const t=U().today(),tomorrow=U().addDays(t,1);
+    // Only what leads to a page this account may open (the ticks of Staff access).
+    const may=ctx.may,t=U().today(),tomorrow=U().addDays(t,1);
     const ownerKey='sr2027-owner:'+(ctx.user().id||'');
     const getOwner=()=>{try{const v=localStorage.getItem(ownerKey);return v==='all'||WSData.OWNERS.includes(v)?v:'all';}catch(e){return 'all';}};
     const setOwner=v=>{try{localStorage.setItem(ownerKey,v);}catch(e){}};
@@ -81,7 +82,7 @@ window.WSViews2=(()=>{
     const clinic=h('div',{dataset:{widget:'clinic'}},card('',h('h2',null,"Today’s clinic"),skel(3)));
     const ward=h('div',{dataset:{widget:'inpatients'}},card('',h('h2',null,'Inpatients'),skel(3)));
     const recent=h('div',{class:'v2-w-12',dataset:{widget:'recent'},hidden:true});
-    const grid=h('div',{class:'v2-grid v2-today'},strip,h('div',{class:'v2-w-6 v2-today-col'},todo),h('div',{class:'v2-w-6 v2-today-col'},clinic,ward),recent);
+    const grid=h('div',{class:'v2-grid v2-today'},strip,h('div',{class:'v2-w-6 v2-today-col'},todo),h('div',{class:'v2-w-6 v2-today-col'},may('appointments')&&clinic,may('handover')&&ward),recent);
 
     const metric=(id,label,value,foot,go,extra)=>h('button',{type:'button',class:'v2-card v2-metric',dataset:{metric:id},onclick:go,'aria-label':label+': '+value+'. '+foot},
       h('span',{class:'v2-mlabel'},label),h('strong',null,String(value)),extra||null,h('span',{class:'v2-mfoot'},foot,' ',I('chevronRight')));
@@ -113,17 +114,20 @@ window.WSViews2=(()=>{
         h('span',{class:'v2-duty'},!f.duty?'Roster not readable':duty.length?[...(duty.length>4?duty.slice(0,3):duty).map(x=>h('span',null,x.name,x.cell.code!=='D'?h('em',null,x.cell.code==='TIL'?'TIL':'OT'):null)),
           duty.length>4?h('span',{class:'v2-duty-more'},'+'+(duty.length-3)+' more'):null].filter(Boolean):'Nobody on duty'),
         h('span',{class:'v2-mfoot'},'Open staff roster',' ',I('chevronRight')));
-      strip.replaceChildren(
-        metric('appointments','Appointments today',f.today.length,upcoming.length?plural(upcoming.length,'patient')+' still to come':'None still to come',()=>ctx.open('appointments',{date:f.t})),
-        metric('tomorrow','Tomorrow',tomorrowList.length,shortDay(tomorrow)+' · open the list',()=>ctx.open('page',{tab:'appointments',date:tomorrow})),
-        metric('inpatients','Inpatients',f.inp.length,[flagged.length?flagged.length+' with something to do':'',temps.length?temps.length+' temporary':''].filter(Boolean).join(' · ')||'Open handover',ctx.openHandover),
-        dutyTile);
+      const clinicOpen=may('appointments');
+      strip.replaceChildren(...[
+        clinicOpen&&metric('appointments','Appointments today',f.today.length,upcoming.length?plural(upcoming.length,'patient')+' still to come':'None still to come',()=>ctx.open('appointments',{date:f.t})),
+        clinicOpen&&metric('tomorrow','Tomorrow',tomorrowList.length,shortDay(tomorrow)+' · open the list',()=>ctx.open('page',{tab:'appointments',date:tomorrow})),
+        may('handover')&&metric('inpatients','Inpatients',f.inp.length,[flagged.length?flagged.length+' with something to do':'',temps.length?temps.length+' temporary':''].filter(Boolean).join(' · ')||'Open handover',ctx.openHandover),
+        may('roster')&&dutyTile].filter(Boolean));
+      strip.hidden=!strip.childElementCount;
 
       /* to do: most urgent first; each line opens the page where it is done */
       const line=(id,label,n,tone,go,note)=>h('button',{type:'button',class:'ws-btn v2-today-action',dataset:{todo:id},onclick:go,'aria-label':label+': '+n+(note?'. '+note:'')},
         h('span',null,label,note?h('small',null,note):null),h('span',{class:'v2-tag'+(tone?' is-'+tone:'')},String(n)),I('chevronRight'));
       const sitingOn=d=>sit?sit.rows.filter(x=>U().iso(x.session_date)===d&&x.status!=='cancelled').length:0;
       const openComp=openComplications(f.P).length;
+      const PAGE={doubles:'appointments',unmarked:'appointments',postop:'postop','siting-today':'siting','siting-tomorrow':'siting',complications:'complications'};   // the others: the Handover
       const lines=[
         ['doubles','Possible double bookings',f.doubles.length,'bad',()=>ctx.open('appointments',{section:'doubles'})],
         ['flange','Flange changes due or overdue',f.flange?f.flange.length:0,f.flange&&f.flange.some(x=>x.due<f.t)?'bad':'warn',ctx.openHandover],
@@ -135,9 +139,9 @@ window.WSViews2=(()=>{
         ['siting-today','Siting sessions today',sitingOn(f.t),'',()=>ctx.open('page',{tab:'siting'})],
         ['siting-tomorrow','Siting sessions tomorrow',sitingOn(tomorrow),'',()=>ctx.open('page',{tab:'siting'})],
         ['complications','Open complications',openComp,'',()=>ctx.open('care',{tab:'complications'})]
-      ].filter(x=>x[2]>0).map(x=>line(...x));
-      if(!f.flange)lines.unshift(line('flange','Flange changes due or overdue','—','warn',ctx.openHandover,'Could not be checked here — look at the Handover'));
-      if(!postop)lines.push(line('postop','Postop discharges','—','',()=>ctx.open('page',{tab:'postop'}),'Could not be counted here — open the list'));
+      ].filter(x=>x[2]>0&&may(PAGE[x[0]]||'handover')).map(x=>line(...x));
+      if(!f.flange&&may('handover'))lines.unshift(line('flange','Flange changes due or overdue','—','warn',ctx.openHandover,'Could not be checked here — look at the Handover'));
+      if(!postop&&may('postop'))lines.push(line('postop','Postop discharges','—','',()=>ctx.open('page',{tab:'postop'}),'Could not be counted here — open the list'));
       const fuBox=h('div',{class:'v2-today-fu'});
       const drawFu=()=>{
         const who=getOwner(),rows=f.fu?f.fu.rows.filter(r=>who==='all'||r.owner===who):[];
@@ -151,9 +155,9 @@ window.WSViews2=(()=>{
           [h('p',{class:'ws-empty'},who==='all'?'Nobody is waiting to be booked.':'Nobody of '+who+'’s is waiting to be booked.')];
         fuBox.replaceChildren(h('div',{class:'v2-today-fu-head'},h('h3',null,'Follow-ups to book'),h('label',null,h('span',null,'Nurse owner'),sel)),...body.filter(Boolean));
       };
-      drawFu();
+      if(may('staff-audit'))drawFu();
       todo.replaceChildren(card('',h('h2',null,'To do'),h('div',{class:'v2-today-rem',hidden:true}),
-        lines.length?h('div',{class:'v2-today-lines'},lines):h('p',{class:'ws-empty v2-today-clear'},'Nothing waiting here — all clear.'),fuBox));
+        lines.length?h('div',{class:'v2-today-lines'},lines):h('p',{class:'ws-empty v2-today-clear'},'Nothing waiting here — all clear.'),may('staff-audit')&&fuBox));
       if(ctx.waiting)ctx.waiting();   // the bell's reminders and the weekly order (app.js)
 
       /* clinic: today until the last booking has passed, then tomorrow */
@@ -246,11 +250,11 @@ window.WSViews2=(()=>{
         if(st.view==='month')return [grid(merged,merged.days)];
         if(st.view==='week'){const days=merged.days.filter(d=>d.date>=st.weekStart&&d.date<=U().addDays(st.weekStart,6));return [grid(merged,days)];}
         const duty=WSRoster.onDuty(merged,st.day),all=[...merged.core,...merged.otRows,...merged.tilRows];
-        const att=h('div');
-        load(att,()=>WSData.attendance(st.day),r=>r.missing||!r.rows.length?h('p',{class:'ws-note'},'No daily attendance saved for this day.'):h('div',{class:'ws-table-wrap'},h('table',{class:'ws-table'},h('thead',null,h('tr',null,h('th',{scope:'col'},'Staff'),h('th',{scope:'col'},'Attendance'))),
+        const att=h('div'),attOpen=ctx.may('daily-attendance')||ctx.may('attendance-records');
+        if(attOpen)load(att,()=>WSData.attendance(st.day),r=>r.missing||!r.rows.length?h('p',{class:'ws-note'},'No daily attendance saved for this day.'):h('div',{class:'ws-table-wrap'},h('table',{class:'ws-table'},h('thead',null,h('tr',null,h('th',{scope:'col'},'Staff'),h('th',{scope:'col'},'Attendance'))),
           h('tbody',null,r.rows.map(x=>h('tr',null,h('td',null,x.staff_name||''),h('td',null,ATTENDANCE[x.attendance_status]||'—')))))));
         return [h('p',{class:'ws-note',role:'status'},duty.length+' on duty'),h('div',{class:'v2-daycards'},all.map(r=>{const c=r.cells.find(x=>x.date===st.day)||{};return h('div',{class:'v2-daycard',dataset:{staff:r.name}},h('span',null,h('strong',null,r.name),h('br'),h('span',{class:'ws-note'},(c.label||'Not rostered')+(c.times?' · '+c.times:''))),codeEl(c));})),
-          V.h('details',{class:'ws-section'},h('summary',null,'Daily attendance'),h('div',{class:'ws-body'},att))];
+          attOpen?V.h('details',{class:'ws-section'},h('summary',null,'Daily attendance'),h('div',{class:'ws-body'},att)):''];
       });
     }
     draw();
@@ -285,7 +289,7 @@ window.WSViews2=(()=>{
     if(week)load(status,()=>WSData.order(week),o=>h('p',null,'Order for the week ending ',h('strong',null,U().fmt(week)),': ',o?V.chip(o.status==='sent'?'Sent':'Draft — not sent yet',o.status==='sent'?'good':'warn'):V.chip('Not started','warn')));
     draw();
     return {state:st,el:h('div',null,
-      h('div',{class:'v2-toolbar'},seg,classicLink(ctx,'Weekly MML','ordering'),classicLink(ctx,'ESRF','esrf'),classicLink(ctx,'Printing Press','printing-press')),
+      h('div',{class:'v2-toolbar'},seg,[['Weekly MML','ordering'],['ESRF','esrf'],['Printing Press','printing-press']].filter(x=>ctx.may(x[1])).map(x=>classicLink(ctx,...x))),
       card('',h('h2',null,'This week'),status),
       h('div',{class:'ws-filters'},q),count,list,
       h('p',{class:'ws-note'},'Codes and descriptions are the official order forms. Product photographs are shown only from approved, licensed sources — none are loaded yet.'))};
@@ -308,17 +312,113 @@ window.WSViews2=(()=>{
     const u=ctx.user(),live=RosterVersion.launched(),name=String(u.user_metadata&&u.user_metadata.full_name||'').trim();
     const box=(title,...rest)=>h('div',{class:'v2-w-6'},card('',h('h2',null,title),...rest));
     const btn=(icon,label,onclick)=>h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick},I(icon),label);
+    const reports=[['Annual Report','annual-report'],['Data Analysis','data-analysis']].filter(x=>ctx.may(x[1])).concat(ctx.isOwner?[['Audit Trail','audit-trail'],['App Access Audit','login-audit']]:[]);
     return {el:h('div',{class:'v2-grid'},
       box('Account',V.h('dl',{class:'ws-dl'},name?h('dt',null,'Name'):null,name?h('dd',null,name):null,h('dt',null,'Signed in as'),h('dd',null,u.email||'—'),h('dt',null,'Role'),h('dd',null,ctx.isAdmin?'Administrator':'Nurse')),
         h('div',{class:'v2-toolbar'},classicLink(ctx,'My Profile','profile'),btn('door','Sign out',ctx.signOut))),
       box('Stoma Roster 2027',h('p',null,live?'Stoma Roster 2027 is the version in use.':'Private preview until 1 January 2027 at 00:01, when it opens for every nurse. Pages open here and save exactly as in the current version.'),
         h('div',{class:'v2-toolbar'},live?null:btn('back','Return to the current version',ctx.returnToClassic),btn('refresh','Reload data',ctx.refreshData))),
+      ctx.isOwner?box('Staff access',h('p',null,'Tick what each person can open, or add somebody new: their account is made for you.'),
+        h('div',{class:'v2-toolbar'},btn('idCard','Open Staff access',()=>ctx.open('staff')),btn('plus','Add a staff member',()=>ctx.open('staff',{add:'1'})))):null,
       // The two audit pages open for the owner only.
-      box(ctx.isOwner?'Reports and audit':'Reports',h('div',{class:'v2-toolbar'},classicLink(ctx,'Annual Report','annual-report'),classicLink(ctx,'Data Analysis','data-analysis'),
-        ctx.isOwner?classicLink(ctx,'Audit Trail','audit-trail'):null,ctx.isOwner?classicLink(ctx,'App Access Audit','login-audit'):null)),
+      reports.length?box(ctx.isOwner?'Reports and audit':'Reports',h('div',{class:'v2-toolbar'},reports.map(x=>classicLink(ctx,...x)))):null,
       box('This device',h('p',null,'Only your layout, theme and the ids of recently opened or starred patients are kept on this device (no clinical details).'),
         btn('trash','Clear recent and favourite patients',()=>{ctx.clearRecent();ctx.toast('Recent and favourite patients cleared on this device.');})))};
   }
 
-  return {overview,care,roster,inventory,analytics,admin,alerts,figures};
+  /* ---------- Staff access (Jason only) ---------- */
+  // Saved by the database's own functions (sql/staff-access.sql), which answer Jason's account only and close what is not ticked.
+  function staff(ctx,params){   // params.add: opened with "Add a staff member"
+    const SA=window.StaffAccess,root=h('div',{class:'v2-staff'}),body=h('div'),pick=h('select',{id:'v2-staff-pick'});
+    let people=[],shown='';
+    const nameOf=p=>String(p.full_name||'').trim()||String(p.email||'').split('@')[0].split(/[._-]+/).filter(Boolean).map(w=>w[0].toUpperCase()+w.slice(1)).join(' ');
+    const ticksOf=p=>SA.listOf({id:p.id,created_at:p.created_at,app_metadata:{clinic_pages:p.pages}});   // null: everything
+    const sums=p=>{const l=ticksOf(p),n=l?SA.KEYS.filter(k=>l.includes(k)).length:0;return !l?'Everything':n?plural(n,'tick'):'Nothing yet';};
+    const when=t=>t?new Date(t).toLocaleString('en-GB',{timeZone:'Europe/Malta',day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}):'not yet';
+    const says=()=>h('p',{class:'ws-note v2-staff-says',role:'status'});
+    const words=e=>/could not find the function/i.test(e.message||'')?'The database is not ready for this page yet. Run the staff access SQL in Supabase once, then try again.'
+      :/fetch|network/i.test((e.name||'')+(e.message||''))?'Not saved. Check the connection and try again.':String(e.message||'Not saved. Try again.');
+    async function ask(name,args){const {data,error}=await Promise.resolve(ctx.rpc(name,args)).catch(error=>({error}));if(error)throw new Error(words(error));return data;}
+    const unsaved=on=>{if(on)root.dataset.unsaved='1';else delete root.dataset.unsaved;};
+
+    /* The ticks: one for each page, one for a whole area, one for everything. */
+    function ticks(list,changed){
+      const page=new Map(),areas=[],tick=(label,cls)=>{const box=h('input',{type:'checkbox'});return [box,h('label',{class:'v2-staff-tick '+(cls||'')},box,h('span',null,label))];};
+      const [all,allEl]=tick('Everything (also pages added later)','is-all');
+      const draw=()=>{
+        areas.forEach(([box,keys])=>{const n=keys.filter(k=>page.get(k).checked).length;box.checked=n===keys.length;box.indeterminate=n>0&&n<keys.length;});
+        const n=SA.KEYS.filter(k=>page.get(k).checked).length;all.checked=n===SA.KEYS.length;all.indeterminate=n>0&&n<SA.KEYS.length;
+      };
+      const set=(keys,on)=>{keys.forEach(k=>{page.get(k).checked=on;});draw();changed();};
+      const groups=SA.AREAS.map(([id,label,pages])=>{
+        const keys=pages.map(p=>p[0]),[area,areaEl]=tick(label,'is-area');area.dataset.area=id;
+        const rows=pages.map(([k,l])=>{const [box,el]=tick(l);box.dataset.page=k;box.checked=!list||list.includes(k);box.onchange=()=>{draw();changed();};page.set(k,box);return el;});
+        areas.push([area,keys]);area.onchange=()=>set(keys,area.checked);
+        return h('fieldset',null,h('legend',{class:'sr-only'},label),areaEl,pages.length>1?rows:null);
+      });
+      all.onchange=()=>set(SA.KEYS,all.checked);
+      draw();
+      return {el:h('div',null,allEl,h('div',{class:'v2-staff-areas'},groups)),value:()=>all.checked?['all']:SA.toSave(SA.KEYS.filter(k=>page.get(k).checked))};
+    }
+
+    function options(){
+      pick.replaceChildren(h('option',{value:''},'Choose a person'),...people.map(p=>h('option',{value:p.id},nameOf(p)+' · '+sums(p))));
+      pick.value=shown;
+    }
+    // One person: their ticks.
+    function person(id){
+      const p=people.find(x=>x.id===id);shown=p?p.id:'';unsaved(false);options();
+      if(!p)return body.replaceChildren(h('p',{class:'ws-empty'},'Choose a person to see what they can open.'));
+      const note=says(),save=h('button',{type:'button',class:'ws-btn ws-btn-primary',disabled:true},'Save');
+      const list=ticks(ticksOf(p),()=>{unsaved(true);save.disabled=false;note.textContent='Not saved yet.';});
+      save.onclick=async()=>{
+        save.disabled=true;note.textContent='Saving…';
+        try{p.pages=await ask('staff_access_save',{p_user:p.id,p_pages:list.value()});unsaved(false);options();note.textContent='Saved. It works at once.';}
+        catch(e){save.disabled=false;note.textContent=e.message;}
+      };
+      body.replaceChildren(card('',h('h2',null,nameOf(p)),h('p',{class:'ws-note'},p.email,h('br'),'Last signed in: '+when(p.last_sign_in_at)),list.el,h('div',{class:'v2-staff-save'},save,note)));
+    }
+    // A new person: an account that can sign in at once, with a first password they change themselves.
+    const LETTERS='abcdefghjkmnpqrstuvwxyz23456789';
+    const firstPassword=()=>{const r=crypto.getRandomValues(new Uint32Array(12));return [...r].map((n,i)=>(i&&i%4===0?'-':'')+LETTERS[n%LETTERS.length]).join('');};
+    function add(){
+      shown='';unsaved(false);options();
+      const field=(label,attrs)=>{const box=h('input',Object.assign({required:true,autocomplete:'off',spellcheck:'false'},attrs));return [box,h('label',null,h('span',null,label),box)];};
+      const [name,nameEl]=field('Name and surname',{type:'text',maxlength:'80'}),[email,emailEl]=field('Email',{type:'email',maxlength:'200'}),
+        [pass,passEl]=field('First password (they choose their own when they first sign in)',{type:'text',minlength:'8',maxlength:'72',value:firstPassword()});
+      const note=says(),go=h('button',{class:'ws-btn ws-btn-primary'},'Add'),touched=()=>unsaved(true),list=ticks([],touched);
+      [name,email].forEach(el=>el.addEventListener('input',touched));
+      const form=h('form',{class:'v2-staff-form',onsubmit:async e=>{
+        e.preventDefault();
+        if(list.value().length===0){note.textContent='Tick what they can open.';return;}
+        go.disabled=true;note.textContent='Adding…';
+        try{const id=await ask('staff_access_add',{p_name:name.value,p_email:email.value,p_password:pass.value,p_pages:list.value()});unsaved(false);added({id,name:name.value.trim(),email:email.value.trim().toLowerCase(),pass:pass.value});}
+        catch(e){go.disabled=false;note.textContent=e.message;}
+      }},h('div',{class:'v2-staff-fields'},nameEl,emailEl,passEl),h('h3',null,'What they can open'),list.el,h('div',{class:'v2-staff-save'},go,h('button',{type:'button',class:'ws-btn',onclick:()=>person('')},'Cancel'),note));
+      body.replaceChildren(card('',h('h2',null,'Add a staff member'),form));name.focus();
+    }
+    async function added(p){
+      const text='Stoma Roster: '+new URL('../',location.href).href+'\nEmail: '+p.email+'\nFirst password: '+p.pass+'\nYou will be asked to choose your own password.',note=says();
+      const title=h('h2',{tabindex:'-1'},p.name+' is added');
+      body.replaceChildren(card('v2-staff-added',title,h('p',null,'Give them these lines. The password is not shown again.'),h('pre',null,text),
+        h('div',{class:'v2-staff-save'},h('button',{type:'button',class:'ws-btn ws-btn-primary',onclick:()=>navigator.clipboard.writeText(text).then(()=>{note.textContent='Copied.';},()=>{note.textContent='Select the lines and copy them.';})},'Copy'),
+          h('button',{type:'button',class:'ws-btn',onclick:()=>person(p.id)},'See what they can open'),note)));
+      title.focus();
+      try{await read();options();}catch(e){}
+    }
+    async function read(){
+      const d=await ask('staff_access_list');
+      people=(d.people||[]).filter(p=>p.id!==SA.OWNER).sort((a,b)=>nameOf(a).localeCompare(nameOf(b)));
+      rules.hidden=d.rules>0;
+    }
+    const rules=h('p',{class:'ws-alert',role:'alert',hidden:true},'The ticks change the menus only: the rules in the database are missing. Run the staff access SQL again.');
+    const leave=go=>()=>{if(!('unsaved' in root.dataset)||window.confirm('These ticks are not saved. Leave without saving them?'))go();else pick.value=shown;};
+    pick.onchange=leave(()=>person(pick.value));
+    load(root,read,()=>{setTimeout(()=>params&&params.add?add():person(shown));return [
+      h('div',{class:'v2-toolbar'},h('label',{class:'v2-staff-who',for:'v2-staff-pick'},h('span',null,'Person'),pick),h('button',{type:'button',class:'ws-btn',id:'v2-staff-add',onclick:leave(add)},I('plus'),'Add a staff member')),
+      rules,body,h('p',{class:'ws-note'},'Audit Trail, App Access Audit, Stoma Vision and CommCare communication have no tick: they stay with you for now. Your own account always opens everything.')];});
+    return {el:root};
+  }
+
+  return {overview,care,roster,inventory,analytics,admin,staff,alerts,figures};
 })();

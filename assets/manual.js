@@ -10,7 +10,7 @@
    │  change, and bump the "Updated" date in MANUAL_META. See CLAUDE.md.  │
    └─────────────────────────────────────────────────────────────────────┘
    =========================================================================== */
-const MANUAL_META={updated:'24 December 2026 — A date typed by hand is now kept only when its year is complete, so a rod removal date can no longer lose its year. A date saved earlier without its year says “(year missing)”: type it again.'};
+const MANUAL_META={updated:'24 December 2026 — An account can now open only some of the pages: ask Jason if you need another one. The first time you sign in with a password that was given to you, the app asks you to choose your own.'};
 
 /* ---- small picture helpers (crisp, printable, in-HTML) ------------------- */
 const MAN_TABS=[
@@ -120,8 +120,9 @@ const MANUAL_SECTIONS=[
   `}]},
 {id:'start',title:'Getting Started',icon:'🚀',color:'#0d7377',blurb:'Sign in, find your way around, print, and use Help.',pages:[
   {id:'helper',until2027:true,title:'Animated help assistant',keywords:'paperclip clippy helper assistant animation movements hide help page search',html:`<p>The paperclip appears automatically on screen with its text window closed. Click the icon to show <b>What would you like help with?</b>, enter a task and press <b>Find</b>; select a matching Help topic, or choose <b>Browse all help topics</b>. Press its small <b>×</b> to hide it; press ❓ to open Help and bring the character back. On a phone, tap the paperclip once. Click or tap it again to minimise the bubble.</p><p>The silver-purple paperclip sits on yellow lined paper, with a blonde bob haircut, smooth purple cat-eye glasses in scalable vector artwork, large eyes and expressive eyebrows. It blinks, looks around and bounces when opened. The <b>×</b> hides the paperclip for the current visit; it appears again when the app reloads. Keyboard users can focus it and press Enter or Space to open its help bubble. Drag the paperclip to move it; its position is remembered in this browser and kept within the screen. Reduced-motion settings stop the animation.</p>`},
-  {id:'profile',title:'My Profile and App Access Audit',keywords:'profile password change account login audit Jason top left security',html:`
+  {id:'profile',title:'My Profile and App Access Audit',keywords:'profile password change account login audit Jason top left security page not open for your account missing page first password choose your own',html:`
     <p>Open the green <b>Profile</b> button in the top-left corner, change your display name or enter and confirm a new password, then select <b>Save profile</b>; leave both password boxes empty to keep your password.</p>
+    <p>Some accounts open only the pages they need, and the menus show only those: ask Jason if you need another one. The first time you sign in with a password that was given to you, the app asks you to choose your own.</p>
     <p>Open <b>Audit & Reports → Audit Trail</b> for the change history and recovery tools; that access remains restricted to Jason. Only the <b>administrators (Jason and Jacqueline)</b> can see and read <b>App Access Audit</b> inside Profile → Administration: it lists the nurse, account, visit start and last activity in Malta time for 90 days, including access while already signed in; a return after 15 minutes of inactivity starts a new visit. (For Jacqueline to read the records, run <code>sql/add-jacqueline-admin.sql</code> once in Supabase.)</p>`},
   {id:'basics',until2027:true,title:'Finding your way around',keywords:'login sign in signed out again password box navigation tabs menu home start version build refresh help button bell',html:`
     ${manNote('tip','❓','Open Help from the <b>❓ button next to the 🔔 bell</b>, top-right. It opens beside your work — read a step, do it, read the next.')}
@@ -216,6 +217,18 @@ const MANUAL_SECTIONS=[
     ])}
     ${manNote('tip','📱','<b>CommCare nurses will use a Microsoft Power App</b> (decided 20 December 2026): the same plain-words form on Dataverse, with the same questions and guided photographs. Until it is live they write by email, and you add it to the ticket (see <b>CommCare’s emails</b> above).')}
     ${manNote('auto','🔔','<b>Live ticket alerts.</b> While the app is open, a new ticket or a change made by someone else pops up at the bottom right and stays until you dismiss it. Your own changes and tickets already seen on this device do not alert.')}
+  `},
+  {id:'staff-access',title:'Staff access: add staff, and choose what each person can open',previewOnly:true,keywords:'staff access add staff member new user users nurse account password ticks checklist restrict limit remove give access non-core bank nurse leaves permission pages delete patient quick look',html:`
+    ${manWhen('Somebody new joins, or a nurse should open only some of the pages. Only your account has this page, in Stoma Roster 2027 under Administration.')}
+    ${manSteps([
+      `<b>Add a staff member</b>: type the name and surname and the email, tick what they can open, then press <b>Add</b>. Their account is made in Supabase; press <b>Copy</b> and give them the lines shown.`,
+      `The first time they sign in they choose their own password. Stoma Roster 2027 opens for them at once, also before 1 January.`,
+      `<b>Change what somebody can open</b>: choose the person, tick or untick a whole area or single pages, then <b>Save</b>. <b>Everything</b> also opens pages that are added to the app later.`,
+      `<b>When somebody leaves</b>, untick everything and save. They can still sign in, but nothing opens.`
+    ])}
+    ${manNote('auto','🔒','The database follows the ticks at once, and an app that is already open follows within about five minutes. Accounts made before this page was added open everything until you change their ticks; an account made later opens nothing until it is ticked.')}
+    ${manNote('tip','ℹ️','Every page that shows patients uses the same patient records, so between those pages the ticks close the page and not the record. With no such page ticked, the database gives no patient at all.')}
+    <p><b>Other</b> has two ticks that are not pages: <b>Quick Look (phone)</b> and <b>Delete a patient</b>. Run <code>sql/staff-access.sql</code> once in Supabase to switch this page on.</p>
   `},
   {id:'roster-2027',title:'Stoma Roster 2027 preview (Jason and Jacqueline)',previewOnly:true,keywords:'stoma roster 2027 preview new version switch workspace sidebar overview command centre search ctrl k alerts theme dark roster inventory return to current version',html:`
     ${manWhen('You are Jason and want to use Stoma Roster 2027 before it is introduced. Every other nurse sees none of it until <b>1 January 2027 at 00:01</b>, when signing in opens 2027 for everyone and the <b>Return to the current version</b> button is removed; the features being tested stay yours only.')}
@@ -1043,6 +1056,8 @@ ${manIn2027()?manNote('auto','📅','<b>On Saturdays only</b>, from 06:30, a lin
         ['🔪','Upcoming surgery shows up','The planned date appears on the patient’s Overview and Stomas tabs, alongside any earlier siting assessment. On the day, the patient appears highlighted at the top of the handover; the planned date clears when they are admitted.','Handover'],
         ['🔢','Episode & encounter codes','Every episode and encounter is coded like EP02-12345M-03-DC (episode, ID card, encounter, type I/CC/PC/DC/F) from its dates; attended follow-up visits are F. Correspondence while admitted joins that admission; outside an admission it opens its own episode until resolved or admitted. Teaching plan and Discharge preparation show on EP01 only.','Handover › Encounter · Patient record › Episodes'],
         ['🔒','Asks you to sign in again','If your sign-in ends while the app is open, the page is covered and a box asks for your password. What you typed is still there.','Every page','until2027'],
+        ['🔑','Choose your own password','The first time you sign in with a password that was given to you, the app asks for your own before anything else.','Sign in'],
+        ['🔒','Only the pages of your account','If only some pages are open for your account, the menus, the search and the links show only those. When Jason opens or closes one, the app follows within about five minutes.','Every page'],
         ['🔄','New version notice','The app checks for a newer version shortly after opening, every 5 minutes and when you come back to it. If one is out, a bar offers Reload now, which brings you back to the same page; while a window is open the bar waits behind it.','Everywhere'],
         ['🔄','Patient record keeps your place on live updates','When another nurse saves a change, the open patient record refreshes in the background but keeps the sections and dropdowns you had open (e.g. Stomas & surgery, Current / Closed) and your scroll position.','Registry › Patient record'],
         ['🗂️','Connect sorts tickets by whose turn it is','Each open ticket appears once: under Needs you when it is your side’s move (RED, overdue and unallocated ones first, with tags saying why), otherwise folded under Waiting or Monitoring. A Monitoring ticket moves back to Needs you when its reassessment date passes.','Stoma Care Connect › Today · 🔔'],

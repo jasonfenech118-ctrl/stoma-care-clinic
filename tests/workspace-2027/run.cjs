@@ -3920,6 +3920,357 @@ function startServer(){
       eq(errors,[],'page errors');await ctx.close();
     }
   });
+
+  /* ===== Staff access: Jason ticks what each person may open ===== */
+  const SA=(()=>{const c={window:{},Date};vm.runInNewContext(fs.readFileSync(path.join(ROOT,'assets/staff-access.js'),'utf8'),c);return c.window.StaffAccess;})();
+  const areaKeys=id=>[...SA.AREAS.find(a=>a[0]===id)[2].map(p=>p[0])];
+  // Somebody Jason added on the Staff access page, with these ticks (an account made after staff access opens nothing by itself).
+  const added=(ticks,extra)=>({...OTHER,created_at:'2026-12-27T09:00:00Z',app_metadata:{clinic_2027:true,clinic_pages:[...SA.toSave(ticks)]},...extra});
+  const NONCORE=[...areaKeys('appointments'),...areaKeys('handover'),...areaKeys('patients')];
+  const openLimited=async(page,url)=>{await page.goto(url||PAGE);await page.waitForSelector('#v2-h1',{timeout:8000});};
+  const menuOf=page=>page.evaluate(()=>[...document.querySelectorAll('#v2-nav [data-area]')].map(x=>x.dataset.area));
+  const pagesOf=page=>page.evaluate(()=>[...document.querySelectorAll('#v2-nav [data-area-page],#v2-nav [data-area="today"]')].map(x=>x.dataset.areaPage||'overview'));
+  const toastOf=page=>page.textContent('#v2-island');
+  const reads=w=>w.evaluate(()=>[...new Set(window.__queries.map(q=>q.table))].sort());
+
+  for(const phone of [false,true])await test('Staff access: a nurse with only Appointments, Handover and Registry — nothing else in the menu, the search, Today or by a link'+(phone?' (phone)':''),async()=>{
+    const {page,ctx,errors,db}=await newPage({user:added(NONCORE),at:BEFORE_LAUNCH,...(phone?{viewport:{width:390,height:844},mobile:true,touch:true}:{})});
+    await openLimited(page);
+    // 2027 opens at once, before the launch, on their first page: the Daily Clinic.
+    await innerShown(page,'appointments');const f=await innerReady(page);
+    eq(await menuOf(page),['appointments','handover','patients','admin'],'the areas in the menu');
+    eq((await pagesOf(page)).sort(),[...NONCORE,'admin','profile'].sort(),'the pages in the menu');
+    assert(await page.isHidden('#v2-alerts'),'no bell: Alerts, reminders and to-dos are not ticked');
+    if(phone){
+      eq(await page.evaluate(()=>[...document.querySelectorAll('#v2-bottom button')].map(b=>b.dataset.nav).filter(Boolean)),['patients','appointments','care'],'the phone bar');
+      await shot(page,'staff-limited-phone');
+    }else await shot(page,'staff-limited');
+    await page.click('#v2-new');
+    eq(await page.evaluate(()=>[...document.querySelectorAll('[role=menuitem]')].filter(x=>x.offsetParent).map(x=>x.textContent.trim())),['Add a patient','Book an appointment','Handover review'],'+ New');
+    await page.keyboard.press('Escape');
+    // Work: the Handover, a record, back again.
+    await menuPage(page,'handover');await innerShown(page,'handover');
+    await until(async()=>/Person02/.test(await f.textContent('#hv-table')),6000,'patients on the Handover');
+    // Search: patients and their own pages only.
+    await page.evaluate(()=>document.getElementById('v2-search').click());await page.waitForSelector('#v2-palette[open]');
+    const find=async q=>{await page.fill('#v2-palette input',q);await page.waitForTimeout(250);return page.evaluate(()=>[...document.querySelectorAll('#v2-palette [role=option]')].map(x=>x.textContent).join('\n'));};
+    assert(/Test Person01/.test(await find('person01')),'a patient is found');
+    for(const q of ['weekly mml','monthly roster','data analysis','reminders','library','today','nurse one'])assert(!/MML|Roster|Analysis|Reminders|Library|Today|Nurse One/i.test(await find(q)),'not found: '+q+' → '+await find(q));
+    await page.keyboard.press('Escape');
+    // A link to a page that is not ticked says so and stays.
+    for(const tab of ['ordering','roster','data-analysis']){
+      await page.evaluate(t=>{location.hash='#page='+t;},tab);
+      await until(async()=>/not open for your account/.test(await toastOf(page)),4000,'said for '+tab);
+      eq(await page.evaluate(()=>WS2027._state().current),'page','still on a page');assert(await page.locator('#ws-frame-host.is-shown iframe[data-page="handover"],#ws-frame-host.is-shown iframe[data-page="appointments"]').count(),'one that is theirs');
+    }
+    // Inside: what is not theirs is refused there too, and no patient can be deleted.
+    await f.evaluate(()=>switchTab('ordering'));assert(await f.evaluate(()=>!document.getElementById('page-ordering').classList.contains('active')),'the weekly order stays closed');
+    assert(/not open for your account/.test(await f.textContent('#sa-note')),'and says so');
+    await f.evaluate(()=>confirmArchivePatient('p1','Test Person01'));
+    assert(!/Delete permanently/.test(await f.textContent('#mb')),'no delete button');
+    await f.evaluate(()=>{closeModal();return executeDeletePatient('p1','Test Person01');});
+    eq(await f.evaluate(()=>window.__queries.filter(q=>q.op==='delete').length),0,'and nothing is deleted by any other way');
+    // Nothing was read that these pages do not use.
+    for(const t of ['clinic_orders','surgical_rotation_current'])assert(!(await reads(page)).includes(t),'2027 did not read '+t);
+    eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'page errors');await ctx.close();
+  });
+  await test('Staff access: every page can be the only one a person has — 2027 opens on it, with nothing else in the menu',async()=>{
+    const {page,ctx,errors}=await newPage({user:added(['overview']),at:AFTER_LAUNCH});await openLimited(page);
+    const classic=[];
+    for(const key of SA.KEYS){
+      const u=added([key]);
+      await page.evaluate(u=>{window.__AUTH.user=u;return WS2027._recheck();},u);
+      if(['bell','phone','delete-patient'].includes(key)){   // not a page: nothing to show
+        await until(()=>page.textContent('#ws-gate').then(t=>/No pages are open for your account yet/.test(t)),3000,key+' alone');
+        await page.evaluate(u=>{window.__AUTH.user=u;},added(['overview']));await openLimited(page);continue;
+      }
+      eq((await pagesOf(page)).sort(),[key,'admin','profile'].sort(),'the menu with only '+key);
+      const at=await page.evaluate(()=>({id:WS2027._state().current,hash:location.hash,title:document.getElementById('v2-h1').textContent,gate:document.getElementById('ws-gate').offsetParent!==null}));
+      assert(!at.gate&&at.title&&at.id,'something is on screen for '+key+': '+JSON.stringify(at));
+      const own={overview:'overview',awaiting:'appointments',cancelled:'appointments',complications:'care',analytics:'analytics',library:'library'}[key]||'page';
+      eq(at.id,own,'first page with only '+key);
+      if(own==='page')classic.push(key),assert(at.hash.includes('='+key),'on '+key+': '+at.hash);
+    }
+    assert(classic.length>25,'the pages of the current version: '+classic.length);
+    eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'page errors');await ctx.close();
+  });
+  await test('Staff access: the pages shown inside 2027 open alone too, without an error',async()=>{
+    for(const key of ['overtime','cod','siting','siting-book','postop','ordering','printing-press','fistulas','annual-report','surgical-rotation']){
+      const {page,ctx,errors}=await newPage({user:added([key]),at:AFTER_LAUNCH});await openLimited(page);
+      await innerShown(page,key);const f=await innerReady(page);
+      eq(await f.evaluate(()=>document.querySelector('.page.active')?.id),'page-'+(key==='overtime'?'roster':key),'inside, with only '+key);
+      eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'page errors with only '+key);await ctx.close();
+    }
+  });
+  await test('Staff access: Today shows only what leads to a ticked page',async()=>{
+    const {page,ctx,errors}=await newPage({user:added(['overview','bell','appointments']),at:AFTER_LAUNCH});await openWs(page);
+    eq(await page.evaluate(()=>[...document.querySelectorAll('[data-metric]')].filter(x=>x.offsetParent).map(x=>x.dataset.metric)),['appointments','tomorrow'],'the figures');
+    await until(()=>page.evaluate(()=>!!document.querySelector('[data-widget="clinic"]')?.offsetParent),4000,'today’s clinic');
+    assert(!await page.evaluate(()=>document.querySelector('[data-widget="inpatients"]')?.offsetParent),'no inpatients');
+    assert(!/flange|Schedule 5|letter|complication|post-op|siting|follow-up/i.test(await wsText(page)),'To do has nothing of the closed pages: '+(await wsText(page)).slice(0,400));
+    assert(await page.isVisible('#v2-alerts'),'the bell is ticked');await shot(page,'staff-today-limited');
+    eq(errors,[],'page errors');await ctx.close();
+  });
+  await test('Staff access: the Appointments summary of 2027 shows only the lists that are ticked',async()=>{
+    const {page,ctx,errors}=await newPage({user:added(['awaiting']),at:AFTER_LAUNCH});await openLimited(page);
+    const lists=()=>until(()=>page.$$eval('#workspace .ws-section > summary',x=>x.map(s=>s.textContent.replace(/ \(.*/,''))).then(x=>x.length&&x),5000,'the lists');
+    eq(await lists(),['Awaiting an appointment'],'only the waiting list');assert(!/Book or change appointments|Open Follow-up Planning/.test(await wsText(page)),'no way to the closed pages');
+    // The ticks change while it is on screen: drawn again by itself.
+    for(const [ticks,want] of [[['cancelled','siting'],['Cancelled in the last 30 days','Siting sessions ahead']],
+        [['appointments','awaiting','cancelled','siting'],['Clinic day','Awaiting an appointment','Cancelled in the last 30 days','Possible double bookings','Siting sessions ahead']]]){
+      await page.evaluate(u=>{window.__AUTH.user=u;return WS2027._recheck();},added(ticks));
+      let got;await until(async()=>(got=await lists()).join()===want.join(),5000,'the lists with '+ticks).catch(()=>{});eq(got,want,'the lists with '+ticks);
+    }
+    eq(errors,[],'page errors');await ctx.close();
+  });
+  await test('Staff access: nothing ticked yet — 2027 and the current version say so, and Sign out works',async()=>{
+    const none={...OTHER,created_at:'2026-12-27T09:00:00Z',app_metadata:{}};   // an account somebody made by themselves
+    let {page,ctx}=await newPage({user:none,at:AFTER_LAUNCH});await page.goto(PAGE);
+    await until(()=>page.textContent('#ws-gate').then(t=>/No pages are open for your account yet/.test(t)),4000,'2027 says so');
+    eq(await page.evaluate(()=>[window.__queries.length,document.querySelectorAll('#v2-nav [data-area]').length]),[0,0],'nothing read, no menu');await ctx.close();
+    ({page,ctx}=await newPage({user:none,at:BEFORE_LAUNCH}));await page.goto(CURRENT);
+    await page.waitForSelector('#sa-block',{timeout:15000});assert(/No pages are open for your account yet/.test(await page.textContent('#sa-block')),'the current version says so');
+    assert(!(await reads(page)).includes('patients'),'no patient read');
+    await page.evaluate(()=>sessionStorage.setItem('__testUser','null'));await page.click('#sa-block .sa-out');   // signed out, also after the page starts again
+    await page.waitForFunction(()=>{const l=document.getElementById('login-screen');return !!l&&getComputedStyle(l).display!=='none'&&!document.getElementById('sa-block');},null,{timeout:8000});await ctx.close();
+    // An account from before staff access, without ticks, keeps everything.
+    ({page,ctx}=await newPage({user:{...OTHER,created_at:'2025-03-01T09:00:00Z'},at:AFTER_LAUNCH}));await openWs(page);
+    assert((await menuOf(page)).length>=10,'everything, as before');await ctx.close();
+  });
+  await test('Staff access: the ticks change while 2027 is open — the menu follows, a closed page is left, nothing ticked locks',async()=>{
+    const {page,ctx,errors}=await newPage({user:added(NONCORE),at:AFTER_LAUNCH});await openLimited(page);
+    await menuPage(page,'handover');await innerShown(page,'handover');let f=await innerReady(page);
+    const now=ticks=>page.evaluate(u=>{window.__AUTH.user=u;return WS2027._recheck();},added(ticks));
+    await now([...NONCORE,'ordering']);
+    assert((await pagesOf(page)).includes('ordering'),'one more page in the menu');eq(await page.getAttribute('#ws-frame-host iframe','data-page'),'handover','still on the Handover');
+    eq(await f.evaluate(()=>StaffAccess.may('ordering')),true,'the page inside knows too');
+    await now(areaKeys('appointments'));
+    await until(async()=>/not open for your account/.test(await toastOf(page)),4000,'said');
+    await innerShown(page,'appointments');assert(!(await pagesOf(page)).includes('handover'),'the Handover is gone from the menu');
+    assert(!/Person0/.test(await page.evaluate(()=>[...document.querySelectorAll('#ws-frame-host iframe')].map(i=>i.contentDocument.getElementById('hv-table')?.textContent||'').join(''))),'and from the screen');
+    // Closed while something is being typed there: asked first, and again at the next check.
+    await now(NONCORE);await menuPage(page,'handover');await innerShown(page,'handover');f=await innerReady(page);
+    const asked=[];let leave=false;page.on('dialog',d=>{asked.push(d.message());leave?d.accept():d.dismiss();});
+    await f.click('#hv-temp-add');const field=f.locator('#mb input[type=text]:visible').first();await field.pressSequentially('Half typed');
+    await now(areaKeys('appointments'));await page.waitForTimeout(200);
+    eq([asked.length,await page.evaluate(()=>WS2027._state().current),(await field.inputValue()).toLowerCase()],[1,'page','half typed'],'asked: what was typed is still there');
+    assert(!(await pagesOf(page)).includes('handover'),'the menu has changed already');
+    leave=true;await now(areaKeys('appointments'));eq(asked.length,2,'asked again at the next check');await innerShown(page,'appointments');
+    await now([]);await until(()=>page.textContent('#ws-gate').then(t=>/No pages are open/.test(t)),3000,'nothing ticked');
+    eq(await page.locator('#ws-frame-host iframe').count(),0,'nothing is left open');
+    eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'page errors');await ctx.close();
+  });
+
+  // The database's own functions (sql/staff-access.sql, tested in tools/tests/staff-access-sql.test.cjs) as they answer Jason, with made-up people.
+  const PEOPLE=[{id:JASON.id,email:JASON.email,full_name:'Test Jason',pages:null,created_at:'2025-01-01T08:00:00Z',last_sign_in_at:'2026-12-24T08:00:00Z'},
+    {id:'00000000-0000-4000-8000-0000000000a1',email:'anna.test@example.test',full_name:'Anna Test',pages:null,created_at:'2025-02-01T08:00:00Z',last_sign_in_at:'2026-12-20T09:15:00Z'},
+    {id:'00000000-0000-4000-8000-0000000000a2',email:'ben.o-test@example.test',full_name:'',pages:['appointments','handover','postop','patient-records'],created_at:'2026-12-26T08:00:00Z',last_sign_in_at:null},
+    {id:'00000000-0000-4000-8000-0000000000a3',email:'cleo.test@example.test',full_name:'Cleo Test',pages:null,created_at:'2026-12-27T08:00:00Z',last_sign_in_at:null}];
+  const staffPage=async opt=>{
+    const r=await newPage(opt);
+    await r.page.addInitScript(people=>{
+      if(window.top!==window)return;
+      window.__CALLS=[];window.__PEOPLE=people;
+      const refuse=()=>window.__REFUSE?{data:null,error:{message:window.__REFUSE}}:null;
+      window.__RPC={staff_access_list:async()=>refuse()||{data:{people:window.__PEOPLE.map(p=>({...p})),rules:window.__RULES===undefined?37:window.__RULES},error:null},
+        staff_access_save:async a=>{window.__CALLS.push(a);const no=refuse();if(no)return no;window.__PEOPLE.find(p=>p.id===a.p_user).pages=a.p_pages;return {data:a.p_pages,error:null};},
+        staff_access_add:async a=>{window.__CALLS.push(a);const no=refuse();if(no)return no;const id='00000000-0000-4000-8000-0000000000b1';
+          window.__PEOPLE.push({id,email:a.p_email.toLowerCase(),full_name:a.p_name,pages:a.p_pages,created_at:'2026-12-28T08:00:00Z',last_sign_in_at:null});return {data:id,error:null};}};
+    },PEOPLE);
+    r.calls=()=>r.page.evaluate(()=>window.__CALLS);
+    r.says=t=>until(async()=>new RegExp(t).test(await r.page.textContent('.v2-staff-says')),4000,t);
+    r.box=k=>r.page.locator('.v2-staff [data-page="'+k+'"]');r.area=k=>r.page.locator('.v2-staff [data-area="'+k+'"]');r.all=r.page.locator('.v2-staff .is-all input');
+    return r;
+  };
+  for(const phone of [false,true])await test('Staff access: Jason chooses a person, ticks what they can open and saves'+(phone?' (phone)':''),async()=>{
+    const r=await staffPage({at:BEFORE_LAUNCH,...(phone?{viewport:{width:390,height:844},mobile:true,touch:true}:{})}),{page,ctx,errors,calls,says,box,area,all}=r;
+    const asked=[];let answer=false;page.on('dialog',d=>{asked.push(d.message());answer?d.accept():d.dismiss();});
+    await openWs(page);await go(page,'admin');await page.click('text=Open Staff access');await page.waitForSelector('#v2-staff-pick');
+    await titled(page,'Staff access');
+    eq(await page.$$eval('#v2-staff-pick option',o=>o.map(x=>x.textContent)),['Choose a person','Anna Test · Everything','Ben O Test · 3 ticks','Cleo Test · Nothing yet'],'the people, without Jason');
+    // Everything → without Orders.
+    await page.selectOption('#v2-staff-pick',PEOPLE[1].id);
+    assert(await all.isChecked()&&await box('ordering').isChecked()&&await box('delete-patient').isChecked(),'everything is ticked');
+    const save=page.locator('.v2-staff-save button').first();assert(await save.isDisabled(),'nothing to save yet');
+    assert(/anna\.test@example\.test/.test(await wsText(page))&&/20 Dec 2026/.test(await wsText(page)),'email and last sign-in');
+    await area('ordering').uncheck();
+    eq([await box('ordering').isChecked(),await box('esrf').isChecked(),await box('handover').isChecked()],[false,false,true],'the area takes its pages with it');
+    eq(await all.evaluate(x=>[x.checked,x.indeterminate]),[false,true],'not everything any more');await says('Not saved yet');
+    await shot(page,'staff-access'+(phone?'-phone':''));
+    // Not saved: asked before leaving, and before choosing somebody else.
+    await page.evaluate(()=>{[...document.querySelectorAll('#v2-nav [data-area-page]')].find(x=>x.dataset.areaPage==='library').click();});await page.waitForTimeout(150);
+    eq([asked.length,await page.evaluate(()=>WS2027._state().current)],[1,'staff'],'asked, and stays');
+    await page.selectOption('#v2-staff-pick',PEOPLE[2].id);eq([asked.length,await page.inputValue('#v2-staff-pick')],[2,PEOPLE[1].id],'asked here too: still Anna');
+    // Refused by the database: said, nothing lost, then saved.
+    await page.evaluate(()=>{window.__REFUSE='This account is not there any more. Open the page again.';});await save.click();await says('not there any more');assert(await save.isEnabled(),'can be tried again');
+    await page.evaluate(()=>{window.__REFUSE='';});await save.click();await says('Saved');
+    const sent=(await calls()).pop();eq(sent.p_user,PEOPLE[1].id,'for Anna');
+    eq([...sent.p_pages].sort(),[...SA.KEYS].filter(k=>!areaKeys('ordering').includes(k)).concat('patient-records').sort(),'every page but the Orders');
+    assert(/Anna Test · \d+ ticks/.test(await page.textContent('#v2-staff-pick option:checked')),'the list follows');
+    await all.check();await save.click();await says('Saved');eq((await calls()).pop().p_pages,['all'],'everything again');
+    // Somebody with a few pages: one page more; the area is half ticked.
+    await page.selectOption('#v2-staff-pick',PEOPLE[2].id);eq(asked.length,2,'saved: nothing to ask');
+    eq(await page.$$eval('.v2-staff [data-page]:checked',x=>x.map(b=>b.dataset.page)),['appointments','handover','postop'],'what Ben has');
+    eq(await area('handover').evaluate(x=>[x.checked,x.indeterminate]),[false,true],'Handover in part');
+    await area('patients').check();await save.click();await says('Saved');
+    eq([...(await calls()).pop().p_pages].sort(),['appointments','handover','postop','patient-records',...areaKeys('patients')].sort(),'with the Registry');
+    // Pages without patients do not bring the patient records with them.
+    await page.selectOption('#v2-staff-pick',PEOPLE[3].id);await box('esrf').check();await save.click();await says('Saved');eq((await calls()).pop().p_pages,['esrf'],'only ESRF');
+    assert(await noHScroll(page),'no sideways scrolling');
+    const axePath=require.resolve('axe-core/axe.min.js');
+    for(const theme of phone?['light']:['light','dark']){
+      await page.evaluate(t=>{document.documentElement.dataset.theme=t;},theme);await page.addScriptTag({path:axePath});await page.waitForTimeout(250);
+      eq(await page.evaluate(async()=>(await axe.run('#workspace',{resultTypes:['violations']})).violations.filter(v=>v.impact==='serious'||v.impact==='critical').map(v=>v.id+' '+v.nodes.slice(0,2).map(x=>x.target.join(' ')).join(','))),[],'accessibility, '+theme);
+      if(theme==='dark')await shot(page,'staff-access-dark');
+    }
+    eq(errors,[],'page errors');await ctx.close();
+  });
+  for(const phone of [false,true])await test('Staff access: Jason adds a staff member'+(phone?' (phone)':'')+' — name, email, first password and ticks; the lines to give them',async()=>{
+    const r=await staffPage({at:BEFORE_LAUNCH,...(phone?{viewport:{width:390,height:844},mobile:true,touch:true}:{})}),{page,ctx,errors,calls,says,area}=r;
+    // From the button on the Administration page (phone: from the Staff access page itself).
+    if(phone){await openWs(page,PAGE+'#staff');await page.click('#v2-staff-add');}
+    else{await openWs(page);await go(page,'admin');await page.click('.v2-page >> text=Add a staff member');}
+    await page.waitForSelector('.v2-staff-form');await until(()=>page.evaluate(()=>document.activeElement?.closest('label')?.textContent==='Name and surname'),2000,'ready to type the name');
+    const name=page.getByLabel('Name and surname'),email=page.getByLabel('Email'),pass=page.getByLabel('First password'),addBtn=page.locator('.v2-staff-form button.ws-btn-primary');
+    const first=await pass.inputValue();assert(/^[a-z2-9]{4}-[a-z2-9]{4}-[a-z2-9]{4}$/.test(first),'a first password is ready: '+first);
+    eq(await page.$$eval('.v2-staff input[type=checkbox]:checked',x=>x.length),0,'nothing is ticked by itself');
+    await addBtn.click();eq((await calls()).length,0,'the name is needed');
+    await name.fill('Dora Test');await email.fill('Dora.Test@example.test');await addBtn.click();await says('Tick what they can open');eq((await calls()).length,0,'and a tick');
+    for(const a of ['appointments','handover','patients'])await area(a).check();
+    await shot(page,'staff-add'+(phone?'-phone':''));
+    await page.evaluate(()=>{window.__REFUSE='There is already an account with this email. Choose the name in the list instead.';});
+    await addBtn.click();await says('already an account with this email');eq(await name.inputValue(),'Dora Test','what was typed stays');
+    await page.evaluate(()=>{window.__REFUSE='';});await addBtn.click();await page.waitForSelector('.v2-staff-added');
+    const sent=(await calls()).pop();eq([sent.p_name,sent.p_email,sent.p_password],['Dora Test','Dora.Test@example.test',first],'sent to the database');
+    eq([...sent.p_pages].sort(),[...NONCORE,'patient-records'].sort(),'with the three areas');assert(!sent.p_pages.includes('delete-patient'),'the Registry does not bring deleting with it');
+    const lines=await page.textContent('.v2-staff-added pre');
+    assert(lines.includes(BASE+'/')&&/Email: dora\.test@example\.test/.test(lines)&&lines.includes('First password: '+first),'the lines to give them: '+lines);
+    await shot(page,'staff-added'+(phone?'-phone':''));
+    assert(!(await page.evaluate(()=>JSON.stringify([{...localStorage},{...sessionStorage}]))).includes(first),'the password is not kept on this computer');
+    await page.click('text=See what they can open');eq(await page.textContent('#v2-staff-pick option:checked'),'Dora Test · '+NONCORE.length+' ticks','in the list');
+    assert(await noHScroll(page),'no sideways scrolling');eq(errors,[],'page errors');await ctx.close();
+  });
+  await test('Staff access: the SQL not run yet, or run without its rules, is said in plain words; only Jason has the page',async()=>{
+    let {page,ctx}=await staffPage({});await openWs(page);
+    await page.click('#v2-search');await page.fill('#v2-palette input','add user');
+    await until(async()=>/Staff access/.test(await page.textContent('#v2-palette')),3000,'Jason finds it by “add user”');await page.keyboard.press('Escape');
+    await page.evaluate(()=>{window.__REFUSE='Could not find the function public.staff_access_list without parameters in the schema cache';});
+    await go(page,'admin');await page.click('text=Open Staff access');
+    await until(async()=>/Run the staff access SQL in Supabase once/.test(await wsText(page)),4000,'said');
+    await page.evaluate(()=>{window.__REFUSE='';window.__RULES=0;});await page.click('.v2-refresh');
+    await until(async()=>/the rules in the database are missing/.test(await page.evaluate(()=>[...document.querySelectorAll('.v2-staff .ws-alert')].filter(x=>!x.hidden).map(x=>x.textContent).join(''))),6000,'the menus only');await ctx.close();
+    for(const user of [OTHER,{...OTHER,app_metadata:{clinic_admin:true}},added(NONCORE)]){
+      ({page,ctx}=await staffPage({user,at:AFTER_LAUNCH}));await openLimited(page,PAGE+'#staff');await page.waitForTimeout(300);
+      assert(await page.evaluate(()=>WS2027._state().current!=='staff'&&!document.querySelector('[data-area-page="staff"]')),'no page and no menu entry');
+      await page.evaluate(()=>document.getElementById('v2-search').click());await page.fill('#v2-palette input','staff access');await page.waitForTimeout(250);
+      assert(!/Staff access/.test(await page.evaluate(()=>[...document.querySelectorAll('#v2-palette [role=option]')].map(x=>x.textContent).join('\n'))),'not in the search');await ctx.close();
+    }
+  });
+  await test('Staff access: Help — only Jason has the page about it; every nurse reads why a page can be missing, and about the first password',async()=>{
+    for(const [user,mine] of [[JASON,true],[OTHER,false]]){
+      const {page,ctx}=await newPage({user,at:BEFORE_LAUNCH});await page.goto(CURRENT+'?stay=1');await page.waitForFunction(()=>window.clinicStarted,null,{timeout:20000});
+      const seen=await page.evaluate(()=>{const all=manualAllPages().map(x=>x.pg);return {staff:all.some(p=>p.id==='staff-access'),text:all.map(p=>p.title+' '+p.html).join(' '),foot:MANUAL_META.updated};});
+      eq(seen.staff,mine,'the page about Staff access');eq(/Staff access/.test(seen.text),mine,'and its name anywhere else in Help');
+      assert(/Some accounts open only the pages they need/.test(seen.text)&&/Choose your own password/.test(seen.text)&&/Only the pages of your account/.test(seen.text),'said in everybody’s Help');
+      assert(!/2027|Staff access|Connect/.test(seen.foot),'the note at the foot is for everybody');
+      if(mine){await page.evaluate(()=>{openManualDock();manualSearch('add user');});assert(/Staff access: add staff/.test(await page.textContent('#manual-dock-body')),'found by “add user”');}
+      await ctx.close();
+    }
+  });
+  await test('Staff access: the first time, a new staff member chooses their own password — in 2027 and in the current version',async()=>{
+    const fresh=added(NONCORE,{user_metadata:{full_name:'Test Nurse',first_password:true}});
+    for(const [url,at] of [[PAGE,BEFORE_LAUNCH],[CURRENT+'?stay=1',BEFORE_LAUNCH]]){
+      const {page,ctx,errors}=await newPage({user:fresh,at});
+      await page.goto(url);await page.waitForSelector('#sa-first[open]',{timeout:15000});
+      eq(await page.locator('#sa-first').count(),1,'asked once, not again by the page inside');
+      await page.keyboard.press('Escape');await page.waitForTimeout(100);assert(await page.isVisible('#sa-first'),'Escape does not close it');
+      if(url===PAGE)await shot(page,'staff-first-password');
+      const say=()=>page.textContent('#sa-first [role=alert]');
+      await page.fill('#sa-new','short');await page.fill('#sa-again','short');await page.click('.sa-go');assert(/at least 8/.test(await say()),'too short');
+      await page.fill('#sa-new','my-own-pass-1');await page.fill('#sa-again','my-own-pass-2');await page.click('.sa-go');assert(/not the same/.test(await say()),'not the same');
+      eq(await page.evaluate(()=>window.__PASSWORDS),undefined,'nothing sent yet');
+      await page.fill('#sa-again','my-own-pass-1');await page.evaluate(()=>{window.__PWREFUSE='New password should be different from the old password.';});await page.click('.sa-go');await until(async()=>/not the first one/.test(await say()),3000,'the first password again');
+      await page.evaluate(()=>{window.__PWREFUSE='';});await page.click('.sa-go');await page.waitForSelector('#sa-first',{state:'detached'});
+      eq(await page.evaluate(()=>window.__PASSWORDS),[{password:'my-own-pass-1',data:{first_password:null}}],'saved once');
+      await page.reload();await page.waitForFunction(()=>document.querySelector('#v2-h1')||window.clinicStarted,null,{timeout:15000});await page.waitForTimeout(300);
+      eq(await page.locator('#sa-first').count(),0,'not asked again');
+      eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'page errors');await ctx.close();
+    }
+  });
+
+  /* The current version follows the same ticks. */
+  const openCurrent=async(opt,hash)=>{const r=await newPage({at:BEFORE_LAUNCH,...opt});r.dialogs=[];r.page.on('dialog',d=>{r.dialogs.push(d.message());d.accept();});
+    await r.page.goto(CURRENT+'?stay=1'+(hash||''));await r.page.waitForFunction(()=>window.clinicStarted||document.getElementById('sa-block')||document.getElementById('sa-first'),null,{timeout:20000});return r;};
+  const noted=page=>until(async()=>/not open for your account/.test(await page.textContent('#sa-note').catch(()=>'')),3000,'said on screen');
+  for(const phone of [false,true])await test('Staff access: the current version shows only the ticked pages'+(phone?' (phone)':'')+', starts on the first one, and never deletes a patient without the tick',async()=>{
+    const {page,ctx,errors,dialogs}=await openCurrent({user:added(NONCORE),...(phone?{viewport:{width:390,height:844},mobile:true,touch:true}:{})});
+    const active=()=>page.evaluate(()=>document.querySelector('.page.active')?.id);
+    eq(await active(),'page-appointments','starts on the Daily Clinic');
+    if(phone){eq(await page.textContent('#mob-current-tab'),'Daily Clinic','named at the top');await page.click('.mob-ham');
+      eq(await page.$$eval('#mob-drawer-nav [data-tab]',x=>x.map(t=>t.dataset.tab)),NONCORE.filter(k=>!['awaiting','cancelled','complications'].includes(k)),'the phone menu');await page.evaluate(()=>closeMobileNav());
+    }else{
+      eq(await page.$$eval('#tabs-primary [data-group]',x=>x.map(t=>t.dataset.group)),['appointments','handover','patients'],'the areas');
+      eq(await page.$$eval('#tabs-sub [data-tab]',x=>x.map(t=>t.dataset.tab)),['appointments','staff-audit','ot-followup'],'the pages of the area');
+      await page.click('#tabs-primary [data-group="handover"]');eq(await active(),'page-handover','another area opens');
+      eq(await page.$$eval('#tabs-sub [data-tab]',x=>x.map(t=>t.dataset.tab)),['handover','postop','temporary','snapshots'],'its pages');
+      await shot(page,'staff-current');
+    }
+    eq([await page.isVisible('#bell-btn'),await page.isVisible('#task-btn')],[false,false],'no reminders');
+    eq(await page.locator('#mo.open').count(),0,'and no morning reminder');
+    for(const tab of ['roster','ordering','data-analysis','audit-trail','phone']){const was=await active();await page.evaluate(t=>{document.getElementById('sa-note')?.remove();switchTab(t);},tab);await noted(page);eq(await active(),was,tab+' stays closed');}
+    // A patient's record opens; it cannot be deleted from anywhere.
+    await page.evaluate(()=>openPatientRecord('p1'));await page.waitForFunction(()=>/Person01/.test(document.getElementById('page-patient-record').textContent),null,{timeout:8000});eq(await active(),'page-patient-record','the record');
+    await page.evaluate(()=>confirmArchivePatient('p1','Test Person01'));eq(await page.locator('#mb button').count(),2,'Archive: Cancel and Archive only');assert(!/Delete/.test(await page.textContent('#mb')),'no delete');
+    await page.evaluate(async()=>{closeModal();confirmDeletePatient('p1','x');await executeDeletePatient('p1','x');confirmDeleteFistulaPatient('p1','x');await executeDeleteFistulaPatient('p1','x');});
+    eq(await page.evaluate(()=>[window.__queries.filter(q=>q.op==='delete').length,document.getElementById('mo').classList.contains('open')]),[0,false],'nothing deleted, no question');
+    await page.evaluate(()=>switchTab('fistulas'));await page.waitForTimeout(400);assert(!/🗑 Delete/.test(await page.textContent('#page-fistulas')),'no delete on Fistulas & Bagging');
+    // My Profile is always there; the menu keeps to what is ticked.
+    await page.evaluate(()=>switchTab('profile'));eq(await active(),'page-profile','My Profile');
+    if(!phone)eq(await page.$$eval('#tabs-primary [data-group]',x=>x.map(t=>t.dataset.group)),['appointments','handover','patients'],'the same areas');
+    eq(dialogs,[],'no error window');eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'page errors');await ctx.close();
+  });
+  await test('Staff access: with “Delete a patient” ticked, or without any ticks, the current version deletes as before',async()=>{
+    for(const user of [added([...NONCORE,'delete-patient']),OTHER]){
+      const {page,ctx}=await openCurrent({user});
+      await page.evaluate(()=>confirmArchivePatient('p1','Test Person01'));await page.click('text=Delete permanently instead');await page.click('text=Yes, delete');
+      await until(()=>page.evaluate(()=>window.__queries.some(q=>q.op==='delete'&&q.table==='patients')),4000,'deleted');await ctx.close();
+    }
+  });
+  await test('Staff access: the current version — direct links, the Handover in its own tab, Quick Look, and pages only 2027 has',async()=>{
+    const say=async(opt,hash)=>{const r=await openCurrent(opt,hash);const at=await r.page.evaluate(()=>[document.querySelector('.page.active')?.id||'',document.getElementById('sa-note')?.textContent||'',document.getElementById('sa-block')?.textContent||'',document.body.className]);await r.ctx.close();return at;};
+    let at=await say({user:added(['ordering','esrf'])},'#tab=handover');eq(at[0],'page-ordering','a link to a closed page: their first page');assert(/not open/.test(at[1]),'said');
+    at=await say({user:added(['ordering','esrf'])},'#handover');eq(at[0],'page-ordering','the Handover tab too');assert(/not open/.test(at[1])&&!/ho-only/.test(at[3]),'with the menu still there');
+    at=await say({user:added(['ordering'])},'#patient=p1');eq(at[0],'page-ordering','and a patient’s record');assert(/not open/.test(at[1]),'said');
+    at=await say({user:added(['handover'])},'#handover');eq(at[0],'page-handover','ticked: it opens');assert(/ho-only/.test(at[3]),'in its own tab');
+    at=await say({user:added(['overtime'])});eq(at[0],'page-roster','Overtime is part of the Monthly Roster here');
+    at=await say({user:added(['library','analytics'])});eq(at[0],'page-profile','only pages of 2027: My Profile');
+    // Quick Look on a phone, with and without the tick (its page is inside a frame of its own).
+    const phone={viewport:{width:390,height:844},mobile:true,touch:true};
+    for(const [keys,open] of [[['handover','phone'],true],[['handover'],false],[['phone'],true]]){
+      const {page,ctx}=await newPage({user:added(keys),at:BEFORE_LAUNCH,...phone});await page.goto(BASE+'/quick-look/');
+      const f=await until(()=>page.frames().find(x=>/index\.html\?phoneFrame=quick-look/.test(x.url())),12000,'the frame');
+      await f.waitForFunction(()=>document.getElementById('sa-block')||document.querySelector('#page-phone.active #pl-body input,#page-phone.active input'),null,{timeout:15000});
+      eq(await f.evaluate(()=>!!document.getElementById('sa-block')),!open,'Quick Look with '+keys);
+      if(!open)assert(/not open for your account/.test(await f.textContent('#sa-block')),'said');await ctx.close();
+    }
+  });
+  await test('Staff access: the ticks change while the current version is open — the menu follows within five minutes, a closed page is left',async()=>{
+    const {page,ctx}=await newPage({user:added(NONCORE)});await page.clock.install({time:new Date(BEFORE_LAUNCH)});
+    await page.goto(CURRENT+'?stay=1');await page.waitForFunction(()=>window.clinicStarted,null,{timeout:20000});
+    await page.evaluate(()=>switchTab('handover'));
+    const give=async ticks=>{await page.evaluate(u=>{window.__AUTH.user=u;sessionStorage.setItem('__testUser',JSON.stringify(u));},added(ticks));await page.clock.runFor(5*60*1000+500);};
+    await give([...NONCORE,'ordering']);
+    await until(()=>page.evaluate(()=>!!document.querySelector('#tabs-primary [data-group="ordering"]')),4000,'one more area');eq(await page.evaluate(()=>document.querySelector('.page.active')?.id),'page-handover','still on the Handover');
+    await page.evaluate(()=>{window.__before=true;});await give(['appointments']);
+    await page.waitForFunction(()=>!window.__before&&window.clinicStarted,null,{timeout:20000});   // started again
+    await until(()=>page.evaluate(()=>document.querySelector('.page.active')?.id==='page-appointments'),6000,'their first page');await noted(page);
+    eq(await page.$$eval('#tabs-primary [data-group]',x=>x.map(t=>t.dataset.group)),['appointments'],'only that area');await ctx.close();
+    // Somebody with fewer pages signs in on a computer where another nurse worked: nothing of theirs is left.
+    const two=await openCurrent({user:OTHER});await two.page.evaluate(u=>{sessionStorage.setItem('__testUser',JSON.stringify(u));window.__before=true;},added(['ordering']));
+    await two.page.evaluate(async()=>{await doLogout();window.__AUTH.user=JSON.parse(sessionStorage.getItem('__testUser'));document.getElementById('li-email').value='x@example.test';document.getElementById('li-pass').value='x';doLogin();});
+    await two.page.waitForFunction(()=>!window.__before&&window.clinicStarted,null,{timeout:20000});
+    eq(await two.page.evaluate(()=>document.querySelector('.page.active')?.id),'page-ordering','started again, on their page');await two.ctx.close();
+  });
   await browser.close();if(british)await british.close();server.kill();
   const failed=results.filter(r=>!r.ok);
   console.log('\n'+(results.length-failed.length)+' passed, '+failed.length+' failed, '+results.length+' total');

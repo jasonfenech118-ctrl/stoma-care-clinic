@@ -51,11 +51,12 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <link rel="stylesheet" href="assets/account.css?v=2026.12.24-1118">
 <script src="assets/app-access.js?v=2026.10.18-579"></script>
 <script src="assets/update-register.js?v=2026.11.28-934"></script>
-<script src="assets/roster-version.js?v=2026.12.21-1090"></script>
-<script src="assets/account.js?v=2026.12.24-1118"></script>
+<script src="assets/roster-version.js?v=2026.12.24-1123"></script>
+<script src="assets/staff-access.js?v=2026.12.24-1123"></script>
+<script src="assets/account.js?v=2026.12.24-1123"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.12.23-1104"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.24-1122"></script>
+<script src="assets/manual.js?v=2026.12.24-1123"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.12.23-1109"/>
 <script src="assets/audit-restore.js?v=2026.12.23-1109"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -2871,7 +2872,7 @@ html:not(.ws-embed) #page-handover.hv-manual #hv-table .hv-wb .hv-inp{font-size:
 <link rel="stylesheet" href="assets/christmas.css?v=2026.11.18-817"/><script src="assets/christmas.js?v=2026.12.10-1007"></script>
 <link rel="stylesheet" href="assets/ws-embed.css?v=2026.12.23-1108" media="screen">
 <script src="assets/pages-2027.js?v=2026.12.23-1108" defer></script>
-<script src="assets/ws-embed.js?v=2026.12.23-1108" defer></script>
+<script src="assets/ws-embed.js?v=2026.12.24-1123" defer></script>
 </head>
 <body>
 
@@ -4344,7 +4345,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.24-1122';
+const APP_BUILD='2026.12.24-1123';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -4405,6 +4406,7 @@ function authUserQuick(ms){
 }
 async function checkSession(){const{data}=await SB.auth.getSession();if(data.session)startApp();}
 
+let clinicOpened=false;   // the pages here were filled for somebody who signed in before
 async function startApp(){
   const initialHash=location.hash||'';
   const surgicalPhoneStart=new URLSearchParams(location.search).get('view')==='surgical-rotation';
@@ -4420,6 +4422,20 @@ async function startApp(){
   try{const _who=await getCurrentUserForAudit();IS_ADMIN=attIsJason(_who,'');ENCOUNTER_USER=!!String(_who.email||'').trim();}catch(e){IS_ADMIN=false;ENCOUNTER_USER=false;}
   // Nothing in the account set-up may stop the app from opening.
   try{await ClinicAccount.sync();}catch(e){console.error('Account set-up failed',e);}
+  // Only the pages ticked for this nurse (Staff access, assets/staff-access.js). The first of them is the first page when the roster is not ticked.
+  const SA=window.StaffAccess,may=tab=>!SA||SA.mayTab(tab),filled=clinicOpened;clinicOpened=true;
+  let firstPage='roster';
+  if(SA&&SA.limited()){
+    if(filled){location.reload();return;}
+    if(!(quickLookStart?may('phone'):surgicalPhoneStart?may('surgical-rotation'):!SA.nothing())){SA.block(SA.nothing()?SA.NOTHING:SA.REFUSED,ClinicAccount.signOut);return;}
+    const roster=document.getElementById('page-roster');
+    if(!may('roster'))firstPage=SA.first(k=>document.getElementById('page-'+k))||'profile';
+    if(firstPage!=='roster'&&roster.classList.contains('active')){
+      roster.classList.remove('active');document.getElementById('page-'+firstPage).classList.add('active');
+      document.getElementById('mob-current-tab').textContent=TAB_LABELS[firstPage]||'';
+    }
+  }
+  applyStaffAccess();
   // Features still being tested appear only in testing mode (Jason, after
   // pressing Switch to Stoma Roster 2027); everyone else keeps the current ones.
   const TESTING=!!(window.ClinicAccount&&ClinicAccount.testing&&ClinicAccount.testing());
@@ -4441,7 +4457,7 @@ async function startApp(){
   if(surgicalPhoneStart&&(!window.ClinicPhone||ClinicPhone.phoneLayout())){document.body.classList.add('sr-phone-only');switchTab('surgical-rotation');return;}
   // Honour a direct route before any awaited startup work, so Quick Look is the
   // first app page painted instead of briefly showing the roster.
-  const initialTab=surgicalPhoneStart?'surgical-rotation':(quickLookStart?'phone':'roster');
+  const initialTab=surgicalPhoneStart?'surgical-rotation':(quickLookStart?'phone':firstPage);
   renderPrimaryTabs(initialTab);renderSubTabs(initialTab);renderMobileNav(initialTab);
   if(quickLookStart)switchTab('phone');
   else if(surgicalPhoneStart)switchTab('surgical-rotation');
@@ -4459,6 +4475,7 @@ async function startApp(){
   initAppts();
   populateCODDropdowns();
   loadCOD();
+  if(firstPage!=='roster'&&document.getElementById('page-'+firstPage).classList.contains('active'))switchTab(firstPage,{fromBack:true});
   const ry=document.getElementById('rep-year'); if(ry) ry.value=String(new Date().getFullYear());
   // Reminders load last so the roster is already on screen, then the daily prompt appears.
   // Inside Stoma Roster 2027 the chosen page does not wait for them.
@@ -4466,7 +4483,7 @@ async function startApp(){
   if(in2027)refreshReminders().catch(e=>console.error('Reminders failed',e));else await refreshReminders();
   startClinicRealtime();
   // The 4pm handover snapshot runs quietly in the background from here on.
-  startHandoverSnapshotScheduler();
+  if(may('patient-record'))startHandoverSnapshotScheduler();
   // Quick Look was already activated before the awaited startup work above.
   // Handle the other direct routes now that their supporting data is ready.
   const refreshReturn=takeRefreshReturn();
@@ -4561,12 +4578,31 @@ const TAB_GROUPS=[
 ];
 const TAB_LABELS={'audit-trail':'Audit Trail','siting-book':'Book Siting Session',profile:'My Profile','login-audit':'App Access Audit',bell:'Reminders',help:'Help'};   // bell, help: Stoma Roster 2027 only (assets/pages-2027.js)
 TAB_GROUPS.forEach(g=>g.pages.forEach(p=>{TAB_LABELS[p.tab]=p.label;}));
+/* The areas and pages this nurse may open (Staff access, assets/staff-access.js); an area with none is left out. */
+function openGroups(){
+  const SA=window.StaffAccess;
+  if(!SA||!SA.limited())return TAB_GROUPS;
+  return TAB_GROUPS.map(g=>({...g,pages:g.pages.filter(p=>SA.mayTab(p.tab))})).filter(g=>g.pages.length);
+}
+// The to-do and bell buttons go with "Alerts, reminders and to-dos".
+function applyStaffAccess(){
+  const on=window.StaffAccess?.may('bell')!==false;
+  document.querySelectorAll('.topbar .bell-wrap').forEach(b=>{b.style.display=on?'':'none';});
+}
+// Jason changed the ticks while the app is on screen. A page that is closed now is left: the app starts again on one that is open, and says why.
+function staffAccessChanged(){
+  const tab=currentTabName(),shown=!!document.querySelector('.page.active');
+  sbReadCache.clear();applyStaffAccess();
+  renderPrimaryTabs(tab);renderSubTabs(tab);renderMobileNav(tab);
+  if(shown&&!window.wsEmbed&&!StaffAccess.mayTab(tab))clinicRefreshPage();
+}
 function groupForTab(name){
   if(name==='patient-record')name='patients';
   // Quick Look is no longer a Registry sub-tab; it stays reachable as the
   // stand-alone phone app (#lookup) and still belongs with the Registry.
   if(name==='phone')name='patients';
-  return TAB_GROUPS.find(g=>g.pages.some(p=>p.tab===name))||TAB_GROUPS[0];
+  const groups=openGroups();
+  return groups.find(g=>g.pages.some(p=>p.tab===name))||groups[0]||{key:'',label:'',color:'',pages:[]};
 }
 function currentTabName(){
   const active=document.querySelector('.page.active');
@@ -4596,7 +4632,7 @@ function renderPrimaryTabs(activeTab){
   const host=document.getElementById('tabs-primary');
   if(!host)return;
   const group=groupForTab(activeTab);
-  host.innerHTML=TAB_GROUPS.map(g=>`<div class="tab ${g.key===group.key?'active':''}" data-group="${g.key}" style="--tab-color:${g.color}"
+  host.innerHTML=openGroups().map(g=>`<div class="tab ${g.key===group.key?'active':''}" data-group="${g.key}" style="--tab-color:${g.color}"
       onclick="switchGroup('${g.key}')" title="${htmlSafe(g.pages.map(p=>p.label).join(' · '))}">
       ${tabIconHTML(g)}${htmlSafe(g.label)}${alertDotHTML(g)}
       <span class="tab-sub-count">${g.pages.length}</span>
@@ -4615,7 +4651,7 @@ function renderSubTabs(activeTab){
 function renderMobileNav(activeTab){
   const host=document.getElementById('mob-drawer-nav');
   if(!host)return;
-  host.innerHTML=TAB_GROUPS.map(g=>`<div class="mob-nav-group">${tabIconHTML(g)}${htmlSafe(g.label)}</div>`+
+  host.innerHTML=openGroups().map(g=>`<div class="mob-nav-group">${tabIconHTML(g)}${htmlSafe(g.label)}</div>`+
     g.pages.map(p=>`<div class="mob-nav-sub ${p.tab===activeTab?'active':''}" data-tab="${p.tab}"
       onclick="switchTabMobile('${p.tab}')">${tabIconHTML(p)}${htmlSafe(p.label)}${badgeHTML(p)}</div>`).join('')
   ).join('');
@@ -4623,7 +4659,7 @@ function renderMobileNav(activeTab){
 }
 // Picking an area opens its first page, unless the area is already open.
 function switchGroup(key){
-  const group=TAB_GROUPS.find(g=>g.key===key);
+  const group=openGroups().find(g=>g.key===key);
   if(!group)return;
   const active=currentTabName();
   if(group.pages.some(p=>p.tab===active)){renderSubTabs(active);return;}
@@ -4677,6 +4713,7 @@ function recordBack(){
 function switchTab(name,opts){
   // Reports & Charts was removed: any old link to it opens Data Analysis.
   if(name==='reports')name='data-analysis';
+  if(window.StaffAccess?.refused(name))return;
   if(name==='surgical-rotation'&&window.ClinicPhone&&!ClinicPhone.enter('surgical-rotation'))return;
   if(name==='phone'&&window.ClinicPhone&&!ClinicPhone.enter('quick-look'))return;
   if(['login-audit','audit-trail'].includes(name)&&!ClinicAccount.isJason())return;
@@ -4857,7 +4894,7 @@ function flushClinicRealtime(){
   }[tab];
   if(relevant&&[...tables].some(t=>relevant.has(t))){
     if(tab==='data-analysis')loadDataAnalysis({background:true});
-    else switchTab(tab);
+    else if(window.StaffAccess?.mayTab(tab)!==false)switchTab(tab);
   }
 }
 async function startClinicRealtime(){
@@ -11469,6 +11506,7 @@ async function getMmlOrderReminder(){return [];}
    tab straight away so the forms are in front of the nurse. It keeps opening on
    each launch until the order is marked sent, then stays quiet until Saturday. */
 async function maybeOpenWeeklyOrder(){
+  if(window.StaffAccess?.may('ordering')===false)return;
   try{if(window.ClinicOrdering&&await window.ClinicOrdering.isDue())switchTab('ordering');}catch(e){}
 }
 /* Siting sessions whose surgery day has come (or passed) and whose post-op
@@ -12047,6 +12085,7 @@ function renderDailyReminderTasksHTML(){
 async function openDailyReminderModal(force){
   // Chrome-free pinned views never get a pop-up.
   if(document.body.classList.contains('ho-only')||document.body.classList.contains('pl-only'))return;
+  if(typeof StaffAccess!=='undefined'&&!StaffAccess.may('bell'))return;
   // Pending to-dos and due/overdue dated reminders also raise the daily prompt.
   // The ward alerts are displayed in the bell; keep the daily pop-up focused
   // on its existing reminders.
@@ -13338,6 +13377,7 @@ function auditPatientName(r){
   return String(r.patient_name||'').trim()||auditNamesById[String(r.patient_id)]||'';
 }
 function auditEntityTag(r){
+  if(r.entity==='staff-access')return '<span class="audit-ent" style="background:#e6efff;color:#1d4ed8;">Staff access</span> ';
   return (r.entity||'patient')==='roster'?'<span class="audit-ent" style="background:#efe6fb;color:#5b21a8;">Roster</span> ':'';
 }
 function renderAuditTrail(){
@@ -23962,7 +24002,9 @@ async function deleteClinicalRecord(recordId){
 // Return from the patient record page back to the Registry.
 function goRegistry(){
   if(patientRecordOrigin==='update-register'&&document.getElementById('page-patient-record')?.classList.contains('active')){switchTab('update-register');return;}
-  switchTab(isFistulaPatient(clrState?.patient)?'fistulas':'patients');
+  const list=isFistulaPatient(clrState?.patient)?'fistulas':'patients';
+  if(window.StaffAccess?.mayTab(list)===false&&navHistory.length){navBack();return;}   // the list is not open for this nurse: back to where they were
+  switchTab(list);
 }
 /* A natural-language list: "a, b and c". */
 function humanList(arr){
@@ -24255,6 +24297,7 @@ function restorePatientRecordView(view){
   apply();setTimeout(apply,60);setTimeout(apply,250);
 }
 function openPatientRecord(patientId,opts){
+  if(window.StaffAccess?.refused('patient-record'))return Promise.resolve(null);
   const keepView=capturePatientRecordView(patientId);
   // Claim the requested patient before the first await. Realtime must not use
   // the previous profile while this profile's patient/appointments are loading.
@@ -24499,7 +24542,7 @@ function confirmArchivePatient(patientId,name){
   mb.innerHTML=`<h2>🗄 Archive patient</h2>
     <div class="msub">Archiving <strong>${htmlSafe(name)}</strong> takes them out of the registry but keeps the full record. You can restore them at any time from the registry's <strong>show archived</strong> list.</div>
     <div class="mact" style="justify-content:space-between;">
-      <button class="btn-cancel" style="color:#b91c1c;border-color:#fecaca;" onclick="confirmDeletePatient('${patientId}','${jsSafe(name)}')">Delete permanently instead…</button>
+      ${window.StaffAccess?.may('delete-patient')===false?'<span></span>':`<button class="btn-cancel" style="color:#b91c1c;border-color:#fecaca;" onclick="confirmDeletePatient('${patientId}','${jsSafe(name)}')">Delete permanently instead…</button>`}
       <div style="display:flex;gap:8px;">
         <button class="btn-cancel" onclick="closeModal()">Cancel</button>
         <button class="btn-save" onclick="executeArchivePatient('${patientId}')">Archive patient</button>
@@ -24524,6 +24567,7 @@ async function restorePatient(patientId,name){
   if(document.getElementById('page-patients')?.classList.contains('active'))loadPatientDirectory();
 }
 function confirmDeletePatient(patientId,name){
+  if(window.StaffAccess?.refused('delete-patient'))return;
   const mb=document.getElementById('mb');
   mb.className='mb';
   mb.innerHTML=`<h2 style="color:#b91c1c;">Delete patient</h2>`+`
@@ -24533,6 +24577,7 @@ function confirmDeletePatient(patientId,name){
   openMo();
 }
 async function executeDeletePatient(patientId,name){
+  if(window.StaffAccess?.refused('delete-patient'))return;
   await SB.from('appointments').delete().eq('patient_id',patientId);
   const{error}=await SB.from('patients').delete().eq('id',patientId);
   if(error){alert('Could not delete: '+error.message);return;}
@@ -25378,7 +25423,7 @@ function sizeWardBedBox(el){
   }catch(e){}
 }
 function fitAllWardBed(){document.querySelectorAll('#hv-table .hv-wb .hv-ward').forEach(fitWardBed);}
-function openHandoverStandalone(){document.body.classList.add('ho-only');switchTab('handover');if(location.hash!=='#handover')history.replaceState(null,'','#handover');}
+function openHandoverStandalone(){if(window.StaffAccess?.refused('handover'))return;document.body.classList.add('ho-only');switchTab('handover');if(location.hash!=='#handover')history.replaceState(null,'','#handover');}
 /* A tab of its own for the ward screen: the sheet and nothing else, so it can
    be left open on the ward's machine without the rest of the app around it. */
 function openHandoverInNewTab(){
@@ -30243,8 +30288,8 @@ function renderFistulaPatients(){
     const acts=p.is_inpatient===true?[btn('#ffedd5','#9a3412','Handover',"switchTab('handover')")]
       :fistulaCaseClosed(p)?[btn('#e0f2fe','#075985','↺ Reopen case',`reopenFistulaCase('${id}')`)]
       :[btn('#f3e8ff','#6b21a8','🏥 Admit to handover',`admitFistulaPatient('${id}')`),btn('#ecfdf5','#047857','✓ Close case',`openCloseFistulaCase('${id}')`)];
-    acts.push(btn('#eef2f6','var(--navy)','Edit',`openFistulaPatientModal('${id}')`),btn('#e8f5f4','var(--teal)','Record',`openPatientRecord('${id}')`),
-      btn('#fef2f2','#b91c1c','🗑 Delete',`confirmDeleteFistulaPatient('${id}','${jsSafe(nm)}')`));
+    acts.push(btn('#eef2f6','var(--navy)','Edit',`openFistulaPatientModal('${id}')`),btn('#e8f5f4','var(--teal)','Record',`openPatientRecord('${id}')`));
+    if(window.StaffAccess?.may('delete-patient')!==false)acts.push(btn('#fef2f2','#b91c1c','🗑 Delete',`confirmDeleteFistulaPatient('${id}','${jsSafe(nm)}')`));
     return `<tr class="${fistulaCaseClosed(p)?'fis-row-closed':''}">
       <td data-label="Patient">${patientNameAvatarHTML(p,nm,fistulaTagHTML(p),'sm')}</td>
       <td data-label="ID card" style="font-family:monospace;">${t(p.id_card)}</td>
@@ -30427,6 +30472,7 @@ async function afterFistulaCaseChange(pid){
    do not — they key on a text patient_id with no foreign key), so the episodes
    and encounters are removed explicitly as well. There is no going back. */
 function confirmDeleteFistulaPatient(pid,name){
+  if(window.StaffAccess?.refused('delete-patient'))return;
   const mb=document.getElementById('mb');
   mb.className='mb';
   mb.innerHTML=`<h2 style="color:#b91c1c;">Delete patient</h2>
@@ -30436,6 +30482,7 @@ function confirmDeleteFistulaPatient(pid,name){
   openMo();
 }
 async function executeDeleteFistulaPatient(pid,name){
+  if(window.StaffAccess?.refused('delete-patient'))return;
   const btn=document.getElementById('fis-del-save');if(btn)btn.disabled=true;
   try{
     // Children first; encounters have no cascade, clinical_records does but is

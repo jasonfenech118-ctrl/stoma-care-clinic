@@ -315,6 +315,7 @@
   /* Show one page. o: serial (which request this is), day, print, and — when coming back to a page —
      back, trail and scroll. false when this account may not open it. */
   function show(target,o){
+    if(window.StaffAccess&&!StaffAccess.mayTab(target))return false;
     o=o||{};serial=o.serial||serial;told='';awaited='';
     closeLayers();missed=left=false;
     try{if(document.body.classList.contains('jenc-open'))JasonEncounters.dismiss(true);}catch(e){}
@@ -434,7 +435,9 @@
     return saves<=0;
   }
   document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&String(e.key).toLowerCase()==='k'){e.preventDefault();say({type:'search-open'});}});
-  window.wsEmbed={get ready(){return ready;},show,adopt,back,leave,wake,view,settled,typed:()=>windowTyped()||pageTyped(true)};
+  // Jason changed what this account may open: the outer page has checked it, and leaves a page that is closed now.
+  function access(user){if(window.StaffAccess&&StaffAccess.set(user))staffAccessChanged();}
+  window.wsEmbed={get ready(){return ready;},show,adopt,back,leave,wake,view,settled,access,typed:()=>windowTyped()||pageTyped(true)};
 
   const pages=new MutationObserver(()=>{watchPages();tell();});
   const watched=new WeakSet();

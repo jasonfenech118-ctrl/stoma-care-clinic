@@ -30,6 +30,7 @@ Legend: **V** = viewable in V2 (read-only) · **→C** = V2 links to the Classic
 | Inventory | `#inventory` | Orders group |
 | Analytics | `#analytics` | Audit & Reports (data analysis), 2027 V1 Intelligence + Service |
 | Administration | `#admin` | Profile → Administration (audit trail, app access audit, preview switch) |
+| Administration · Staff access (Jason) | `#staff` | — (new in 2027; the current version follows the ticks) |
 | Designer (Jason only) | `#designer` | new — layout configuration only |
 
 Old 2027 V1 links keep working: `#registry` → Patients, `#holistic=<id>` → patient profile, `#handover` → Clinical care, `#intelligence` / `#service` → Analytics.

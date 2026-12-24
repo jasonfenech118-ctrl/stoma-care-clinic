@@ -78,6 +78,8 @@
         if(AUTH.offline)return {data:{user:null},error:{name:'AuthRetryableFetchError',message:'Failed to fetch',status:0}};
         if(!AUTH.user||AUTH.expired)return {data:{user:null},error:{name:'AuthApiError',message:'JWT expired',status:401}};return {data:{user:AUTH.user},error:null};},
       updateUser:async(ch)=>{if(!AUTH.user)return {data:{user:null},error:{message:'not signed in',status:401}};
+        // A new password: kept in window.__PASSWORDS, or refused with the words in window.__PWREFUSE.
+        if(ch&&ch.password){if(window.__PWREFUSE)return {data:{user:null},error:{message:window.__PWREFUSE}};(window.__PASSWORDS=window.__PASSWORDS||[]).push(ch);}
         if(window.__FAILMETA>0){window.__FAILMETA--;return {data:{user:null},error:{message:'Simulated network failure',status:503}};}
         if(ch&&ch.data)AUTH.user={...AUTH.user,user_metadata:{...(AUTH.user.user_metadata||{}),...ch.data}};try{sessionStorage.setItem('__testUser',JSON.stringify(AUTH.user));}catch(e){}window.__metaWrites=(window.__metaWrites||0)+1;return {data:{user:AUTH.user},error:null};},
       signOut:async()=>{AUTH.user=null;window.__authEmit('SIGNED_OUT',null);return {error:null};},

@@ -114,7 +114,7 @@ window.WSViews=(()=>{
 
   /* ---------- 3. Appointments ---------- */
   function appointments(ctx,state){
-    const st=Object.assign({date:U().today()},state||{});
+    const st=Object.assign({date:U().today()},state||{}),may=ctx.may;
     const date=h('input',{type:'date',value:st.date,'aria-label':'Clinic day'});
     const dayBox=h('div'),body=h('div',null,loading('Loading appointments…'));
     let A=[],P=[],S=[],B=[];
@@ -141,20 +141,21 @@ window.WSViews=(()=>{
       const clash=v=>{const d=U().iso(v[0].appt_date);return h('li',{class:'ws-alert v2-clash'},h('strong',null,U().fmt(d)+' '+String(v[0].appt_slot).slice(0,5)),' · ',apptNurse(v[0],S,B),' — ',
         ...v.flatMap((x,i)=>{const p=pById(x.patient_id);return [i?' and ':'',p?patientLink(ctx,p):h('span',null,'Patient not found')];}),' ',
         btn('Open that day’s Daily Clinic',()=>ctx.open('page',{tab:'appointments',date:d}),'ws-btn-sm'));};
-      const secs={awaiting:section('Awaiting an appointment ('+(fu?awaiting.length:'—')+')',[h('p',{class:'ws-note'},'Active follow-up, review month this month or carried over from an earlier month, and no booked appointment from today on — the Follow-up Planning booking list for this month. ',currentLink(ctx,'Open Follow-up Planning','tab=staff-audit')),
+      const secs={awaiting:section('Awaiting an appointment ('+(fu?awaiting.length:'—')+')',[h('p',{class:'ws-note'},'Active follow-up, review month this month or carried over from an earlier month, and no booked appointment from today on — the Follow-up Planning booking list for this month. ',may('staff-audit')?currentLink(ctx,'Open Follow-up Planning','tab=staff-audit'):null),
           !fu?empty('Could not be counted here — open Follow-up Planning.'):awaiting.length?h('ul',null,awaiting.slice(0,100).map(x=>h('li',null,patientLink(ctx,x.p),' · due '+dueText(x.p)+' · '+x.owner+(x.overdue?' · ':''),x.overdue?chip('Overdue','bad'):null))):empty('Nobody is waiting.')],st.section==='awaiting'),
         cancelled:section('Cancelled in the last 30 days ('+cancelled.length+')',cancelled.length?h('ul',null,cancelled.slice(0,100).map(x=>row(x,U().fmt(x.appt_date)+' — cancelled '+cancelText(x)))):empty('No cancellations.'),st.section==='cancelled'),
         doubles:section('Possible double bookings ('+doubles.length+')',doubles.length?[h('p',{class:'ws-note'},'Two or more booked appointments at the same time for the same nurse, from today on.'),h('ul',null,doubles.map(clash))]:empty('None found from today on.'),doubles.length>0)};
-      body.replaceChildren(
-        section('Clinic day',[h('div',{class:'ws-filters'},btn('‹ Previous day',()=>shift(-1),'ws-btn-sm'),date,btn('Next day ›',()=>shift(1),'ws-btn-sm'),btn('Today',()=>{st.date=U().today();date.value=st.date;drawDay();},'ws-btn-sm')),dayBox]),
-        secs.awaiting,secs.cancelled,secs.doubles,
-        section('Siting sessions ahead ('+sit.length+')',sit.length?h('ul',null,sit.slice(0,50).map(x=>h('li',null,U().fmt(x.session_date)+' · '+[x.first_name,x.surname].filter(Boolean).join(' ')+(x.siting_for?' · for '+x.siting_for:'')))):empty('No siting sessions booked.'),false));
+      // Only the lists ticked for this account (Staff access).
+      body.replaceChildren(...[
+        may('appointments')&&section('Clinic day',[h('div',{class:'ws-filters'},btn('‹ Previous day',()=>shift(-1),'ws-btn-sm'),date,btn('Next day ›',()=>shift(1),'ws-btn-sm'),btn('Today',()=>{st.date=U().today();date.value=st.date;drawDay();},'ws-btn-sm')),dayBox]),
+        may('awaiting')&&secs.awaiting,may('cancelled')&&secs.cancelled,may('appointments')&&secs.doubles,
+        may('siting')&&section('Siting sessions ahead ('+sit.length+')',sit.length?h('ul',null,sit.slice(0,50).map(x=>h('li',null,U().fmt(x.session_date)+' · '+[x.first_name,x.surname].filter(Boolean).join(' ')+(x.siting_for?' · for '+x.siting_for:'')))):empty('No siting sessions booked.'),false)].filter(Boolean));
       // Opened for one list (e.g. from To do or an alert): unfold it and bring it into view.
       const want=secs[st.section];
       if(want){want.open=true;want.dataset.section=st.section;requestAnimationFrame(()=>want.scrollIntoView({block:'start'}));}
       drawDay();
     }).catch(e=>{if(String(e.message)!=='stale')body.replaceChildren(fail(e));});
-    return {state:st,el:h('div',null,h('p',{class:'ws-note'},'Booking uses the clinic’s booking page, which prevents double bookings. ',currentLink(ctx,'Book or change appointments','tab=appointments')),body)};
+    return {state:st,el:h('div',null,may('appointments')?h('p',{class:'ws-note'},'Booking uses the clinic’s booking page, which prevents double bookings. ',currentLink(ctx,'Book or change appointments','tab=appointments')):null,body)};
   }
 
   /* ---------- 4. Clinical Intelligence & Research Centre ---------- */

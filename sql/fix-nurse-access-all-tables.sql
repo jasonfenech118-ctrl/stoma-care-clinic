@@ -54,7 +54,8 @@ begin
     -- Remove whatever account-specific policies were on the table so a new nurse
     -- is no longer filtered out; these clinic data tables are shared by all nurses.
     for pol in
-      select policyname from pg_policies where schemaname='public' and tablename=t
+      -- (the rules of sql/staff-access.sql only take away, and stay)
+      select policyname from pg_policies where schemaname='public' and tablename=t and permissive='PERMISSIVE'
     loop
       execute format('drop policy if exists %I on public.%I', pol.policyname, t);
     end loop;

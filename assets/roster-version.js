@@ -44,7 +44,9 @@ window.RosterVersion=(()=>{
   // Her account (Supabase auth.users, checked by Jason on 21 Dec 2026): id and sign-in email.
   const JACKIE_ID='4f68b25f-a34d-4b29-9fbf-558a017ba36f';
   const isJackieEmail=e=>{e=String(e||'').trim().toLowerCase();return e==='jacklyn.sammut@gov.mt'||/^jacqueline\.?sammut[^@]*@gov\.mt$/.test(e);};
-  const isPreviewer=user=>ENABLED&&!!user&&(isOwner(user)||user.id===JACKIE_ID||isJackieEmail(user.email)||!!(user.app_metadata&&user.app_metadata.clinic_admin===true));
+  // clinic_2027: a staff member added by Jason on the Staff access page starts in 2027 at once (app_metadata too).
+  const starts2027=user=>!!(user.app_metadata&&user.app_metadata.clinic_2027===true);
+  const isPreviewer=user=>ENABLED&&!!user&&(isOwner(user)||user.id===JACKIE_ID||isJackieEmail(user.email)||!!(user.app_metadata&&user.app_metadata.clinic_admin===true)||starts2027(user));
   // May use 2027 at all: the preview accounts, or anyone once it has launched.
   const isAllowed=user=>!!user&&(isPreviewer(user)||launched());
   function clean(v){
@@ -100,7 +102,8 @@ window.RosterVersion=(()=>{
   function prefers2027(user){
     if(!isAllowed(user))return false;
     if(launched())return true;
-    return fromAccount(user).version==='2027';
+    const chosen=fromAccount(user).version;
+    return chosen?chosen==='2027':starts2027(user);
   }
   const testing=user=>isOwner(user)&&prefers2027(user);
   return {ENABLED,JASON_ID,PAGE_2027,LAUNCH_AT,launched,isOwner,isPreviewer,isAllowed,prefers2027,testing,read,write,fromAccount,toAccount};
