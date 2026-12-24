@@ -693,7 +693,8 @@
     const p=(state.patients||[]).find(x=>x.id===ep.patientId);
     if(!canSeePatient(user,p))return null;
     if(!isCommCare(user))return ep;
-    return {...ep,events:ep.events.filter(e=>eventVisible(user,e)),photos:ep.photos.filter(ph=>ph.channel!=='internal')};
+    const {notComplications,...seen}=ep;   // the Stoma Care Team's own answers (complicationAnswer)
+    return {...seen,events:ep.events.filter(e=>eventVisible(user,e)),photos:ep.photos.filter(ph=>ph.channel!=='internal')};
   }
   function searchById(user,state,idCard){
     const q=String(idCard||'').replace(/\s+/g,'').toUpperCase();
@@ -1160,6 +1161,17 @@
     audit(state,user,'episode.'+type,ep.ref,channel+(pics.length?' · '+pics.length+' photograph'+(pics.length===1?'':'s'):''),nowMs);
     return ev;
   }
+  /* “Is this a complication?”, answered by the Stoma Care Team about a word on the ticket
+     (assets/complication-flow.js). A complication itself is kept on the patient's profile in the
+     Stoma Roster, never here; a No stays on the ticket, so it is not asked again. CommCare see
+     neither. no: the words that are not one; what: a few words for the audit. */
+  function complicationAnswer(state,user,ep,no,what,nowMs){
+    if(!isStoma(user)||!(ROLES[user.role]||{}).canAct)throw err('Only the Stoma Care Team can answer this.');
+    if(!OPEN(ep.status))throw err(ep.fixed?FIXED_MSG:CLOSED_MSG);
+    const l=[...new Set((no||[]).map(x=>String(x).trim()).filter(Boolean))];
+    if(l.length)ep.notComplications=l;else delete ep.notComplications;
+    audit(state,user,'episode.complication',ep.ref,what,nowMs);
+  }
   const REPLY_PHOTOS_MAX=4;
   const CLOSED_MSG='This ticket is closed — it stays here for reference. Reopen it to add to it.';
   const FIXED_MSG='CommCare put this right without a ticket. If it is back, open a new ticket.';
@@ -1400,7 +1412,7 @@
   return {ROLES,STATUSES,TRANSITIONS,CATEGORIES,FIELDS:F,PHOTO_TYPES:P,RED_FLAGS,AMBER_FLAGS,LEVELS,CHECKLIST,SERVICE_HOURS,RESPONSE_MINUTES,
     IND_TASKS,IND_LEVELS,PHOTO_STALE_HOURS,setIdFactory,relayAs,serviceStopped,closeStopped,
     isStoma,isCommCare,isAuditor,mayTransition,allowedTransitions,escalationLevel,checklistProblems,missingFields,missingPhotos,
-    addWorkingMinutes,nextEpisodeRef,canSeePatient,patientView,followupOf,isActivePatient,followupLabel,episodeView,eventVisible,searchById,updateLetter,referToCommCare,acknowledgeReferral,
+    addWorkingMinutes,nextEpisodeRef,canSeePatient,patientView,followupOf,isActivePatient,followupLabel,episodeView,eventVisible,complicationAnswer,searchById,updateLetter,referToCommCare,acknowledgeReferral,
     recordDischarge,STOP_REASONS,stopService,noteServiceStopped,stopText,REPLY_PHOTOS_MAX,
     STOMA_TYPES,NEW_PATIENT,newPatientDetails,newPatientProblems,newPatientRows,awaitingCheck,registerMatches,linkNewPatient,registerNewPatient,stomaKey,typedStomas,sameId:(a,b)=>idNorm(a)===idNorm(b),
     openDuplicate,createEpisode,updateDraft,setStatus,addEvent,addPhoto,photosOutdated,issueCarePlan,currentPlan,acknowledgeCarePlan,compareCarePlans,

@@ -311,6 +311,12 @@ fieldset{border:1px solid var(--cx-line);border-radius:.8rem;padding:.6rem .8rem
 .cx-inactive h2{margin:0 0 4px}
 @media (prefers-color-scheme:dark){.cx-inactive{background:#1f2937;border-left-color:#9ca3af}}
 
+/* “Is this a complication?” on a ticket (assets/complication-flow.css, loaded before this file) */
+#cx-cf{margin:0 0 1rem;font-size:1rem}
+@media (prefers-color-scheme:dark){:root{--cf-ink:#eee8f8;--cf-muted:#b8aecb;--cf-card:#1d1726;--cf-line:#382d48;
+  --cf-ask:#3a2c0a;--cf-ask-line:#8d6a2c;--cf-new:#421a18;--cf-new-line:#8a3d36;--cf-on:#251d31;--cf-on-line:#4b3e60;
+  --cf-done:#0f3a22;--cf-done-line:#2f7a4c;--cf-red:#ff9d94;--cf-green:#7fdc9c;--cf-blue:#8ab8ff}}
+
 /* Replies with photographs, closed tickets kept for reference, the CommCare service (Dec 2026). */
 .cx-home-actions{grid-template-columns:repeat(3,minmax(0,15.5rem))}
 @media (max-width:820px){.cx-home-actions{grid-template-columns:minmax(0,1fr);max-width:30rem;margin-top:1.2rem}

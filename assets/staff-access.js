@@ -16,7 +16,7 @@ window.StaffAccess=(()=>{
     ['calendar','Clinic Calendar',[['roster','Monthly Roster'],['overtime','Overtime & Time in Lieu'],['daily-attendance','Daily Attendance'],['attendance-records','Attendance Records'],['cod','Change of Duty']]],
     ['appointments','Appointments',[['appointments','Daily Clinic'],['staff-audit','Follow-up Planning'],['ot-followup','Overtime Follow-ups'],['awaiting','Awaiting an appointment'],['cancelled','Cancelled appointments']]],
     ['siting','Siting',[['siting','Siting Session'],['siting-book','Book Siting Session'],['stomaperformed','Performed Stoma'],['nostoma','No Stomas Performed'],['siting-cancelled','Cancelled Stoma Appointments']]],
-    ['handover','Handover',[['handover','Handover'],['postop','Postop Discharges'],['temporary','Temporary Patients'],['snapshots','Archived Handover'],['complications','Open complications']]],
+    ['handover','Handover',[['handover','Handover'],['postop','Postop Discharges'],['temporary','Temporary Patients'],['snapshots','Archived Handover']]],
     ['ordering','Orders',[['ordering','Weekly MML'],['esrf','ESRF'],['printing-press','Printing Press']]],
     ['surgical-rotation','Surgical Rotation',[['surgical-rotation','Surgical Rotation']]],
     ['patients','Registry',[['patients','Patient Registry'],['new-patients','New Patients'],['add-patient','Add Patient'],['update-register','Update Register'],['duplicates','Needs Checking'],['fistulas','Fistulas & Bagging'],

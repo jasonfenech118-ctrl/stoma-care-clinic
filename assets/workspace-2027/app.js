@@ -6,8 +6,9 @@
    with the server and must be Jason's account id; anyone else is shown
    nothing and sent back to the current version. Sign-out (here or in another
    tab), an expired session or another account signing in wipes everything
-   from the page at once. Every workspace is read-only. What else an account may
-   open is ticked by Jason (Staff access, assets/staff-access.js).
+   from the page at once. The workspaces only read, but for a complication marked
+   resolved or removed on the patient page. What else an account may open is
+   ticked by Jason (Staff access, assets/staff-access.js).
 
    Shell: navy sidebar (collapsible) on a computer, bottom navigation with a
    More menu on a phone; search (Ctrl+K or /) over pages, patients,
@@ -30,7 +31,7 @@
     {id:'overview',label:'Today',icon:'overview',keys:'overview dashboard command centre home today'},
     {id:'patients',label:'Patients',icon:'patients',keys:'registry register patient list search stoma'},
     {id:'appointments',label:'Appointments',icon:'appointments',keys:'clinic day booking follow-up siting cancellations calendar'},
-    {id:'care',label:'Clinical care',mobileLabel:'Handover',icon:'care',keys:'handover inpatients ward schedule v flange complications surgical rotation'},
+    {id:'care',label:'Clinical care',mobileLabel:'Handover',icon:'care',keys:'handover inpatients ward schedule v flange surgical rotation'},
     {id:'roster',label:'Staff roster',icon:'roster',keys:'roster shifts overtime til change of duty attendance staff on duty'},
     {id:'inventory',label:'Inventory',icon:'inventory',keys:'orders mml catalogue products codes appliances esrf'},
     {id:'analytics',label:'Analytics',icon:'analytics',keys:'intelligence research metrics reports service activity data quality'},
@@ -38,8 +39,8 @@
     {id:'staff',label:'Staff access',icon:'idCard',keys:'staff access nurses permissions ticks add staff member new user add users account limit restrict'},
     {id:'library',label:'Stoma Library',icon:'book',keys:'library books reading chapters index reference textbook'},
     {id:'vision',label:'Stoma Vision',mobileLabel:'Stoma Vision',icon:'camera',keys:'stoma vision camera photo picture image upload practice'}];
-  const TITLES=Object.assign(Object.fromEntries(NAV.map(n=>[n.id,n.label])),{patient:'Patient',care:'Open complications',connect:'CommCare communication'});
-  const LEDE={overview:'',patients:'Every patient, their stomas and follow-up status.',appointments:'Clinic day, awaiting appointments, cancellations, sitings.',care:'Patients with a complication that is still open.',
+  const TITLES=Object.assign(Object.fromEntries(NAV.map(n=>[n.id,n.label])),{patient:'Patient',connect:'CommCare communication'});
+  const LEDE={overview:'',patients:'Every patient, their stomas and follow-up status.',appointments:'Clinic day, awaiting appointments, cancellations, sitings.',
     roster:'Shifts by month, week or day, with the same codes as the current roster.',inventory:'The weekly stores order catalogue and this week’s order.',analytics:'Defined metrics with filters and drill-down; predictive analytics inactive.',
     admin:'Your account, the reports and this device.',staff:'Tick what each person can open.',
     library:'Clinical references and licensed books, with private access where required.',vision:'Educational image assessment and matching clinical atlas references.',patient:''};
@@ -58,8 +59,7 @@
     ['siting','Siting','#0891b2','care',[
       ['siting','Siting Session'],['siting-book','Book Siting Session'],['stomaperformed','Performed Stoma'],['nostoma','No Stomas Performed'],['siting-cancelled','Cancelled Stoma Appointments']]],
     ['handover','Handover','#f97316','care',[
-      ['handover','Handover'],['postop','Postop Discharges'],['temporary','Temporary Patients'],['snapshots','Archived Handover'],
-      ['complications','Open complications','care',{tab:'complications'}]]],
+      ['handover','Handover'],['postop','Postop Discharges'],['temporary','Temporary Patients'],['snapshots','Archived Handover']]],
     ['ordering','Orders','#ca8a04','inventory',[
       ['ordering','Weekly MML'],['esrf','ESRF'],['printing-press','Printing Press']]],
     ['surgical-rotation','Surgical Rotation','#65a30d','care',[
@@ -97,7 +97,7 @@
     +(tab==='appointments'&&p&&/^\d{4}-\d{2}-\d{2}$/.test(String(p.date||''))?'&date='+p.date+(p.print==='1'?'&print=1':''):''));
   const pageLabel=tab=>PAGE_LABEL[tab]||(String(tab).startsWith('record:')?'Patient record':String(tab).replace(/-/g,' ').replace(/^./,c=>c.toUpperCase()));
   const AREA_BY_ROUTE={overview:'today',roster:'calendar',appointments:'appointments',care:'handover',inventory:'ordering',patients:'patients',patient:'patients',analytics:'audit',admin:'admin',staff:'admin',library:'library',vision:'vision'};
-  const DEFAULT_PAGE={overview:'overview',roster:'roster',appointments:'appointments',care:'complications',inventory:'ordering',patients:'patients',patient:'patients',analytics:'analytics',admin:'admin',staff:'staff',library:'library',vision:'vision'};
+  const DEFAULT_PAGE={overview:'overview',roster:'roster',appointments:'appointments',care:'handover',inventory:'ordering',patients:'patients',patient:'patients',analytics:'analytics',admin:'admin',staff:'staff',library:'library',vision:'vision'};
   let areaOpen=null,lastActiveArea=null,sideOpen=false;
   const phone=matchMedia('(max-width:760px)'), reduce=matchMedia('(prefers-reduced-motion: reduce)');
   let SB=null,user=null,lockedFor='',lastCheck=0,current=null,lastFocus=null;
@@ -229,7 +229,10 @@
       if(ev==='SIGNED_OUT'||!s||!s.user)return lock('signed-out');
       if(user&&s.user.id!==user.id)return lock(RV.isAllowed(s.user)?'switched':'not-authorised');
     });
-    window.addEventListener('storage',e=>{if(user&&e.key&&/^sb-.+-auth-token$/.test(e.key)&&!e.newValue)lock('signed-out');});
+    window.addEventListener('storage',e=>{
+      if(user&&e.key&&/^sb-.+-auth-token$/.test(e.key)&&!e.newValue)lock('signed-out');
+      if(e.key==='clinic:registry-updated')savedHere=true;   // a patient was changed on another page of this browser, a CommCare ticket included
+    });
     document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){recheck(false);autoTick();}});
     setInterval(()=>recheck(true),5*60*1000);
     setInterval(autoTick,60*1000);
@@ -291,6 +294,14 @@
     currentUrl,classic:classicUrl,
     may:page=>SA.may(page),
     rpc:(name,args)=>SB.rpc(name,args),   // Staff access: saved by the database's own functions
+    /* A patient's complications: one marked resolved, not resolved, or removed on the patient page.
+       stomas as in assets/complication-flow.js. → {list,done} or {error}. */
+    changeComplications:async(pid,change,stomas)=>{
+      const email=user&&user.email||'',name=String(user&&user.user_metadata&&user.user_metadata.full_name||'').trim();
+      const r=await window.ComplicationFlow.store(SB,pid,change,{by:name||window.ComplicationFlow.person(email),email,source:'Patient record',stomas});
+      if(!r.error)savedHere=true;
+      return r;
+    },
     get isAdmin(){return isAdminUser(user);},
     user:()=>user||{},
     libraryToken:async()=>{
@@ -319,7 +330,7 @@
     patients:p=>V.VIEWS.registry(ctx,p),
     patient:p=>V.VIEWS.holistic(ctx,p),
     appointments:p=>V.VIEWS.appointments(ctx,p),
-    care:p=>V2.care(ctx,p),
+    care:()=>({el:null}),   // an address only: it opens the Handover (open)
     roster:p=>V2.roster(ctx,p),
     inventory:p=>V2.inventory(ctx,p),
     analytics:p=>V2.analytics(ctx,p),
@@ -357,8 +368,7 @@
     id=ALIAS[id]||id;
     const otherDay=params&&params.date&&params.date!==new Date().toLocaleDateString('en-CA');
     if(ORIGINAL_PAGE[id]&&!o.summary&&!(params&&(params.section||otherDay||params.q))){params={tab:ORIGINAL_PAGE[id]};id='page';}
-    if(id==='care'&&(!params||!params.tab||params.tab==='handover')){id='page';params={tab:'handover'};}
-    else if(id==='care'&&params.tab==='rotation'){id='page';params={tab:'surgical-rotation'};}
+    if(id==='care'){params={tab:params&&params.tab==='rotation'?'surgical-rotation':'handover'};id='page';}
     if(!user||!routes[id]||((id==='vision'||id==='staff')&&!mayOpen(id)))return;
     if(!mayOpen(id,params)){toast(SA.REFUSED);return;}
     const key=keyOf(id,params),same=!!current&&current.key===key;
@@ -610,7 +620,6 @@
   function activeArea(){
     const id=current?.id,el=$('workspace');
     if(id==='connect')return ['connect','connect'];
-    if(id==='care')return ['handover','complications'];
     if(id==='appointments'&&current.params?.section)return ['appointments',current.params.section];
     if(id==='page'){
       const tab=current.at?.tab||current.params?.tab||'';
@@ -644,9 +653,7 @@
     const wasOpen=sideOpen;
     closeOverlays();
     const key=keyOf(route,params||{});
-    if(route==='care')pageCache.delete(key);
     if(current?.key===key&&route!=='page'){
-      if(route==='care')return show(current);
       if(wasOpen)$('v2-h1')?.focus({preventScroll:true});
       return;
     }

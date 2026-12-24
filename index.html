@@ -52,11 +52,11 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <script src="assets/app-access.js?v=2026.10.18-579"></script>
 <script src="assets/update-register.js?v=2026.11.28-934"></script>
 <script src="assets/roster-version.js?v=2026.12.24-1123"></script>
-<script src="assets/staff-access.js?v=2026.12.24-1123"></script>
+<script src="assets/staff-access.js?v=2026.12.24-1124"></script>
 <script src="assets/account.js?v=2026.12.24-1123"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.12.23-1104"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.24-1123"></script>
+<script src="assets/manual.js?v=2026.12.24-1124"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.12.23-1109"/>
 <script src="assets/audit-restore.js?v=2026.12.23-1109"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -69,7 +69,7 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <script defer src="assets/connect-hub.js?v=2026.12.24-1117"></script>
 <link rel="stylesheet" href="assets/connect-hub.css?v=2026.12.21-1089"/>
 <script defer src="assets/poyc16.js?v=2026.11.28-926"></script>
-<script defer src="assets/patient-communications.js?v=2026.12.05-980"></script>
+<script defer src="assets/patient-communications.js?v=2026.12.24-1124"></script>
 <link rel="stylesheet" href="assets/patient-images.css?v=2026.11.26-891"/>
 <script defer src="assets/patient-images.js?v=2026.12.02-959"></script>
 <link rel="stylesheet" href="assets/email-correspondence.css?v=2026.12.10-1006"/>
@@ -80,10 +80,12 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <link rel="stylesheet" href="assets/jason-encounters.css?v=2026.12.24-1122"/>
 <link rel="stylesheet" href="assets/documentation-status.css?v=2026.10.10-507"/>
 <script src="assets/documentation-status.js?v=2026.10.18-579"></script>
-<script defer src="assets/encounter-notes.js?v=2026.12.22-1099"></script>
-<script defer src="assets/jason-encounters.js?v=2026.12.24-1122"></script>
+<script defer src="assets/encounter-notes.js?v=2026.12.24-1124"></script>
+<script defer src="assets/jason-encounters.js?v=2026.12.24-1124"></script>
 <script defer src="assets/proofread.js?v=2026.12.02-966"></script>
-<script defer src="assets/visit-stoma-review.js?v=2026.12.22-1093"></script>
+<link rel="stylesheet" href="assets/complication-flow.css?v=2026.12.24-1124"/>
+<script src="assets/complication-flow.js?v=2026.12.24-1124"></script>
+<script defer src="assets/visit-stoma-review.js?v=2026.12.24-1124"></script>
 <style>
 /* The Help panel stays hidden even if assets/manual.css fails to load. */
 .manual-dock{display:none}body.manual-docked .manual-dock{display:flex}
@@ -2870,9 +2872,9 @@ html:not(.ws-embed) #page-handover.hv-manual #hv-table .hv-wb .hv-inp{font-size:
 <link rel="stylesheet" href="assets/visit-review-editor.css?v=2026.11.01-699"/>
 <script defer src="assets/discharge-archive.js?v=2026.11.30-944"></script>
 <link rel="stylesheet" href="assets/christmas.css?v=2026.11.18-817"/><script src="assets/christmas.js?v=2026.12.10-1007"></script>
-<link rel="stylesheet" href="assets/ws-embed.css?v=2026.12.23-1108" media="screen">
+<link rel="stylesheet" href="assets/ws-embed.css?v=2026.12.24-1124" media="screen">
 <script src="assets/pages-2027.js?v=2026.12.23-1108" defer></script>
-<script src="assets/ws-embed.js?v=2026.12.24-1123" defer></script>
+<script src="assets/ws-embed.js?v=2026.12.24-1124" defer></script>
 </head>
 <body>
 
@@ -4345,7 +4347,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.24-1123';
+const APP_BUILD='2026.12.24-1124';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -7589,7 +7591,8 @@ async function openOutcomeFollowupModal(apptId,status,options={}){
   // the card (the appointment join may not carry the column).
   let complicationsNow=[]; let fullPat=p;
   if(p.id){try{const _r=await fetchPatientById(p.id); if(_r&&_r.data)fullPat=_r.data; complicationsNow=parseComplications(fullPat);}catch(e){complicationsNow=parseComplications(p);}}
-  const complicationsSection=p.id?`
+  // 2027: nothing is recorded for a visit that did not happen; the open ones are on the patient's profile.
+  const complicationsSection=p.id&&!window.ComplicationFlow?.asks()?`
     <div class="edit-seen-section">Complications</div>
     <div class="psm-card" style="margin-bottom:12px;">
       <div id="of-cmp-list">${complicationListHTML(complicationsNow,{removable:true,patientId:p.id})}</div>
@@ -7758,7 +7761,7 @@ async function openOutcomeFollowupModal(apptId,status,options={}){
   storeAvailabilityOnSelect(ofMonth,availability,contextForFollowupOwner(ownerDefault));
   if(ofMonth)ofMonth.onchange=()=>{updateOutcomeAvailabilityPreview();updateFollowupChangeWarning();};
   if(!isDntuEditMode){
-    esState={step:1,apptId:String(apptId||''),patientId:String(appt.patient_id||''),openedStatus:appt.status||'',complications:complicationsNow||[],patient:fullPat};
+    esState={step:1,apptId:String(apptId||''),patientId:String(appt.patient_id||''),openedStatus:appt.status||'',complications:complicationsNow||[],complicationReview:appt.complication_review||'',patient:fullPat};
     if(window.VisitStomaReview)VisitStomaReview.mount(document.getElementById('es-stoma-review'),{appt,patient:fullPat,resume:!!(options.resume||options.keepDraft)});
     esGoStep(1);
     esCmpReviewChange();
@@ -8254,8 +8257,17 @@ function esRenderReview(){
     <div class="dntu-note" style="margin:0 0 10px;">Tap any section to change it.</div>
     ${card(1,'Attendance',[dtLine,ownerBadge,boldVal('Outcome',selText('of-status'))],TONE_ATT)}
     ${stomaReviewCard}
+    <div id="es-cf-ask"></div><div id="es-cf-card"></div>
     ${card(3,'Appliance & accessories',appLines,TONE_APP)}
     ${card(4,'Follow-up',[boldVal('',nextTxt),dueLine,boldVal('Status',selText('of-followup-status'))],TONE_FU)}`;
+  // 2027: a complication word nobody answered is asked about once more, and what the answers change is shown.
+  if(window.VisitStomaReview?.complicationsFor&&esState){
+    const apptId=esState.apptId,list=()=>{
+      const c=VisitStomaReview.complicationsFor(apptId),box=document.getElementById('es-cf-card');
+      if(box)box.innerHTML=c?card(2,'Complications',c.lines.map(l=>boldVal(l.name+':',l.text)),TONE_CMP):'';
+    };
+    VisitStomaReview.askAgain(document.getElementById('es-cf-ask'),list);list();
+  }
 }
 function esOnOutcomeChange(){
   if(!esState)return;
@@ -9188,6 +9200,10 @@ async function commitOutcomeFollowup(v,stomaRows){
     outcomeUpdate.accessories=[];
     outcomeUpdate.stoma_appliances=[];
   }
+  // 2027: the answers to "Is this a complication?" — one line stays with the visit, the patient's list follows below.
+  const answered=status==='attended'&&patientId&&window.VisitStomaReview?.complicationsFor?VisitStomaReview.complicationsFor(apptId):null;
+  if(answered)outcomeUpdate.complication_review=ComplicationFlow.sentences(esState&&esState.complicationReview,
+    ComplicationFlow.apply(answered.known.comps,answered.change,{stomas:answered.known.stomas}).done);
   // The two visit-review decisions (tolerant: dropped if the columns are absent).
   if(complicationReview)outcomeUpdate.complication_review=complicationReview;
   if(applianceReview)outcomeUpdate.appliance_review=applianceReview;
@@ -9260,6 +9276,7 @@ async function commitOutcomeFollowup(v,stomaRows){
   }
 
   if(status==='attended'&&window.VisitStomaReview&&patientId)await linkVisitSkinComplications(patientId,VisitStomaReview.skinFor(apptId));
+  if(answered)await keepComplicationAnswers('The visit',patientId,answered.change,{date,source:'Follow-up visit',ref:{kind:'visit',id:apptId}});
   if(window.VisitStomaReview)VisitStomaReview.clear();
   closeModal();
   if(status==='did_not_attend')await checkDntuThresholdForAppointment(apptId);
@@ -19679,20 +19696,29 @@ function parseComplications(pat){
   let v=pat&&pat.complications;
   if(typeof v==='string'){try{v=JSON.parse(v);}catch(_){v=[];}}
   if(!Array.isArray(v))return [];
+  // `ref`: the visit, encounter, correspondence or ticket it came from (assets/complication-flow.js).
+  const from=x=>x&&x.ref&&x.ref.kind?{ref:{kind:String(x.ref.kind),id:String(x.ref.id||'')}}:{};
+  // Older entries have no id. The same entry gets the same one each time (as in complication-flow.js),
+  // so an answer about it still finds it when the list is read again to save.
+  const seen=new Map(),idOf=x=>{
+    if(x.id)return x.id;
+    const id='old-'+[x.text||x.name,x.stoma_uid||x.stoma,x.date||x.on].map(t=>String(t==null?'':t).toLowerCase().replace(/[^a-z0-9]+/g,'')).join('-'),n=(seen.get(id)||0)+1;
+    seen.set(id,n);return n>1?id+'-'+n:id;
+  };
   return v.filter(x=>x&&(x.text||x.name)).map(x=>{
     // The timeline of updates. Older records have no events array — their single
     // note is shown as the first "noted" entry so nothing is lost.
     let events=Array.isArray(x.events)?x.events.filter(e=>e&&(e.note||e.trend||e.date)).map(e=>({
       id:e.id||('e'+Math.random().toString(36).slice(2,8)),
       date:e.date||'',trend:String(e.trend||'').trim(),
-      note:String(e.note||'').trim(),by:e.by||'',source:String(e.source||'').trim()
+      note:String(e.note||'').trim(),by:e.by||'',source:String(e.source||'').trim(),...from(e)
     })):[];
     const status=x.status==='resolved'?'resolved':'open';
     const note=String(x.note||'').trim();
     if(!events.length&&(note||x.date||x.on))
       events=[{id:'e'+Math.random().toString(36).slice(2,8),date:x.date||x.on||'',trend:'noted',note,by:x.by||''}];
     return {
-      id:x.id||('c'+Math.random().toString(36).slice(2,9)),
+      id:idOf(x),
       text:String(x.text||x.name||'').trim(),
       stoma:String(x.stoma||'').trim(),
       stoma_uid:String(x.stoma_uid||'').trim(),
@@ -19702,7 +19728,8 @@ function parseComplications(pat){
       note,
       events,
       source:x.source||'',
-      by:x.by||''
+      by:x.by||'',
+      ...from(x)
     };
   });
 }
@@ -19750,6 +19777,82 @@ async function addComplicationToPatient(patientId,entry){
     events:[{id:evId,date:onset,trend:'noted',note,by,source:entry.source||''}]
   });
   return await saveComplicationsWithEvent(patientId,list,evId);
+}
+/* 2027: what was answered under a text ("Is this a complication?") or tapped on the patient's
+   profile. The list is read again, changed by the shared rules (assets/complication-flow.js)
+   and written back. change: {add:[{text,uid}],resolve:[id],reopen:[id],remove:[id]};
+   who: {date,source,ref:{kind,id}}. Gives {list,done}, or {error} with a message to show. */
+async function saveComplicationAnswers(patientId,change,who){
+  const{data:pat,error}=await fetchPatientById(patientId);
+  if(error||!pat)return{error:error||{message:'This patient is no longer in the registry.'}};
+  const user=await getCurrentUserForAudit();
+  const date=who&&who.date&&who.date<=TODAY?who.date:TODAY;
+  const result=ComplicationFlow.apply(parseComplications(pat),change,{...who,date,by:attDisplayName(user)||user.email||'',stomas:patientStomaList(pat)});
+  if(!result.changed)return{list:result.list,done:result.done};
+  const saved=await saveComplicationsWithEvent(patientId,result.list,result.event);
+  if(saved.missing)return{error:{message:'the complications column is not in the database yet. Run sql/add-complications.sql once in Supabase.'}};
+  if(saved.error)return{error:saved.error};
+  const told=result.done.filter(x=>x.what!=='same');
+  logAudit({action:'update',entity_id:String(patientId),patient_id:String(patientId),patient_name:[pat.first_name,pat.surname].filter(Boolean).join(' '),
+    summary:'Complications: '+ComplicationFlow.sentence(told)+(who&&who.source?' — '+who.source:'')});
+  refreshComplicationViews(patientId,result.list);
+  return{list:result.list,done:result.done};
+}
+/* The patient's stomas and open complications, as the question under a text and the profile need them. */
+function complicationsKnown(p){
+  return ComplicationFlow.known(patientStomaList(p).map(s=>({uid:s.uid,slot:s.slot,number:s.number,type:stomaTypeName(s),
+    present:s.present,ended:s.reversal_date?'reversed':'refashioned'})),parseComplications(p));
+}
+/* 2027: "Is this a complication?" under the text of a form that is saved later (an addendum, a
+   correspondence). null in the current version, which stays as it was.
+   o: {host,text(),later,answers} and the patient, or patientId to read it. */
+function askAboutComplications(o){
+  if(!window.ComplicationFlow||!ComplicationFlow.asks())return null;
+  const q=ComplicationFlow.under({host:o.host,text:o.text,later:o.later,a:o.answers,
+    names:()=>window.VisitStomaReview&&VisitStomaReview.terms?VisitStomaReview.terms():[],known:o.patient?complicationsKnown(o.patient):null});
+  q.ask();
+  const read=o.patient?null:fetchPatientById(o.patientId).then(r=>{if(r.data)q.known=complicationsKnown(r.data);});
+  Promise.allSettled([read,loadComplicationTypes()]).then(()=>q.ask());
+  return q;
+}
+/* …and once the form is saved, its answers go to the patient's profile. What was written is saved
+   already, so when this fails the nurse is asked to try again. Gives the line that says what changed. */
+async function keepComplicationAnswers(what,patientId,change,who){
+  if(![change.add,change.resolve,change.reopen].some(x=>x&&x.length))return '';
+  for(;;){
+    const res=await saveComplicationAnswers(patientId,change,who).catch(error=>({error}));
+    if(!res.error)return ComplicationFlow.sentence(res.done);
+    if(!window.confirm(what+' was saved, but the complications were not: '+(res.error.message||res.error)+'\n\nTry again?'))return '';
+  }
+}
+/* 2027: the complications on the patient's profile, in the record's header — where each came from,
+   Resolved and Remove. The place for them is made by assets/visit-stoma-review.js. The record is read
+   and drawn again after every save, so what was just said and the opened fold are kept here. */
+const profileCf={pid:'',said:'',bad:false,busy:'',until:0,old:false};
+function drawProfileComplications(now){
+  const host=document.querySelector('#page-patient-record .pd-cf-list'),p=host&&clrState.patient;
+  if(!p)return;
+  if(profileCf.pid!==String(p.id))Object.assign(profileCf,{pid:String(p.id),said:'',bad:false,busy:'',old:false});
+  if(now)Object.assign(profileCf,{said:'',bad:false,busy:'',until:Date.now()+8000},now);
+  const known=complicationsKnown(p);
+  ComplicationFlow.put(host,{entries:parseComplications(p),edit:true,busy:profileCf.busy,bad:profileCf.bad,
+    said:Date.now()<profileCf.until?profileCf.said:'',oldOpen:profileCf.old,
+    stomaOf:c=>known.all.length>1?known.nameOf(ComplicationFlow.ownerOf(c,known.all)):''});
+  if(host.dataset.bound)return;
+  host.dataset.bound='1';
+  host.addEventListener('click',e=>{const b=e.target.closest('[data-cf]');if(b)changeProfileComplication(b.dataset.cf,b.dataset.cfId);});
+  host.addEventListener('toggle',e=>{if(e.target.classList.contains('cf-old')&&e.target.isConnected)profileCf.old=e.target.open;},true);
+}
+async function changeProfileComplication(kind,id){
+  const p=clrState.patient,c=parseComplications(p).find(x=>String(x.id)===id);
+  if(!c||(kind==='remove'&&!window.confirm(ComplicationFlow.removeAsk(c))))return;
+  drawProfileComplications({busy:id});
+  const res=await saveComplicationAnswers(p.id,{[kind]:[id]},{source:'Patient record'}).catch(error=>({error}));
+  if(!clrState.patient||String(clrState.patient.id)!==String(p.id))return;
+  if(res.error)return drawProfileComplications({said:'Not saved: '+(res.error.message||res.error),bad:true});
+  clrState.patient.complications=res.list;
+  const done=res.done.some(x=>x.what!=='same');
+  drawProfileComplications({said:done?ComplicationFlow.told(kind,c):'A colleague changed '+c.text+' meanwhile. This is the list now.'});
 }
 async function removeComplicationFromPatient(patientId,id){
   const{data:pat,error}=await fetchPatientById(patientId);
@@ -19962,6 +20065,7 @@ function refreshComplicationViews(patientId,list){
     if(host&&!host.hidden)host.innerHTML=stomaOutcomesPanelHTML(clrState.patient);
     const sum=document.getElementById('psm-cmp-card');
     if(sum)sum.innerHTML=complicationsSummaryHTML(clrState.patient);
+    if(document.querySelector('#page-patient-record .pd-cf-list'))drawProfileComplications();
   }
   // Repaint the complications manager modal if it is open for this patient — so a
   // complication added through the separation popup lands there straight away.
@@ -25898,7 +26002,7 @@ function handoverRowHTML(p,cls){
             :'<span class="hv-appl-await-txt">🔎 Awaiting first review — tap to set appliance</span>'}</button>
         <textarea class="hv-inp hv-note" rows="1" placeholder="Notes…"
           oninput="hvNoteInput(this)" onchange="saveHandoverField('${p.id}','inpatient_nurse_notes',this.value.trim())">${htmlSafe(p.inpatient_nurse_notes||'')}</textarea>${flangeDueChipHTML(p,rawAppl)}${handoverRodPrintCarrier(p)}
-        ${cmpLine?`<div class="hv-cmp-line" title="Open complications, as recorded in the Encounter — its ⚠️ Complications button shows the full timeline">⚠️ ${htmlSafe(cmpLine)}</div>`:''}
+        ${cmpLine?`<div class="hv-cmp-line" title="${window.ComplicationFlow?.asks()?'Open complications, as on the patient’s profile':'Open complications, as recorded in the Encounter — its ⚠️ Complications button shows the full timeline'}">⚠️ ${htmlSafe(cmpLine)}</div>`:''}
         ${encUser?`<div class="hv-enc-acts"><button type="button" class="ncb-btn hv-enc-btn${encDone?' is-done':''}" onclick="openEncounter('${p.id}')" title="Stoma assessment & nursing report for this admission">📝 Encounter${encDone?' ✓':''}</button>${window.EncounterNotes?EncounterNotes.handoverHTML(p.id,`${p.first_name||''} ${p.surname||''}`.trim(),encDone)
           :`<span class="hv-notseen-slot" data-pid="${htmlSafe(p.id)}" data-name="${htmlSafe(`${p.first_name||''} ${p.surname||''}`.trim())}"${encDone?' data-done="1"':''}></span>`}</div>`:''}`}
 

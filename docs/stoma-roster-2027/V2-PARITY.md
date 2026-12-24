@@ -55,7 +55,7 @@ Old 2027 V1 links keep working: `#registry` → Patients, `#holistic=<id>` → p
 | Orders · ESRF / Printing Press | →C | |
 | Registry · Patient Registry | V search, filters, sort, paging | |
 | Registry · New Patients / Add Patient / Update Register / Needs Checking / Fistulas & Bagging / Operated Outside MDH | →C | |
-| Patient record | V profile: demographics, stomas (first, second, refashioned, later; present / closed / replaced), timeline, episodes and encounters, appliances, complications, correspondence and letters, follow-up and outcome · →C full record | Same stoma rules as Classic (reversal, superseded, refashioning) |
+| Patient record | V profile: demographics, stomas (first, second, refashioned, later; present / closed / replaced), timeline, episodes and encounters, appliances, complications (Resolved / Remove, since build 1124), correspondence and letters, follow-up and outcome · →C full record | Same stoma rules as Classic (reversal, superseded, refashioning) |
 | Audit & Reports · Data Analysis | V Analytics (13 categories with definitions, period filter, drill-down) | Predictive analytics inactive |
 | Audit & Reports · Annual Report / Map / DNTU | →C | |
 | Audit & Reports · Audit Trail | →C (administrators) | |

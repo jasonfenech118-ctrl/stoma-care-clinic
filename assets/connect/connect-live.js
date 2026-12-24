@@ -3,7 +3,9 @@
    sql/connect-live.sql. The workflow rules stay in connect-core.js; this file only
    maps rows to the engine's state and writes back what changed.
    - Patient details (name, ID card, date of birth, stoma) are READ from the Stoma
-     Roster patients table and never written back from here.
+     Roster patients table and never written back from here. One thing is, by the Stoma Care
+     Team: their answer to “Is this a complication?” on a ticket goes to the patient's list of
+     complications (complicationsOf reads it, assets/complication-flow.js writes it).
    - Connect's own details per patient (care plans, independence, referral, notes)
      live in connect_patient_files; episodes in connect_episodes; every action is
      appended to connect_audit.
@@ -55,6 +57,15 @@
     // Marked as a mucus fistula it is called one, unless no other stoma is a working one.
     const working=now.some(x=>!x.mf&&!mf(x.type));
     return now.map(x=>({uid:x.uid,alt:x.alt,type:x.mf&&working?'Mucus Fistula':x.type,formed:x.formed,location:x.location}));
+  }
+  /* Every one, numbered as in the Registry (a refashioning keeps the number of the stoma it
+     remade), for the question about complications. */
+  function everyStoma(row){
+    const now=stomasNow(row);let n=0;
+    return stomasOf(row).map(x=>{
+      const here=now.find(y=>y.uid===x.uid);
+      return {uid:x.uid,slot:x.kind==='first'?'base':x.kind+':'+x.uid,number:x.kind==='refashion'?(n||1):++n,type:here?here.type:x.type,present:!!here,ended:'closed'};
+    });
   }
   const currentStomas=row=>stomasNow(row).map(x=>Object.assign({code:'',type:x.type,formed:x.formed},x.location?{location:x.location}:{}));   // where it is, as recorded: RIF, LIF …
 
@@ -145,6 +156,15 @@
         read(part,'records',()=>SB.from('clinical_records').select('patient_id,kind,record_date,created_at,appliances,title,detail').in('patient_id',part).in('kind',['episode','appliance']).order('record_date',{ascending:false})),
         read(part,'visits',()=>SB.from('appointments').select('patient_id,appt_date,created_at,status,appliances,accessories,stoma_appliances').in('patient_id',part).eq('status','attended').order('appt_date',{ascending:false}))]));
       return out;
+    }
+    /* For the question on a ticket: the patient's stomas and complications as they are on the
+       profile now, and the clinic's own words for a complication. Read when the ticket opens. */
+    async function complicationsOf(patientId){
+      const [{data,error},words]=await Promise.all([readPatients(c=>SB.from('patients').select(c+',complications').eq('id',patientId).limit(1)),
+        Promise.resolve(SB.from('complication_types').select('name')).catch(()=>null)]);
+      if(error)throw new Error('Could not read the complications on the patient’s profile: '+error.message);
+      if(!data||!data.length)throw new Error('This patient is not in the Patient Registry.');
+      return {stomas:everyStoma(data[0]),entries:J(data[0].complications),names:((words&&words.data)||[]).map(x=>x.name).filter(Boolean)};
     }
     /* The one letter that counts for a patient: the newest finished one. A newer letter with
        parts still to be filled in is being written, so it takes the place of the last one only
@@ -286,7 +306,7 @@
       const {error}=await SB.from('connect_members').update(patch).eq('user_id',userId);
       if(error)throw new Error('Could not update the member: '+error.message);
     }
-    return {me,load,save,findPatients,addPatient,lookupIdCard,latestLetter,setRollout,addMember,updateMember,newId:()=>uuid(),_snap:()=>snap};
+    return {me,load,save,findPatients,addPatient,lookupIdCard,latestLetter,complicationsOf,setRollout,addMember,updateMember,newId:()=>uuid(),_snap:()=>snap};
   }
 
   /* Dataverse-ready export: the same UUIDs, Dataverse-style stoma_ column names.

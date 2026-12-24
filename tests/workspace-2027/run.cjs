@@ -72,15 +72,14 @@ async function openWs(page,url){
   if(!url||!/#/.test(url))await page.waitForSelector('[data-metric="appointments"]',{timeout:8000});
 }
 const mobileView=page=>page.evaluate(()=>matchMedia('(max-width:760px)').matches);
-const ROUTE_PAGES={patients:'patients',appointments:'appointments',care:'complications',roster:'roster',inventory:'ordering',analytics:'analytics',admin:'admin'};
+const ROUTE_PAGES={patients:'patients',appointments:'appointments',care:'handover',roster:'roster',inventory:'ordering',analytics:'analytics',admin:'admin'};
 // Daily Clinic, Monthly Roster, Weekly MML and Patient Registry open the original pages from the menu;
 // the 2027 summary views behind them are still tested directly.
 const SUMMARY_ROUTES=['patients','appointments','roster','inventory'];
 async function go(page,id){
   if(SUMMARY_ROUTES.includes(id)){await page.evaluate(r=>WS2027._openSummary(r),id);return;}
   const mobile=await mobileView(page),shortcut=page.locator('#v2-bottom [data-nav="'+id+'"]');
-  // The Handover shortcut opens the Handover page; the care route is Open complications.
-  if(mobile&&id!=='care'&&await shortcut.count())await shortcut.click();
+  if(mobile&&await shortcut.count())await shortcut.click();
   else{
     if(mobile)await page.click('#v2-menu-btn');
     if(id==='overview')await page.click('#v2-nav [data-area="today"]');
@@ -91,7 +90,8 @@ async function go(page,id){
       await item.click();
     }
   }
-  await until(()=>page.evaluate(id=>window.WS2027._state().current===id,id),4000,'open '+id);
+  // The care route is only an address: it opens the Handover of the current version, inside 2027.
+  await until(()=>page.evaluate(id=>window.WS2027._state().current===id,id==='care'?'page':id),4000,'open '+id);
 }
 const noHScroll=page=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1);
 const bodyText=page=>page.evaluate(()=>document.body.innerText);
@@ -118,8 +118,6 @@ function expectedFollowups(db,today){
   return db.patients.filter(p=>!p.archived&&(p.followup_status||'active')==='active'&&p.followup_due_month&&p.followup_year&&p.followup_year*100+p.followup_due_month<=now&&!booked.has(p.id))
     .map(p=>({id:p.id,owner:p.followup_owner||'Common',overdue:p.followup_year*100+p.followup_due_month<now}));
 }
-// Open complications a nurse still has to act on: not of a patient who has died.
-const openComplications=db=>db.patients.filter(p=>p.followup_status!=='deceased'&&!p.deceased_date&&p.complications).flatMap(p=>JSON.parse(p.complications).filter(c=>c.status==='open'));
 function rosterModule(){const ctx={window:{}};vm.runInNewContext(fs.readFileSync(path.join(ROOT,'assets/workspace-2027/roster.js'),'utf8'),ctx);return ctx.window.WSRoster;}
 
 /* ---------- server ---------- */
@@ -242,7 +240,7 @@ function startServer(){
     await page.click('.v2-back');await page.waitForSelector('input[aria-label="Search patients"]');
     eq(await page.inputValue('input[aria-label="Search patients"]'),'Person0','search kept');
     eq(await page.textContent('#workspace .v2-page [role=status]'),count,'filtered list kept');
-    await go(page,'care');await page.waitForSelector('#workspace .ws-table, #workspace .ws-empty');
+    await go(page,'care');await page.waitForSelector('iframe.v2-embed-frame[data-page="handover"]');
     await page.goBack();await page.waitForSelector('input[aria-label="Search patients"]');
     eq(await page.inputValue('input[aria-label="Search patients"]'),'Person0','kept after browser back');
     await page.goBack();await until(()=>page.evaluate(()=>WS2027._state().current==='overview'),3000,'one more Back reaches the overview');
@@ -409,7 +407,7 @@ function startServer(){
     const tag=async id=>await page.locator('[data-todo="'+id+'"]').count()?Number(await page.locator('[data-todo="'+id+'"] .v2-tag').textContent()):0;
     const inp=db.patients.filter(p=>p.is_inpatient);
     eq(await page.$$eval('[data-widget="priority"] .v2-today-lines [data-todo]',b=>b.map(x=>x.dataset.todo)),
-      ['doubles','flange','unmarked','sched5','letters','postop','siting-today','siting-tomorrow','complications'],'most urgent first');
+      ['doubles','flange','unmarked','sched5','letters','postop','siting-today','siting-tomorrow'],'most urgent first; complications are on each patient’s profile, not here');
     eq(await tag('doubles'),1,'double booking: same day, slot and nurse');
     eq(await tag('flange'),1,'flange change due or overdue');
     eq(await tag('unmarked'),2,'today’s two bookings: time passed, still Booked');
@@ -417,7 +415,6 @@ function startServer(){
     eq(await tag('letters'),inp.filter(p=>!p.discharge_letter).length,'discharge letters not done');
     eq(await tag('postop'),1,'postop: one waiting; the other was booked after the discharge');
     eq(await tag('siting-today'),1,'siting today');eq(await tag('siting-tomorrow'),1,'siting tomorrow (the cancelled one is not counted)');
-    eq(await tag('complications'),openComplications(db).length,'open complications (not those of patients who have died)');
     // Follow-ups to book: overdue months and this month, by nurse owner.
     const fu=expectedFollowups(db,TODAY),split=rows=>[rows.filter(r=>r.overdue).length,rows.filter(r=>!r.overdue).length];
     const shown=async()=>[await tag('fu-overdue'),await tag('fu-month')];
@@ -908,7 +905,7 @@ function startServer(){
         p('mx01',{phone_number:'2100 0001'}),                                                        // an admission still open, no ward mark: on the Handover
         p('mx02',{is_inpatient:true,deceased_date:d(-1),followup_status:'deceased'}),                 // the Handover takes this one off by itself
         p('mx03',{is_inpatient:true,inpatient_ward:'W9',patient_kind:'fistula',fistula_category:'fistula',stoma_type:null,surgery_date:null}),   // on the Handover, not a stoma patient
-        p('mx04',{archived:true,archived_at:d(-3)+'T10:00:00Z',complications:JSON.stringify([{text:'Test problem',date:d(-9),status:'open'}])}),
+        p('mx04',{archived:true,archived_at:d(-3)+'T10:00:00Z'}),
         p('mx05',{patient_kind:'fistula',fistula_category:'bagging',stoma_type:null,surgery_date:null}));
       db.clinical_records.push({id:'mxe1',patient_id:'mx01',kind:'episode',title:'Inpatient visit',detail:'Ward W8, Bed 3',status:'Admitted',record_date:d(-4),is_current:true});
       db.appointments.push({id:'mxt1',patient_id:'p30',appt_date:TODAY,appt_slot:'06:41:09',status:'booked',community_followup:true},
@@ -925,7 +922,6 @@ function startServer(){
     await page.goBack();await page.waitForSelector('[data-widget="priority"] [data-todo]');
     eq(await page.textContent('[data-metric="inpatients"] strong'),String(on.length),'Today: the same number of inpatients');
     const ward=await page.textContent('[data-widget="inpatients"]');assert(/Test mx01/.test(ward)&&/Test mx03/.test(ward)&&!/Test mx02/.test(ward),'and the same people');
-    eq(Number(await page.locator('[data-todo="complications"] .v2-tag').textContent()),openComplications(db).filter(c=>c.text!=='Test problem').length,'open complications: not of an archived record');
     // A tele follow-up has no time to wait for: listed as Tele, never "still to come" or "not marked".
     eq(await page.textContent('[data-metric="appointments"] strong'),'3','two clinic visits and the tele follow-up');
     assert(/None still to come/.test(await page.textContent('[data-metric="appointments"]')),'nobody to wait for');
@@ -1056,8 +1052,8 @@ function startServer(){
     eq(cl,{embed:false,icons:0,teal:'#0d7377',blood:'🧪 Blood investigations list'},'the current version keeps its own look');
     await ctx.close();
   });
-  await test('clinical care: Handover, Surgical Rotation and Open complications are separate pages',async()=>{
-    const {page,ctx,db}=await newPage();await openWs(page);
+  await test('clinical care: Handover and Surgical Rotation are separate pages; there is no page for complications',async()=>{
+    const {page,ctx,errors}=await newPage();await openWs(page);
     await page.click('#v2-nav [data-area="handover"]');await page.click('#v2-nav [data-area-page="handover"]');
     await page.waitForSelector('iframe.v2-embed-frame');
     eq(await page.getAttribute('iframe.v2-embed-frame','src'),'../index.html?stay=1&embed=1#tab=handover','Classic Handover with its colour codes');
@@ -1072,13 +1068,13 @@ function startServer(){
     const rf=await (await page.$('iframe.v2-embed-frame')).contentFrame();
     await until(()=>rf.evaluate(()=>!!document.querySelector('#page-surgical-rotation.active')).catch(()=>false),15000,'rotation page shown in place');
     assert(/embed=1/.test(rf.url())&&await rf.evaluate(()=>document.documentElement.classList.contains('ws-embed')),'stays inside 2027 (no jump to the phone app)');
-    const ho=page.locator('#v2-nav [data-area="handover"]');
-    if(await ho.getAttribute('aria-expanded')==='false')await ho.click();
-    await page.click('#v2-nav [data-area-page="complications"]');await page.waitForSelector('#workspace .ws-table');
-    eq(await page.textContent('#v2-h1'),'Open complications','its own page');
-    eq(await page.$$eval('#workspace .v2-seg',b=>b.length),0,'no shared tab strip');
-    eq(await page.$$eval('#workspace .ws-table tbody tr',r=>r.length),openComplications(db).length,'open complications');
-    await shot(page,'desktop-clinical-care');await ctx.close();
+    // Complications are on the patient's own profile: no menu entry, nothing found by that name, and a kept link still opens the Handover.
+    eq(await page.$$eval('#v2-nav [data-area-page]',x=>x.filter(b=>/complication/i.test(b.dataset.areaPage+b.textContent)).length),0,'not in the menu');
+    await page.keyboard.press('Control+k');await page.keyboard.type('complications');await page.waitForTimeout(300);
+    assert(!/Open complications/i.test(await bodyText(page)),'not in the search');await page.keyboard.press('Escape');
+    await page.evaluate(()=>{location.hash='#care';});await page.waitForSelector('iframe.v2-embed-frame[data-page="handover"]');
+    await until(async()=>await page.textContent('#v2-h1')==='Handover',4000,'an old link to it opens the Handover');
+    eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'page errors');await ctx.close();
   });
   await test('appointments: clinic day, double booking and awaiting list',async()=>{
     const {page,ctx,db}=await newPage();await openWs(page);await go(page,'appointments');await page.waitForSelector('text=Possible double bookings');
@@ -1299,7 +1295,6 @@ function startServer(){
     const {page,ctx}=await newPage();await openWs(page);
     for(const id of ROUTES){await go(page,id);await page.waitForTimeout(250);}
     await go(page,'analytics');for(const c of ['overview','demographics','surgical','complications','appliances','investigations','nursing','service','quality']){await page.click('[role=tab][data-cat="'+c+'"]');await page.waitForTimeout(120);}
-    await go(page,'care');await page.click('#v2-nav [data-area-page="complications"]');await page.waitForSelector('#workspace .ws-table, #workspace .ws-empty');
     await go(page,'roster');for(const v of ['week','day','month'])await page.click('.v2-seg [data-view="'+v+'"]');
     await go(page,'patients');await page.waitForSelector('.ws-row');await page.click('.ws-row >> nth=4');await page.waitForSelector('text=Open the full record');
     await page.click('#v2-alerts');await page.waitForSelector('.v2-alert-item');await page.keyboard.press('Escape');
@@ -3921,6 +3916,199 @@ function startServer(){
     }
   });
 
+  /* ===== Complications (2027): asked about where they are written, kept on the patient's profile (assets/complication-flow.js) ===== */
+  const CF=require(path.join(ROOT,'assets/complication-flow.js')),cfDay=n=>CF.day(addDay(TODAY,n));
+  // Made-up patients. cf1: one stoma, a visit today, two open complications and a resolved one. cf2: on the ward with two stomas, and an older complication whose stoma was not recorded.
+  const cfPeople=db=>{
+    const d=n=>addDay(TODAY,n),ev=(id,n,trend,source,by)=>({id,date:d(n),trend,note:'',by:by||'Test Nurse One',source});
+    db.patients.push({id:'cf1',first_name:'Test',surname:'Flow',id_card:'7100001T',sex:'Female',date_of_birth:'1958-04-02',phone_number:'2100 0001',stoma_type:'Loop Ileostomy',stoma_location:'RIF',surgery_date:d(-24),discharge_date:d(-14),
+        procedure_performed:'Test anterior resection',consultant:'Mr Test A',followup_status:'active',followup_owner:'Lorraine',created_at:d(-24)+'T10:00:00Z',complications:JSON.stringify([
+          {id:'k1',text:'Mucocutaneous separation',stoma:'initial',stoma_uid:'base',date:d(-20),status:'open',source:'Encounter',by:'Test Nurse One',events:[ev('v1',-20,'noted','Encounter')]},
+          {id:'k2',text:'Skin redness',stoma:'initial',stoma_uid:'base',date:d(-7),status:'open',source:'Appointment',by:'Test Nurse Two',events:[ev('v3',-7,'noted','Appointment','Test Nurse Two')]},
+          {id:'k3',text:'High output',stoma:'initial',stoma_uid:'base',date:d(-19),status:'resolved',resolved_date:d(-15),source:'Encounter',by:'Test Nurse One',events:[ev('v4',-19,'noted','Encounter'),ev('v5',-15,'resolved','Encounter')]}])},
+      {id:'cf2',first_name:'Test',surname:'Twostomas',id_card:'7100002T',sex:'Male',date_of_birth:'1949-09-12',stoma_type:'End Ileostomy',stoma_location:'RIF',surgery_date:d(-6),is_inpatient:true,inpatient_ward:'SW4',inpatient_bed:'9',inpatient_since:d(-6),
+        extra_stomas:JSON.stringify([{uid:'x2',type:'Mucus Fistula',location:'LIF',formed_date:d(-6)}]),procedure_performed:'Test colectomy',consultant:'Ms Test B',followup_status:'active',created_at:d(-6)+'T10:00:00Z',
+        complications:JSON.stringify([{id:'k4',text:'Bleeding',stoma:'',date:d(-3),status:'open',source:'Appointment',by:'Test Nurse Two',events:[ev('v6',-3,'noted','Appointment','Test Nurse Two')]}])});
+    db.appointments.push({id:'cfa',patient_id:'cf1',appt_date:TODAY,appt_slot:'08:30',assigned_to:'s1',status:'booked'});
+    const ap=(uid,type)=>JSON.stringify([{stoma_uid:uid,stoma_type:type,appliances:['Stomahesive Flange 57mm','Drainable Bag 57mm'],accessories:[],changed_on:d(-5),ward:'SW4',bed:'9'}]);
+    db.clinical_records.push({id:'cfr1',patient_id:'cf1',kind:'episode',title:'Inpatient visit',detail:'Ward SW4, Bed 3',status:'Discharged',record_date:d(-24),discharge_date:d(-14),is_current:false,appliances:ap('base','Loop Ileostomy')},
+      {id:'cfr2',patient_id:'cf2',kind:'episode',title:'Inpatient visit',detail:'Ward SW4, Bed 9',status:'Admitted',record_date:d(-6),is_current:true,appliances:ap('base','End Ileostomy')});
+    db.complication_types.push(...['Skin redness','Prolapse','Bleeding'].map((name,i)=>({name,scope:'all',display_order:(i+1)*10,active:true})));
+  };
+  const cfLines=(f,sel)=>f.$$eval(sel,x=>x.filter(h=>!h.hidden).map(h=>h.innerText.replace(/\s+/g,' ').trim()).filter(Boolean).join(' / '));
+  const cfSay=async(f,sel,want,msg)=>{let got;await until(async()=>(got=await cfLines(f,sel))===want,5000).catch(()=>eq(got,want,msg));};
+  const cfList=(f,id)=>f.evaluate(id=>{const v=window.__DB.patients.find(x=>x.id===id).complications;return (typeof v==='string'?JSON.parse(v):v).map(c=>[c.text,c.stoma_uid,c.status,c.source].join('|'));},id);
+  const cfTap=(f,box,kind,more)=>f.locator(box+' [data-cf="'+kind+'"]'+(more||'')).first().click();
+  // In Help: the page about it, its card under Automations, and the footer note is at most two sentences.
+  const cfHelp=()=>{window.cfHelp=()=>{const all=manualAllPages().map(x=>x.pg);return [all.some(p=>p.id==='complications-2027'),all.some(p=>p.html.includes('Complications asked about as you write')),MANUAL_META.updated.split(/[.?!]”?\s+(?=[A-Z])/).length<=2];};};
+  const cfErrors=errors=>eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'page errors');
+  await test('Complications: a word written in a Seen visit is asked about; the answer is saved with the visit and nothing is asked twice',async()=>{
+    const {page,ctx,errors}=await newPage({tweak:cfPeople,at:TODAY+'T08:00:00Z'});const asked=[];page.on('dialog',d=>{asked.push(d.message());d.dismiss();});
+    await ctx.addInitScript(cfHelp);await openWs(page);const f=await innerReady(page);await menuPage(page,'appointments');await innerShown(page,'appointments');
+    eq(await f.evaluate(()=>cfHelp()),[true,true,true],'Help says how it works');
+    const visit=async()=>{await f.evaluate(()=>openOutcomeFollowupModal('cfa','attended'));await f.waitForSelector('.vsr-rich',{state:'attached',timeout:15000});await f.evaluate(()=>esGoStep(2));await f.waitForSelector('.vsr-rich',{state:'visible'});};
+    await visit();
+    const sep='Mucocutaneous separation is on the patient’s profile since '+cfDay(-20)+' Resolved',later='when you save the visit';
+    await cfSay(f,'.vsr-cf',sep+' Skin redness is on the patient’s profile since '+cfDay(-7)+' Resolved','what is on the profile now');
+    // An answer by itself counts as something not saved.
+    await cfTap(f,'.vsr-cf','resolve','[data-cf-id="k2"]');await menuPage(page,'handover');await until(()=>asked.length===1,4000,'asked before leaving');eq(asked,[ASKS],'an answer is not lost by leaving');
+    await f.locator('.vsr-rich').first().click();await page.keyboard.type('Small bleeding around the stoma. No prolapse. granuloma at 3 o clock',{delay:3});
+    const red='✓ Skin redness resolved '+later+' Undo';
+    await cfSay(f,'.vsr-cf','Bleeding — is this a complication? Yes No Granuloma — is this a complication? Yes No '+sep+' '+red,'one question for each word; “No prolapse” is not asked');
+    await shot(page,'complications-visit');
+    await cfTap(f,'.vsr-cf','yes','[data-cf-word="Bleeding"]');await cfTap(f,'.vsr-cf','no','[data-cf-word="Granuloma"]');
+    await cfSay(f,'.vsr-cf','✓ Bleeding will show on the patient’s profile '+later+' Undo '+sep+' '+red+' Not a complication: Granuloma Change','the answers');
+    // A word written last is asked about once more on the review, before saving.
+    await f.locator('.vsr-rich').first().click();await page.keyboard.press('Control+End');await page.keyboard.type('. Retraction seen',{delay:3});
+    await f.evaluate(()=>{esResume={apptId:'cfa',app:'unchanged',rows:[{uid:'base',label:'Loop Ileostomy',appliances:['Test bag'],accessories:['None'],kept:true}]};const m=document.getElementById('of-app-review');if(m){m.value='unchanged';m.checked=true;}esGoStep(5);});
+    await cfSay(f,'#es-cf-ask .cf-lines','Retraction — is this a complication? Yes No','what nobody answered yet');
+    await cfTap(f,'#es-cf-ask','yes');await until(()=>f.evaluate(()=>/Retraction:\s*new, on the patient’s profile/.test(document.getElementById('es-cf-card').innerText)),3000,'and what will be saved');
+    eq((await cfList(f,'cf1')).length,3,'nothing is on the profile before the visit is saved');
+    await f.evaluate(()=>saveOutcomeFollowup('cfa','cf1'));await until(async()=>(await cfList(f,'cf1')).length===5,8000,'saved');
+    eq(await cfList(f,'cf1'),['Mucocutaneous separation|base|open|Encounter','Skin redness|base|resolved|Appointment','High output|base|resolved|Encounter','Bleeding|base|open|Follow-up visit','Retraction|base|open|Follow-up visit'],'the patient’s profile');
+    eq(await f.evaluate(()=>{const a=window.__DB.appointments.find(x=>x.id==='cfa');return [a.complication_review,a.stoma_assessment.current[0].complications_no];}),['Bleeding (new); Retraction (new); Skin redness (resolved)',['Granuloma']],'what the visit keeps');
+    await until(()=>f.evaluate(()=>(window.__DB.audit_log||[]).some(a=>a.summary==='Complications: Bleeding (new); Retraction (new); Skin redness (resolved) — Follow-up visit')),4000,'in the access record');
+    // Opened again to correct it: what was answered is not asked again.
+    await until(()=>f.evaluate(()=>!document.getElementById('mo').classList.contains('open')),8000,'the window is closed');await visit();
+    await until(async()=>/Not a complication: Granuloma/.test(await cfLines(f,'.vsr-cf')),5000,'the No is remembered');
+    const again=await cfLines(f,'.vsr-cf');assert(!/is this a complication/.test(again)&&/Bleeding is on the patient’s profile since/.test(again)&&/Retraction is on the patient’s profile since/.test(again),'nothing asked again: '+again);
+    // Closed right after the last letter: the lines that follow the typing find no visit any more.
+    await f.locator('.vsr-rich').first().click();await f.evaluate(()=>{document.execCommand('insertText',false,' stenosis');VisitStomaReview.clear();});await page.waitForTimeout(700);
+    cfErrors(errors);await ctx.close();
+  });
+  await test('Complications: the Encounter asks under the report, for the stoma it is about; saved after the encounter, resolved in a correction',async()=>{
+    const {page,ctx,errors}=await newPage({tweak:cfPeople,at:TODAY+'T08:00:00Z',viewport:{width:1360,height:900}});page.on('dialog',d=>d.accept());
+    await ctx.addInitScript(()=>{window.__saved=[];window.__RPC=Object.assign(window.__RPC||{},{save_jason_encounter:a=>{window.__saved.push(JSON.parse(JSON.stringify(a)));
+      const at=new Date().toISOString(),pat=window.__DB.patients.find(p=>p.id===a.p_patient_id);Object.assign(pat,a.p_impact.patient_patch);
+      const list=window.__DB.encounters=window.__DB.encounters||[];let row=list.find(r=>r.id===a.p_encounter_id);
+      if(!row){row={id:'cfe1',patient_id:a.p_patient_id,episode_id:a.p_episode_id,encounter_date:new Date().toLocaleDateString('en-CA'),created_at:at,created_by_name:'Test Nurse',created_by_email:'nurse.test@example.test',assessment:{schema:2,versions:[]}};list.push(row);}
+      const n=row.assessment.versions.length+1;row.nursing_report=a.p_report;row.assessment.current_version=n;row.assessment.snapshot=a.p_snapshot;row.assessment.versions.push({version:n,saved_at:at,author_name:'Test Nurse',author_email:'nurse.test@example.test',snapshot:a.p_snapshot,report:a.p_report});
+      return {data:JSON.parse(JSON.stringify(row)),error:null};}});});
+    await openWs(page);const f=await innerReady(page);await menuPage(page,'handover');await innerShown(page,'handover');
+    await f.evaluate(()=>openEncounter('cf2'));await f.waitForSelector('#jenc-notes',{timeout:20000});
+    await cfSay(f,'.jenc-cf-loose','Bleeding stoma not recorded is on the patient’s profile since '+cfDay(-3)+' Resolved','the older one, under the stomas');
+    eq(await f.$$eval('[data-section^="complications:"]',x=>x.length),0,'no list to fill in for each stoma');
+    await f.click('#jenc-notes');await page.keyboard.type('Retraction seen, no prolapse. Bleeding again. High output today',{delay:3});
+    await cfSay(f,'#jenc-cf-report','Retraction — is this a complication? Yes, End Ileostomy Yes, Mucus Fistula No High output — is this a complication? Yes, End Ileostomy Yes, Mucus Fistula No '+
+      'Bleeding is on the patient’s profile since '+cfDay(-3)+' — which stoma? End Ileostomy Mucus Fistula Resolved','under the report');
+    eq(await f.$$eval('.jenc-note-mirror .vsr-hl, .jenc-note-mirror mark, .jenc-note-mirror span',x=>[...new Set(x.map(y=>y.textContent))]).then(l=>['Retraction','Bleeding','High output'].every(w=>l.includes(w))),true,'the words are underlined in the report');
+    await cfTap(f,'#jenc-cf-report','yes','[data-cf-word="Retraction"][data-cf-uid="base"]');await cfTap(f,'#jenc-cf-report','no','[data-cf-word="High output"]');await cfTap(f,'#jenc-cf-report','yes','[data-cf-word="Bleeding"][data-cf-uid="x2"]');
+    const L='when you save the encounter';
+    await cfSay(f,'.jenc-cf[data-uid="base"]','✓ Retraction will show on the patient’s profile '+L+' Undo','under its own stoma');
+    await cfSay(f,'.jenc-cf[data-uid="x2"]','✓ Bleeding will show on the patient’s profile '+L+' Undo','and the other one');await cfSay(f,'.jenc-cf-loose','','its stoma is known now');
+    await f.evaluate(()=>document.querySelector('#jenc-cf-report').scrollIntoView({block:'center'}));await shot(page,'complications-encounter');
+    await f.click('#jenc-save');await until(async()=>(await cfList(f,'cf2')).length===2,10000,'saved');
+    eq(await cfList(f,'cf2'),['Bleeding|x2|open|Appointment','Retraction|base|open|Encounter'],'the profile: the older one has its stoma, the new one is there');
+    eq(await f.evaluate(()=>[window.__saved.length,'complications' in window.__saved[0].p_impact.patient_patch,window.__saved[0].p_snapshot.complications_no,/Retraction: active/.test(window.__saved[0].p_report)]),[1,false,['High output'],true],'the encounter itself');
+    // Corrected the same day.
+    await until(()=>f.evaluate(()=>!!document.querySelector('#page-jason-encounters [data-action="edit"]')),8000,'saved and shown');await f.click('[data-action="edit"]');
+    await cfSay(f,'.jenc-cf[data-uid="x2"]','Bleeding is on the patient’s profile since '+cfDay(-3)+' Resolved','read again from the profile');await cfTap(f,'.jenc-cf[data-uid="x2"]','resolve');
+    await f.click('#jenc-save');await until(async()=>(await cfList(f,'cf2'))[0]==='Bleeding|x2|resolved|Appointment',10000,'resolved with the correction');
+    eq((await cfList(f,'cf2')).length,2,'listed once');cfErrors(errors);await ctx.close();
+  });
+  await test('Complications: a correspondence and an addendum ask too; the answers wait while the appliance is chosen',async()=>{
+    const {page,ctx,errors}=await newPage({tweak:cfPeople,at:TODAY+'T08:00:00Z',viewport:{width:1360,height:900}});const asked=[];let yes=false;page.on('dialog',d=>{asked.push(d.message());yes?d.accept():d.dismiss();});
+    await ctx.addInitScript(()=>{window.__RPC=Object.assign(window.__RPC||{},{save_patient_communication:a=>{const list=window.__DB.patient_communications;let r=list.find(x=>x.id===a.p_record_id);
+      if(!r){r={id:a.p_record_id,patient_id:a.p_patient_id,kind:a.p_kind,version:0,created_at:new Date().toISOString()};list.push(r);}
+      const {parent_version,...p}=a.p_payload;Object.assign(r,p,{parent_id:p.parent_id||null,version:(r.version||0)+1});return {data:JSON.parse(JSON.stringify(r)),error:null};}});});
+    await openWs(page);const f=await innerReady(page);await menuPage(page,'handover');await innerShown(page,'handover');
+    await f.evaluate(()=>openPatientRecord('cf2'));await f.waitForSelector('.pd-cf-list .cf-profile',{timeout:20000});
+    await f.evaluate(()=>PatientCommunications.open('patient'));await f.waitForSelector('#pc-notes-rich');
+    await f.fill('#pc-form [name=subject]','Retraction seen by the family');await f.click('#pc-notes-rich');await page.keyboard.type('Necrosis and bleeding, no prolapse',{delay:3});
+    await cfSay(f,'#pc-cf','Retraction — is this a complication? Yes, End Ileostomy Yes, Mucus Fistula No Necrosis — is this a complication? Yes, End Ileostomy Yes, Mucus Fistula No '+
+      'Bleeding is on the patient’s profile since '+cfDay(-3)+' — which stoma? End Ileostomy Mucus Fistula Resolved','the subject and the text');
+    eq(await f.evaluate(()=>[...(CSS.highlights.get('pc-complication')||[])].map(r=>r.toString())),['Necrosis','bleeding','prolapse'],'underlined as in a visit');
+    await cfTap(f,'#pc-cf','yes','[data-cf-word="Retraction"][data-cf-uid="x2"]');await cfTap(f,'#pc-cf','no','[data-cf-word="Necrosis"]');await cfTap(f,'#pc-cf','resolve');
+    const said='✓ Retraction Mucus Fistula will show on the patient’s profile when you save this record Also End Ileostomy Undo ✓ Bleeding stoma not recorded resolved when you save this record Undo Not a complication: Necrosis Change';
+    await cfSay(f,'#pc-cf',said,'the answers');await f.evaluate(()=>document.querySelector('#pc-cf').scrollIntoView({block:'center'}));await shot(page,'complications-correspondence');
+    // To the appliance and back.
+    await f.click('.pc-appliance-fields .psm-btn');await f.waitForFunction(()=>!document.querySelector('#pc-form'));await f.click('#mb button.btn-cancel');await f.waitForSelector('#pc-notes-rich');
+    await page.waitForTimeout(500);await cfSay(f,'#pc-cf',said,'the same after choosing the appliance');
+    await f.evaluate(()=>PatientCommunications.cancel());eq(asked,['Discard the changes to this communication record?'],'leaving asks');yes=true;
+    await f.click('#pc-save');await until(async()=>(await cfList(f,'cf2')).length===2,8000,'saved');
+    eq(await cfList(f,'cf2'),['Bleeding||resolved|Appointment','Retraction|x2|open|Communication'],'the profile');
+    await until(async()=>/Retraction Mucus Fistula Communication Since/.test(await cfLines(f,'.pd-cf-list')),6000,'and the record on screen shows it');
+    // An addendum to the admission.
+    await f.evaluate(()=>{const b=document.createElement('button');Object.assign(b.dataset,{enote:'addendum',pid:'cf2',ep:'cfr2',name:'Test Twostomas',label:'this admission'});document.body.appendChild(b);b.click();b.remove();});
+    await f.waitForSelector('#enote-body');await f.fill('#enote-body','CT shows a parastomal hernia');
+    await cfSay(f,'#enote-cf','Parastomal hernia — is this a complication? Yes, End Ileostomy Yes, Mucus Fistula No','the addendum');
+    await cfTap(f,'#enote-cf','yes','[data-cf-uid="base"]');await f.evaluate(()=>document.querySelector('#mb input[name="enote-source"][value="CT or other imaging"]').click());
+    await f.click('#enote-save');await until(()=>f.evaluate(()=>/Addendum saved. Complications: Parastomal hernia \(new\)\./.test(document.querySelector('.enote-toast')?.innerText||'')),8000,'saved and said');
+    eq((await cfList(f,'cf2'))[2],'Parastomal hernia|base|open|Encounter','on the profile');cfErrors(errors);await ctx.close();
+  });
+  await test('Complications: a CommCare ticket asks the Stoma Care Team, and only them; Yes is saved at once and can be undone',async()=>{
+    const open=async(page,ref)=>{await page.click('#cx-nav [data-go="eps"]');await page.click('.cx-ep:has-text("'+ref+'")');await page.waitForSelector('.cx-next');};
+    // The demo: nothing leaves this browser.
+    let {page,ctx,errors}=await openConnect();await cxAs(page,'demo-sn1');await open(page,'COM-2026-000003');
+    await cfSay(page,'#cx-cf','Necrosis — is this a complication? Yes No','the demo ticket');assert(await page.locator('.cf-word').count()>0,'underlined on the ticket');
+    await cfTap(page,'#cx-cf','no');await cfSay(page,'#cx-cf','Not a complication: Necrosis Change','answered');
+    await page.reload();await page.waitForSelector('.cx-today');await open(page,'COM-2026-000003');await cfSay(page,'#cx-cf','Not a complication: Necrosis Change','kept on the ticket');
+    await cxAs(page,'demo-chn');await page.click('#cx-nav [data-go="eps"]');await page.click('.cx-ep');await page.waitForSelector('.cx-next');
+    eq([await page.locator('#cx-cf').count(),await page.locator('.cf-word').count(),/Not a complication|is this a complication/i.test(await page.textContent('#cx-main'))],[0,0,false],'CommCare see none of it');cfErrors(errors);await ctx.close();
+    // Live: the made-up patient with two stomas, a ticket about one of them.
+    const demo=require(path.join(ROOT,'assets/connect/connect-data.js')).build(Date.now()).state.episodes[1],{id,ref,patientId,status,...rec}=JSON.parse(JSON.stringify(demo));
+    const tweak=db=>{cfPeople(db);Object.assign(db,{connect_members:[{user_id:JASON.id,display_name:'Test Jason',role:'stoma_admin',pilot:false,active:true}],connect_settings:[{id:1,rollout:'pilot'}],connect_audit:[],
+      connect_patient_files:[{patient_id:'cf2',version:1,record:{service:'North',referral:{status:'published',service:'North',at:Date.now()-864e5}}}],
+      connect_episodes:[{id:'50000000-0000-4000-8000-000000000002',ref:'COM-2026-000002',patient_id:'cf2',status:'under_review',version:1,record:{...rec,stomaChoices:['End Ileostomy','Mucus Fistula'],answers:{...rec.answers,stoma:'Mucus Fistula'},
+        events:rec.events.concat({id:'cfev',type:'message',by:'x',byName:'Test Community Nurse',role:'commcare_nurse',at:Date.now()-6e5,text:'There is some retraction and **bleeding** now, no prolapse.',channel:'shared'})}}]});};
+    ({page,ctx,errors}=await newPage({tweak,storage:{['scc-mode:'+JASON.id]:'live'}}));
+    await ctx.addInitScript(()=>{window.__RPC=Object.assign(window.__RPC||{},{connect_me:()=>({data:{role:'stoma_admin',is_owner:true,display_name:'Test Jason',rollout:'pilot'},error:null})});});
+    await page.goto(CONNECT);await page.waitForFunction(()=>document.getElementById('cx-mode')?.value==='live'&&!!document.querySelector('#cx-nav [data-go]'),null,{timeout:15000});await open(page,'COM-2026-000002');
+    const at='Mucus Fistula',bleed='Bleeding is on the patient’s profile since '+cfDay(-3)+' — which stoma? '+at+' Resolved';
+    await until(async()=>(await cfLines(page,'#cx-cf')).includes('Retraction '+at+' — is this a complication? Yes No'),5000,'for the stoma of the ticket');assert((await cfLines(page,'#cx-cf')).includes(bleed),'the older one: '+await cfLines(page,'#cx-cf'));
+    assert(!/Prolapse/.test(await cfLines(page,'#cx-cf')),'“no prolapse” is not asked');await shot(page,'complications-ticket');
+    await cfTap(page,'#cx-cf','yes','[data-cf-word="Retraction"]');await until(async()=>(await cfList(page,'cf2')).length===2,4000,'saved at once');
+    eq((await cfList(page,'cf2'))[1],'Retraction|x2|open|CommCare','on the profile, from CommCare');assert(/Retraction is on the patient’s profile\./.test(await page.textContent('#cx-toast')),'said');
+    await cfTap(page,'#cx-cf','undo-yes','[data-cf-word="Retraction"]');await until(async()=>(await cfList(page,'cf2')).length===1,4000,'Undo takes it back');
+    // The save is refused: said, and asked again.
+    await page.evaluate(()=>{window.__FAIL={patients:5};});await cfTap(page,'#cx-cf','resolve');await until(async()=>/^Not saved: /.test(await page.textContent('#cx-toast')),4000,'said when it is not saved');
+    await page.evaluate(()=>{window.__FAIL=null;});assert((await cfLines(page,'#cx-cf')).includes(bleed),'still to answer');
+    await cfTap(page,'#cx-cf','resolve');await until(async()=>(await cfList(page,'cf2'))[0]==='Bleeding||resolved|Appointment',4000,'resolved');
+    assert(await page.evaluate(()=>window.__DB.connect_audit.some(a=>/complication/.test(a.action))),'in the audit');cfErrors(errors);await ctx.close();
+  });
+  for(const phone of [false,true])await test('Complications: the patient’s profile lists them, with Resolved and Remove — in the full record and on the 2027 page'+(phone?' (phone)':''),async()=>{
+    const {page,ctx,errors}=await newPage({tweak:cfPeople,at:TODAY+'T08:00:00Z',...(phone?{viewport:{width:390,height:844},mobile:true,touch:true}:{})});const asked=[];let yes=false;page.on('dialog',d=>{asked.push(d.message());yes?d.accept():d.dismiss();});
+    await openWs(page);await page.evaluate(()=>{location.hash='#patient=cf1';});await page.waitForSelector('#workspace .cf-profile');
+    const box='#workspace .cf-profile',sep='Mucocutaneous separation Encounter Since '+cfDay(-20)+' Test Nurse One Resolved Remove',red='Skin redness Follow-up visit Since '+cfDay(-7)+' Test Nurse Two Resolved Remove';
+    const tidy=async sel=>(await page.textContent(sel)).replace(/\s+/g,' ').trim();
+    eq(await page.$$eval('#workspace .ws-section > summary',x=>x.slice(0,2).map(y=>y.textContent)),['Patient','Complications (2)'],'right under the patient');
+    await cfSay(page,box,red+' '+sep+' Resolved (1)','the newest first, the resolved ones folded away');assert(await noHScroll(page),'fits the screen');
+    if(phone)eq(await page.$$eval(box+' .cf-btn',x=>x.filter(b=>b.offsetParent&&b.getBoundingClientRect().height<43.5).map(b=>b.textContent)),[],'buttons a finger can tap');
+    eq(await page.evaluate(()=>{document.querySelector('#workspace .cf-profile [data-cf="resolve"][data-cf-id="k2"]').click();return [...document.querySelectorAll('#workspace .cf-profile button')].every(b=>b.disabled);}),true,'while it is saved, no second tap');
+    await cfSay(page,box,'Skin redness is resolved. '+sep+' Resolved (2)','resolved');eq(await tidy('#workspace .ws-section:nth-of-type(2) > summary'),'Complications (1)','counted');
+    eq((await cfList(page,'cf1'))[1],'Skin redness|base|resolved|Appointment','saved');
+    await page.click(box+' .cf-old > summary');await cfTap(page,box,'reopen','[data-cf-id="k2"]');await until(async()=>/^Skin redness is back on the list\. Skin redness Patient record Since/.test(await cfLines(page,box)),4000,'Not resolved puts it back');
+    await cfTap(page,box,'remove','[data-cf-id="k1"]');await page.waitForSelector('#v2-confirm[open]');assert(/Remove Mucocutaneous separation from the patient’s profile\? If it was there and has healed, press Resolved instead/.test(await page.textContent('#v2-confirm')),'asked first');
+    await page.click('#v2-confirm button[value="no"]');await page.waitForTimeout(150);eq((await cfList(page,'cf1')).length,3,'Cancel keeps it');
+    await cfTap(page,box,'remove','[data-cf-id="k1"]');await page.click('#v2-confirm button[value="yes"]');await until(async()=>(await cfList(page,'cf1')).length===2,4000,'removed');assert(/^Mucocutaneous separation is removed\./.test(await cfLines(page,box)),'said');
+    await page.evaluate(()=>{window.__FAIL={patients:5};});await cfTap(page,box,'resolve','[data-cf-id="k2"]');await until(async()=>/^Not saved: /.test(await cfLines(page,box)),4000,'a refused save is said');await page.evaluate(()=>{window.__FAIL=null;});
+    assert(/Skin redness Patient record Since/.test(await cfLines(page,box)),'and nothing changes on screen');
+    // The full record.
+    const f=await innerReady(page);await page.evaluate(()=>{location.hash='#page=handover';});await innerShown(page,'handover');await f.evaluate(()=>openPatientRecord('cf2'));await f.waitForSelector('.pd-cf-list .cf-profile',{timeout:20000});
+    const rec='.pd-cf-list',bleed='Bleeding Follow-up visit Since '+cfDay(-3)+' Test Nurse Two Resolved Remove';await cfSay(f,rec,bleed,'under the patient’s details');
+    if(!phone)eq(await f.evaluate(()=>{const c=document.querySelector('.pd-cf').getBoundingClientRect(),d=document.querySelector('.pd-identity-contact').getBoundingClientRect(),s=document.querySelector('.pd-identity-clinical').getBoundingClientRect();return [c.top>=d.bottom,Math.abs(c.left-d.left)<2,c.right<=s.left];}),[true,true,true],'below them, beside the surgical details');
+    else assert(await f.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1&&document.querySelector('.pd-cf').getBoundingClientRect().width>innerWidth*.75),'the full width');
+    await f.evaluate(()=>document.querySelector('.pd-cf').scrollIntoView({block:'center'}));await shot(page,'complications-profile'+(phone?'-phone':''));
+    eq(await f.evaluate(()=>{document.querySelector('.pd-cf-list [data-cf="resolve"]').click();return [...document.querySelectorAll('.pd-cf-list button')].map(b=>b.disabled);}),[true,true],'while it is saved, no second tap');
+    await cfSay(f,rec,'Bleeding is resolved. No complications now. Resolved (1)','resolved');
+    await f.click(rec+' .cf-old > summary');await cfTap(f,rec,'reopen');await until(async()=>/^Bleeding is back on the list\. Bleeding Patient record Since/.test(await cfLines(f,rec)),5000,'back on the list');
+    await cfTap(f,rec,'remove');eq(asked.length,1,'asked first');eq((await cfList(f,'cf2')).length,1,'No keeps it');yes=true;
+    await cfTap(f,rec,'remove');await cfSay(f,rec,'Bleeding is removed. No complications now.','removed');eq(await cfList(f,'cf2'),[],'saved');
+    cfErrors(errors);await ctx.close();
+  });
+  await test('Complications: the current version stays as it was — nothing is asked, and its own Complications windows are there',async()=>{
+    const {page,ctx,errors}=await newPage({user:OTHER,tweak:cfPeople,at:BEFORE_LAUNCH});page.on('dialog',d=>d.accept());await ctx.addInitScript(cfHelp);
+    await page.goto(CURRENT+'?stay=1#tab=handover');await until(()=>page.evaluate(()=>!!document.querySelector('#hv-table tr[data-pid="cf2"]')),20000,'the Handover');
+    await page.evaluate(()=>openEncounter('cf2'));await page.waitForSelector('#jenc-notes',{timeout:20000});await page.click('#jenc-notes');await page.keyboard.type('Retraction seen, bleeding again',{delay:3});await page.waitForTimeout(700);
+    eq([await page.locator('.cf-lines').count(),await page.locator('[data-section^="complications:"]').count()],[0,2],'the Encounter: a list for each stoma, no question');
+    await page.evaluate(()=>openPatientRecord('cf2'));await until(()=>page.evaluate(()=>/Twostomas/.test(document.querySelector('.pd-patient-details')?.textContent||'')),20000,'the record');await page.waitForTimeout(400);
+    eq(await page.locator('.pd-cf').count(),0,'the record: no new list');
+    await page.evaluate(()=>PatientCommunications.open('patient'));await page.waitForSelector('#pc-notes-rich');await page.click('#pc-notes-rich');await page.keyboard.type('Bleeding',{delay:3});await page.waitForTimeout(700);
+    eq(await page.evaluate(()=>[document.querySelector('#pc-cf').innerHTML,[...(CSS.highlights.get('pc-complication')||[])].length]),['',0],'a correspondence: nothing under it');
+    await page.evaluate(()=>{PatientCommunications.cancel();openComplicationsManager('cf2','Encounter');});await page.waitForSelector('#cmp-mgr-body');
+    eq(await page.evaluate(()=>cfHelp()),[false,false,true],'Help: nothing about it for them');cfErrors(errors);await ctx.close();
+  });
+
   /* ===== Staff access: Jason ticks what each person may open ===== */
   const SA=(()=>{const c={window:{},Date};vm.runInNewContext(fs.readFileSync(path.join(ROOT,'assets/staff-access.js'),'utf8'),c);return c.window.StaffAccess;})();
   const areaKeys=id=>[...SA.AREAS.find(a=>a[0]===id)[2].map(p=>p[0])];
@@ -3987,7 +4175,7 @@ function startServer(){
       eq((await pagesOf(page)).sort(),[key,'admin','profile'].sort(),'the menu with only '+key);
       const at=await page.evaluate(()=>({id:WS2027._state().current,hash:location.hash,title:document.getElementById('v2-h1').textContent,gate:document.getElementById('ws-gate').offsetParent!==null}));
       assert(!at.gate&&at.title&&at.id,'something is on screen for '+key+': '+JSON.stringify(at));
-      const own={overview:'overview',awaiting:'appointments',cancelled:'appointments',complications:'care',analytics:'analytics',library:'library'}[key]||'page';
+      const own={overview:'overview',awaiting:'appointments',cancelled:'appointments',analytics:'analytics',library:'library'}[key]||'page';
       eq(at.id,own,'first page with only '+key);
       if(own==='page')classic.push(key),assert(at.hash.includes('='+key),'on '+key+': '+at.hash);
     }
@@ -4207,7 +4395,7 @@ function startServer(){
     const active=()=>page.evaluate(()=>document.querySelector('.page.active')?.id);
     eq(await active(),'page-appointments','starts on the Daily Clinic');
     if(phone){eq(await page.textContent('#mob-current-tab'),'Daily Clinic','named at the top');await page.click('.mob-ham');
-      eq(await page.$$eval('#mob-drawer-nav [data-tab]',x=>x.map(t=>t.dataset.tab)),NONCORE.filter(k=>!['awaiting','cancelled','complications'].includes(k)),'the phone menu');await page.evaluate(()=>closeMobileNav());
+      eq(await page.$$eval('#mob-drawer-nav [data-tab]',x=>x.map(t=>t.dataset.tab)),NONCORE.filter(k=>!['awaiting','cancelled'].includes(k)),'the phone menu');await page.evaluate(()=>closeMobileNav());
     }else{
       eq(await page.$$eval('#tabs-primary [data-group]',x=>x.map(t=>t.dataset.group)),['appointments','handover','patients'],'the areas');
       eq(await page.$$eval('#tabs-sub [data-tab]',x=>x.map(t=>t.dataset.tab)),['appointments','staff-audit','ot-followup'],'the pages of the area');

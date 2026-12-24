@@ -1070,3 +1070,14 @@ test('the ticket says what is on and what is on file; a difference is marked, an
   assert.deepEqual([belt('yes',p),belt('no',p),belt('yes',none),belt('no',none),belt('yes',{...none,added:{}}),belt('yes',{...none,onFileError:true}),belt('yes')],['Yes','No — one is on file','Yes — none is on file','No','Yes','Yes','Yes']);
   const s=referred();s.patients[0].onFileError=true;assert.equal(C.patientView(users.ccn,s.patients[0]).onFileError,true,'CommCare’s form knows that the file could not be read');
 });
+
+test('“Is this a complication?”: only the Stoma Care Team answer it, on an open ticket; a No stays on the ticket and CommCare never see it',()=>{
+  const s=referred(),ep=C.createEpisode(s,users.charge,{patientId:'p1',category:'leakage'},T0+H);ep.status='under_review';
+  for(const u of [users.charge,users.ccn,users.aud])assert.throws(()=>C.complicationAnswer(s,u,ep,['Bleeding'],'x',T0+2*H),/Only the Stoma Care Team/);
+  const before=s.audit.length;
+  C.complicationAnswer(s,users.sn,ep,['Bleeding',' Bleeding ',''],'Bleeding (not a complication)',T0+2*H);
+  assert.deepEqual(ep.notComplications,['Bleeding']);assert.equal(s.audit.length,before+1);assert.equal(s.audit[s.audit.length-1].action,'episode.complication');
+  assert.deepEqual(C.episodeView(users.sn,ep,s).notComplications,['Bleeding']);assert.equal('notComplications' in C.episodeView(users.ccn,ep,s),false);assert.deepEqual(ep.notComplications,['Bleeding'],'still on the ticket itself');
+  C.complicationAnswer(s,users.sn,ep,[],'Asked again',T0+3*H);assert.equal('notComplications' in ep,false);
+  ep.status='resolved';assert.throws(()=>C.complicationAnswer(s,users.sn,ep,[],'x',T0+4*H),/closed/);
+});

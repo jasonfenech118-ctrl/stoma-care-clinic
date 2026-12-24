@@ -1,13 +1,12 @@
 /* ───────────────────────────────────────────────────────────────────────────
-   Stoma Roster 2027 V2 — workspaces added by the V2 design (overview, clinical
-   care, staff roster, inventory, analytics, administration). Read-only views
+   Stoma Roster 2027 V2 — workspaces added by the V2 design (overview, staff
+   roster, inventory, analytics, administration). Read-only views
    over WSData; patient data is only ever put on the page as text. Each
    workspace links to the exact page of the current version to make changes.
    ─────────────────────────────────────────────────────────────────────────── */
 window.WSViews2=(()=>{
   'use strict';
   const V=window.WSViews,U=()=>WSData.util,h=(...a)=>V.h(...a),I=n=>WSIcons.svg(n);
-  const chip=(t,tone)=>V.chip(t,tone);
   const skel=n=>h('div',{role:'status','aria-label':'Loading'},Array.from({length:n||3},(_,i)=>h('span',{class:'v2-skel',style:'width:'+(90-i*12)+'%'})));
   const fail=e=>h('p',{class:'ws-alert',role:'alert'},'Could not load this from the database: '+String(e&&e.message||e)+'. ',h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:ev=>{ev.target.closest('[data-retry]')&&ev.target.closest('[data-retry]').__retry&&ev.target.closest('[data-retry]').__retry();}},'Try again'));
   const stale=e=>String(e&&e.message)==='stale';
@@ -61,10 +60,6 @@ window.WSViews2=(()=>{
       return out.filter(x=>ctx.may(x.page));
     });
   }
-
-  // Open complications of the patients in the Registry; nobody has to act on one
-  // of a patient who has died.
-  const openComplications=P=>P.filter(p=>p._registered&&p._status!=='Deceased').flatMap(p=>p._comp.filter(c=>c.status==='open').map(c=>({p,c})));
 
   /* ---------- Today ---------- */
   const dayName=d=>new Date(d+'T12:00:00').toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',timeZone:'Europe/Malta'});
@@ -126,8 +121,7 @@ window.WSViews2=(()=>{
       const line=(id,label,n,tone,go,note)=>h('button',{type:'button',class:'ws-btn v2-today-action',dataset:{todo:id},onclick:go,'aria-label':label+': '+n+(note?'. '+note:'')},
         h('span',null,label,note?h('small',null,note):null),h('span',{class:'v2-tag'+(tone?' is-'+tone:'')},String(n)),I('chevronRight'));
       const sitingOn=d=>sit?sit.rows.filter(x=>U().iso(x.session_date)===d&&x.status!=='cancelled').length:0;
-      const openComp=openComplications(f.P).length;
-      const PAGE={doubles:'appointments',unmarked:'appointments',postop:'postop','siting-today':'siting','siting-tomorrow':'siting',complications:'complications'};   // the others: the Handover
+      const PAGE={doubles:'appointments',unmarked:'appointments',postop:'postop','siting-today':'siting','siting-tomorrow':'siting'};   // the others: the Handover
       const lines=[
         ['doubles','Possible double bookings',f.doubles.length,'bad',()=>ctx.open('appointments',{section:'doubles'})],
         ['flange','Flange changes due or overdue',f.flange?f.flange.length:0,f.flange&&f.flange.some(x=>x.due<f.t)?'bad':'warn',ctx.openHandover],
@@ -137,8 +131,7 @@ window.WSViews2=(()=>{
         ['temporary','Temporary patients for 3 days or more',late.length,'warn',ctx.openHandover,'Add them to the registry if the clinic follows them'],
         ['postop','Postop discharges to book',postop?postop.rows.length:0,'warn',()=>ctx.open('page',{tab:'postop'}),postop&&postop.rows.length?'Longest wait since '+U().fmt(postop.rows[0].ep.discharge_date):null],
         ['siting-today','Siting sessions today',sitingOn(f.t),'',()=>ctx.open('page',{tab:'siting'})],
-        ['siting-tomorrow','Siting sessions tomorrow',sitingOn(tomorrow),'',()=>ctx.open('page',{tab:'siting'})],
-        ['complications','Open complications',openComp,'',()=>ctx.open('care',{tab:'complications'})]
+        ['siting-tomorrow','Siting sessions tomorrow',sitingOn(tomorrow),'',()=>ctx.open('page',{tab:'siting'})]
       ].filter(x=>x[2]>0&&may(PAGE[x[0]]||'handover')).map(x=>line(...x));
       if(!f.flange&&may('handover'))lines.unshift(line('flange','Flange changes due or overdue','—','warn',ctx.openHandover,'Could not be checked here — look at the Handover'));
       if(!postop&&may('postop'))lines.push(line('postop','Postop discharges','—','',()=>ctx.open('page',{tab:'postop'}),'Could not be counted here — open the list'));
@@ -201,18 +194,6 @@ window.WSViews2=(()=>{
         h('div',{class:'v2-today-recent'},ps.map(p=>h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:()=>ctx.openPatient(p.id)},ctx.isFav(p.id)?I('star'):null,p._name,h('span',{class:'sr-only'},ctx.isFav(p.id)?' (favourite)':' (recent)'))))));}
     }).catch(e=>{if(!stale(e))grid.prepend(h('div',{class:'v2-w-12'},fail(e)));});
     return {el:grid,lede:isoLong(t)};
-  }
-
-  /* ---------- Clinical care ---------- */
-  function care(ctx){
-    // Open complications has its own page; Handover, Postop Discharges and
-    // Surgical Rotation open the current version's own pages.
-    const body=load(h('div'),()=>WSData.patients(),({rows})=>{
-      const list=openComplications(rows).sort((a,b)=>String(b.c.date).localeCompare(String(a.c.date)));
-      return list.length?h('div',{class:'ws-table-wrap'},h('table',{class:'ws-table'},h('thead',null,h('tr',null,['Patient','Complication','Since','Status'].map(c=>h('th',{scope:'col'},c)))),
-        h('tbody',null,list.map(({p,c})=>h('tr',null,h('td',null,h('button',{type:'button',class:'ws-btn ws-btn-sm',onclick:()=>ctx.openPatient(p.id)},p._name)),h('td',null,c.text),h('td',null,c.date?U().fmt(c.date):'—'),h('td',null,chip('Open','bad')))))))
-        :h('p',{class:'ws-empty'},'No open complications recorded.');});
-    return {state:{tab:'complications'},el:body};
   }
 
   /* ---------- Staff roster ---------- */
@@ -420,5 +401,5 @@ window.WSViews2=(()=>{
     return {el:root};
   }
 
-  return {overview,care,roster,inventory,analytics,admin,staff,alerts,figures};
+  return {overview,roster,inventory,analytics,admin,staff,alerts,figures};
 })();

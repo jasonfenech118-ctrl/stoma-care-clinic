@@ -13,7 +13,7 @@
    plain words with two guided photographs (form version 2, 20 Dec 2026). */
 (()=>{
   'use strict';
-  const C=window.ConnectCore,D=window.ConnectData,RV=window.RosterVersion;
+  const C=window.ConnectCore,D=window.ConnectData,RV=window.RosterVersion,F=window.ComplicationFlow;
   const CONFIG={url:'https://gkixdimdmechujeqzfkl.supabase.co',key:'sb_publishable_o3y-iFcJ80dKRfrHA3mHuw_XI2qqjvS'};
   const $=id=>document.getElementById(id);
   const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -260,7 +260,7 @@
   },true);
   window.addEventListener('beforeunload',e=>{if(unsaved()){e.preventDefault();e.returnValue='';}});
 
-  function go(name,arg){view={name,arg};compareSel=[];replyPics={ep:null,list:[]};letter={};render();try{$('cx-main').focus({preventScroll:true});window.scrollTo(0,0);}catch(e){}}
+  function go(name,arg){view={name,arg};compareSel=[];replyPics={ep:null,list:[]};letter={};comp={};render();try{$('cx-main').focus({preventScroll:true});window.scrollTo(0,0);}catch(e){}}
   function nav(){
     const cc=C.isCommCare(me);
     const main=cc?[['dash','Home'],['eps','Opened tickets'],['pts','Our patients']]:[['dash','Today'],['eps','Tickets'],['pts','Patients']],extra=[];
@@ -286,7 +286,7 @@
     const v=view.name,m=$('cx-main');
     m.innerHTML=v==='eps'?episodesView():v==='ep'?episodeView(view.arg):v==='pts'?patientsView():v==='pt'?patientView(view.arg):
       v==='refer'?referView(view.arg):v==='open'?openView():v==='audit'?auditView():v==='uat'&&MODE==='demo'?uatView():v==='admin'?adminView():dashView();
-    fillLetter();
+    fillLetter();fillComplications();
   }
 
   /* ── Today ──────────────────────────────────────────────────────────── */
@@ -409,12 +409,71 @@
         (act?' <button type="button" class="cx-btn cx-btn-primary" data-act="close-stopped">Close this ticket…</button>':'')+'</div>':'')+
       (moves.length||canTake?'<div class="cx-row cx-moves">'+(moves.length?'<span class="cx-muted">Move to</span>'+moves.map(s=>'<button type="button" class="cx-btn cx-btn-sm" data-status="'+s+'">'+chip(s)+'</button>').join(''):'')+
         (canTake?'<button type="button" class="cx-btn cx-btn-sm" data-act="take">'+(ep.stomaOwner?'Take over this ticket':'Take this ticket')+'</button>':'')+'</div>':'')+
-      '</section>';
+      '</section>'+(asksComplications(ep)?'<div id="cx-cf"></div>':'');
     // Put right by CommCare: nothing was said between the teams, so there is no conversation to show.
     const talk=!ep.fixed||ep.events.some(e=>!/^(opened|status)$/.test(e.type));
     h+='<div class="cx-cols"><div class="cx-col-main">'+referralCard(ep,raw)+(talk?conversation(ep,act,ins,ackDone,gone):'')+'</div><aside class="cx-col-side" aria-label="Ticket details">'+
       detailsCard(ep)+(ep.fixed&&!ep.photos.length?'':photosCard(ep,nowMs))+'</aside></div>';
     return h;
+  }
+  /* ── “Is this a complication?” ──
+     For the Stoma Care Team, on an open ticket. The complication words of the form and the conversation
+     are underlined, and a line under the next step asks about each (assets/complication-flow.js). Yes puts
+     it on the patient's profile in the Stoma Roster there and then; No stays on the ticket. CommCare see
+     none of it. In the demo nothing leaves this browser. */
+  let comp={};         // the ticket on screen: {id, stomas, entries, a: answered so far, undo: how each was before, busy}
+  let compNames=[];    // the clinic's own words, once read
+  const asksComplications=ep=>!!F&&C.isStoma(me)&&canAct()&&!/^(draft|resolved)$/.test(ep.status)&&!C.awaitingCheck(patient(ep.patientId));
+  const markWords=ep=>asksComplications(ep)?t=>'<span class="cx-mark">'+F.marked(t,compNames)+'</span>':esc;
+  // What was reported and written: the problem, the answers of the form, the flags and the conversation.
+  function ticketText(ep){
+    const flags=Object.keys(ep.flags||{}).filter(k=>ep.flags[k]).map(k=>C.RED_FLAGS[k]||C.AMBER_FLAGS[k]);
+    return [C.issueText(ep)].concat(ep.form===2?C.formRows(ep,patient(ep.patientId)).map(r=>r.text):Object.values(ep.answers||{}),flags,
+      ep.events.filter(e=>/^(message|instruction|implemented|outcome|info)$/.test(e.type)).map(e=>e.text)).filter(Boolean).join('.\n');
+  }
+  async function fillComplications(){
+    if(!$('cx-cf'))return;
+    const ep=S.episodes.find(e=>e.id===view.arg);
+    if(comp.id===ep.id)return drawComplications();
+    const at=comp={id:ep.id,a:F.answers({no:ep.notComplications}),undo:{}},p=patient(ep.patientId);let k;
+    if(MODE==='demo')k={stomas:(p.stomas||[]).map((s,i)=>({uid:'s'+(i+1),slot:'',number:i+1,type:s.type,present:true})),entries:p.complications||[],names:[]};
+    else try{k=await LIVE.complicationsOf(p.id);}catch(e){return;}   // the profile could not be read: nothing is asked
+    if(comp!==at)return;
+    at.stomas=k.stomas;at.entries=F.parse(k.entries);
+    if(k.names.join('|')!==compNames.join('|')){compNames=k.names;document.querySelectorAll('.cx-mark').forEach(el=>{el.innerHTML=F.marked(el.textContent,compNames);});}
+    drawComplications();
+  }
+  function drawComplications(){
+    const host=$('cx-cf');if(!host||!comp.entries)return;
+    const ep=S.episodes.find(e=>e.id===comp.id),text=ticketText(ep),k=F.known(comp.stomas,comp.entries);
+    // The ticket says which of the patient's stomas it is about.
+    const n=C.stomaNumber(ep),one=n&&k.stomas.length===n.of?k.stomas[n.n-1]:null;
+    F.draw(host,{words:F.words(text,compNames),mentioned:F.mentioned(text,compNames),stomas:one?[one]:k.stomas,where:one?one.label:'',open:k.open,a:comp.a,
+      now:true,later:MODE==='demo'?'in the demo only':'',act:answerComplication});
+    host.querySelectorAll('button').forEach(b=>{b.disabled=!!comp.busy;});
+  }
+  async function answerComplication(kind,x){
+    const at=comp,ep=S.episodes.find(e=>e.id===at.id);if(!ep||at.busy)return;
+    // Undo puts the entry on the profile back as it was before the answer.
+    const undo=/^undo/.test(kind),key=/yes/.test(kind)?x.text+'|'+x.uid:x.id;
+    const change=kind==='yes'?{add:[{text:x.text,uid:x.uid}]}:kind==='resolve'?{resolve:[x.id]}:undo&&at.undo[key]?{restore:[at.undo[key]]}:null;
+    let done=[];
+    if(change){
+      const who={by:me.name,email:account.email||'',source:'CommCare',ref:{kind:'connect',id:ep.id},stomas:at.stomas};let r;
+      at.busy=true;drawComplications();
+      if(MODE==='demo'){const p=patient(ep.patientId);r=F.apply(F.parse(p.complications),change,who);p.complications=r.list;}
+      else r=await F.store(SB,ep.patientId,change,who);
+      at.busy=false;
+      if(r.error){if(comp===at)drawComplications();return say('Not saved: '+r.error.message);}
+      done=r.done;
+    }
+    const d=done[0],fresh=S.episodes.find(e=>e.id===at.id);   // the records may have been read again meanwhile
+    if(undo)delete at.undo[key];else if(d&&d.what!=='same')at.undo[key]={id:d.id,event:d.event,was:d.was};
+    F.answer(at.a,kind,x);
+    if(fresh&&fresh.status!=='resolved'){C.complicationAnswer(S,me,fresh,at.a.no,done.length?F.sentence(done):kind==='no'?x.text+' (not a complication)':'Asked again',now());save();}
+    if(comp===at)drawComplications();
+    if(kind==='yes')say(x.text+' is on the patient’s profile.');else if(kind==='resolve'&&d)say(d.text+' is resolved on the patient’s profile.');
+    else if(undo&&d)say(d.what==='same'?'A colleague changed '+d.text+' meanwhile. Open the patient’s profile to change it.':'Undone.');
   }
   /* A patient with two or three stomas: which one the ticket is about, and the open tickets of the others. */
   function stomaLine(ep,p){
@@ -524,9 +583,10 @@
     const flags=Object.keys(ep.flags||{}).filter(k=>ep.flags[k]).map(k=>C.RED_FLAGS[k]||C.AMBER_FLAGS[k]).filter(Boolean);
     const exc=Object.entries(ep.checklist||{}).filter(([,v])=>v&&typeof v==='object');
     const rows=raw.form===2?C.formRows(ep,patient(ep.patientId)):ans.map(([k,v])=>({k:'',v:'',label:C.FIELDS[k]||k,text:String(v)}));
-    const said=r=>{const pic=G.pic(r.k,r.v);return (pic?'<span class="cx-pic" aria-hidden="true">'+pic+'</span> ':'')+(r.warn?'<span class="cx-not-right"><span aria-hidden="true">⚠</span><span class="cx-sr">'+(r.warn===true?'Not right':esc(r.warn))+':</span> '+esc(r.text)+'</span>':esc(r.text));};
+    const mark=markWords(ep);
+    const said=r=>{const pic=G.pic(r.k,r.v);return (pic?'<span class="cx-pic" aria-hidden="true">'+pic+'</span> ':'')+(r.warn?'<span class="cx-not-right"><span aria-hidden="true">⚠</span><span class="cx-sr">'+(r.warn===true?'Not right':esc(r.warn))+':</span> '+mark(r.text)+'</span>':mark(r.text));};
     return '<details class="cx-card cx-fold-card cx-form-card" open><summary><h2>📋 Referral form</h2><span class="cx-muted cx-small">Opened '+fmtShort(ep.openedAt)+' by '+esc(ep.openedByName||'')+' · seen by CommCare and the Stoma Care Team</span></summary>'+
-      (raw.newPatient?'<h3>Patient’s details, as CommCare typed them</h3><dl class="cx-facts">'+C.newPatientRows(raw.newPatient).map(([k,v])=>fact(k,esc(v))).join('')+'</dl>':'')+(flags.length?'<p><b>Flags:</b> '+flags.map(esc).join('; ')+'</p>':'')+
+      (raw.newPatient?'<h3>Patient’s details, as CommCare typed them</h3><dl class="cx-facts">'+C.newPatientRows(raw.newPatient).map(([k,v])=>fact(k,esc(v))).join('')+'</dl>':'')+(flags.length?'<p><b>Flags:</b> '+flags.map(mark).join('; ')+'</p>':'')+
       (rows.length?'<dl class="cx-facts cx-facts-1">'+rows.map(r=>fact(r.label,said(r))).join('')+'</dl>':'<p class="cx-muted">No details recorded.</p>')+
       (exc.length?'<p><b>Checklist exceptions:</b></p><ul>'+exc.map(([k,v])=>'<li>'+esc(C.CHECKLIST[k])+' — '+esc(v.exception)+'</li>').join('')+'</ul>':'')+'</details>';
   }
@@ -537,7 +597,7 @@
     if(e.type==='status')return '<li class="cx-ev cx-ev-status"><div class="cx-ev-h">'+chip(e.from)+' → '+chip(e.to)+'<span>'+fmtShort(e.at)+' · '+whoWrote(e)+'</span></div>'+
       '<p><b>Reason:</b> '+esc(e.reason)+(e.nextAction?'<br><b>Next:</b> '+esc(e.nextAction)+(e.nextOwner?' — '+esc(e.nextOwner):''):'')+(e.reassessAt?'<br><b>Reassess by:</b> '+fmt(e.reassessAt):'')+'</p></li>';
     return '<li class="cx-ev cx-ev-'+esc(e.type)+' '+(sideOf(e)==='commcare'?'is-cc':'is-sc')+(e.channel==='internal'?' is-internal':'')+'"><div class="cx-ev-h"><b>'+esc(EV_LABEL[e.type]||e.type)+'</b>'+
-      (e.channel==='internal'?' <span class="cx-int">Internal</span>':'')+'<span>'+fmtShort(e.at)+' · '+whoWrote(e)+'</span></div>'+(e.text?'<p>'+esc(e.text)+'</p>':'')+evPics(e,ep)+'</li>';
+      (e.channel==='internal'?' <span class="cx-int">Internal</span>':'')+'<span>'+fmtShort(e.at)+' · '+whoWrote(e)+'</span></div>'+(e.text?'<p>'+(/^(message|instruction|implemented|outcome|info)$/.test(e.type)?markWords(ep)(e.text):esc(e.text))+'</p>':'')+evPics(e,ep)+'</li>';
   }
   function evPics(e,ep){
     const ids=(e.photoIds||[]).concat(e.photoId?[e.photoId]:[]),list=ids.map(id=>((ep&&ep.photos)||[]).find(x=>x.id===id)).filter(Boolean);

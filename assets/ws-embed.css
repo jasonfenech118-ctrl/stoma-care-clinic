@@ -162,6 +162,9 @@
   html.ws-embed .account-card button[type=submit]:not([class*=btn]):hover:not(:disabled){background:#6a56b8;border-color:#6a56b8;color:#fff;}
   html.ws-embed .account-card th{color:#5F6C82;font-size:12.5px;overflow-wrap:normal;}
 
+  /* ---- The patient's record: its header does not touch the edge of its card ---- */
+  html.ws-embed #page-patient-record .pd-page .psm-head{padding:14px 16px!important;}
+
   /* ---- Reminders: the bell and the to-do panel as one page (assets/pages-2027.js) ---- */
   html.ws-embed #page-bell.active{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:16px;align-items:start;}
   html.ws-embed #page-bell .bell-panel{display:block;position:static;width:auto;max-height:none;overflow:hidden;box-shadow:0 4px 18px rgba(20,36,61,.06);border-color:#E1E6EF;border-radius:16px;}

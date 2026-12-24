@@ -1,0 +1,88 @@
+/* The question lines under a text and the list on the patient's profile
+   (assets/complication-flow.js). Used in the 2027 look of index.html, in the
+   2027 page (light and dark) and in Stoma Care Connect, which gives its own
+   colours for a dark screen. */
+:root{
+  --cf-ink:#17263d;--cf-muted:#566279;--cf-card:#fff;--cf-line:#dfe5ee;
+  --cf-ask:#fff6ea;--cf-ask-line:#f0b469;
+  --cf-new:#fdefee;--cf-new-line:#eeb0aa;
+  --cf-on:#f5f7fb;--cf-on-line:#d5dce7;
+  --cf-done:#ecf8f0;--cf-done-line:#a5d8b8;
+  --cf-red:#b42318;--cf-green:#166534;--cf-blue:#1d4ed8;
+}
+:root[data-theme="dark"]{
+  --cf-ink:#e7ecf5;--cf-muted:#a6b1c4;--cf-card:#172236;--cf-line:#2f3c57;
+  --cf-ask:#3a2c12;--cf-ask-line:#8d6a2c;
+  --cf-new:#3b1d1d;--cf-new-line:#87403c;
+  --cf-on:#1d2a41;--cf-on-line:#3a4866;
+  --cf-done:#14301f;--cf-done-line:#2f6b48;
+  --cf-red:#ff9d94;--cf-green:#7fdba6;--cf-blue:#9dbcff;
+}
+.cf-lines{display:grid;gap:6px;margin-top:8px;font-size:14px;line-height:1.4;color:var(--cf-ink)}
+.cf-lines[hidden]{display:none}
+.cf-line{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;padding:7px 8px 7px 12px;border:1px solid var(--cf-on-line);border-radius:10px;background:var(--cf-on)}
+.cf-text{flex:1 1 200px;min-width:0;overflow-wrap:anywhere}
+.cf-ask{background:var(--cf-ask);border-color:var(--cf-ask-line)}
+.cf-new{background:var(--cf-new);border-color:var(--cf-new-line)}
+.cf-done{background:var(--cf-done);border-color:var(--cf-done-line)}
+.cf-said{background:none;border-color:transparent;padding:0 8px 0 12px;color:var(--cf-muted);font-size:13px}
+.cf-tick{font-weight:800}
+.cf-word{text-decoration:underline;text-decoration-color:#dc2626;text-decoration-thickness:2px;text-underline-offset:3px}
+.cf-at{color:var(--cf-muted);font-weight:600}
+.cf-at::before{content:"· "}
+.cf-later{color:var(--cf-muted)}
+.cf-btns{display:flex;flex-wrap:wrap;gap:6px}
+/* The host pages give their own buttons a size and a colour: these keep theirs. */
+.cf-btns button.cf-btn{flex:0 0 auto!important;width:auto!important;min-height:36px!important;margin:0!important;padding:6px 14px!important;border:1.5px solid var(--cf-on-line);border-radius:9px;background:var(--cf-card);color:var(--cf-ink);font:600 14px/1.2 inherit;font-family:inherit;cursor:pointer;white-space:nowrap}
+.cf-btns button.cf-btn:focus-visible{outline:3px solid #7864c5;outline-offset:2px}
+.cf-btns button.cf-btn:disabled{opacity:.55;cursor:default}
+.cf-btns button.cf-yes{background:#b42318;border-color:#b42318;color:#fff}
+.cf-btns button.cf-yes:hover{background:#941c13;border-color:#941c13}
+.cf-btns button.cf-no:hover{background:var(--cf-on)}
+.cf-btns button.cf-ok{border-color:#2f8f57;color:var(--cf-green)}
+.cf-btns button.cf-ok:hover{background:var(--cf-done)}
+.cf-btns button.cf-rm{border-color:#d9867e;color:var(--cf-red)}
+.cf-btns button.cf-rm:hover{background:var(--cf-new)}
+.cf-btns button.cf-also{border-color:#d9867e;color:var(--cf-red)}
+.cf-btns button.cf-undo{border-color:transparent;background:none;color:var(--cf-blue);padding:6px 8px!important;text-decoration:underline;text-underline-offset:3px}
+@media (pointer:coarse){.cf-btns button.cf-btn{min-height:44px!important}}
+
+/* Where the lines stand: under a stoma in the Encounter, and once under all the stomas */
+.jenc-cf-field{margin-top:12px}
+.jenc-cf.cf-lines{margin-top:0}
+.jenc-cf:not([hidden])+.jenc-cf-none{display:none}
+.jenc-cf-none{margin:0;color:var(--cf-muted);font-size:13px}
+.jenc-cf-loose.cf-lines,.vsr-cf-loose.cf-lines{margin-top:12px}
+/* The visit's heading: "Complications" on one line */
+html.ws-embed #mb:has(#es-stepper) .es-summary-details{grid-template-columns:118px minmax(0,1fr)!important}
+
+/* On the patient's profile */
+.cf-profile{color:var(--cf-ink);font-size:14px;line-height:1.4}
+.cf-profile .cf-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.cf-profile .cf-item{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 14px;margin:0;padding:10px 12px;border:1px solid var(--cf-new-line);border-left:4px solid #c2413a;border-radius:10px;background:var(--cf-new)}
+.cf-profile .cf-item.cf-gone{border-color:var(--cf-on-line);border-left-color:#8a96a8;background:var(--cf-on)}
+.cf-profile .cf-item.cf-busy{opacity:.6}
+.cf-what{flex:1 1 220px;min-width:0;overflow-wrap:anywhere}
+.cf-what b{font-size:15px}
+.cf-from{display:flex;flex-wrap:wrap;align-items:center;gap:3px 9px;margin-top:4px;color:var(--cf-muted);font-size:13px}
+.cf-src{display:inline-block;padding:1px 9px;border-radius:999px;color:#fff;font-size:12px;font-weight:700;line-height:1.6}
+.cf-src-enc{background:#6b3fb5}
+.cf-src-visit{background:#1d5fbf}
+.cf-src-comm{background:#b4236d}
+.cf-src-cc{background:#0f766e}
+.cf-src-rec{background:#566279}
+.cf-none{margin:0;color:var(--cf-muted)}
+.cf-said-line{margin:0 0 8px;color:var(--cf-green);font-weight:600}
+.cf-said-line.cf-bad{color:var(--cf-red)}
+.cf-said-line:focus{outline:none}
+.cf-old{margin-top:10px}
+.cf-old>summary{cursor:pointer;padding:8px 2px;color:var(--cf-muted);font-weight:600}
+/* In the full record: under the patient's details beside the surgical ones (on a phone under both, the full width);
+   put away with them while the history is open */
+html.ws-embed #page-patient-record .pd-identity-columns{grid-template-rows:auto 1fr}
+#page-patient-record .pd-cf{grid-column:1;grid-row:2}
+html.ws-embed #page-patient-record .pd-identity-clinical{grid-column:2;grid-row:1 / span 2}
+@media(max-width:760px){#page-patient-record .pd-cf{grid-column:1 / -1}html.ws-embed #page-patient-record .pd-identity-clinical{grid-row:1}}
+.pd-history-focused .pd-cf{display:none!important}
+.pd-cf .cf-from{gap:3px 8px}
+@media print{.cf-lines,.cf-profile .cf-btns{display:none!important}}

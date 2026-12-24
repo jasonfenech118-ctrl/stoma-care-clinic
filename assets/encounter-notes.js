@@ -232,9 +232,15 @@
       '<div class="fg"><div class="enote-label" id="enote-source-label">Where did it come from?</div><div class="enote-pills" role="radiogroup" aria-labelledby="enote-source-label">'+SOURCES.map((s,i)=>'<label class="enote-pill"><input type="radio" name="enote-source" value="'+esc(s)+'"'+(i?'':' data-first')+'><span>'+esc(s)+'</span></label>').join('')+'</div></div>'+
       '<div class="enote-row"><div class="fg"><label for="enote-who">From whom <span class="enote-opt">optional</span></label><input type="text" id="enote-who" maxlength="200" autocomplete="off" placeholder="e.g. surgical registrar"></div>'+
       '<div class="fg"><label for="enote-date">When it happened</label><div class="enote-datetime"><input type="date" id="enote-date" value="'+esc(d)+'" max="'+esc(d)+'"><input type="time" id="enote-time" aria-label="Time it happened" value="'+esc(now.slice(11))+'"></div></div></div>'+
-      '<div class="fg"><label for="enote-body">What was said or found</label><textarea id="enote-body" rows="5" maxlength="8000"></textarea></div>'+
+      '<div class="fg"><label for="enote-body">What was said or found</label><textarea id="enote-body" rows="5" maxlength="8000"></textarea><div id="enote-cf"></div></div>'+
       '<div class="mact"><button type="button" class="btn-cancel" data-enote="cancel">Cancel</button><button type="button" class="btn-save" id="enote-save" data-enote="save-addendum" data-label="Save addendum">Save addendum</button></div>',
       {kind:'addendum',o},()=>!(val('enote-body')||val('enote-who'))||window.confirm('Discard this addendum?'));
+    // 2027: a complication word in it is asked about, and the answer goes to the patient's profile with the addendum.
+    const v=view,text=$('enote-body');
+    if(v&&text&&typeof window.askAboutComplications==='function'){
+      v.ask=window.askAboutComplications({host:$('enote-cf'),text:()=>text.value,patientId:o.pid,later:'when you save the addendum'});
+      if(v.ask)text.addEventListener('input',()=>v.ask.soon());
+    }
     // The time filled in is "now", so it goes when another day is chosen.
     const date=$('enote-date'),time=$('enote-time');let typed=false;
     if(time)time.addEventListener('input',()=>{typed=true;});
@@ -251,7 +257,12 @@
     const row={patient_id:o.pid,episode_id:o.ep,encounter_id:o.enc||null,kind:'addendum',note_date:date,note_time:time,category:source,from_who:val('enote-who'),body},id=idFor(row);
     busy(true);
     try{
-      await add({id,...row});if(view!==v)return;hide();
+      await add({id,...row});
+      if(v.ask){
+        const told=await window.keepComplicationAnswers('The addendum',o.pid,window.ComplicationFlow.change(v.ask.a),{date,source:'Encounter',ref:{kind:'encounter',id:o.enc||''}});
+        if(view===v)hide();toast('Addendum saved.'+(told?' Complications: '+told+'.':''));return;
+      }
+      if(view!==v)return;hide();
       const can=typeof window.openComplicationsManager==='function';
       toast('Addendum saved.'+(can?' Does it show a complication?':''),can?'⚠️ Open complications':'',()=>window.openComplicationsManager(o.pid,'Encounter'));
     }catch(e){if(view===v){busy(false);say(e.message);}}

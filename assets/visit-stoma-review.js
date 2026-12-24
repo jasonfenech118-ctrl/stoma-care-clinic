@@ -291,9 +291,12 @@
         +(typeof patientTreatmentSummary==='function'&&patientTreatmentSummary(p)?'<div class="pd-identity-field pd-treatment-field"><dt>Treatment</dt><dd>'+htmlSafe(patientTreatmentSummary(p))+'</dd></div>':'')
         +followupFields
       +'</dl></div>'
+      // 2027: the complications stand here, always in view.
+      +(window.ComplicationFlow?.asks()?'<section class="pd-cf" aria-label="Complications"><h4 class="pd-identity-heading">Complications</h4><div class="pd-cf-list"></div></section>':'')
       +'<div class="pd-identity-clinical"><h4 class="pd-identity-heading">Surgical details</h4><dl>'+surgical+'</dl></div>'
       +'</div>'+audit;
     if(identity)details.querySelector('.pd-identity-name').append(identity);
+    if(typeof drawProfileComplications==='function')drawProfileComplications();
     if(edit)(head.querySelector('.psm-identity-row')||details).append(edit);
   }
   const identityObserver=new MutationObserver(()=>integratePatientIdentity());
@@ -429,7 +432,8 @@
       const openSkin=[...new Set(comps.filter(c=>c.status!=='resolved'&&isSkinProblem(c.text)&&(c.stoma_uid===s.uid||(!c.stoma_uid&&!c.stoma&&present.length===1))).map(c=>skinName(c.text)))];
       const skin=was.skin?copy(was.skin):{status:'',problems:[]};
       return {uid:s.uid,type:s.typeLabel||s.type||was.type||'Stoma',colour:was.colour||'',output:list(was.output),skin,
-        ...rodHistory(was),notes:was.notes||'',notes_font_size:Number(was.notes_font_size)||14};
+        ...rodHistory(was),notes:was.notes||'',notes_font_size:Number(was.notes_font_size)||14,
+        ...(list(was.complications_no).length?{complications_no:list(was.complications_no).map(String)}:{})};
     });
   }
   async function mount(el,{appt,patient,resume}={}){
@@ -446,6 +450,7 @@
       draft={apptId:String(appt?.id||''),patientId:String(patient?.id||''),stomas:seed(appt,patient),versions:copy(vs),
         locked:!editableToday(appt),day:recordedDay(appt),compare:vs.length?copy(list(vs[vs.length-1].stomas)):null,signer:''};
     }
+    know(patient);
     if(!host.dataset.vsrBound){host.dataset.vsrBound='1';host.addEventListener('change',change);host.addEventListener('input',input);host.addEventListener('click',click);host.addEventListener('keydown',e=>{if(e.target.dataset?.vsr==='notes'&&(e.ctrlKey||e.metaKey)&&['z','y'].includes(e.key.toLowerCase())){e.preventDefault();command(e.key.toLowerCase()==='y'||e.shiftKey?'redo':'undo',find(e.target),e.target);}});}
     draft.stomas.forEach(history);
     render();
@@ -455,7 +460,7 @@
     // The automatic signature: the signed-in nurse's name.
     if(typeof getCurrentUserForAudit==='function')loads.push(Promise.resolve(getCurrentUserForAudit()).then(u=>{mine.signer=(typeof attDisplayName==='function'?attDisplayName(u):'')||u?.email||'';}).catch(()=>{}));
     await Promise.all(loads);
-    if(draft===mine&&host?.isConnected!==false){if(host.contains(document.activeElement)&&document.activeElement?.dataset?.vsr==='notes')refreshHighlights();else render();}
+    if(draft===mine&&host?.isConnected!==false){if(host.contains(document.activeElement)&&document.activeElement?.dataset?.vsr==='notes'){refreshHighlights();askAll();}else render();}
   }
   function field(label,inner){return '<div class="jenc-field"><label>'+esc(label)+'</label>'+inner+'</div>';}
   const addBtn=(f,ref)=>'<button type="button" class="jenc-add-opt" data-vsr-add="'+f+'"'+ref+'>＋ Add other…</button>';
@@ -567,7 +572,71 @@
       '<label>Colour <select data-vsr="textcolour"'+ref+' aria-label="Text colour"><option value="">— colour —</option>'+Object.keys(NOTE_COLOURS).map(c=>'<option value="'+c+'">'+c.charAt(0).toUpperCase()+c.slice(1)+'</option>').join('')+'</select></label>'+'</div>'+
       '<label>Clinical review — free text</label>'+
       '<div class="vsr-rich" contenteditable="true" data-vsr="notes"'+ref+' role="textbox" aria-multiline="true" aria-label="'+esc(nameOf(s,all))+' clinical review" spellcheck="true" data-placeholder="Write the clinical review, observations and care provided…" style="--vsr-font:'+s.notes_font_size+'px">'+markersToHtml(s.notes||'')+'</div>'+
+      (CF()?'<div class="vsr-cf"'+ref+'></div>':'')+
       '<div class="jenc-previous vsr-note-diff"'+ref+'>'+noteDiff(s)+'</div></div>';
+  }
+  /* 2027: a complication word in a stoma's text asks "is this a complication?" under that text
+     (assets/complication-flow.js). The answers stay with what is typed and are saved with the visit;
+     no question has to be answered. The current version shows nothing here. */
+  const CF=()=>{const f=window.ComplicationFlow;return f&&f.asks()?f:null;};
+  const LATER='when you save the visit',LOOSE='loose';
+  // What the patient's profile lists now, and the stomas its entries name.
+  function know(patient){
+    if(!draft||!CF())return;
+    let comps=[],stomas=[];
+    try{comps=parseComplications(patient);}catch(_){}
+    try{stomas=patientStomaList(patient).map(s=>({uid:s.uid,slot:s.slot,number:s.number}));}catch(_){}
+    draft.known={comps,stomas};
+  }
+  const uidOf=s=>s.uid==='unassigned'?'':s.uid;
+  function answersOf(key){
+    const all=draft.answers=draft.answers||{};
+    if(!all[key])all[key]=CF().answers({no:draft.stomas.find(s=>s.uid===key)?.complications_no});
+    return all[key];
+  }
+  // Open on the profile for one stoma ('' = its stoma was not recorded).
+  function openOn(uid){
+    const k=draft.known||{comps:[],stomas:[]};
+    return k.comps.filter(c=>c.status!=='resolved'&&CF().ownerOf(c,k.stomas)===uid&&(uid||CF().loose(c)||!k.stomas.length)).map(c=>({id:c.id,text:c.text,uid,date:CF().noted(c).date}));
+  }
+  const openUnder=s=>openOn(uidOf(s)).concat(draft.stomas.length===1&&uidOf(s)?openOn(''):[]);
+  function linesOf(s,more){
+    const names=terms(),text=String(s.notes||'');
+    return {words:CF().words(text,names),mentioned:CF().mentioned(text,names),stomas:[{uid:uidOf(s),label:nameOf(s,draft.stomas)}],
+      open:openUnder(s),a:answersOf(s.uid),everyOpen:true,later:LATER,...more};
+  }
+  function askUnder(s){
+    if(!draft||!draft.stomas.includes(s))return;   // the visit was saved or left before the lines followed the typing
+    const place=CF()&&host&&[...host.querySelectorAll('.vsr-cf')].find(x=>x.dataset.uid===s.uid);if(!place)return;
+    CF().draw(place,linesOf(s,{act:(kind,x)=>{CF().answer(answersOf(s.uid),kind,x);askUnder(s);}}));
+  }
+  // On the profile without a stoma, for a patient who has more than one: once, under all the texts.
+  function askLoose(){
+    const place=CF()&&host?.querySelector('.vsr-cf-loose');if(!place)return;
+    CF().draw(place,{words:[],stomas:draft.stomas.map(s=>({uid:uidOf(s),label:nameOf(s,draft.stomas)})),open:openOn(''),a:answersOf(LOOSE),everyOpen:true,later:LATER,
+      act:(kind,x)=>{CF().answer(answersOf(LOOSE),kind,x);askLoose();}});
+  }
+  function askAll(){if(CF()&&draft&&!draft.locked){draft.stomas.forEach(askUnder);askLoose();}}
+  const askSoon=s=>{const place=CF()&&[...host.querySelectorAll('.vsr-cf')].find(x=>x.dataset.uid===s.uid);if(place)CF().soon(place,()=>askUnder(s));};
+  // Before saving: the questions nobody answered yet, in `el`; `after` runs when one is answered.
+  function askAgain(el,after){
+    if(!el)return;el.textContent='';
+    if(!CF()||!draft||draft.locked)return;
+    draft.stomas.forEach(s=>{
+      const place=document.createElement('div'),go=()=>CF().draw(place,linesOf(s,{only:'ask',where:draft.stomas.length>1?nameOf(s,draft.stomas):'',
+        act:(kind,x)=>{CF().answer(answersOf(s.uid),kind,x);go();askUnder(s);if(after)after();}}));
+      el.appendChild(place);go();
+    });
+  }
+  // The answers of this visit: what the patient's list has to take in, and one line for each. null when there are none.
+  function complicationsFor(apptId){
+    if(!CF()||!draft||draft.locked||draft.apptId!==String(apptId)||!draft.answers)return null;
+    const all=Object.values(draft.answers),add=all.flatMap(a=>a.yes),resolve=all.flatMap(a=>a.resolved),many=draft.stomas.length>1;
+    if(!add.length&&!resolve.length)return null;
+    const at=uid=>{const s=many&&draft.stomas.find(x=>uidOf(x)===uid);return s?' · '+nameOf(s,draft.stomas):'';};
+    const was=resolve.map(id=>(draft.known?.comps||[]).find(c=>String(c.id)===id)).filter(Boolean);
+    return {change:{add,resolve},known:draft.known||{comps:[],stomas:[]},
+      lines:add.map(y=>({name:y.text+at(y.uid),text:'new, on the patient’s profile'})).concat(was.map(c=>({name:c.text+at(CF().ownerOf(c,draft.known.stomas)),text:'resolved'})))};
   }
   function editorFor(ref){return ref.closest('.jenc-stoma-col')?.querySelector('.vsr-rich[data-vsr="notes"]');}
   function syncDiff(s){const d=[...host.querySelectorAll('.vsr-note-diff')].find(x=>x.dataset.uid===s.uid);if(d)d.innerHTML=noteDiff(s);}
@@ -594,7 +663,7 @@
       if(cmd){try{document.execCommand('styleWithCSS',false,true);}catch(_){}try{document.execCommand(cmd);}catch(_){}}
       s.notes=htmlToMarkers(el);remember(s);
     }
-    syncDiff(s);updateToolbarState(el);
+    syncDiff(s);askSoon(s);updateToolbarState(el);
   }
   // Insert a bullet, or the next sequential number, at the caret on its own line.
   function insertListPrefix(el,k){
@@ -661,8 +730,9 @@
     host.innerHTML='<div class="edit-seen-section">Stoma assessment'+(draft.versions.length?' <span class="vsr-badge">Editing V'+(draft.versions.length+1)+' · changes in red</span>':'')+'</div>'+(all.length
       ?'<div class="jenc-stoma-grid vsr-grid" style="--jenc-cols:'+Math.min(all.length,3)+'">'+all.map(s=>columnHTML(s,all)).join('')+'</div>'
       :'<div class="report-note">No stoma is recorded for this patient. Add it in the patient record to assess it here.</div>')+
+      (CF()&&all.length>1?'<div class="vsr-cf-loose"></div>':'')+
       (all.length?'<div class="jenc-signature">Signature will be recorded automatically'+(draft.signer?': '+esc(draft.signer):'')+'</div>':'');
-    refreshHighlights();
+    refreshHighlights();askAll();
     // Live spelling / grammar underlining as the nurse types (where supported).
     if(window.Proofread&&Proofread.live)host.querySelectorAll('.vsr-rich[data-vsr="notes"]').forEach(ed=>Proofread.live(ed,{button:ed.closest('.jenc-stoma-col')?.querySelector('[data-vsr-command="proofread"]')}));
   }
@@ -686,7 +756,7 @@
       ed.focus();
       try{document.execCommand('styleWithCSS',false,true);}catch(_){}
       try{document.execCommand('foreColor',false,NOTE_COLOURS[val]);}catch(_){}
-      s.notes=htmlToMarkers(ed);remember(s);syncDiff(s);return;
+      s.notes=htmlToMarkers(ed);remember(s);syncDiff(s);askSoon(s);return;
     }
     const s=kind&&find(el);if(!s)return;
     if(kind==='colour'){if(el.value==='__add__'){addOther('colour',s);return;}s.colour=el.value;}
@@ -706,7 +776,7 @@
       const name=input.value.trim();if(!name){msg.textContent='Write a term first.';return;}
       if(terms().some(t=>lower(t)===lower(name))){msg.textContent='This term is already recognised for all stomas.';return;}
       save.disabled=true;
-      try{const result=await insertComplicationType(name,'all');if(result.error)throw result.error;await loadComplicationTypes();refreshHighlights();input.value='';msg.textContent='Saved for all stoma types.';}
+      try{const result=await insertComplicationType(name,'all');if(result.error)throw result.error;await loadComplicationTypes();refreshHighlights();askAll();input.value='';msg.textContent='Saved for all stoma types.';}
       catch(e){msg.textContent='Could not save: '+(e.message||e);}
       finally{save.disabled=false;}
     };
@@ -736,6 +806,7 @@
     autoCapitalise(el,e);  // capitalise the first letter of a new sentence as you type
     history(s);s.notes=htmlToMarkers(el);remember(s);syncDiff(s);
     refreshHighlights();   // repaint the live complication underline as you type
+    askSoon(s);
   }
   // Does the character at (node, idx) begin a new sentence? True at the very start,
   // after . ! ? (optionally a closing quote/bracket), or at the start of a new line.
@@ -772,8 +843,9 @@
   }
   function payloadFor(apptId){
     if(!enabled()||!draft||draft.locked||draft.apptId!==String(apptId))return null;
+    const no=s=>CF()?answersOf(s.uid).no:list(s.complications_no);   // not asked again when the visit is corrected
     return draft.stomas.map(s=>({uid:s.uid,type:s.type,name:nameOf(s,draft.stomas),colour:s.colour,output:list(s.output),skin:copy(s.skin||{status:'',problems:[]}),
-      ...rodHistory(s),notes:String(s.notes||''),notes_font_size:s.notes_font_size||14}));
+      ...rodHistory(s),notes:String(s.notes||''),notes_font_size:s.notes_font_size||14,...(no(s).length?{complications_no:no(s).slice()}:{})}));
   }
   function summaryLines(rows){
     return list(rows).map(s=>{
@@ -801,7 +873,8 @@
   function storedFor(apptId,rows,author){
     if(!draft||draft.locked||draft.apptId!==String(apptId)||!rows)return null;
     const vs=copy(draft.versions||[]),last=vs[vs.length-1];
-    const comparable=items=>list(items).map(s=>({...s,notes_font_size:Number(s.notes_font_size)||14}));
+    // An answer "No" by itself is not a new version of the review.
+    const comparable=items=>list(items).map(({complications_no,...s})=>({...s,notes_font_size:Number(s.notes_font_size)||14}));
     if(last&&JSON.stringify(comparable(last.stomas))===JSON.stringify(comparable(rows)))return null;
     vs.push({version:(Number(last?.version)||0)+1,saved_at:new Date().toISOString(),author_name:String(author?.name||''),author_email:String(author?.email||''),stomas:copy(rows)});
     return {schema:2,current:copy(rows),versions:vs};
@@ -830,7 +903,7 @@
   function vsrInjectStyle(){
     if(vsrHlStyle||!document.head)return;vsrHlStyle=true;
     const st=document.createElement('style');
-    st.textContent='::highlight(vsr-complication){text-decoration-line:underline;text-decoration-color:#dc2626;text-decoration-style:solid;text-decoration-thickness:2px;text-underline-offset:2px;}';
+    st.textContent=['vsr-complication','pc-complication'].map(n=>'::highlight('+n+')').join(',')+'{text-decoration-line:underline;text-decoration-color:#dc2626;text-decoration-style:solid;text-decoration-thickness:2px;text-underline-offset:2px;}';
     document.head.appendChild(st);
   }
   // Plain text of a contenteditable plus a char→DOM-node map (for building ranges).
@@ -844,15 +917,17 @@
     });})(root);
     return {text:text,map:map};
   }
-  function refreshHighlights(){
-    if(!vsrSupportsHL()||!host)return;
+  function refreshHighlights(){if(host)underline('vsr-complication',host.querySelectorAll('.vsr-rich[data-vsr="notes"]'));}
+  // The complication words underlined in the editors `eds`; each window has a name of its own for them.
+  function underline(name,eds){
+    if(!vsrSupportsHL())return;
     vsrInjectStyle();
-    if(!CSS.highlights.has('vsr-complication'))CSS.highlights.set('vsr-complication',new Highlight());
-    const hl=CSS.highlights.get('vsr-complication');hl.clear();
+    if(!CSS.highlights.has(name))CSS.highlights.set(name,new Highlight());
+    const hl=CSS.highlights.get(name);hl.clear();
     const choices=terms().map(function(t){return t.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');});
     if(!choices.length)return;
     let re;try{re=new RegExp('(?<![\\p{L}\\p{N}_])('+choices.join('|')+')(?![\\p{L}\\p{N}_])','giu');}catch(_){return;}
-    host.querySelectorAll('.vsr-rich[data-vsr="notes"]').forEach(function(ed){
+    [...eds].forEach(function(ed){
       const model=vsrModel(ed);let m;re.lastIndex=0;
       while((m=re.exec(model.text))){
         const a=model.map[m.index],b=model.map[m.index+m[0].length-1];
@@ -861,6 +936,6 @@
       }
     });
   }
-  window.VisitStomaReview={highlighted,formatNotes,renderMarkersInHtml,markersToHtml,htmlToMarkers,refreshHighlights,validate,enabled,mount,payloadFor,summaryLines,skinFor,isSkinProblem,clear,storedFor,currentRows,
+  window.VisitStomaReview={terms,underline,askAgain,complicationsFor,highlighted,formatNotes,renderMarkersInHtml,markersToHtml,htmlToMarkers,refreshHighlights,validate,enabled,mount,payloadFor,summaryLines,skinFor,isSkinProblem,clear,storedFor,currentRows,
     rowsOf,versionsOf,editableToday,recordedDay,reviewHTML,stamp,get state(){return draft;}};
 })();

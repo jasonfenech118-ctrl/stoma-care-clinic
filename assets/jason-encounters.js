@@ -539,9 +539,15 @@
     const baseplate=ap.find(n=>item(n)?.part==='flange')||'';
     return {system:ap.some(n=>item(n)?.system==='two')?'two':(item(ap[0])?.system||(ap.length?'one':'')),baseplate,pouch:ap.find(n=>n!==baseplate)||''};
   }
+  const seedComplications=own=>own.map(c=>({id:c.id,text:c.text,status:c.status}));
+  // One stoma's complications on the patient's list; one saved without a stoma belongs to the only stoma.
+  function ownComplications(p,uid,count){
+    const legacy=patientStomaList(p).find(t=>t.uid===uid);
+    return parseComplications(p).filter(c=>c.stoma_uid===uid||c.stoma===legacy?.slot||c.stoma===String(legacy?.number)||(!c.stoma&&count===1));
+  }
   function stomaSeed(p,ep,date){
     const timeline=stomaTimeline(p),all=stomasPresentOn(p,date).filter(s=>!s.ended||String(s.ended)>date);
-    const rows=parseEpisodeApplianceRows(ep),comps=parseComplications(p);
+    const rows=parseEpisodeApplianceRows(ep);
     return all.map(s=>{
       const number=s.code||('S'+(timeline.findIndex(t=>t.uid===s.uid)+1));
       const legacy=patientStomaList(p).find(t=>t.uid===s.uid);
@@ -549,7 +555,7 @@
       if(all.length===1&&!['new','refashion'].includes(s.origin))candidates=candidates.concat(rows.filter(r=>!applianceStomaUid(r,timeline)&&(!r.changed_on||r.changed_on<=date)));
       const row=candidates.reduce((a,b)=>!a||String(b.changed_on||'')>=String(a.changed_on||'')?b:a,null);
       const ap=row?.appliances||[],ac=row?.accessories||[],{system,baseplate:flange,pouch}=setupFields(ap);
-      const own=comps.filter(c=>c.stoma_uid===s.uid||c.stoma===legacy?.slot||c.stoma===String(legacy?.number)||(!c.stoma&&all.length===1));
+      const own=ownComplications(p,s.uid,all.length);
       const loops=all.filter(x=>rodCapable(x.typeLabel||x.type));
       // An older rod saved without its stoma, removed before this stoma was formed,
       // belonged to an earlier stoma — this (newer) stoma starts with no rod.
@@ -557,7 +563,7 @@
       const rodOwn=rodCapable(s.typeLabel||s.type)&&!oldRod&&(p.rod_stoma_uid===s.uid||(!p.rod_stoma_uid&&(all.length===1||(loops.length===1&&loops[0].uid===s.uid))));
       return {uid:s.uid,number,type:s.typeLabel||s.type||'Stoma',short:s.shortLabel||s.short||'',legacy_ref:legacy?.slot||String(legacy?.number||''),
         colour:'',output:[],notes:'',system,baseplate:flange,pouch,appliances:copy(ap),accessories:copy(ac),flange_due:row?.flange_due||'',
-        complications:own.map(c=>({id:c.id,text:c.text,status:c.status})),
+        complications:seedComplications(own),
         skin:(()=>{const open=[...new Set(own.filter(c=>c.status!=='resolved'&&isSkinProblem(c.text)).map(c=>skinName(c.text)))];return {status:open.length?'Not healthy':'',problems:open};})(),
         rod:{status:rodOwn?(p.rod_removed_date?'Removed':p.rod_removal_date?'In place':'Not recorded'):'Not recorded',
           due:rodOwn?(p.rod_removal_date||''):'',removed:rodOwn?(p.rod_removed_date||''):''}};
@@ -704,6 +710,7 @@
         ctx.message='Today’s encounter '+encounterCode(todays,p,rows)+' is saved and opens read only. Choose Edit report as V'+(ctx.expectedVersion+1)+' to make changes.';render();
       }else if(openEpisode)newEncounter(true);else{ctx.mode='history';ctx.editable=false;ctx.historyFilter='all';render();}
       loadSiting(ctx);loadNotes(ctx);
+      if(CF()&&typeof loadComplicationTypes==='function')Promise.resolve(loadComplicationTypes()).then(()=>{if(token===request&&ctx){drawComplications();refreshReport();}}).catch(()=>{});
     }catch(e){if(token!==request)return;page.innerHTML='<div class="jenc-card"><h2>Encounters</h2><p>'+esc(e.message)+'</p><button class="jenc-btn" data-action="back">Back to handover</button></div>';}
   }
   // The pre-operative siting joins Previous reviews when it arrives; only that panel is redrawn.
@@ -739,6 +746,8 @@
     // Correcting today's encounter starts from the patient's current referrals,
     // so one ticked Seen elsewhere since is not quietly undone on save.
     if(edit){const pat=patientReferrals(ctx.patient);if(pat.length)ctx.draft.referrals=pat.concat(ctx.draft.referrals.filter(r=>!pat.some(x=>x.id===r.id)));}
+    // 2027: so do its complications — one resolved or removed on the profile since stays that way.
+    if(edit&&CF()){list(ctx.draft.stomas).forEach(x=>{x.complications=seedComplications(ownComplications(ctx.patient,x.uid,ctx.draft.stomas.length));});delete ctx.draft.complications_resolved;}
     const idx=vs.indexOf(v);
     ctx.compare=edit||idx>0;ctx.baseline=copy(ctx.draft);ctx.comparison=edit?copy(ctx.baseline):(idx>0?copy(vs[idx-1].snapshot):null);
     // A saved version is compared with the report as it was saved, not re-worded.
@@ -850,6 +859,80 @@
         render();
       }});
   }
+  /* 2027: a complication word in the written report asks "is this a complication?" under the report
+     (assets/complication-flow.js). Yes joins that stoma's complications of this encounter, so the report, the summary
+     and the saved version show it, and the patient's profile gets it when the encounter is saved. The current version
+     keeps the list with its own choices under each stoma. */
+  const CF=()=>{const f=window.ComplicationFlow;return f&&f.asks()?f:null;};
+  const sameWord=(a,b)=>String(a||'').trim().toLowerCase()===String(b||'').trim().toLowerCase();
+  const stomaRefs=p=>patientStomaList(p).map(s=>({uid:s.uid,slot:s.slot,number:s.number}));
+  const baseComplications=uid=>list(list(ctx.baseline?.stomas).find(b=>b.uid===uid)?.complications);
+  // Open on the profile with no stoma recorded, for a patient who has more than one.
+  const looseOnes=()=>ctx.draft.stomas.length>1?parseComplications(ctx.patient).filter(c=>c.status!=='resolved'&&CF().loose(c)):[];
+  // This encounter's complications: new ones, those on the profile, and those of them resolved now.
+  function complicationsHere(){
+    const all=parseComplications(ctx.patient),since=id=>{const c=all.find(x=>String(x.id)===String(id));return c?CF().noted(c).date:'';};
+    const here={yes:[],open:[],resolved:list(ctx.draft.complications_resolved).map(String)},used=new Set();
+    ctx.draft.stomas.forEach(s=>{
+      const ticked=s.skin?.status==='Not healthy'?list(s.skin.problems):[];
+      list(s.complications).filter(c=>c.text).forEach(c=>{
+        const was=baseComplications(s.uid).find(b=>b.id===c.id);
+        if(!was||was.status==='resolved'){
+          if(c.status!=='resolved'){used.add(String(c.id));here.yes.push({text:c.text,uid:s.uid,why:ticked.some(t=>sameWord(t,c.text))?'ticked under Peristomal skin':''});}
+          return;
+        }
+        here.open.push({id:String(c.id),text:c.text,uid:s.uid,date:since(c.id)});if(c.status==='resolved')here.resolved.push(String(c.id));
+      });
+    });
+    looseOnes().filter(c=>!used.has(String(c.id))).forEach(c=>here.open.push({id:String(c.id),text:c.text,uid:'',date:CF().noted(c).date}));
+    return here;
+  }
+  function drawComplications(){
+    const page=document.getElementById('page-jason-encounters');if(!CF()||!page||!ctx?.editable||ctx.mode!=='form')return;
+    const here=complicationsHere(),stomas=ctx.draft.stomas.map(s=>({uid:s.uid,label:stomaName(s,ctx.draft.stomas)}));
+    const common={later:'when you save the encounter',act:answerComplication},of=(uid,more)=>({...common,words:[],everyOpen:true,open:here.open.filter(c=>c.uid===uid),a:{yes:here.yes.filter(y=>y.uid===uid),no:[],resolved:here.resolved},...more});
+    page.querySelectorAll('.jenc-cf[data-uid]').forEach(place=>CF().draw(place,of(place.dataset.uid,{stomas:stomas.filter(s=>s.uid===place.dataset.uid)})));
+    const loose=page.querySelector('.jenc-cf-loose');if(loose)CF().draw(loose,of('',{stomas}));
+    const names=window.VisitStomaReview?.terms?VisitStomaReview.terms():[],text=[ctx.draft.notes,...ctx.draft.stomas.map(s=>s.notes)].filter(Boolean).join('\n');
+    const under=page.querySelector('#jenc-cf-report');
+    if(under)CF().draw(under,{...common,words:CF().words(text,names),mentioned:CF().mentioned(text,names),stomas,open:here.open,inText:true,a:{yes:here.yes,no:list(ctx.draft.complications_no),resolved:here.resolved}});
+  }
+  function answerComplication(kind,x){
+    if(!ctx?.editable||ctx.saving)return;
+    const d=ctx.draft,st=d.stomas.find(s=>s.uid===x.uid),keep=(key,values)=>{if(values.length)d[key]=values;else delete d[key];};
+    const no=list(d.complications_no).filter(n=>!sameWord(n,x.text)),gone=list(d.complications_resolved).filter(id=>id!==x.id);
+    if(kind==='yes'&&st){
+      // One that was resolved before is opened again; one without a stoma on the profile is this stoma's from now on.
+      const old=list(st.complications).filter(c=>sameWord(c.text,x.text)).pop(),free=looseOnes().find(c=>sameWord(c.text,x.text)&&!d.stomas.some(s=>list(s.complications).some(v=>v.id===c.id)));
+      if(old)old.status='open';else st.complications=list(st.complications).concat({id:free?free.id:crypto.randomUUID(),text:x.text,status:'open'});
+      keep('complications_no',no);
+    }
+    if(kind==='undo-yes'&&st){
+      const base=baseComplications(st.uid);
+      st.complications=list(st.complications).filter(c=>!sameWord(c.text,x.text)||base.some(b=>b.id===c.id));
+      st.complications.forEach(c=>{const b=sameWord(c.text,x.text)&&base.find(v=>v.id===c.id);if(b)c.status=b.status;});
+    }
+    if(kind==='resolve'||kind==='undo-resolve'){
+      const c=d.stomas.flatMap(s=>list(s.complications)).find(v=>String(v.id)===x.id);
+      if(c)c.status=kind==='resolve'?'resolved':'open';else keep('complications_resolved',kind==='resolve'?gone.concat(x.id):gone);
+    }
+    if(kind==='no')keep('complications_no',no.concat(x.text));
+    if(kind==='change')keep('complications_no',[]);
+    drawComplications();refreshReport();
+  }
+  /* What this encounter changes on the patient's list. It is saved right after the encounter, by the rules every page
+     shares, on the list as it is then: what a colleague changed meanwhile is kept and never stops the encounter.
+     `list` is how it will read, for a correction made straight away. null when nothing changes. */
+  function complicationChange(){
+    const change={add:[],resolve:list(ctx.draft.complications_resolved).slice(),reopen:[]};
+    ctx.draft.stomas.forEach(s=>list(s.complications).filter(c=>c.text).forEach(c=>{
+      const was=baseComplications(s.uid).find(b=>b.id===c.id);
+      if(!was){if(c.status!=='resolved')change.add.push({text:c.text,uid:s.uid,id:c.id});}
+      else if(was.status!==c.status)(c.status==='resolved'?change.resolve:change.reopen).push(c.id);
+    }));
+    const next=CF().apply(parseComplications(ctx.patient),change,{date:TODAY,by:ctx.who.name,source:'Encounter',stomas:stomaRefs(ctx.patient)});
+    return next.changed?{change,list:next.list}:null;
+  }
   function stomaHTML(s){
     const extra='data-uid="'+esc(s.uid)+'"',old=oldStoma(s.uid);
     let compBody=list(s.complications).map((c,i)=>{
@@ -862,7 +945,8 @@
     const compSummary=ctx.compare&&ctx.comparison?diffHTML(careSummary(old),careSummary(s),true):esc(careSummary(s));
     return {
       review:'<div class="jenc-fields">'+(isFistulaCol(s)?'':withHint(colourSelect(s,extra,old),lastTimeHTML(s.uid,'colour')))+withHint(multi(isFistulaCol(s)?'Output':'Function / output',s.output,options('output'),'stoma','output',extra,old?.output||[],'output'),lastTimeHTML(s.uid,'output'))+'</div>'+
-        skinHTML(s,extra,old)+(rodAsked(s)?withHint(rodHTML(s,extra,old),lastTimeHTML(s.uid,'rod')):'')+accordion('complications:'+s.uid,'Complications',compSummary,compBody),
+        skinHTML(s,extra,old)+(rodAsked(s)?withHint(rodHTML(s,extra,old),lastTimeHTML(s.uid,'rod')):'')+(CF()?'<div class="jenc-field jenc-cf-field"><label>Complications</label><div class="jenc-cf" data-uid="'+esc(s.uid)+'"></div><p class="jenc-cf-none">None. Write it in the report below and answer the question.</p></div>'
+          :accordion('complications:'+s.uid,'Complications',compSummary,compBody)),
       appliances:applianceHTML(s,extra,old)
     };
   }
@@ -1031,7 +1115,7 @@
     const firstEpisode=episodeNumberOf(ctx.episode)<=1;
     const topPlanBtns=ctx.mode==='form'?(((firstEpisode&&ctx.editable)||ctx.draft?.teaching_plan?'<button class="jenc-btn" data-action="add-teaching">'+(ctx.draft?.teaching_plan?(()=>{const pr=teachingProgress(teachingItems(ctx.draft.teaching_plan));return 'Teaching plan · '+pr.independent+'/'+pr.total;})():'+ Add teaching plan')+'</button>':'')+((firstEpisode&&ctx.editable)||ctx.draft?.discharge_plan?'<button class="jenc-btn" data-action="add-discharge">'+(ctx.draft?.discharge_plan?'Discharge preparation':'+ Add discharge preparation')+'</button>':'')):'';
     // Back is the top-left Back button of the app (see navBack), not a button here.
-    const top='<div class="jenc-head"><div><div class="jenc-toolbar"><h2>Encounters</h2></div><div class="jenc-identity" style="margin-top:14px">'+esc((p.first_name||'')+' '+(p.surname||''))+' <span class="jenc-id">ID: '+esc(p.id_card||'—')+'</span></div><div class="jenc-meta jenc-header-meta"><span>'+esc([typeof wardName==='function'?wardName(p.inpatient_ward):p.inpatient_ward,p.inpatient_bed].filter(Boolean).join(' · '))+'</span><span class="jenc-episode">'+esc(episodeLabel)+'</span>'+podChip(podOn(rec?recordDay(rec):TODAY,operationsOf(p)))+'</div>'+referralChipsHTML(ctx.mode==='form'&&ctx.editable?ctx.draft?.referrals:patientReferrals(p))+'</div><div><div class="jenc-toolbar jenc-toolbar-right"><button class="jenc-btn '+(ctx.mode==='summary'?'primary':'')+'" data-action="summary">Encounter summary</button>'+(ctx.episode&&typeof openCareEpisode==='function'?'<button class="jenc-btn" data-action="admission" title="This admission day by day, from the siting and the operation, with Print summary / Print full record">🗂 Whole admission</button>':'')+'<button class="jenc-btn" data-action="complications" title="Record a complication outcome — Improving / Unchanged / Worsening / Resolved — saved against this encounter">⚠️ Complications</button>'+topPlanBtns+'</div><div class="jenc-meta">Recorded automatically from '+esc(ctx.who.name)+'</div></div></div><div id="jenc-message">'+(ctx.message?'<div class="jenc-success" role="status">'+esc(ctx.message)+'</div>':'')+'</div>';
+    const top='<div class="jenc-head"><div><div class="jenc-toolbar"><h2>Encounters</h2></div><div class="jenc-identity" style="margin-top:14px">'+esc((p.first_name||'')+' '+(p.surname||''))+' <span class="jenc-id">ID: '+esc(p.id_card||'—')+'</span></div><div class="jenc-meta jenc-header-meta"><span>'+esc([typeof wardName==='function'?wardName(p.inpatient_ward):p.inpatient_ward,p.inpatient_bed].filter(Boolean).join(' · '))+'</span><span class="jenc-episode">'+esc(episodeLabel)+'</span>'+podChip(podOn(rec?recordDay(rec):TODAY,operationsOf(p)))+'</div>'+referralChipsHTML(ctx.mode==='form'&&ctx.editable?ctx.draft?.referrals:patientReferrals(p))+'</div><div><div class="jenc-toolbar jenc-toolbar-right"><button class="jenc-btn '+(ctx.mode==='summary'?'primary':'')+'" data-action="summary">Encounter summary</button>'+(ctx.episode&&typeof openCareEpisode==='function'?'<button class="jenc-btn" data-action="admission" title="This admission day by day, from the siting and the operation, with Print summary / Print full record">🗂 Whole admission</button>':'')+(CF()?'':'<button class="jenc-btn" data-action="complications" title="Record a complication outcome — Improving / Unchanged / Worsening / Resolved — saved against this encounter">⚠️ Complications</button>')+topPlanBtns+'</div><div class="jenc-meta">Recorded automatically from '+esc(ctx.who.name)+'</div></div></div><div id="jenc-message">'+(ctx.message?'<div class="jenc-success" role="status">'+esc(ctx.message)+'</div>':'')+'</div>';
     if(planPage){
       const teaching=ctx.mode==='teaching',title=teaching?'Teaching plan':'Discharge preparation';
       const content=teaching?teachingPlanSectionHTML(ctx.draft.teaching_plan):dischargePlanSectionHTML(ctx.draft.discharge_plan);
@@ -1104,9 +1188,9 @@
     // notes for that stoma, so nothing saved is hidden.
     const legacyNotes=panels.filter(x=>String(x.stoma.notes||'').trim());
     const notesHTML=(legacyNotes.length?grid(legacyNotes.map((x,i)=>noteBox(x.stoma.uid,x.name+' — earlier clinical notes',x.stoma.notes,'jenc-notes-'+i)).join('')):'')+
-      '<div class="jenc-general-notes">'+noteBox('','Report (all stomas)',d.notes,'jenc-notes')+'</div>';
+      '<div class="jenc-general-notes">'+noteBox('','Report (all stomas)',d.notes,'jenc-notes')+(CF()?'<div id="jenc-cf-report"></div>':'')+'</div>';
     const heading=(number,title,id,badge='')=>'<h3 class="jenc-step-heading" id="'+id+'"><span class="jenc-step-number" aria-hidden="true">'+number+'</span>'+title+(badge?'<span class="jenc-state">'+badge+'</span>':'')+'</h3>';
-    const review='<section class="jenc-card jenc-step" data-step="review" aria-labelledby="jenc-review-heading">'+heading(1,panels.length&&panels.every(x=>isFistulaCol(x.stoma))?'Fistula review':'Stoma review','jenc-review-heading')+(panels.length?grid(panels.map(x=>column(x.name,x.review)).join('')):'<p>No stoma is recorded for this episode. Add its details in the patient record first.</p>')+'</section>';
+    const review='<section class="jenc-card jenc-step" data-step="review" aria-labelledby="jenc-review-heading">'+heading(1,panels.length&&panels.every(x=>isFistulaCol(x.stoma))?'Fistula review':'Stoma review','jenc-review-heading')+(panels.length?grid(panels.map(x=>column(x.name,x.review)).join(''))+(CF()&&panels.length>1?'<div class="jenc-cf-loose"></div>':''):'<p>No stoma is recorded for this episode. Add its details in the patient record first.</p>')+'</section>';
     const appliances='<section class="jenc-card jenc-step" data-step="appliances" aria-labelledby="jenc-appliances-heading">'+heading(2,'Appliances &amp; accessories','jenc-appliances-heading')+(panels.length?grid(panels.map(x=>column(x.name,x.appliances)).join('')):'<p>Record the stoma details before choosing its appliance setup.</p>')+episodeApplianceHistoryHTML(ctx.episode,d.stomas)+'</section>';
     const nr=d.next_review||{};
     const nextHTML='<div class="jenc-next" role="radiogroup" aria-labelledby="jenc-next-label"><span class="jenc-next-label" id="jenc-next-label">Next review</span>'+NEXT_REVIEW.map(([v,l])=>'<label class="jenc-level'+(nr.plan===v?' is-on':'')+'"><input type="radio" name="jenc-next" data-kind="next" value="'+esc(v)+'"'+(nr.plan===v?' checked':'')+(ctx.editable?'':' disabled')+'><span>'+esc(l)+'</span></label>').join('')+
@@ -1116,7 +1200,7 @@
     const support='<section class="jenc-card jenc-step" data-step="support" aria-labelledby="jenc-support-heading">'+heading(5,'Support / referrals','jenc-support-heading','Patient · every episode')+referrals+(ctx.editable?'<button class="jenc-btn" data-action="add-referral">+ Add referral</button>':'')+'</section>';
     page.innerHTML=top+versionBar+splitHTML(addendaSlot(rec,false)+'<div class="jenc-form-content">'+review+appliances+'</div>'+writtenReport+'<div class="jenc-form-content">'+infection+support+'</div><div class="jenc-actions jenc-no-print">'+(ctx.editable?'<button class="jenc-btn primary" id="jenc-save" data-action="save">'+(rec?'Save as V'+(n+1):'Save encounter')+'</button><button class="jenc-btn muted" data-action="cancel">Cancel'+(rec?' edit':'')+'</button>':(!editableToday(rec)?'<span class="jenc-locked">🔒 Recorded '+esc(recordDay(rec))+' — an encounter can be edited only on the day it was recorded.</span>':'')+'<button class="jenc-btn" data-action="print">Print / PDF</button>')+'<button class="jenc-btn muted" data-action="history">Version / encounter history</button></div>');
     page.querySelectorAll('details[data-section]').forEach(el=>el.addEventListener('toggle',()=>{if(el.open)ctx?.openSections.add(el.dataset.section);else ctx?.openSections.delete(el.dataset.section);}));
-    page.querySelectorAll('textarea[data-note]').forEach(ta=>ta.addEventListener('scroll',()=>{const mirror=ta.parentNode.querySelector('.jenc-note-mirror');if(mirror){mirror.scrollTop=ta.scrollTop;mirror.scrollLeft=ta.scrollLeft;}}));refreshReport();restorePreviousReviews();
+    page.querySelectorAll('textarea[data-note]').forEach(ta=>ta.addEventListener('scroll',()=>{const mirror=ta.parentNode.querySelector('.jenc-note-mirror');if(mirror){mirror.scrollTop=ta.scrollTop;mirror.scrollLeft=ta.scrollLeft;}}));refreshReport();drawComplications();restorePreviousReviews();
     if(ctx.saving){const saveButton=page.querySelector('#jenc-save');if(saveButton)saveButton.textContent=ctx.savePhase||'Saving…';page.querySelectorAll('select,input,textarea,button').forEach(el=>el.disabled=true);}
   }
   // Use the selected version's snapshot, never the patient's current care setup.
@@ -1191,7 +1275,7 @@
       const key=ta.dataset.note,box=ta.closest('.jenc-note-col');
       const notes=String((key?ctx.draft.stomas.find(x=>x.uid===key)?.notes:ctx.draft.notes)||'');
       const before=String((key?list(old?.stomas).find(x=>x.uid===key)?.notes:old?.notes)||'');
-      const mirror=box?.querySelector('.jenc-note-mirror');if(mirror)mirror.innerHTML=(showDiff?diffHTML(before,notes):esc(notes))+'\n';
+      const mirror=box?.querySelector('.jenc-note-mirror');if(mirror)mirror.innerHTML=(showDiff?diffHTML(before,notes):CF()&&window.VisitStomaReview?.highlighted?VisitStomaReview.highlighted(notes):esc(notes))+'\n';
       const diff=box?.querySelector('.jenc-note-diff');if(diff)diff.innerHTML=showDiff&&before!==notes?'Changes: '+diffHTML(before,notes,true):'';
     });
     const r=document.getElementById('jenc-report');if(r){const now=ctx.record&&!ctx.editable&&ctx.viewVersion?.report?ctx.viewVersion.report:report(ctx.draft);
@@ -1204,6 +1288,7 @@
     if(dk==='discharge'&&df==='comments'&&ctx.draft.discharge_plan){ctx.draft.discharge_plan.comments=el.value;ctx.draft.discharge_plan.by=ctx.who.name;ctx.draft.discharge_plan.updated=TODAY;return;}
     const key=el.dataset?.note;if(el.tagName!=='TEXTAREA'||key===undefined)return;
     if(key)(ctx.draft.stomas.find(x=>x.uid===key)||{}).notes=el.value;else ctx.draft.notes=el.value;refreshReport();
+    const under=CF()&&document.getElementById('jenc-cf-report');if(under)CF().soon(under,drawComplications);
   }
   function change(e){
     if(!ctx)return;const el=e.target,kind=el.dataset.kind,field=el.dataset.field;
@@ -1296,7 +1381,7 @@
   }
   function impact(){
     const patch={},expected={},p=ctx.patient,base=ctx.baseline,draft=ctx.draft;
-    const changes=draft.stomas.filter(s=>!same(s.complications,base.stomas.find(b=>b.uid===s.uid)?.complications));
+    const changes=CF()?[]:draft.stomas.filter(s=>!same(s.complications,base.stomas.find(b=>b.uid===s.uid)?.complications));
     if(changes.length){let comps=parseComplications(p);changes.forEach(s=>{
       const existing=comps.filter(c=>c.stoma_uid===s.uid||c.stoma===s.legacy_ref||(!c.stoma&&draft.stomas.length===1));
       // Removal from a saved selection resolves the clinical item; history survives.
@@ -1337,7 +1422,7 @@
       const {data:auth,error:authError}=await boundedRequest(()=>SB.auth.getUser(),10000);if(ctx!==savedCtx)return;
       if(authError||!signedIn(auth?.user))throw new Error('Sign in to save this encounter.');
       if(!pending){
-        pending={draft:copy(ctx.draft),baseline:copy(ctx.baseline),payload:{p_patient_id:ctx.patient.id,p_episode_id:ctx.episode.id,p_encounter_id:ctx.record?.id||null,
+        pending={draft:copy(ctx.draft),baseline:copy(ctx.baseline),complications:CF()?complicationChange():null,payload:{p_patient_id:ctx.patient.id,p_episode_id:ctx.episode.id,p_encounter_id:ctx.record?.id||null,
           p_expected_version:ctx.expectedVersion,p_snapshot:{...copy(ctx.draft),save_request_id:crypto.randomUUID()},p_report:report(ctx.draft),p_impact:updates}};
         ctx.pendingSave=pending;
       }
@@ -1367,6 +1452,7 @@
       const currentIndex=ctx.rows.findIndex(r=>r.id===data.id);if(currentIndex<0)ctx.rows.unshift(data);else ctx.rows[currentIndex]=data;
       const localDraft=copy(ctx.draft),hasLaterChanges=!same(localDraft,pending.draft);
       ctx.pendingSave=null;ctx.editable=false;ctx.compare=false;ctx.baseline=copy(ctx.draft);ctx.saving=false;
+      if(pending.complications)ctx.patient={...ctx.patient,complications:pending.complications.list};
       try{if(window.EpisodeCodes)await EpisodeCodes.load(ctx.patient.id,{force:true});}catch(_){}
       if(ctx!==savedCtx)return;
       selectRecord(data.id,null,hasLaterChanges);
@@ -1379,6 +1465,8 @@
       // Show the confirmed save immediately. Optional refreshes and the patient
       // referral sync must never hold the Save button or disguise a committed write.
       const savedVersion=ctx.expectedVersion;
+      // 2027: the answers to "Is this a complication?" go to the patient's profile.
+      if(pending.complications)await keepComplicationAnswers('The encounter',savedCtx.patient.id,pending.complications.change,{date:isoDay(data.encounter_date)||TODAY,source:'Encounter',ref:{kind:'encounter',id:data.id}});
       // Referrals live on the patient so they carry to later episodes and visits.
       const before=patientReferrals(savedCtx.patient),after=mergedReferrals(before,pending.baseline.referrals,pending.draft.referrals);
       let refNote='';

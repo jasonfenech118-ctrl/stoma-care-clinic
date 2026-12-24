@@ -245,7 +245,9 @@
   ['pointerdown','focusin'].forEach(t=>document.addEventListener(t,begin,true));
   ['input','change'].forEach(t=>document.addEventListener(t,typing,true));
   const changed=b=>{const f=b&&forms.get(b);return !!f&&f.typed&&b.isConnected&&reads(b)!==f.was;};
-  const windowTyped=()=>(isOpen('mo2')&&changed($('mb2')))||(isOpen('mo')&&changed($('mb')));
+  // "Is this a complication?" answered in a visit and not saved yet counts too.
+  const answered=b=>!!b&&!!b.querySelector('.cf-new,.cf-done');
+  const windowTyped=()=>(isOpen('mo2')&&changed($('mb2')))||(isOpen('mo')&&(changed($('mb'))||answered($('mb'))));
   // What was typed on the pages is done with (all: also what stays filled in while the app is open).
   const forget=all=>[...forms.keys()].forEach(b=>{if(all||!STAYS.some(n=>b===$('page-'+n)))forms.delete(b);});
   let left=false;   // the nurse chose to leave the weekly order without saving it

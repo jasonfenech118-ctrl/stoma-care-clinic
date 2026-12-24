@@ -273,6 +273,21 @@
     if (!ed || !store) return;
     store.value = V && V.htmlToMarkers ? V.htmlToMarkers(ed) : (ed.innerText || '');
     toolbarState();
+    if (editor && editor.ask) {underline();editor.ask.soon();}
+  }
+  /* 2027: a complication word in the subject or the text is underlined and asked about under it
+     ("Is this a complication?"); the answer goes to the patient's profile when the record is saved.
+     An update keeps the subject of its issue, so only its own text is read. */
+  function underline() {const V = global.VisitStomaReview, ed = richEditor();if (V && V.underline && ed) V.underline('pc-complication', [ed]);}
+  function askComplications(answers) {
+    const form = global.document.getElementById('pc-form'), host = global.document.getElementById('pc-cf');
+    if (!editor || !form || !host || typeof global.askAboutComplications !== 'function') return;
+    const own = !editor.parentId, subject = form.elements.namedItem('subject'), notes = form.elements.namedItem('notes');
+    editor.ask = global.askAboutComplications({host, patient: state.patient, later: 'when you save this record', answers,
+      text: () => (own ? subject.value + '\n' : '') + notes.value});
+    if (!editor.ask) return;
+    if (own) subject.addEventListener('input', editor.ask.soon);
+    underline();
   }
   function toolbarState() {
     const doc = global.document;
@@ -316,7 +331,8 @@
     if (!editor) return true;
     if (editor.saving) return false;
     const values = formValues();
-    return !values || JSON.stringify(values) === editor.baseline || global.confirm('Discard the changes to this communication record?');
+    const answered = !!editor.ask && global.ComplicationFlow.any(editor.ask.a);
+    return !values || JSON.stringify(values) === editor.baseline && !answered || global.confirm('Discard the changes to this communication record?');
   }
   function syncReminder() {
     const form = global.document.getElementById('pc-form');
@@ -326,7 +342,7 @@
     check.disabled = done || editor.correction;
     ['followup_action', 'followup_date'].forEach(name => { const el = form.elements.namedItem(name); el.disabled = editor.correction || !check.checked; el.required = check.checked; });
   }
-  function open(kind, recordId, parentId) {
+  function open(kind, recordId, parentId, answers) {
     if (!kinds[kind] || !state.patientId || state.error || editor && !guard()) return;
     const record = recordId ? state.rows.find(r => r.id === recordId && r.kind === kind) : null;
     const issue = parentId ? state.rows.find(r => r.id === parentId && r.kind === kind && !r.parent_id) : record && record.parent_id ? state.rows.find(r => r.id === record.parent_id) : record;
@@ -346,7 +362,7 @@
         <label>Subject<input name="subject" value="${esc(values.subject)}" maxlength="200" required></label>
         <div class="pc-rich-field"><span class="pc-rich-label">Communication / advice / outcome</span>${richToolbarHTML()}
           <div class="pc-rich" id="pc-notes-rich" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Communication / advice / outcome" spellcheck="true" data-placeholder="What was said, advised and agreed…" oninput="PatientCommunications.syncNotes()" onpaste="PatientCommunications.pastePlain(event)" onkeyup="PatientCommunications.toolbarState()" onmouseup="PatientCommunications.toolbarState()">${markersHTML(values.notes)}</div>
-          <textarea name="notes" class="pc-notes-store" hidden maxlength="20000" aria-hidden="true" tabindex="-1">${esc(values.notes)}</textarea></div>
+          <textarea name="notes" class="pc-notes-store" hidden maxlength="20000" aria-hidden="true" tabindex="-1">${esc(values.notes)}</textarea><div id="pc-cf"></div></div>
         ${typeof global.openCorrespondenceApplianceFor === 'function' ? `<fieldset class="pc-reminder-fields pc-appliance-fields"><legend>🩹 Appliance</legend><div id="pc-appliance-summary" class="pc-hint">No appliance recorded with this communication.</div><button type="button" class="psm-btn" onclick="PatientCommunications.pickAppliance()">🩹 Appliance: keep or change</button> <button type="button" class="psm-btn" id="pc-appliance-clear" style="display:none" onclick="PatientCommunications.clearAppliance()">Undo this choice</button></fieldset>` : ''}
         <label>Issue status<select name="status" onchange="PatientCommunications.syncReminder()"${correction ? ' disabled' : ''}>${optionHTML(statuses, values.status, statusLabel)}</select></label>
         <fieldset class="pc-reminder-fields"><legend>${icon('clock')} Reminder</legend><label class="pc-check"><input type="checkbox" name="reminder_enabled"${values.reminder_enabled ? ' checked' : ''} onchange="PatientCommunications.syncReminder()"> Set a reminder for this issue</label>
@@ -362,6 +378,7 @@
     editor.baseline = JSON.stringify(formValues());
     state.config.setGuard(guard);
     state.config.openModal();
+    askComplications(answers);
   }
   /* The appliance chosen inside the form: the wizard takes over the window,
      then the form comes back exactly as it was, with the choice shown. It is
@@ -377,7 +394,7 @@
     if (clear) clear.style.display = rows.length ? '' : 'none';
   }
   function restoreForm(stash) {
-    open(stash.kind, stash.recordId, stash.recordId ? null : stash.parentId);
+    open(stash.kind, stash.recordId, stash.recordId ? null : stash.parentId, stash.answers);
     const form = global.document.getElementById('pc-form');if (!form || !editor) return;
     fields.forEach(f => {const el = form.elements.namedItem(f);if (!el) return;if (f === 'reminder_enabled') el.checked = !!stash.values[f];else el.value = stash.values[f] == null ? '' : stash.values[f];});
     {const ed = richEditor();if (ed) ed.innerHTML = markersHTML(stash.values.notes || '');}
@@ -385,11 +402,12 @@
     syncReminder();
     editor.baseline = stash.baseline;editor.requestId = stash.requestId;editor.appliance = stash.appliance || [];
     applianceSummary();
+    if (editor.ask) {underline();editor.ask.ask();}
   }
   function pickAppliance() {
     const form = global.document.getElementById('pc-form');if (!editor || editor.saving || !form) return;
     const stash = {kind: editor.kind, recordId: editor.recordId, parentId: editor.parentId, values: formValues(), baseline: editor.baseline, requestId: editor.requestId,
-      appliance: editor.appliance || [], episodeMode: form.querySelector('input[name="episode_mode"]:checked')?.value || ''};
+      appliance: editor.appliance || [], answers: editor.ask ? editor.ask.a : null, episodeMode: form.querySelector('input[name="episode_mode"]:checked')?.value || ''};
     const config = editor.config;editor = null;config.setGuard(null);
     global.openCorrespondenceApplianceFor({onDone: rows => {stash.appliance = rows;restoreForm(stash);}, onBack: () => restoreForm(stash)});
   }
@@ -451,6 +469,8 @@
         const r = await global.saveCorrespondenceApplianceRows({patientId: current.patientId, communicationId: issueId, code: codeOf(issueRow) || '', subject: issueRow.subject || ''}, current.appliance);
         if (r && r.error) state.actionError = 'Saved, but the appliance could not be saved: ' + (r.error.message || r.error);else applianceSaved = true;
       }
+      if (current.ask && data && data.id) await global.keepComplicationAnswers('The communication', current.patientId, global.ComplicationFlow.change(current.ask.a),
+        {date: payload.communication_date, source: 'Communication', ref: {kind: 'communication', id: data.id}});
       if (state.patientId === current.patientId) afterSaved(current.config);
       current.config.setGuard(null);editor = null;current.config.closeModal();
       if (applianceSaved && typeof global.refreshAfterCorrespondenceAppliance === 'function') global.refreshAfterCorrespondenceAppliance(current.patientId);

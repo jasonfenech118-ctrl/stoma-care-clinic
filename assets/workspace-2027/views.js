@@ -1,8 +1,11 @@
 /* ───────────────────────────────────────────────────────────────────────────
    Stoma Roster 2027 — the six workspaces and the dashboard card summaries.
-   Read-only views over WSData. Patient data is only ever put on the page as
-   text (textContent), never as HTML. Each workspace links to the place in the
-   current version where the same record is changed.
+   Views over WSData that only read, with one exception: on the patient page a
+   complication can be marked resolved or removed. Patient data is only ever put
+   on the page as text (textContent), never as HTML; the list of complications
+   is drawn by assets/complication-flow.js, which escapes every value. Each
+   workspace links to the place in the current version where the same record is
+   changed.
    ─────────────────────────────────────────────────────────────────────────── */
 window.WSViews=(()=>{
   'use strict';
@@ -211,6 +214,30 @@ window.WSViews=(()=>{
       tabs,h('div',{class:'ws-filters'},h('label',{class:'ws-note'},'Reporting period ',period)),grid,drill)};
   }
 
+  /* ---------- a patient's complications (assets/complication-flow.js) ---------- */
+  // Where each came from, with Resolved and Remove. What is tapped is saved at once.
+  function complications(ctx,p){
+    const F=window.ComplicationFlow,title=h('span'),host=h('div');
+    const stomas=p._stomas.map(s=>({uid:s.uid,slot:s.kind==='first'?'base':s.kind+':'+s.uid,number:s.number,type:s.type,present:s.present,ended:s.endedBy||'closed'}));
+    let entries=F.parse(p.complications);
+    const draw=(said,bad,busy)=>{
+      const fold=host.querySelector('.cf-old'),known=F.known(stomas,entries),open=entries.filter(c=>c.status!=='resolved').length;
+      title.textContent='Complications ('+open+')';
+      F.put(host,{entries,edit:true,said,bad,busy,oldOpen:!!fold&&fold.open,stomaOf:c=>stomas.length>1?known.nameOf(F.ownerOf(c,stomas)):''});
+    };
+    host.addEventListener('click',async e=>{
+      const b=e.target.closest('[data-cf]'),c=b&&entries.find(x=>String(x.id)===b.dataset.cfId),kind=b&&b.dataset.cf;
+      if(!c||(kind==='remove'&&!await ctx.confirm(F.removeAsk(c))))return;
+      draw('',false,c.id);
+      const r=await ctx.changeComplications(p.id,{[kind]:[c.id]},stomas);
+      if(r.error)return draw('Not saved: '+r.error.message,true);
+      entries=p.complications=r.list;
+      draw(r.done.some(x=>x.what!=='same')?F.told(kind,c):'A colleague changed '+c.text+' meanwhile. This is the list now.');
+    });
+    draw();
+    return section(title,host);
+  }
+
   /* ---------- 5. Holistic patient summary ---------- */
   function holistic(ctx,state){
     const st=Object.assign({pid:null,filter:''},state||{});
@@ -257,6 +284,7 @@ window.WSViews=(()=>{
         d.unread.length?h('p',{class:'ws-alert',role:'alert'},'Not shown, because it could not be read: '+d.unread.join(', ')+'. Open the full record, or press Refresh data.'):'',
         h('div',{class:'ws-panel-nav'},h('a',{class:'ws-btn ws-btn-primary',href:ctx.currentUrl('patient='+encodeURIComponent(p.id))},'Open the full record'),chip(p._status,p._status==='Active follow-up'?'good':''),p._kind?chip(p._kind,'warn'):''),
         section('Patient',dl([['Name',p._name],['ID card',p.id_card||''],['Date of birth',p.date_of_birth?U().fmt(p.date_of_birth)+(p._age!=null?' ('+p._age+' years)':''):''],['Sex',p.sex||''],['Locality',p.locality||''],['Address',p.address||''],['Telephone',p.phone_number||''],['Consultant',p.consultant||'']])),
+        complications(ctx,p),
         section('Stomas and operations ('+p._stomas.length+')',p._stomas.length?p._stomas.map(s=>h('div',{class:'ws-stoma'+(s.present?'':' is-closed')},
           h('strong',null,'Stoma '+s.number+' · '+(s.type||'Type not recorded')+(s.location?' · '+s.location:'')),' ',chip(s.present?'Present':ENDED[s.endedBy]||'Closed',s.present?'accent':''),
           dl([['Formed',s.formed?U().fmt(s.formed):'Date not recorded'],['Operation',s.operation],['Discharged',s.discharge?U().fmt(s.discharge):''],[ENDED[s.endedBy]||'Closed',s.present?'':U().fmt(s.reversal||s.until)||'Date not recorded']]))):empty('No stoma recorded.')),
@@ -266,7 +294,6 @@ window.WSViews=(()=>{
           h('ul',null,reviews.slice(0,80).map(e=>h('li',null,h('strong',null,U().fmt(e.date)||'No date'),' · ',chip('Encounter'),' ',review(e)))),
           others.length?h('ul',null,others.slice(0,40).map(r=>h('li',null,h('strong',null,U().fmt(r.record_date)||'No date'),' · ',chip('Record'),' ',[r.title,r.detail].filter(Boolean).join(' — ')))):null]:empty('No episodes or encounters.'),false),
         section('Appliance history ('+appl.length+')',appl.length?h('ul',null,appl.slice(0,60).map(a=>h('li',null,h('strong',null,U().fmt(a.d)||'No date'),a.stoma?' · '+a.stoma:'',' · '+a.where,' — ',a.items.join(', ')))):empty('No appliances recorded.'),false),
-        section('Complications ('+p._comp.length+')',p._comp.length?h('ul',null,p._comp.map(k=>h('li',null,k.text,k.date?' · since '+U().fmt(k.date):'',' ',chip(k.status==='resolved'?'Resolved'+(k.resolved?' '+U().fmt(k.resolved):''):'Open',k.status==='resolved'?'good':'warn')))):empty('No complications recorded.'),false),
         section('Correspondence and discharge letters ('+(d.comms.length+d.letters.length)+')',(d.comms.length+d.letters.length)?h('ul',null,
           d.letters.map(l=>h('li',null,U().fmt(l.created_at),' · Discharge letter',l.created_by_name?' — '+l.created_by_name:'')),
           d.comms.map(c=>h('li',null,U().fmt(c.communication_date||c.created_at),' · ',c.subject||c.kind||'Correspondence',c.status?' · '+c.status:''))):empty('No correspondence or letters.'),false),

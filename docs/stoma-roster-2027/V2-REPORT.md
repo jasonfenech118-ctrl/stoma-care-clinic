@@ -18,7 +18,8 @@ still runs V1 of the preview (build 963) until Jason approves this branch.
   today, inpatient reviews, awaiting follow-up, staff on duty; today's clinic;
   priority work; recent and favourite patients; patient pathway), Patients
   (register and profile with favourites), Appointments, Clinical care (handover,
-  surgical rotation, open complications), **Staff roster** (month / week / day,
+  surgical rotation; since build 1124 complications are on the patient
+  profile, not a page of their own), **Staff roster** (month / week / day,
   legend in words, overtime and TIL rows for administrators, daily attendance),
   **Inventory** (the current version's order catalogue, filter, this week's
   order), Analytics (clinical intelligence + service activity), Administration,
@@ -58,7 +59,7 @@ still runs V1 of the preview (build 963) until Jason approves this branch.
 | Access and sessions (8) | Jason loads with real figures · other nurse refused, no query, redirected · signed out · session expiry wipes · offline ≠ signed out · sign-out and other-tab sign-out · another account (open search closed too) · late data discarded |
 | Navigation (6) | every workspace from the sidebar (focus on heading, breadcrumbs, `aria-current`) · Back and browser Back keep state · repeated navigation stable · V2 and old V1 direct links · phone bottom bar and More · sidebar collapse remembered |
 | Shell (4) | search (ID card, staff, product code, page, arrows, Enter, Escape, nothing in the address) · theme (dark tokens, remembered) · alerts (badge = items, kinds, "Urgent:" in words, not animated, focus restored, opens the workspace) · New (deep links to Classic, keyboard, Escape) |
-| Workspaces (8) | analytics figures and drill-down · clinical care (7 actions, overdue flange, rotation, open complications) · appointments (double booking, awaiting, clinic day) · patient profile + favourite on the overview · **roster parity with Classic** + week / day + legend + attendance · inventory catalogue and filter · administration links · failure shows Try again and retry loads |
+| Workspaces (8) | analytics figures and drill-down · clinical care (7 actions, overdue flange, rotation) · appointments (double booking, awaiting, clinic day) · patient profile + favourite on the overview · **roster parity with Classic** + week / day + legend + attendance · inventory catalogue and filter · administration links · failure shows Try again and retry loads |
 | Designer (5) | drag snaps, arrows, size, hide, undo / redo, connectors, draft survives reload · preview, failed publish keeps the draft, publish after server confirmation, roll back with confirmation · touch drag (tiny / cancelled ignored) · follows the account; corrupted data falls back safely · no database calls, only SELECT queries |
 | Responsive and accessibility (6) | no sideways scroll and no clipped controls at 320 / 360 / 390 / 768 / 1024 / 1440 / 1920 px on every workspace · keyboard only · names, labels, unique ids, one h1, landmarks, 44 px touch targets · contrast ≥ 4.5:1 for all text token pairs in light and dark · reduced motion (none) vs motion (drawer, page) · Europe/Malta time and dd Mon yyyy dates on a computer set to another time zone |
 | Safety and performance (3) | read-only browsing (only SELECT, no account writes) · kill switch · 4,000 patients / 20,000 appointments: overview 0.4 s, registry search 25 ms, analytics 55 ms, global search 40 ms; slow network shows skeletons |
