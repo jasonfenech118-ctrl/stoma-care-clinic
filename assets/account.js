@@ -115,6 +115,44 @@ window.ClinicAccount=(()=>{
     // Let the rest of the app re-apply admin-gated visibility (roster OT/TIL).
     try{window.applyRosterOTTILVisibility&&window.applyRosterOTTILVisibility();}catch(e){}
   }
+  /* A sign-in can end by itself: the nurse signed out on another computer, or this one was off for long. The clinic's
+     data opens only to signed-in nurses, so the page is covered and the same nurse signs in again on the spot: what was
+     typed stays. Inside Stoma Roster 2027 the outer page does this. */
+  function heard(event,session){
+    const box=$('signin-again'),look=document.documentElement.classList;
+    if(session?.user&&box){   // signed in again, here or in another tab; somebody else starts with a fresh page
+      if(session.user.id!==user?.id){location.reload();return;}
+      box.close();box.remove();
+      try{stopClinicRealtime();startClinicRealtime();}catch(e){}   // live updates again, and what changed meanwhile
+      return;
+    }
+    if(event!=='SIGNED_OUT'||box||getComputedStyle($('app')).display==='none'||(look.contains('ws-embed')&&!look.contains('ws-own-tab')))return;
+    if(user)askAgain();
+    else{$('app').style.display='none';$('login-screen').style.display='flex';}   // still opening, or Sign Out was pressed
+  }
+  function askAgain(){
+    const box=document.createElement('dialog');box.id='signin-again';box.setAttribute('aria-labelledby','sa-title');
+    box.innerHTML='<form class="lc"><h1 id="sa-title">You have been signed out</h1><p>Sign in again to carry on.<br>What you typed is still here.</p>'
+      +'<input type="email" id="sa-email" autocomplete="username" aria-label="Clinic email" readonly>'
+      +'<input type="password" id="sa-pass" autocomplete="current-password" aria-label="Password" placeholder="Password" required>'
+      +'<button class="btn-li">Sign In</button><div class="lerr" id="sa-err" role="alert"></div><button type="button" class="sa-other">Open the sign-in page instead</button></form>';
+    document.body.append(box);
+    const form=box.firstChild,pass=$('sa-pass');$('sa-email').value=user.email||'';
+    box.addEventListener('cancel',e=>e.preventDefault());
+    box.addEventListener('close',()=>{if(box.isConnected)box.showModal();});   // only signing in closes it
+    form.onsubmit=async e=>{
+      e.preventDefault();
+      const go=form.querySelector('.btn-li');go.disabled=true;$('sa-err').textContent='';
+      const {data,error}=await SB.auth.signInWithPassword({email:user.email,password:pass.value}).catch(error=>({error}));
+      go.disabled=false;
+      if(!error)return heard('SIGNED_IN',data);
+      $('sa-err').textContent=/invalid/i.test(error.message||'')?'Wrong password. Try again.':'Not signed in. Check the connection and try again.';pass.select();
+    };
+    form.querySelector('.sa-other').onclick=()=>{if(/[?&]phoneFrame=quick-look\b/.test(location.search))location.href='quicklook.html?phoneFrame=quick-look';else location.reload();};
+    box.showModal();pass.focus();
+  }
+  // A request was refused as "not signed in": ask again when no sign-in is left (not when only the connection is down).
+  const refused=()=>SB.auth.getSession().then(({data,error})=>{if(!data?.session&&error?.name!=='AuthRetryableFetchError')heard('SIGNED_OUT');}).catch(()=>{});
   async function save(event){
     event.preventDefault();
     const button=$('profile-save'),status=$('profile-status');
@@ -164,5 +202,5 @@ window.ClinicAccount=(()=>{
   function openProfile(){ $('profile-audit-tools').open=false; $('profile-password').value='';$('profile-confirm').value='';$('profile-status').textContent=''; }
   // Testing mode (see RosterVersion.testing): only for the server-verified account.
   const testing=()=>!!user&&!!window.RosterVersion&&!!RosterVersion.testing&&RosterVersion.testing(user);
-  return {sync,clear,save,audit,isJason,isAdmin,openProfile,testing};
+  return {sync,clear,save,audit,isJason,isAdmin,openProfile,testing,heard,refused};
 })();

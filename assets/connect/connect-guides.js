@@ -8,10 +8,10 @@
    Kinds: nobag, window (one-piece through the inspection window), flange (two-piece
    flange, bag off), fitted (bag type not chosen yet), skin, abdomen, underside,
    extra; one and two are the small drawings that help tell the bag types apart.
-   PICS are the small coloured pictures beside the answers of the form (24 Dec 2026):
-   the colour of the stoma, the stool types 1 to 7, the urine of a urostomy, and a cut
-   hole that fits or is too wide. pic(question, answer) gives one; every one is our own
-   drawing (the Bristol chart's own pictures and wording are not used). */
+   PICS are the coloured pictures above the answers of the form (24 Dec 2026): the colour
+   of the stoma, the stool types 1 to 7, the urine of a urostomy, and a cut hole that fits
+   or is too wide. pic(question, answer) gives one; every one is our own drawing (the
+   Bristol chart's own pictures and wording are not used). */
 (function(root,factory){
   const api=factory();
   if(typeof module==='object'&&module.exports)module.exports=api;else root.ConnectGuides=api;
@@ -100,24 +100,35 @@
       '<path d="M130 10h36c12 0 22 10 22 22v58c0 12-10 22-22 22h-36c-12 0-22-10-22-22V32c0-12 10-22 22-22z"/>'+
       '<circle cx="148" cy="47" r="23" stroke-width="4" stroke-opacity=".55"/>')
   };
-  /* Small coloured pictures beside an answer. The colours are fixed (not the page's), on a
+  /* The coloured pictures above the answers. The colours are fixed (not the page's), on a
      tile of their own, so that they look the same on a light and on a dark page. */
-  const tile=(back,body)=>'<svg class="cx-pic-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 44" aria-hidden="true" focusable="false" stroke-linecap="round" stroke-linejoin="round">'+
-    '<rect x="1" y="1" width="62" height="42" rx="9" fill="'+back+'" stroke="#6b6078" stroke-opacity=".45" stroke-width="1.2"/>'+body+'</svg>';
-  const SKINTONE='#f4dccb',WHITE='#fbf8f4',shape=(d,fill,more)=>'<path d="'+d+'" fill="'+fill+'"'+(more||'')+'/>',line=(d,c,w,o)=>'<path d="'+d+'" fill="none" stroke="'+c+'" stroke-width="'+w+'"'+(o?' stroke-opacity="'+o+'"':'')+'/>';
-  // A stoma in one colour, seen from the front on the skin.
-  const stoma=c=>tile(SKINTONE,shape('M32 6c10 0 17 6 17 16s-7 16-17 16-17-6-17-16S22 6 32 6z',c,' stroke="#2a0f14" stroke-opacity=".28"')+
-    '<ellipse cx="33.500" cy="22.500" rx="4" ry="2.800" fill="#1c060b" fill-opacity=".38"/>'+line('M20.500 17.500c1.800-4 5-6.300 9.500-6.700','#ffffff',2,'.55'));
+  const art=(w,h,back,body,round)=>{const box=' x=".5" y=".5" width="'+(w-1)+'" height="'+(h-1)+'" rx="'+(round||h*.12)+'"';
+    return '<svg class="cx-pic-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+w+' '+h+'" aria-hidden="true" focusable="false" stroke-linecap="round" stroke-linejoin="round"><rect'+box+' fill="'+back+'"/>'+body+
+      '<rect'+box+' fill="none" stroke="#6b6078" stroke-opacity=".5" vector-effect="non-scaling-stroke"/></svg>';};
+  const tile=(back,body)=>art(64,44,back,body);
+  const SKINTONE='#f2d2bd',WHITE='#fbf8f4',shape=(d,fill,more)=>'<path d="'+d+'" fill="'+fill+'"'+(more||'')+'/>',line=(d,c,w,o)=>'<path d="'+d+'" fill="none" stroke="'+c+'" stroke-width="'+w+'"'+(o?' stroke-opacity="'+o+'"':'')+'/>';
+  // A stoma seen from the front, in one colour: a round bud, not quite even, with soft folds and the opening in the
+  // middle; it shines, because it is moist. budEdge is its outline, k times as large.
+  const at=(cx,cy,R,a,k)=>{const t=a*Math.PI/180,q=R*k*(1+.028*Math.cos(2*t+.5)+.016*Math.cos(3*t+1)+.012*Math.cos(5*t));return (cx+q*1.05*Math.cos(t)).toFixed(1)+' '+(cy+q*Math.sin(t)).toFixed(1);};
+  const arc=(cx,cy,R,from,to,k,k2)=>{let d='';const n=Math.ceil(Math.abs(to-from)/8);for(let i=0;i<=n;i++)d+=(i?'L':'M')+at(cx,cy,R,from+(to-from)*i/n,k+((k2||k)-k)*i/n);return d;};
+  const budEdge=(cx,cy,R,k)=>arc(cx,cy,R,0,360,k)+'Z';
+  const bud=(cx,cy,R,c)=>'<path d="'+budEdge(cx,cy,R,1)+'" transform="translate('+R*.04+' '+R*.08+')" fill="#5b2a18" fill-opacity=".22"/>'+shape(budEdge(cx,cy,R,1),c,' stroke="#2a0f14" stroke-opacity=".35" stroke-width="'+R*.025+'"')+
+    line(arc(cx,cy,R,-20,75,.42,.5)+arc(cx,cy,R,120,215,.45,.38)+arc(cx,cy,R,235,325,.44,.5)+arc(cx,cy,R,20,85,.7,.66)+arc(cx,cy,R,100,160,.72,.68)+arc(cx,cy,R,-45,5,.7,.74),'#1c060b',R*.045,'.2')+
+    '<ellipse cx="'+cx+'" cy="'+cy+'" rx="'+R*.23+'" ry="'+R*.17+'" fill="#1c060b" fill-opacity=".45"/><ellipse cx="'+cx+'" cy="'+(cy+R*.03)+'" rx="'+R*.14+'" ry="'+R*.09+'" fill="#1c060b" fill-opacity=".5"/>'+
+    line(arc(cx,cy,R,198,242,.8)+arc(cx,cy,R,254,258,.8),'#ffffff',R*.1,'.6');
+  const stoma=c=>art(160,110,SKINTONE,bud(80,55,42,c));
   const asking=(c)=>tile(WHITE,'<circle cx="32" cy="22" r="14" fill="none" stroke="'+c+'" stroke-width="1.6" stroke-dasharray="3 3.500"/>'+line('M28.200 18.600c.4-5 7.800-5 7.700-.3 0 3-3.700 3.200-3.800 6.200',c,2)+'<circle cx="32.100" cy="28.800" r="1.300" fill="'+c+'"/>');
   const nothing=tile(WHITE,'<circle cx="32" cy="22" r="12.500" fill="none" stroke="#7d728a" stroke-width="2"/>'+line('M23.500 31L40.500 13','#7d728a',2));
   // Stool, and urine as a filled window of the bag.
   const B1='#6b3f1d',B2='#4a2a11',B3='#85532a',stool=body=>tile(WHITE,body),dot=(x,y,r,c)=>'<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="'+(c||B1)+'"/>';
-  const urine=(c,body)=>tile(c,line('M5 12c5-3 9 3 14 0s9 3 14 0 9 3 14 0 8 2 12 0','#ffffff',1.6,'.7')+(body||''));
-  // The cut hole: the sticky part of the bag, the skin that shows, the stoma.
-  const hole=(r,skin,st)=>tile('#e6dccb','<circle cx="32" cy="22" r="'+r+'" fill="'+skin+'" stroke="#7a6a52" stroke-width="1.600" stroke-dasharray="2.600 2.200"/>'+
-    '<circle cx="32" cy="22" r="'+st+'" fill="#d9474f" stroke="#7c1c22" stroke-opacity=".5"/>'+'<ellipse cx="33" cy="22.300" rx="2.600" ry="1.900" fill="#1c060b" fill-opacity=".38"/>');
+  const wave=(c,o)=>line('M5 11c5-3 9 3 14 0s9 3 14 0 9 3 14 0 8 2 12 0',c||'#ffffff',1.300,o||'.75'),urine=(c,body,w)=>tile(c,wave(w)+(body||'')),two=(a,b)=>tile(a,shape('M32 .5h26.200a5.300 5.300 0 0 1 5.300 5.300v32.400a5.300 5.300 0 0 1-5.300 5.300H32z',b)+wave());
+  // The cut hole, seen from the front: the skin, the sticky part of the bag stuck on it, the hole cut in it, the stoma.
+  // A hole that fits has the shape and size of the stoma; one that is too wide leaves a ring of skin, red and sore.
+  const RED='#d9474f',CUT=' stroke="#7a6846" stroke-width="1.300"';
+  const mark=(x,y,t)=>line('M'+x+' '+y+'L149 21','#4a3a2a',1)+'<circle cx="'+x+'" cy="'+y+'" r="1.600" fill="#4a3a2a"/><text x="153" y="23" font-size="10" font-weight="700" font-family="inherit" fill="#4a3a2a">'+t+'</text>';
+  const hole=(cut,over)=>art(200,100,SKINTONE,'<circle cx="100" cy="50" r="44" fill="#f8f1e2" stroke="#b7a57e"/><circle cx="100" cy="50" r="39.500" fill="none" stroke="#d8caa8" stroke-width=".8"/>'+cut+bud(100,50,19,RED)+over,6.500);
   const PICS={
-    colourNow:{healthy:stoma('#d9474f'),dark:stoma('#8b1220'),purple:stoma('#7a4a86'),black:stoma('#41133b'),pale:stoma('#fbeeea'),other:asking('#7d728a')},
+    colourNow:{healthy:stoma(RED),dusky:stoma('#8b1220'),dark:stoma('#8b1220'),purple:stoma('#7a4a86'),black:stoma('#41133b'),pale:stoma('#fbeeea'),other:asking('#7d728a')},
     outputType:{
       t1:stool(dot(14,27,5.4)+dot(25,19,4.700,B2)+dot(27,31,4.900)+dot(38,24,5.300)+dot(47,32,4.400,B2)+dot(50,19,4.900)),
       t2:stool(dot(15,23,6.800)+dot(23,20,7.300)+dot(32,23.500,7.800)+dot(41,20.500,7.300)+dot(49,23.500,6.600)+line('M19 15.500c-1.500 4-1.300 8 .5 12M28 15.500c-1.700 4-1.500 10 .4 14.500M36.500 15c-1.600 4.500-1.400 10 .6 14.500M45 15.500c-1.300 4-1 9 .5 13',B2,1.5)),
@@ -132,13 +143,14 @@
         line('M18.500 23c.6-2 2-3.200 4-3.500M36.500 16c.5-1.400 1.400-2.200 2.700-2.400','#ffffff',1.800)),
       none:nothing,
       urine:stool(shape('M32 6c6 8 11 13 11 19a11 11 0 0 1-22 0c0-6 5-11 11-19z','#f2d648',' stroke="#a88a12" stroke-width="1.200"'))},
-    urineLook:{clear:urine('#eef6fa'),pale:urine('#f8ea86'),dark:urine('#dca414'),
-      brown:tile('#e07f1f',shape('M32 1h22a9 9 0 0 1 9 9v24a9 9 0 0 1-9 9H32z','#6b3d17')+line('M5 12c5-3 9 3 14 0s9 3 14 0 9 3 14 0 8 2 12 0','#ffffff',1.6,'.7')),
+    urineLook:{clear:urine('#eef6fa','','#8fb6cb'),pale:urine('#f8ea86'),dark:urine('#dca414'),
+      brown:two('#e07f1f','#6b3d17'),
       cloudy:urine('#e4d592','<g fill="#ffffff" fill-opacity=".72"><ellipse cx="20" cy="26" rx="11" ry="6"/><ellipse cx="34" cy="21" rx="11" ry="6"/><ellipse cx="45" cy="31" rx="11" ry="6"/></g>'),
       mucus:urine('#f8ea86',line('M12 22c5-5 8 5 13 1s4-6 9-3M31 33c5-4 7 4 12 1s5-5 9-3M40 21c3-3 5 3 9 0','#ffffff',2.800)),
-      blood:tile('#f0a0a8',shape('M32 1h22a9 9 0 0 1 9 9v24a9 9 0 0 1-9 9H32z','#b3121d')+line('M5 12c5-3 9 3 14 0s9 3 14 0 9 3 14 0 8 2 12 0','#ffffff',1.6,'.7')),
+      blood:two('#f0a0a8','#b3121d'),
       other:asking('#7d728a'),none:nothing},
-    opening:{fits:hole(12.200,'#f4dccb',10.600),wide:hole(18.500,'#ee8f86',10.600)}
+    opening:{fits:hole(shape(budEdge(100,50,19,1.03),'#7a6846',CUT),mark(116.500,40,'no gap')),
+      wide:hole('<circle cx="100" cy="50" r="33" fill="#f0938a"'+CUT+'/>'+line('M77 31l2 1.800M71.500 47l3 .4M75.500 63.500l2.600-1.400M87 76l1.400-2.600M106 79l0-3M122 71.500l-2-2.200M128.500 52l-3 0M108.500 21l-.6 3M90 23.500l1 2.600','#c2453f',1.300,'.7'),mark(121,35,'gap'))}
   };
   const pic=(q,v)=>(Object.prototype.hasOwnProperty.call(PICS,q)&&Object.prototype.hasOwnProperty.call(PICS[q],v)&&PICS[q][v])||'';
   /* How to take each photograph, in plain words (shown under the outline). */

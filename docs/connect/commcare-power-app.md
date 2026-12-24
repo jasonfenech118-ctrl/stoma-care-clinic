@@ -22,7 +22,7 @@ that file differ, the file is right and this document must be corrected.
 - Dataverse security roles can limit each CommCare service to its own referred
   patients and keep internal Stoma Care entries out of reach. The current
   Supabase project cannot guarantee this: the Stoma Roster `patients` table is
-  readable by every signed-in account and by the anon key (see §11).
+  readable by every signed-in account (see §11).
 - Dataverse was already the planned home for Connect (Phase 3 spec: *Stoma
   Roster Sync* solution, `stoma_` prefix, Supabase UUIDs kept;
   `docs/connect/dataverse-mapping.md`).
@@ -125,7 +125,7 @@ with it stores `form = 2`. Tickets saved before 20 December 2026 keep the
 earlier rules (15 categories, details per category and a nine-item checklist).
 
 1. **Patient.** Already chosen and confirmed on **Open a ticket** (§3), so the
-   form shows the name and ID card, the bag on file and any open ticket.
+   form shows the name and ID card and any open ticket.
    **Change patient** goes back to the ID card search.
 
    When the patient has **more than one stoma**, the form asks **Which stoma has
@@ -142,26 +142,31 @@ earlier rules (15 categories, details per category and a nine-item checklist).
    somebody; the urgent instruction shows at once and does not wait for them. What
    is missing is said beside each one. A number already on the service's list is
    refused, and that patient is offered instead.
-2. **What has been noticed?** Tick all that apply. The form is filled in by the
-   CommCare (home care) nurse from what the Healthmark nurse reports, so it asks
-   what *was* noticed, not what *you* noticed. Each has a one-line hint:
-   Leaking, Sore skin, Colour change, Bulge or swelling, Size or shape change,
-   Bleeding, Output change, Other. Then:
-   - Colour change asks what colour the stoma is now, with the colour beside each
-     answer: dark red, purple or dusky, aubergine (or darker), very pale, another
-     colour. Above them, a healthy stoma to compare with. The word “black” is not
-     used (Jason, 24 December 2026); the stored key of Aubergine is still `black`.
-   - Bleeding asks how much. Sore skin asks how the skin looks (`skinLook`): red but
-     not broken, or broken, weepy or bleeding.
-   - **Purple or dusky, aubergine, or heavy bleeding makes the level RED**
+2. **Appliance** (24 December 2026). What the Stoma Roster has on file is stated, with
+   nothing to fill in: the **bag** (one-piece or two-piece, with a large drawing), the
+   **accessories**, and the **stoma belt**: “Yes, on file” or “None on file”, with the
+   date. With more than one stoma it is the appliance of the stoma that has the problem.
+   - **Change** is for when something else is on. Every item on file is listed with a
+     tick: the nurse unticks what is not on and adds what they found, from the same list
+     as the Patient Registry (`APPLIANCE_LIST`) or by typing a name. A new bag takes the
+     place of the one on file (`addAppliance`). **Go back to what is on file** undoes it.
+   - One-piece or two-piece follows from the names (`systemOfNames`). It is asked, with
+     two large drawings, only when nothing is on file, when the names do not say, or after
+     **Change**. It decides the second photograph.
+   - The ticket keeps both (`appliance`, what is on, and `applianceFile`, what was on file
+     that day; `applianceRows`) and marks a difference with ⚠. Nothing is changed in the
+     Patient Registry: that stays with the Stoma Care Team.
+   - When the file cannot be read, the form says so. It never says “none on file” then.
+3. **Stoma assessment** (24 December 2026: asked on every ticket, whatever the problem
+   is). A large picture or colour stands above every answer.
+   - **What colour is the stoma now?** Healthy (pink or red, and moist), dusky, aubergine
+     (or darker), very pale, another colour. The word “black” is not used (Jason, 24
+     December 2026); the stored key of Aubergine is still `black`. “Dark red” and “Purple
+     or dusky” were on tickets before build 1118; those keep their words.
+   - **Dusky, aubergine, or heavy bleeding (part 4) makes the level RED**
      (`prepareForm`). The form says at once to get urgent medical help and not to
      wait for a reply; saving opens the ticket as **Escalated**, priority urgent,
      and nothing else is required.
-   - There is no separate “Is it urgent?” part (removed at Jason's request, 23
-     December 2026). No output, only gas, or watery output shows advice to get
-     urgent help if the patient is also unwell, but does not change the level by
-     itself.
-3. **Output and leaks.** Two charts, with a drawing or a colour beside each answer.
    - **Stool chart** (ileostomy or colostomy): types 1 to 7 of the Bristol stool
      chart, each with a few plain words (“loose, like porridge”), then only gas, and
      nothing.
@@ -174,15 +179,31 @@ earlier rules (15 categories, details per category and a nine-item checklist).
    - The colours and drawings are our own (`PICS` in
      `assets/connect/connect-guides.js`, SVG). Do not copy the published Bristol
      chart into the app: it is under copyright (Rome Foundation).
-   - The amount compared with usual (optional).
-   - Has the bag leaked? (Not asked when Leaking is ticked.) If yes, how often:
-     every bag, about once a day, a few times a week, or once.
-4. **Check these first** (24 December 2026). Four things that often cause leaks and
+   - **The amount compared with usual:** more, about the same, or less. Not asked when
+     nothing or only gas is coming out.
+   - **Colour change** and **Output change** are worked out from these answers
+     (`assessed`): a colour that is not Healthy; output more or less than usual, watery
+     (unless that is usual), only gas, or nothing; or urine that does not look right.
+     Nobody ticks them.
+4. **What else has been noticed?** Tick all that apply; it may be left empty when the
+   assessment already found a change. The form is filled in by the CommCare (home care)
+   nurse from what the Healthmark nurse reports, so it asks what *was* noticed, not what
+   *you* noticed. Each has a one-line hint (`FORM_TICKS`): Leaking, Sore skin, Bulge or
+   swelling, Size or shape change, Bleeding, Other. Then:
+   - Leaking asks how often: every bag, about once a day, a few times a week, or once.
+     When it is not ticked, the form asks if the bag has leaked.
+   - Bleeding asks how much. Sore skin asks how the skin looks (`skinLook`): red but
+     not broken, or broken, weepy or bleeding.
+   - There is no separate “Is it urgent?” part (removed at Jason's request, 23
+     December 2026). No output, only gas, or watery output shows advice to get
+     urgent help if the patient is also unwell, but does not change the level by
+     itself.
+5. **Check these first** (24 December 2026). Four things that often cause leaks and
    sore skin (`CHECKS`), all needed:
    - **Opening:** does the cut hole (aperture) fit closely around the stoma, or does
-     skin show around it? Two drawings; nobody is asked to measure the stoma.
+     skin show around it? Two large drawings; nobody is asked to measure the stoma.
    - **Belt:** is the stoma belt on: yes, no, or the patient has no belt. When a belt
-     is on file (`beltOnFile`), the form says so, with the date.
+     is on file (`beltOnFile`), the form says so, with the date; when none is, it says that.
    - **1/3 full:** is the bag emptied (or changed) when it is 1/3 full?
    - **Gas:** was the bag full of gas? Gas is output too. Not asked for a urostomy,
      nor when the output is “Only gas”.
@@ -195,11 +216,9 @@ earlier rules (15 categories, details per category and a nine-item checklist).
    - **This looks easy to fix**, with **✓ Fixed — no ticket needed**;
    - **Put this right now and send the ticket as well**, and why;
    - **The basics are right. Carry on with the ticket.**
-5. **Description of problem** — required for a ticket, at least 50 characters
+6. **Description of problem** — required for a ticket, at least 50 characters
    (`describeLength`: spaces at the ends or repeated do not count). Show how many so
    far. Then **When was it noticed?** (a date, not in the future).
-6. **Which kind of bag?** One-piece or two-piece, each with a small drawing, chosen
-   from the bag on file (`systemOnFile`). It decides the second photograph.
 7. **Photographs.** Two every time, each with a faint outline to copy:
    1. the stoma with the bag off;
    2. the newly fitted appliance showing the cut hole. For a one-piece bag,
@@ -235,17 +254,18 @@ earlier rules (15 categories, details per category and a nine-item checklist).
 by Jason on 24 December 2026, so that a leak with a plain cause is not sent every time):
 
 - It is offered only for **Leaking** or **Sore skin** (red, not broken), when at least
-  one of the four checks is not right. No description, photograph or charge nurse is
-  needed.
+  one of the four checks is not right and the stoma assessment is filled in, with a
+  healthy colour and the usual amount of output. No description, photograph or charge
+  nurse is needed.
 - **Fixed** keeps a record: who, when and what was wrong (“The hole was cut too wide.”),
   status Resolved, with `fixed` on the ticket. Nothing is sent, nobody is notified, and
   nothing waits for the Stoma Care Team. Both teams can read it under **Closed**.
 - The record cannot be reopened or added to. If it is not better, or it is back, a
   new ticket is opened.
 - The ticket goes to the Stoma Care Team instead, and the form says why, when: the
-  skin is broken; another problem is ticked too; nothing or only gas is coming out;
-  the output is watery and more than usual; the urine is orange or brown, cloudy,
-  pink or red, another colour, or there is none; a “show me” box (`PLAIN_AMBER`) is
+  skin is broken; the colour of the stoma is not healthy; another problem is ticked too;
+  nothing or only gas is coming out; the output is more or less than usual; the urine is
+  orange or brown, cloudy, pink or red, another colour, or there is none; a “show me” box (`PLAIN_AMBER`) is
   ticked; the same problem already has an open ticket; or the same problem was put
   right in the last 14 days (`FIX_AGAIN_DAYS`). It is never offered when the level is
   RED.
@@ -277,15 +297,17 @@ by Jason on 24 December 2026, so that a leak with a plain cause is not sent ever
 **Needed before submitting** (`formMissing` and `formMissingPhotos`):
 
 - for a patient added by hand, the five details (a draft needs them too);
-- at least one problem ticked;
-- when it was first noticed;
-- the colour now (Colour change), how much bleeding (Bleeding), how the skin looks
-  (Sore skin);
-- the description of the problem, at least 50 characters;
-- the consistency of the output, or what the urine looks like;
+- which stoma has the problem, when the patient has more than one;
+- the colour of the stoma now;
+- the consistency of the output, or what the urine looks like, and the amount compared
+  with usual (not when nothing or only gas is coming out);
+- at least one problem: ticked, or found by the assessment;
+- how much bleeding (Bleeding), how the skin looks (Sore skin);
 - whether the bag has leaked, and how often if it has;
 - the four checks (three for a urostomy, or when only gas is coming out);
-- one-piece or two-piece;
+- the description of the problem, at least 50 characters;
+- when it was noticed;
+- one-piece or two-piece, when the appliance on file or found does not say;
 - both photographs.
 
 **Worked out, not asked** (`prepareForm`):
@@ -488,11 +510,10 @@ two before the build starts.
    - the Dataverse export file.
 4. **Device policy (Intune or app protection):** photographs are taken in the
    app and are not kept in the phone's gallery.
-5. **Supabase exposure fixed first.** The anon key can read clinical tables,
-   and every signed-in account can read `patients`.
-   `sql/proposed-remove-anon-clinical-access.sql` is **proposed, not run**, and
-   waits for Jason's approval. No outside system connects to Supabase until
-   this is resolved.
+5. **Supabase closed first.** `sql/close-public-access.sql` is run on the live
+   database, so that only signed-in nurses can reach the clinic tables; every
+   signed-in account can still read `patients`. No outside system connects to
+   Supabase until this is done.
 6. **Clinical governance:** the red/amber/green decision support, the response
    times and service hours, the use of photographs, which answers make a ticket
    urgent, the advice shown beside the four checks, and what CommCare may put right

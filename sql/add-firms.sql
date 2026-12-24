@@ -31,11 +31,11 @@ CREATE UNIQUE INDEX IF NOT EXISTS firms_name_uniq
 
 -- Let the app read and manage the list, the same way the rest of the registry
 -- is reached (anon key + a signed-in session).
-GRANT ALL ON public.firms TO anon, authenticated;
+GRANT ALL ON public.firms TO authenticated;
 ALTER TABLE public.firms ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS firms_all ON public.firms;
 CREATE POLICY firms_all ON public.firms
-  FOR ALL TO anon, authenticated
+  FOR ALL TO authenticated
   USING (true) WITH CHECK (true);
 
 -- Confirm it landed.

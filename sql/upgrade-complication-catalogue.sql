@@ -58,11 +58,11 @@ WHERE c.name = ordered.name
 
 -- 4. Grants / row-level security, unchanged from add-complications.sql and safe
 --    to re-run. Without this the app cannot read or grow the catalogue.
-GRANT ALL ON public.complication_types TO anon, authenticated;
+GRANT ALL ON public.complication_types TO authenticated;
 ALTER TABLE public.complication_types ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS complication_types_all ON public.complication_types;
 CREATE POLICY complication_types_all ON public.complication_types
-  FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+  FOR ALL TO authenticated USING (true) WITH CHECK (true);
 
 -- Confirm.
 SELECT name, scope, display_order, active

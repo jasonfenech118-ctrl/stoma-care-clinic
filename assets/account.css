@@ -8,6 +8,12 @@
 .account-card button{padding:10px 16px;border-radius:8px;border:1px solid #b8c8d6;cursor:pointer;margin-top:14px}
 .account-card button:disabled{opacity:.5;cursor:default}
 .account-status{min-height:24px;overflow-wrap:anywhere}
+/* "You have been signed out": covers the whole page, so no record can be read behind it. */
+#signin-again{border:0;padding:0;background:none;margin:auto;max-width:calc(100vw - 24px)}
+#signin-again::backdrop{background:linear-gradient(135deg,#1a2e4a,#0d7377)}
+#signin-again .lc{width:360px;max-width:100%;padding:32px 28px}
+#signin-again [readonly]{background:#f1f5f9;color:#475569}
+#signin-again .sa-other{margin-top:12px;border:0;background:none;color:#0d7377;font:600 13px 'Inter',sans-serif;text-decoration:underline;cursor:pointer}
 .account-card table{width:100%;border-collapse:collapse}
 .account-card th,.account-card td{text-align:left;padding:12px 8px;border-bottom:1px solid #dce3eb;overflow-wrap:anywhere}
 @media(max-width:650px){.account-top-left{gap:3px;margin-right:3px}.account-top-left button{padding:7px;font-size:11px}.account-card{margin:12px;padding:16px}.tb-identity .tb-date{display:none}}

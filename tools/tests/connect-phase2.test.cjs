@@ -63,6 +63,7 @@ function invariants(st,t){
         assert.equal(e.from,'draft','fixed: only from a draft');assert.ok(ep.events.slice(i+1).every(x=>x.type==='patient'),'fixed: nobody writes on it again (only the note that the team checked who the patient is)');
         assert.ok(st.audit.some(a=>a.action==='episode.fixed'&&a.target===ep.ref&&a.role.startsWith('cc_')),'fixed: by CommCare');
         assert.ok(ep.fixed.causes.length&&ep.level!=='red','fixed: with a cause, never when urgent');
+        assert.ok(ep.answers.colourNow==='healthy'&&!C.assessed(ep.answers).length,'fixed: the stoma is healthy and the output as usual');
       }else if(e.to==='resolved'){
         const before=ep.events.slice(0,i),oc=before.map(x=>x.type).lastIndexOf('outcome'),im=before.map(x=>x.type).lastIndexOf('implemented');
         assert.ok(oc>=0&&oc>im&&im>=0,'resolved only after implemented then outcome');
@@ -133,7 +134,9 @@ function simulate(seed,steps){
         case 'linkpt':{const p=pick(st.patients.filter(C.awaitingCheck).concat(st.patients[0]));C.linkNewPatient(st,u,p.id,pick(st.patients).id,t);links++;break;}
         case 'regpt':{const p=pick(st.patients.filter(C.awaitingCheck).concat(st.patients[0]));C.registerNewPatient(st,u,p.id,null,t);regs++;break;}
         case 'stopsvc':C.stopService(st,u,pick(st.patients).id,{reason:'independent',stoppedOn:new Date(t).toISOString().slice(0,10)},t);break;
-        case 'fix':{const q=C.FORM_QUESTIONS,any=k=>pick(Object.keys(q[k].options)),a={problems:pick(['leakage','skin','leakage,skin','skin,bulge']),skinLook:any('skinLook'),outputType:any('outputType'),outputAmount:any('outputAmount'),urineLook:any('urineLook'),leaking:'no',leakFreq:any('leakFreq')};
+        case 'fix':{const q=C.FORM_QUESTIONS,any=k=>pick(Object.keys(q[k].options)),a={problems:pick(['leakage','skin','leakage,skin','skin,bulge']),skinLook:any('skinLook'),colourNow:r()<0.85?'healthy':r()<0.3?'':any('colourNow'),
+            outputType:r()<0.6?pick(['t3','t4','t5','t6']):any('outputType'),outputAmount:r()<0.85?'same':r()<0.3?'':any('outputAmount'),urineLook:any('urineLook'),leaking:'no',leakFreq:any('leakFreq'),
+            appliance:r()<0.3?'Salts NDS13':'',applianceFile:C.applianceText(C.applianceOnFile(st.patients[0]).map(x=>x.name))};
           C.CHECKS.forEach(k=>{a[k]=any(k);});
           const e=ep&&r()<0.3?ep:C.createEpisode(st,u,{form:2,patientId:pick(st.patients).id,answers:a,flags:r()<0.1?{bleeding:true}:{}},t);C.closeFixed(st,u,e,t);fixes++;break;}
         case 'draft':if(ep)C.updateDraft(st,u,ep,{answers:{ask:'y'},flags:r()<0.1?{bleeding:true}:{}},t);break;

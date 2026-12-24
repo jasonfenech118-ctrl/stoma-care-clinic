@@ -58,16 +58,16 @@ CREATE INDEX IF NOT EXISTS operations_no_stoma_date_idx ON public.operations_no_
 
 -- Let the app read and manage both, the same way the rest of the registry is
 -- reached (anon key + a signed-in session).
-GRANT ALL ON public.siting_sessions      TO anon, authenticated;
-GRANT ALL ON public.operations_no_stoma  TO anon, authenticated;
+GRANT ALL ON public.siting_sessions      TO authenticated;
+GRANT ALL ON public.operations_no_stoma  TO authenticated;
 ALTER TABLE public.siting_sessions     ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.operations_no_stoma ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS siting_sessions_all ON public.siting_sessions;
 CREATE POLICY siting_sessions_all ON public.siting_sessions
-  FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+  FOR ALL TO authenticated USING (true) WITH CHECK (true);
 DROP POLICY IF EXISTS operations_no_stoma_all ON public.operations_no_stoma;
 CREATE POLICY operations_no_stoma_all ON public.operations_no_stoma
-  FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+  FOR ALL TO authenticated USING (true) WITH CHECK (true);
 
 -- Confirm.
 SELECT 'siting_sessions' AS table, count(*) FROM public.siting_sessions

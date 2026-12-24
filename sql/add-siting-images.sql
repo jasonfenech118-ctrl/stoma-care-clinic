@@ -27,11 +27,11 @@ CREATE TABLE IF NOT EXISTS public.siting_images (
 -- Let the app read and manage the photos the same way as the rest of the
 -- registry (anon key + a signed-in session). WITHOUT this block a write comes
 -- back 403. Safe to re-run even when the table already exists.
-GRANT ALL ON public.siting_images TO anon, authenticated;
+GRANT ALL ON public.siting_images TO authenticated;
 ALTER TABLE public.siting_images ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS siting_images_all ON public.siting_images;
 CREATE POLICY siting_images_all ON public.siting_images
-  FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+  FOR ALL TO authenticated USING (true) WITH CHECK (true);
 
 -- Confirm.
 SELECT count(*) AS siting_images FROM public.siting_images;

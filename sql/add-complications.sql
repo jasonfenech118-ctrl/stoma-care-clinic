@@ -52,11 +52,11 @@ WHERE name IN ('Necrosis / ischaemia','Leakage','Stomal fistula','Obstruction / 
 -- is reached (anon key + a signed-in session). WITHOUT this block a complication
 -- a nurse picks or types comes back 403 and will not save. It must run even when
 -- the table already exists — all of it is safe to re-run.
-GRANT ALL ON public.complication_types TO anon, authenticated;
+GRANT ALL ON public.complication_types TO authenticated;
 ALTER TABLE public.complication_types ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS complication_types_all ON public.complication_types;
 CREATE POLICY complication_types_all ON public.complication_types
-  FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+  FOR ALL TO authenticated USING (true) WITH CHECK (true);
 
 -- Confirm.
 SELECT count(*) AS complication_types FROM public.complication_types;

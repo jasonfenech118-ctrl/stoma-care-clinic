@@ -41,4 +41,4 @@ create index if not exists encounters_episode_idx      on encounters (episode_id
 alter table encounters enable row level security;
 drop policy if exists encounters_all on encounters;
 create policy encounters_all on encounters for all using (true) with check (true);
-grant all on table encounters to anon, authenticated, service_role;
+grant all on table encounters to authenticated, service_role;

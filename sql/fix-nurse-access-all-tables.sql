@@ -15,11 +15,12 @@
 --   she gets nothing back — which looks exactly like "blank screens".
 --
 -- WHAT THIS DOES
---   For every clinic DATA table it: grants access to anon + authenticated,
---   enables row-level security, removes the old account-specific policies, and
---   adds the same single permissive policy the newer tables already use
---   (readable/writable by anon and authenticated). It does NOT touch audit_log —
---   the audit trail stays restricted to Jason (sql/restrict-audits-to-jason.sql).
+--   For every clinic DATA table it: grants access to signed-in nurses
+--   (authenticated), enables row-level security, removes the old account-specific
+--   policies, and adds one permissive policy for signed-in nurses. It does NOT
+--   touch audit_log — the audit trail stays restricted to Jason
+--   (sql/restrict-audits-to-jason.sql).
+--   People who are not signed in (anon) get nothing: see sql/close-public-access.sql.
 --
 --   No patient data is read, changed or deleted — only table permissions.
 --
@@ -48,7 +49,7 @@ begin
       raise notice 'skipping %, not in this database', t;
       continue;
     end if;
-    execute format('grant all on public.%I to anon, authenticated', t);
+    execute format('grant all on public.%I to authenticated', t);
     execute format('alter table public.%I enable row level security', t);
     -- Remove whatever account-specific policies were on the table so a new nurse
     -- is no longer filtered out; these clinic data tables are shared by all nurses.
@@ -58,13 +59,13 @@ begin
       execute format('drop policy if exists %I on public.%I', pol.policyname, t);
     end loop;
     execute format(
-      'create policy %I on public.%I for all to anon, authenticated using (true) with check (true)',
+      'create policy %I on public.%I for all to authenticated using (true) with check (true)',
       t||'_all_access', t);
     raise notice 'opened % to all signed-in nurses', t;
   end loop;
 end $$;
 
--- Verify: one permissive ALL policy per existing table, for {anon,authenticated}.
+-- Verify: one permissive ALL policy per existing table, for {authenticated} only.
 select tablename, policyname, roles, cmd, permissive
 from pg_policies
 where schemaname='public' and policyname like '%\_all\_access'

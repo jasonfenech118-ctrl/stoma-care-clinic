@@ -44,7 +44,7 @@ already fixed in `18e628e` (passed). The workflow now uses Node 20 + Playwright
 
 | Severity | Finding | Status |
 |---|---|---|
-| **High (pre-existing, not caused by 2027)** | The repository's SQL gives the `anon` role (anyone with the public website key, not signed in) full access to `clinical_records`, `siting_sessions` and `encounters` (`add-clinical-records.sql`, `run-me-next.sql`, `add-siting-sessions.sql`, `add-encounters.sql`). If the live database still matches, these tables can be read or changed without signing in. | **Needs your action.** Run `sql/check-anon-access.sql` (read-only). If confirmed, `sql/proposed-remove-anon-clinical-access.sql` removes it (rollback included) — test on a Supabase branch first. Not run. |
+| **High (pre-existing, not caused by 2027)** | Earlier SQL of this repository did not keep the clinic tables to signed-in nurses only. | **One script to run:** `sql/close-public-access.sql` (tested in `tools/tests/close-public-access-sql.test.cjs`; signed-in nurses keep exactly what they have). The older scripts are corrected. Then `sql/check-anon-access.sql` must give no rows. |
 | Medium (pre-existing) | 1,833 `node_modules` files (jsdom test tooling) are committed to `main` and published on the website. Not used by the app. | Recommend removing in a separate change. `.gitignore` now ignores `node_modules/`. |
 | Low | The private gate is in the page; the protection of the data is row-level security, exactly as for the current version. The preview reads nothing an account cannot already read. | Accepted, documented. |
 | Low | Stored on the device per account: preferred version, layout, ids of the last 5 patients opened (opaque ids, no names). Account metadata holds only the version and layout. | Accepted. |
@@ -64,6 +64,6 @@ already fixed in `18e628e` (passed). The workflow now uses Node 20 + Playwright
 ## Decisions needed (Jason)
 
 1. **Approve merging pull request #268** into `main` (enables the private preview for your account only).
-2. **Run `sql/check-anon-access.sql`** and decide on the proposed fix for anonymous access.
+2. **Run `sql/close-public-access.sql`** once, so that only signed-in nurses can reach the clinic tables.
 3. **Editing in 2027:** keep changes in the current version for now (recommended), or start moving the editing workflows into 2027 — that needs a Supabase test branch to prove transactions, concurrent editing, double-booking prevention and audit trails before anyone uses it.
 4. **Remove the committed `node_modules`** from `main` (separate clean-up).

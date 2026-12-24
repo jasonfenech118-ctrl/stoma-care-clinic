@@ -56,11 +56,11 @@ CREATE UNIQUE INDEX IF NOT EXISTS clinical_records_episode_ref_key
 -- refused — "permission denied" or "violates row-level security policy" — and
 -- inpatient episodes silently never save. Safe to re-run.
 -- -----------------------------------------------------------------------------
-GRANT ALL ON public.clinical_records TO anon, authenticated;
+GRANT ALL ON public.clinical_records TO authenticated;
 ALTER TABLE public.clinical_records ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS clinical_records_all ON public.clinical_records;
 CREATE POLICY clinical_records_all ON public.clinical_records
-  FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+  FOR ALL TO authenticated USING (true) WITH CHECK (true);
 
 -- Prove it works end to end: this insert must return a row, then remove it.
 -- (Uses any existing patient; skips silently if the registry is empty.)

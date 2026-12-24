@@ -77,7 +77,7 @@ Follow `power-bi.md` → "Secure access and connection".
 | D2 | When testing is done: release the new Holistic summary (and later the Research workspace) to every nurse. |
 | D3 | Name the first study: title, approval / ethics reference, members and roles, retention period. |
 | D4 | Power BI: who owns the BI login and gateway; tenant export settings; whether Dataverse is the target. |
-| D5 | Run `sql/check-anon-access.sql` (read-only) on live; if it lists patient tables, approve `sql/proposed-remove-anon-clinical-access.sql`. |
+| D5 | Run `sql/close-public-access.sql` on live: only signed-in nurses can reach the clinic tables. `sql/check-anon-access.sql` (read-only) then gives no rows. |
 | D6 | Clinical sign-off of the recognised-association table used for "possible contributing factor". |
 | D7 | Remove the committed `node_modules/` from `main` (housekeeping, no app change). |
 | D8 | Predictive models stay off. Turning them on needs a study authorisation, a validation dataset and governance sign-off — not just a setting. |

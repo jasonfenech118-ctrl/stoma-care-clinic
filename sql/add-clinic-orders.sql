@@ -33,11 +33,11 @@ CREATE TABLE IF NOT EXISTS public.clinic_orders (
 
 -- Reached the same way as the rest of the registry (anon key + a signed-in
 -- session).
-GRANT ALL ON public.clinic_orders TO anon, authenticated;
+GRANT ALL ON public.clinic_orders TO authenticated;
 ALTER TABLE public.clinic_orders ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS clinic_orders_all ON public.clinic_orders;
 CREATE POLICY clinic_orders_all ON public.clinic_orders
-  FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+  FOR ALL TO authenticated USING (true) WITH CHECK (true);
 
 -- Confirm.
 SELECT 'clinic_orders' AS table, count(*) FROM public.clinic_orders;

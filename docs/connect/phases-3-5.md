@@ -34,12 +34,9 @@ the ticket conversation and the one-page New referral) are its working model;
 the build specification is `docs/connect/commcare-power-app.md`.
 
 They are not given Supabase accounts. The Stoma Roster `patients` table is
-readable by every signed-in account (and by the public anon key; see
-`sql/tighten-nurse-access-policies.sql` and the proposed
-`sql/proposed-remove-anon-clinical-access.sql`). A CommCare account in this
-Supabase project could therefore read every patient, which breaks the spec's
-CommCare visibility rules. The database refuses CommCare roles in
-`connect_members`.
+readable by every signed-in account, so a CommCare account in this Supabase
+project could read every patient, which breaks the spec's CommCare visibility
+rules. The database refuses CommCare roles in `connect_members`.
 
 Until the Power App is live, CommCare write by email (never by phone) and a
 Stoma Care nurse puts what they emailed on the referral, the ticket or the
@@ -69,7 +66,7 @@ See `docs/connect/commcare-power-app.md` §12.
 1. Run `sql/connect-live.sql` in Supabase. The rollout stays **owner**.
 2. Jason tries Live with one synthetic or consenting test case, then reviews
    the Audit page.
-3. Phase 2 sign-off: the 26 scenarios pass (Test script, Demo).
+3. Phase 2 sign-off: the 27 scenarios pass (Test script, Demo).
 4. Governance: approve the GREEN/AMBER/RED decision support, the service hours
    used for response times, the use of photographs in Connect, the advice the form
    gives, and what CommCare may put right without a ticket. (Approved by Jason on 24

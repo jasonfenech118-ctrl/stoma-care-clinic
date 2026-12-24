@@ -69,8 +69,16 @@ Notes for the Power Platform team:
   December 2026): when, by whom, who logged it if it came by email, and `causes` (the
   checks that were not right: `opening`, `belt`, `third`, `gas`). Its status is
   `resolved`. Leave these records out of response times and ticket counts.
+- `stoma_checks` is **2** on tickets made from 24 December 2026, build 1118 (empty before
+  that; 1 for a few made earlier that day). Their `stoma_answers` always hold the
+  stoma assessment (`colourNow`, `outputType` or `urineLook`, `outputAmount`) and the
+  appliance: `appliance` is what is on and `applianceFile` what was on file that day, each
+  as names joined by a semicolon. A difference between the two is a finding, not an error:
+  nothing is written back to the Stoma Roster. `problems` includes `colour` and `output`
+  when the assessment found a change; nobody ticks those two.
 - Answer keys in `stoma_answers` that read differently on the screen: `colourNow` =
-  `black` is shown as **Aubergine**; `outputType` = `t1` to `t7` are the types of the
+  `black` is shown as **Aubergine**, `dusky` as **Dusky** (`dark` and `purple`, “Dark red”
+  and “Purple or dusky”, are from tickets before 24 December 2026); `outputType` = `t1` to `t7` are the types of the
   Bristol stool chart (`watery`, `loose`, `thick` and `formed` are from tickets before
   24 December 2026).
 - The bag and stoma belt on file are read from the Stoma Roster and are not in the export.

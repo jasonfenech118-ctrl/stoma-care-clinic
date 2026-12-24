@@ -57,11 +57,11 @@ CREATE UNIQUE INDEX IF NOT EXISTS clinical_records_episode_ref_key
 -- row-level security policy" — and inpatient episodes silently never save,
 -- which is exactly what was happening.
 -- -----------------------------------------------------------------------------
-GRANT ALL ON public.clinical_records TO anon, authenticated;
+GRANT ALL ON public.clinical_records TO authenticated;
 ALTER TABLE public.clinical_records ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS clinical_records_all ON public.clinical_records;
 CREATE POLICY clinical_records_all ON public.clinical_records
-  FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+  FOR ALL TO authenticated USING (true) WITH CHECK (true);
 
 
 -- -----------------------------------------------------------------------------

@@ -447,16 +447,16 @@ test('ticket search matches the patient’s name as well as the COM number and I
 });
 
 /* ── Referral form version 2: plain words for community nurses, two photographs every time ── */
-const v2=over=>Object.assign({problems:'leakage',describe:'Leaks at night on the left side, and the skin there is wet',noticed:'2027-01-03',skinLook:'broken',outputType:'t6',leakFreq:'daily',
+const v2=over=>Object.assign({problems:'leakage',describe:'Leaks at night on the left side, and the skin there is wet',noticed:'2027-01-03',skinLook:'broken',colourNow:'healthy',outputType:'t6',outputAmount:'same',leakFreq:'daily',
   opening:'fits',belt:'yes',third:'yes',gas:'no',system:'one'},over||{});
 
 test('form v2: the ticked problems decide the ticket, most serious first; questions follow what is ticked',()=>{
-  const f=C.prepareForm({answers:{problems:'skin,colour'}});
-  assert.equal(f.category,'colour','colour change outranks sore skin');
+  const f=C.prepareForm({answers:{problems:'skin',colourNow:'pale'}});
+  assert.equal(f.category,'colour','a colour change, from the assessment, outranks sore skin');
   assert.equal(f.answers.problems,'colour,skin');
   assert.equal(f.flags.earlySkin,true,'sore skin is an amber sign');
   const empty=C.formMissing({answers:{}},'green',T0);
-  for(const x of ['What has been noticed','When it was noticed','The consistency of the output','Whether the bag has leaked','One-piece or two-piece bag'])
+  for(const x of ['What has been noticed','When it was noticed','The colour of the stoma now','The consistency of the output','Whether the bag has leaked','One-piece or two-piece bag'])
     assert.ok(empty.includes(x),'asks: '+x);
   const need=a=>C.formMissing({answers:a},'green',T0);
   assert.ok(need({problems:'colour'}).includes('The colour of the stoma now'));
@@ -518,11 +518,12 @@ test('form v2: the charge nurse submits without a checklist once the answers and
 test('form v2: amber follows the answers, answers that no longer apply are dropped, the summary reads in words',()=>{
   assert.equal(C.prepareForm({answers:v2({leakFreq:'daily'})}).flags.repeatLeak,true);
   assert.equal(C.prepareForm({answers:v2({leakFreq:'once'})}).flags.repeatLeak,undefined,'a single leak is not repeated leakage');
-  // Purple or aubergine (stored as black), or heavy bleeding, is urgent from the answer itself; nothing else is.
+  // Dusky or aubergine (stored as black), or heavy bleeding, is urgent from the answer itself; nothing else is.
+  // Tickets from before 24 Dec 2026 keep their level: “Purple or dusky” was urgent, “Dark red” was not.
   const red=a=>C.escalationLevel(C.prepareForm({answers:a}).flags)==='red';
-  assert.deepEqual([{problems:'colour',colourNow:'purple'},{problems:'colour',colourNow:'black'},{problems:'bleeding',bleedAmount:'heavy'},{problems:'colour',colourNow:'dark'},{problems:'bleeding',bleedAmount:'little'},{problems:'output',outputType:'none'}].map(red),[true,true,true,false,false,false]);
-  const g=C.prepareForm({answers:{problems:'output',leaking:'no',leakFreq:'daily',colourNow:'purple',bleedAmount:'heavy'},flags:{seal:true,repeatLeak:true,made_up:true}});
-  assert.equal(g.answers.leakFreq,undefined);assert.equal(g.answers.colourNow,undefined);assert.equal(g.answers.bleedAmount,undefined);
+  assert.deepEqual([{colourNow:'dusky'},{colourNow:'black'},{problems:'bleeding',bleedAmount:'heavy'},{colourNow:'purple'},{colourNow:'dark'},{colourNow:'pale'},{colourNow:'other'},{colourNow:'healthy'},{problems:'bleeding',bleedAmount:'spots'},{outputType:'none'}].map(red),[true,true,true,true,false,false,false,false,false,false]);
+  const g=C.prepareForm({answers:{problems:'output',leaking:'no',leakFreq:'daily',colourNow:'healthy',bleedAmount:'heavy'},flags:{seal:true,repeatLeak:true,made_up:true}});
+  assert.equal(g.answers.leakFreq,undefined);assert.equal(g.answers.bleedAmount,undefined);assert.equal(g.answers.colourNow,'healthy','the colour is part of every ticket');
   assert.deepEqual(g.flags,{seal:true},'only real flags; repeated leakage comes from the answers');
   const s=referred();
   const ep=C.createEpisode(s,users.charge,{form:2,patientId:'p1',answers:v2({problems:'colour,skin',colourNow:'dark',trend:'worse',leaking:'no',system:'two',latest:'kept from an older draft'})},T0);
@@ -583,7 +584,7 @@ test('the Dataverse export says which form each ticket used, keeps the ticked pr
 
 /* ── a patient who is not on CommCare's list, added by hand (23 Dec 2026) ── */
 const typed=x=>Object.assign({idCard:' 0000 777x ',firstName:' Invented ',surname:'Person',address:'12, Demo Street,\n Testville',stoma:'ileostomy'},x||{});
-const leak={problems:'leakage',noticed:'2027-01-03',describe:'Invented: leaks at the lower edge, about once every day',skinLook:'broken',outputType:'t6',leakFreq:'daily',opening:'fits',belt:'none',third:'yes',gas:'no',system:'one'};
+const leak={problems:'leakage',noticed:'2027-01-03',describe:'Invented: leaks at the lower edge, about once every day',skinLook:'broken',colourNow:'healthy',outputType:'t6',outputAmount:'same',leakFreq:'daily',opening:'fits',belt:'none',third:'yes',gas:'no',system:'one'};
 const addByHand=(s,user,x,more)=>C.createEpisode(s,user,Object.assign({form:2,newPatient:typed(x),answers:leak,flags:{}},more||{}),T0);
 
 test('added by hand: ID card, name, surname, address and type of stoma are all needed, and nothing is kept until the ticket can be saved',()=>{
@@ -759,10 +760,12 @@ test('charts: every colour, type of stool and look of the urine has its own pict
   for(const k of ['colourNow','outputType','urineLook','opening']){
     const pics=Object.keys(Q[k].options).map(v=>G.pic(k,v));
     assert.ok(pics.every(x=>/^<svg /.test(x)),k+': each answer has a picture');assert.equal(new Set(pics).size,pics.length,k+': no two are the same');
-    assert.deepEqual(Object.keys(G.PICS[k]).filter(v=>!Q[k].options[v]),k==='colourNow'?['healthy']:[],k+': no picture without an answer');
+    assert.deepEqual(Object.keys(G.PICS[k]).filter(v=>!Q[k].options[v]),Object.keys(k==='colourNow'?Q[k].old:{}),k+': no picture without an answer');
   }
   assert.equal(G.pic('belt','yes'),'');assert.equal(G.pic('outputType','toString'),'');
-  assert.deepEqual(Object.values(Q.colourNow.options),['Dark red','Purple or dusky','Aubergine','Very pale','Another colour']);
+  assert.deepEqual(Object.values(Q.colourNow.options),['Healthy','Dusky','Aubergine','Very pale','Another colour']);
+  assert.deepEqual(['dusky','dark','purple'].map(v=>C.answerText('colourNow',v)),['Dusky','Dark red','Purple or dusky'],'a ticket sent earlier keeps its words');
+  assert.ok(!C.formMissing({answers:v2({colourNow:'dark'})},'green',T0).length,'and an earlier draft its answer');
   assert.match(G.pic('colourNow','black'),/#41133b/i,'coloured as aubergine');
   assert.ok(!/black/i.test(JSON.stringify([Object.values(Q).map(q=>[q.label,q.options&&Object.values(q.options),q.words&&Object.values(q.words)]),C.CATEGORIES,C.RED_FLAGS])),'the word is not on the form');
   assert.deepEqual(Object.values(Q.outputType.options).slice(0,7),[1,2,3,4,5,6,7].map(n=>'Type '+n));
@@ -784,7 +787,7 @@ test('the four checks are asked on every new ticket, and a ticket sent before th
   assert.deepEqual(need(none,{ref:'COM-2026-000001'}),[],'a ticket from before');assert.deepEqual(need(none,{ref:'COM-2027-000001',checks:true}),four);
   assert.deepEqual(C.formMissing({answers:v2(none)},'red',T0),[],'never for an urgent ticket');
   const s=referred(),ep=C.createEpisode(s,users.ccn,{form:2,patientId:'p1',answers:v2(none)},T0);
-  assert.equal(ep.checks,true);assert.ok(four.every(x=>C.referralGaps(ep,T0).includes(x)));
+  assert.equal(ep.checks,2);assert.ok(four.every(x=>C.referralGaps(ep,T0).includes(x)));
   const old=C.createEpisode(s,users.ccn,{form:2,patientId:'p1',answers:v2({...none,problems:'bulge',leaking:'no'})},T0);delete old.checks;
   assert.ok(!C.referralGaps(old,T0).some(x=>four.includes(x)));
   C.updateDraft(s,users.ccn,old,{form:2,answers:old.answers},T0);assert.ok(four.every(x=>C.referralGaps(old,T0).includes(x)),'an older draft is asked when it is edited');
@@ -830,12 +833,15 @@ test('an easy problem: a leak or red skin with a plain cause may be closed as fi
   assert.match(why({problems:'skin,bulge'}),/need to know about: Bulge or swelling/);assert.match(why({problems:'output'}),/Output change/);
   assert.match(why({skinLook:'broken'}),/Broken skin/);assert.match(why({outputType:'none'}),/Nothing is coming out/);assert.match(why({outputType:'gas'}),/Only gas/);
   assert.match(why({outputType:'t7',outputAmount:'more'}),/watery and more than usual/);
+  assert.match(why({colourNow:'pale'}),/need to know about: Colour change/);assert.match(why({outputAmount:'more'}),/The output is more than usual/);
+  assert.match(why({outputType:'urine',urineLook:'pale',outputAmount:'less'}),/The urine is less than usual/);
   for(const u of ['brown','cloudy','blood','other','none'])assert.match(why({outputType:'urine',urineLook:u}),/about the urine/,u);
   for(const u of ['clear','pale','dark','mucus'])assert.equal(st({outputType:'urine',urineLook:u}),'offer',u);
   assert.match(why({},{flags:{supervision:true}}),/asked for help/);
   // Too early to say: what is still to be answered.
   assert.deepEqual(x({skinLook:''}).missing,['How the skin looks']);assert.deepEqual(x({outputType:''}).missing,['The consistency of the output']);
-  assert.deepEqual(x({outputType:'t7'}).missing,['The amount compared with usual']);assert.equal(st({outputType:'t7',outputAmount:'same'}),'offer');
+  assert.deepEqual(x({outputType:'t7',outputAmount:''}).missing,['The amount compared with usual']);assert.equal(st({outputType:'t7',outputAmount:'same'}),'offer');
+  assert.deepEqual(x({colourNow:'',outputAmount:''}).missing,['The colour of the stoma now','The amount compared with usual'],'the assessment comes first');
   assert.deepEqual([st({gas:''}),st({problems:''})],['',''],'not before the four are answered, nor without a problem');
   assert.deepEqual([st({problems:'skin,colour',colourNow:'black'}),st({problems:'skin,bleeding',bleedAmount:'heavy'})],['',''],'never when it is urgent');
   const open=C.createEpisode(s,users.ccn,{form:2,patientId:'p1',answers:v2(wide)},T0);
@@ -890,4 +896,73 @@ test('the ticket in words: a check that was not right is marked, for both teams'
   assert.deepEqual([get('belt').text,get('belt').warn],['The patient has no belt — one is on file',true]);assert.deepEqual([get('third').warn,get('gas').warn],[false,false]);
   assert.deepEqual([get('outputType').v,get('outputType').text],['t6','Type 6 — loose, like porridge']);
   assert.deepEqual(C.formSummary({answers:v2({})}).find(r=>r[0]==='Stoma belt on'),['Stoma belt on','Yes']);
+});
+
+/* ── the stoma assessment on every ticket, and the appliance that is on (24 Dec 2026) ── */
+test('the stoma assessment: colour and output are asked on every ticket, and a change follows from the answers',()=>{
+  assert.deepEqual(C.FORM_TICKS.map(k=>C.CATEGORIES[k].plain),['Leaking','Sore skin','Bleeding','Bulge or swelling','Size or shape change','Other'],'colour and output are not ticked');
+  const a=x=>C.assessed(x);
+  assert.deepEqual([a({}),a({colourNow:'healthy',outputType:'t4',outputAmount:'same'})],[[],[]]);
+  for(const c of ['dusky','black','pale','other'])assert.deepEqual(a({colourNow:c}),['colour'],c);
+  for(const x of [{outputType:'none'},{outputType:'gas'},{outputType:'t7'},{outputType:'t4',outputAmount:'more'},{outputType:'t1',outputAmount:'less'},{outputType:'urine',urineLook:'cloudy'},{outputType:'urine',urineLook:'none'}])assert.deepEqual(a(x),['output'],JSON.stringify(x));
+  for(const x of [{outputType:'t7',outputAmount:'same'},{outputType:'t1',outputAmount:'same'},{outputType:'urine',urineLook:'mucus',outputAmount:'same'}])assert.deepEqual(a(x),[],JSON.stringify(x));
+  assert.deepEqual(['t4','gas','none','urine'].map(outputType=>C.asksAmount({outputType})),[true,false,false,true]);assert.equal(C.asksAmount({outputType:'urine',urineLook:'none'}),false);
+  assert.equal(C.prepareForm({answers:v2({outputType:'none',outputAmount:'more'})}).answers.outputAmount,undefined,'nothing coming out has no amount');
+  // The ticket is filed under what the nurse noticed; a changed output found beside it is listed too. A colour change comes first.
+  const file=x=>{const f=C.prepareForm({answers:v2(x)});return [f.category,f.answers.problems];};
+  assert.deepEqual(file({outputAmount:'more'}),['leakage','output,leakage']);assert.deepEqual(file({colourNow:'pale'}),['colour','colour,leakage']);
+  assert.deepEqual(file({problems:'',outputAmount:'more'}),['output','output']);assert.deepEqual(file({problems:'colour,leakage'}),['leakage','leakage'],'a healthy colour is not a colour change');
+  // Needed on every ticket, except an urgent one; a ticket sent before is not judged by it.
+  const need=(x,d,l)=>C.formMissing(Object.assign({answers:v2(Object.assign({colourNow:'',outputAmount:''},x))},d||{}),l||'green',T0),both=['The colour of the stoma now','The amount compared with usual'];
+  assert.deepEqual(need(),both);assert.deepEqual(need({},{ref:'COM-2026-000001',checks:2}),both);assert.deepEqual(need({},{ref:'COM-2026-000001',checks:true}),[]);assert.deepEqual(need({},{},'red'),[]);
+  const s=referred(),healthy=v2({problems:'',leaking:'no'});assert.throws(()=>C.createEpisode(s,users.ccn,{form:2,patientId:'p1',answers:healthy},T0),/Tick what you have noticed/,'all healthy: nothing to report');
+  const ep=C.createEpisode(s,users.ccn,{form:2,patientId:'p1',answers:{colourNow:'dusky'}},T0);assert.deepEqual([ep.category,ep.level,ep.status],['colour','red','escalated'],'a dusky stoma is urgent at once');
+});
+
+test('the appliances to choose from are those of the Patient Registry',()=>{
+  const html=require('node:fs').readFileSync(path.join(__dirname,'../../index.html'),'utf8'),cut=(from,to)=>{const i=html.indexOf(from);assert.ok(i>0,from);return html.slice(i,html.indexOf(to,i));};
+  const cat=cut('const APPLIANCE_CATALOGUE=[','\n];').split('\n').map(l=>/\{name:'([^']+)',(.*)\}/.exec(l)).filter(Boolean).map(m=>[m[1],/system:'dressing'/.test(m[2])?'dressing':/part:'flange'/.test(m[2])?'flange':/part:'bag'/.test(m[2])?'bag':'one']);
+  assert.ok(cat.length>60);
+  const acc=[...cut('const ACCESSORIES=[','];').matchAll(/'([^']+)'/g)].map(m=>m[1]).filter(n=>!/belt/i.test(n)).map(n=>[n,'extra']);
+  const key=l=>l.map(x=>x.join(' = ')).sort(),list=C.APPLIANCE_LIST;
+  assert.deepEqual(key(Object.entries(list).flatMap(([k,l])=>l.map(n=>[n,k]))),key(cat.concat(acc)));
+});
+
+test('the appliance on file: bag and accessories of the stoma that has the problem, the belt apart',()=>{
+  const two={stomas:[{type:'Loop Ileostomy'},{type:'Urostomy'}],onFile:[{i:0,bags:['Stomahesive Flange 57mm','Drainable Bag 57mm'],extras:['Stoma Belt','Stoma Seals'],on:'2026-12-03',system:'two'},{i:1,bags:['Salts NDAL13'],extras:[],on:'2026-12-04',system:'one'}]};
+  const names=(p,c)=>C.applianceOnFile(p,c).map(x=>x.name);
+  assert.deepEqual(names(two,'Loop Ileostomy'),['Stomahesive Flange 57mm','Drainable Bag 57mm','Stoma Seals']);assert.deepEqual(names(two,'Urostomy'),['Salts NDAL13']);assert.equal(names(two).length,4);
+  assert.deepEqual(C.applianceOnFile(two,'Urostomy')[0],{name:'Salts NDAL13',part:'bag',on:'2026-12-04',system:'one'});
+  assert.deepEqual(names({appliances:[{name:'Demo 2-piece drainable'},{name:'Demo stoma belt'},{name:'Demo seal ring'},{name:' '}]}),['Demo 2-piece drainable','Demo seal ring']);
+  assert.deepEqual([names(null),names({})],[[],[]]);
+  // What kind of bag the names say.
+  const sys=(...l)=>C.systemOfNames(l);
+  assert.deepEqual([sys('Salts NDS13'),sys('Drainable Bag 45mm'),sys('Microporous 57mm','Stoma Seals'),sys('Demo 1-piece closed, flat'),sys('Stoma Seals'),sys('Some other bag'),sys('Salts NDS13','Drainable Bag 45mm'),sys()],['one','two','two','one','','','','']);
+  assert.equal(C.systemOfNames(['Old clinic pouch'],[{name:'Old clinic pouch',part:'bag',system:'two'}]),'two','the file knows');
+  assert.deepEqual(C.fitsSystem(['Salts NDS13','Stoma Seals','Some other bag'],'two'),['Stoma Seals','Some other bag']);assert.deepEqual(C.fitsSystem(['Salts NDS13'],''),['Salts NDS13']);
+});
+
+test('changing the appliance: one bag at a time, accessories stay, and with more than one stoma nothing is taken away',()=>{
+  const on=['Stomahesive Flange 57mm','Drainable Bag 57mm','Stoma Seals'],add=(n,l,f,m)=>C.addAppliance(l||on,n,f,m);
+  assert.deepEqual(add('Salts NDS13'),['Stoma Seals','Salts NDS13'],'a one-piece takes the place of both parts');
+  assert.deepEqual(add('Closed Bag 57mm'),['Stomahesive Flange 57mm','Stoma Seals','Closed Bag 57mm'],'a bag that of the bag');assert.deepEqual(add('Microporous 57mm'),['Drainable Bag 57mm','Stoma Seals','Microporous 57mm'],'a flange that of the flange');
+  assert.deepEqual(add('Drainable Bag 57mm',['Salts NDS13','Powder']),['Powder','Drainable Bag 57mm']);assert.deepEqual(add('Powder'),on.concat('Powder'));assert.deepEqual(add('Powder',['Powder']),['Powder']);
+  assert.deepEqual(add('Salts NDS13',['Old clinic pouch'],[{name:'Old clinic pouch',part:'bag',system:''}]),['Salts NDS13'],'a bag on file whose kind is not known');
+  assert.deepEqual(add('Salts NDS13',on,null,true),on.concat('Salts NDS13'));
+  assert.deepEqual(C.applianceNames(C.applianceText([' Salts  NDS13 ','A; B','','Salts NDS13'])),['Salts NDS13','A, B'],'names are kept apart');
+  assert.ok(C.sameAppliance('Powder; Salts NDS13','salts nds13;Powder')&&!C.sameAppliance('Powder','')&&C.sameAppliance('',null));
+});
+
+test('the ticket says what is on and what is on file; a difference is marked, and older tickets show what is on file now',()=>{
+  const p={appliances:[{name:'Demo 2-piece drainable, convex'},{name:'Demo seal ring'},{name:'Demo stoma belt'}],stomas:[{type:'Ileostomy'}]},file=C.applianceText(C.applianceOnFile(p).map(x=>x.name));
+  const rows=(a,q)=>C.formRows({answers:v2(a)},q===undefined?p:q).filter(r=>/^appliance/.test(r.k)).map(r=>[r.label,r.text,r.warn]);
+  assert.deepEqual(rows({appliance:file,applianceFile:file}),[['Appliance that is on','Demo 2-piece drainable, convex + Demo seal ring (as on file)',false]]);
+  assert.deepEqual(rows({appliance:'Demo seal ring; Salts NDS13',applianceFile:file}),[['Appliance that is on','Salts NDS13 + Demo seal ring','Not as on file'],['Appliance on file','Demo 2-piece drainable, convex + Demo seal ring',false]],'the bag first');
+  assert.deepEqual(rows({appliance:'',applianceFile:file})[0],['Appliance that is on','Not what is on file','Not as on file']);
+  assert.deepEqual(rows({appliance:'Salts NDS13',applianceFile:''},{}),[['Appliance that is on','Salts NDS13',false]],'nothing on file');
+  assert.deepEqual(rows({}),[['Appliance on file','Demo 2-piece drainable, convex + Demo seal ring',false]]);assert.deepEqual(rows({},null),[]);
+  // The belt beside its answer. Nothing is said of a patient typed in by hand, or when the file could not be read.
+  const belt=(v,q)=>C.formRows({answers:v2({belt:v})},q).find(r=>r.k==='belt').text,none={stomas:[{type:'Ileostomy'}]};
+  assert.deepEqual([belt('yes',p),belt('no',p),belt('yes',none),belt('no',none),belt('yes',{...none,added:{}}),belt('yes',{...none,onFileError:true}),belt('yes')],['Yes','No — one is on file','Yes — none is on file','No','Yes','Yes','Yes']);
+  const s=referred();s.patients[0].onFileError=true;assert.equal(C.patientView(users.ccn,s.patients[0]).onFileError,true,'CommCare’s form knows that the file could not be read');
 });

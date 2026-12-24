@@ -34,11 +34,11 @@ CREATE INDEX IF NOT EXISTS handover_snapshots_date_idx
 -- is reached (anon key + a signed-in session). WITHOUT this block every write
 -- comes back 403 and the app wrongly reports the table as missing, so it must
 -- run even when the table already exists — all of it is safe to re-run.
-GRANT ALL ON public.handover_snapshots TO anon, authenticated;
+GRANT ALL ON public.handover_snapshots TO authenticated;
 ALTER TABLE public.handover_snapshots ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS handover_snapshots_all ON public.handover_snapshots;
 CREATE POLICY handover_snapshots_all ON public.handover_snapshots
-  FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+  FOR ALL TO authenticated USING (true) WITH CHECK (true);
 
 -- Confirm.
 SELECT 'handover_snapshots' AS table, count(*) FROM public.handover_snapshots;

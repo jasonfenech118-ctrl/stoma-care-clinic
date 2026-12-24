@@ -93,7 +93,9 @@
 
   /* ── demo state (fictional, this browser only) ──────────────────────── */
   function load(){
-    try{const raw=localStorage.getItem(KEY);if(raw){const v=JSON.parse(raw);if(v&&v.state&&v.users&&v.version===D.VERSION)return v;}}catch(e){}
+    try{const raw=localStorage.getItem(KEY);if(raw){const v=JSON.parse(raw);if(v&&v.state&&v.users&&v.version===D.VERSION){
+      // A demo kept from an earlier build: its tickets stay, and what the demo patients have on file is this build's.
+      const own=D.build(now()).state.patients;v.state.patients.forEach(p=>{const q=own.find(x=>x.id===p.id);if(q)p.appliances=q.appliances;});return v;}}}catch(e){}
     return D.build(now());
   }
   function save(){
@@ -510,7 +512,7 @@
     const flags=Object.keys(ep.flags||{}).filter(k=>ep.flags[k]).map(k=>C.RED_FLAGS[k]||C.AMBER_FLAGS[k]).filter(Boolean);
     const exc=Object.entries(ep.checklist||{}).filter(([,v])=>v&&typeof v==='object');
     const rows=raw.form===2?C.formRows(ep,patient(ep.patientId)):ans.map(([k,v])=>({k:'',v:'',label:C.FIELDS[k]||k,text:String(v)}));
-    const said=r=>{const pic=G.pic(r.k,r.v);return (pic?'<span class="cx-pic" aria-hidden="true">'+pic+'</span> ':'')+(r.warn?'<span class="cx-not-right"><span aria-hidden="true">⚠</span><span class="cx-sr">Not right:</span> '+esc(r.text)+'</span>':esc(r.text));};
+    const said=r=>{const pic=G.pic(r.k,r.v);return (pic?'<span class="cx-pic" aria-hidden="true">'+pic+'</span> ':'')+(r.warn?'<span class="cx-not-right"><span aria-hidden="true">⚠</span><span class="cx-sr">'+(r.warn===true?'Not right':esc(r.warn))+':</span> '+esc(r.text)+'</span>':esc(r.text));};
     return '<details class="cx-card cx-fold-card cx-form-card" open><summary><h2>📋 Referral form</h2><span class="cx-muted cx-small">Opened '+fmtShort(ep.openedAt)+' by '+esc(ep.openedByName||'')+' · seen by CommCare and the Stoma Care Team</span></summary>'+
       (raw.newPatient?'<h3>Patient’s details, as CommCare typed them</h3><dl class="cx-facts">'+C.newPatientRows(raw.newPatient).map(([k,v])=>fact(k,esc(v))).join('')+'</dl>':'')+(flags.length?'<p><b>Flags:</b> '+flags.map(esc).join('; ')+'</p>':'')+
       (rows.length?'<dl class="cx-facts cx-facts-1">'+rows.map(r=>fact(r.label,said(r))).join('')+'</dl>':'<p class="cx-muted">No details recorded.</p>')+
@@ -963,16 +965,29 @@
   const EXTRA_KINDS=['skin','abdomen','underside','extra'];
   const todayInput=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
   const clinical=m=>Object.assign(new Error(m),{clinical:true});
-  /* One-piece or two-piece comes from the bag on file for the chosen patient (C.systemOnFile),
-     so the second photograph's outline matches that patient. The nurse can still change it;
-     a choice they made is never overwritten. */
-  function fitSystem(){
+  /* The appliance. The form starts from what is on file for the chosen patient and stoma (bag and
+     accessories; the belt is asked in the four checks). “Change” lets the nurse untick what is not
+     on and add what they found. answers.appliance is what is on, answers.applianceFile what was on
+     file. One-piece or two-piece follows from the names, and the second photograph's outline with it;
+     when the names do not say, the nurse chooses the drawing, and a bag of the other kind is unticked. */
+  const applWait=()=>!draft.np&&(!patient(draft.patientId)||(stomasOf().length>0&&!stomasOf().includes(draft.answers.stoma)));
+  const applKey=()=>applWait()?'':draft.np?'np':draft.patientId+'|'+(draft.answers.stoma||'');
+  const applFile=()=>draft.np||applWait()?[]:C.applianceOnFile(patient(draft.patientId),draft.answers.stoma);
+  const applOpen=()=>!!draft.applOpen||!C.sameAppliance(draft.answers.appliance,draft.answers.applianceFile);
+  function fitAppliance(){
     if(!draft)return;
-    const a=draft.answers,want=C.systemOnFile(patient(draft.patientId),a.stoma);
-    if(!a.system||draft.systemFrom==='file'){
-      if(want){a.system=want;draft.systemFrom='file';}
-      else if(draft.systemFrom==='file'){delete a.system;delete draft.systemFrom;}
+    const a=draft.answers,key=applKey(),file=applFile(),names=file.map(x=>x.name),first=draft.applFor==null;
+    if(draft.applFor!==key){
+      // Another patient or stoma starts again from the file. A saved draft keeps what it says; one from before
+      // this part existed may say one-piece where the file has a two-piece: then that bag is not the one on.
+      if(!first){delete a.system;delete draft.systemFrom;}
+      if(!first||(a.appliance==null&&a.applianceFile==null))a.appliance=C.applianceText(C.fitsSystem(names,a.system,file));
+      draft.applFor=key;draft.applOpen=draft.applOther=false;
     }
+    a.appliance=a.appliance||'';a.applianceFile=C.applianceText(names);
+    const want=C.systemOfNames(C.applianceNames(a.appliance),file);
+    if(want){a.system=want;draft.systemFrom='names';}
+    else if(draft.systemFrom==='names'){delete a.system;delete draft.systemFrom;}
   }
   /* A urostomy patient is asked about the urine, a colostomy or ileostomy patient about
      the stool. Not known, or both: the nurse chooses. */
@@ -1012,28 +1027,58 @@
     });
     if(first)try{first.focus({preventScroll:true});first.closest('.cx-card,.cx-dlg').scrollIntoView({block:'start'});}catch(x){}
   }
+  const step=(n,t,sub)=>'<h2><span class="cx-step" aria-hidden="true">'+n+'</span> <span>'+t+'</span></h2>'+(sub?'<p class="cx-muted cx-step-sub">'+sub+'</p>':'');
+  const note=(t,red)=>'<p class="cx-note'+(red?' cx-note-red':'')+'">'+t+'</p>';
+  /* One-piece or two-piece, with a drawing of each. */
+  const bagKinds=()=>'<fieldset class="cx-q" data-q="system"><legend>'+esc(Q.system.label)+'</legend><div class="cx-bags">'+
+    [['one','One-piece','The bag and the sticky part are all one piece. It comes off in one go.'],['two','Two-piece','A flat ring (the flange) stays stuck on the skin; the bag clips or sticks onto it.']].map(([v,t,d])=>
+      '<label class="cx-bag"><input type="radio" name="ans-system" value="'+v+'"'+(draft.answers.system===v?' checked':'')+'><span class="cx-bag-pic" aria-hidden="true">'+G.svg(v)+'</span><b>'+t+'</b><small>'+esc(d)+'</small></label>').join('')+'</div></fieldset>';
+  const KIND_WORD={one:'One-piece',two:'Two-piece',flange:'Two-piece, the flange',bag:'Two-piece, the bag',extra:'Accessory',dressing:'Dressing'};
+  const LIST_GROUPS=[['one','One-piece bags'],['flange','Two-piece: the flange (the part on the skin)'],['bag','Two-piece: the bag'],['extra','Accessories'],['dressing','Dressings']];
+  /* Part 2, the appliance: what is on file is stated, the stoma belt too; Change opens it. */
+  function applianceHTML(){
+    const a=draft.answers,pt=draft.np?null:patient(draft.patientId);
+    if(applWait())return step(2,'Appliance')+note('Choose '+(pt?'which stoma has the problem':'the patient')+' at the top first. The appliance and the stoma belt on file show here.');
+    const file=applFile(),on=C.applianceNames(a.appliance),belt=pt&&C.beltOnFile(pt,a.stoma),day=d=>d?' <span class="cx-muted">('+fmtDay(d)+')</span>':'',kind=n=>KIND_WORD[C.applianceKind(n,file)]||'';
+    const beltSays=!pt||pt.onFileError?'':belt?'<b>Yes, on file</b>'+day(belt.on):'None on file';
+    if(file.length&&!applOpen()){
+      const names=(l,words)=>l.map(x=>'<b>'+esc(x.name)+'</b>'+(words&&kind(x.name)?' · '+esc(kind(x.name).toLowerCase()):'')+day(x.on)).join('<br>'),bags=file.filter(x=>x.part==='bag'),extras=file.filter(x=>x.part!=='bag');
+      return step(2,'Appliance','On file for '+esc(pt.firstName)+'. If something else is on, press Change.')+
+        '<div class="cx-appl-now">'+(a.system?'<span class="cx-bag-pic" aria-hidden="true">'+G.svg(a.system)+'</span>':'')+'<dl class="cx-facts cx-facts-1">'+
+          fact('Bag',bags.length?names(bags,true):'None on file')+(extras.length?fact('Accessories',names(extras)):'')+(beltSays?fact('Stoma belt',beltSays):'')+'</dl></div>'+
+        '<p><button type="button" class="cx-btn" data-act="appl-change">Change</button></p>'+(draft.systemFrom==='names'?'':bagKinds());
+    }
+    const all=file.map(x=>x.name).concat(on.filter(n=>!file.some(x=>x.name===n)));
+    return step(2,'Appliance',file.length?'Untick what is not on, and add what you found.':!pt?'This patient is not on your list, so nothing is on file.':pt.onFileError?'What is on file for '+esc(pt.firstName)+' could not be read just now.':'No bag is on file for '+esc(pt.firstName)+'.')+
+      '<input type="hidden" name="appl-for" value="'+esc(applKey())+'">'+
+      (all.length?'<fieldset class="cx-q cx-q-bare"><legend class="cx-sr">What is on now</legend><div class="cx-probs">'+all.map(n=>{const x=file.find(y=>y.name===n);
+        return '<label class="cx-prob"><input type="checkbox" name="appl-on" value="'+esc(n)+'"'+(on.includes(n)?' checked':'')+'><span><b>'+esc(n)+'</b><small>'+[kind(n),x?'on file':'found now'].filter(Boolean).join(' · ').replace(/^./,c=>c.toUpperCase())+'</small></span></label>';}).join('')+'</div></fieldset>':'')+
+      (beltSays?'<p class="cx-appl-belt"><b>Stoma belt:</b> '+beltSays.replace(/<\/?b>/g,'').replace('Yes, on','on').replace('None','none')+'</p>':'')+
+      '<div class="cx-appl-add"><label class="cx-q cx-q-text"><span>'+(all.length?'Add what you found':esc(Q.appliance.label)+' <span class="cx-opt">if you know the name</span>')+'</span><select name="appl-add"><option value="">Choose from the list…</option><option value="other">Not on the list: type the name</option>'+
+        LIST_GROUPS.map(([k,t])=>'<optgroup label="'+t+'">'+C.APPLIANCE_LIST[k].filter(n=>!on.includes(n)).map(n=>'<option value="'+esc(n)+'">'+esc(n)+'</option>').join('')+'</optgroup>').join('')+'</select></label>'+
+      (draft.applOther?'<label class="cx-q cx-q-text"><span>Name on the bag or the box</span><input name="appl-other" maxlength="80" autocomplete="off"></label>':'')+'</div>'+
+      bagKinds()+(file.length?'<p><button type="button" class="cx-link" data-act="appl-file">Go back to what is on file</button></p>':'');
+  }
   function referView(arg){
     const editing=arg&&S.episodes.find(e=>e.id===arg&&e.status==='draft');
     if(!draft||draft.for!==(arg||'new'))draft=editing
       ?{for:arg,np:editing.newPatient&&C.isCommCare(me)&&C.awaitingCheck(patient(editing.patientId))?{...editing.newPatient}:null,patientId:editing.patientId,ccname:editing.commcareOwner||'',answers:{...editing.answers,problems:editing.form===2?(editing.answers.problems||''):(C.FORM_PROBLEMS.includes(editing.category)?editing.category:'')},flags:{...editing.flags},photos:[]}
       :{for:'new',np:view.add!=null?{idCard:view.add}:null,patientId:view.pid||'',ccname:'',answers:{},flags:{},photos:[]};
-    fitSystem();fitOutput();
+    fitOutput();fitAppliance();
     const f=C.prepareForm(draft),a=draft.answers,level=C.escalationLevel(f.flags),cc=C.isCommCare(me),mail=mailOK();
     const probs=C.problemsOf({answers:{problems:a.problems||''}}),leaking=f.answers.leaking==='yes';
     const np=draft.np;
     // Patients CommCare look after now (one whose service stopped would not see the ticket).
     const pts=S.patients.filter(p=>p.referral&&C.canSeePatient(me,p)&&(p.referral.status==='published'||p.id===draft.patientId)),pt=patient(draft.patientId);
-    const step=(n,t,sub)=>'<h2><span class="cx-step" aria-hidden="true">'+n+'</span> <span>'+t+'</span></h2>'+(sub?'<p class="cx-muted cx-step-sub">'+sub+'</p>':'');
     const opt2=k=>Q[k].optional&&k!=='wear'?' <span class="cx-opt">optional</span>':'';   // the last step is optional as a whole
-    // One question. Where there is a picture of an answer (a colour, a type of stool) it stands beside it.
+    // One question. Where there is a picture of an answer (a colour, a type of stool) it stands above it, large.
     const radios=(k,note,skip,sub)=>{
       const q=Q[k],list=Object.entries(q.options).filter(([v])=>v!==skip),pics=list.some(([v])=>G.pic(k,v));
       if((q.old||{})[a[k]])list.unshift([a[k],q.old[a[k]]]);   // a draft from before the chart keeps its answer
       return '<fieldset class="cx-q" data-q="'+k+'"><legend>'+esc(q.label)+opt2(k)+'</legend>'+(sub||'')+'<div class="cx-choices'+(pics?' cx-charts':'')+'">'+
-        list.map(([v,l])=>'<label class="cx-choice'+(pics&&!(q.words||{})[v]?' is-one-line':'')+'"><input type="radio" name="ans-'+k+'" value="'+esc(v)+'"'+(a[k]===v?' checked':'')+'><span>'+esc(l)+'</span>'+
-          ((q.words||{})[v]?'<small>'+esc(q.words[v])+'</small>':'')+(pics?'<span class="cx-pic" aria-hidden="true">'+G.pic(k,v)+'</span>':'')+'</label>').join('')+
+        list.map(([v,l])=>'<label class="cx-choice"><input type="radio" name="ans-'+k+'" value="'+esc(v)+'"'+(a[k]===v?' checked':'')+'>'+(pics?'<span class="cx-pic" aria-hidden="true">'+G.pic(k,v)+'</span>':'')+
+          '<span>'+esc(l)+'</span>'+((q.words||{})[v]?'<small>'+esc(q.words[v])+'</small>':'')+'</label>').join('')+
         '</div>'+(note||'')+'</fieldset>';};
-    const note=(t,red)=>'<p class="cx-note'+(red?' cx-note-red':'')+'">'+t+'</p>';
     let h='<div class="cx-head"><h1>'+(editing?'Edit referral '+esc(editing.ref):'New referral')+'</h1>'+
       '<p class="cx-muted">'+(mail?'One page in plain words. Fill it in from the CommCare nurse’s email and name them — the ticket shows it came from them.'
         :'One page in plain words, filled in by the CommCare (home care) nurse from what the Healthmark nurse reports — the same form as the Power App. Messages always go Stoma Care ↔ CommCare ↔ Healthmark.')+'</p></div>'+
@@ -1051,7 +1096,7 @@
       (pts.length?'':'<p class="cx-note">No patient is referred to CommCare yet. Find the patient under <button type="button" class="cx-link" data-go2="pts">Patients</button>, open them and press <b>Refer to CommCare…</b> first.</p>'));
     if(pt){
       const open=visibleEps({}).filter(e=>e.patientId===pt.id&&e.status!=='resolved'&&e.id!==draft.for);
-      h+='<p class="cx-muted cx-small">'+((pt.stomas||[]).map(s=>esc(s.type)).join(', ')||'Stoma')+(bagOnFile(pt)?' · Bag on file: '+bagOnFile(pt,', '):'')+'</p>'+
+      h+='<p class="cx-muted cx-small">'+((pt.stomas||[]).map(s=>esc(s.type)).join(', ')||'Stoma')+'</p>'+
         (open.length?'<div class="cx-note">Open ticket'+(open.length===1?'':'s')+' for this patient: '+open.map(e=>'<button type="button" class="cx-link" data-ep="'+esc(e.id)+'">'+esc(e.ref)+' — '+esc(C.issueText(e))+'</button>').join(', ')+
           '. If it is the same problem, add to that ticket instead.</div>':'');
       // More than one stoma: which one the ticket is about. It also decides urine or stool below.
@@ -1059,44 +1104,41 @@
         which.map(v=>'<label class="cx-choice"><input type="radio" name="ans-stoma" value="'+esc(v)+'"'+(a.stoma===v?' checked':'')+'><span>'+esc(v)+'</span></label>').join('')+'</div></fieldset>';
     }
     h+='</section>';}
-    // 2. What the nurse sees, in plain words. A purple or aubergine stoma, or heavy bleeding, is urgent.
+    // 2. The appliance on file, and what the nurse found if something else is on.
+    h+='<section class="cx-card cx-appl">'+applianceHTML()+'</section>';
+    // 3. The stoma assessment, on every ticket: the colour, and the output (effluent) from the stool chart, or the
+    // urine chart of a urostomy. A dusky or aubergine stoma is urgent, and so is heavy bleeding (part 4).
     const help='get urgent medical help now — do not wait for a reply here.',red=on=>on?'<div class="cx-alert cx-alert-red" role="alert"><strong>Urgent:</strong> '+help+' Saving sends this ticket to the Stoma Care Team straight away; '+(np?'besides the patient’s details above, ':'')+'nothing else on this form is required.</div>':'';
-    h+='<section class="cx-card">'+step(2,'What has been noticed?','Tick all that apply.')+
-      '<fieldset class="cx-q cx-q-bare"><legend class="cx-sr">What has been noticed?</legend><div class="cx-probs">'+C.FORM_PROBLEMS.map(k=>{const c=C.CATEGORIES[k];
-        return '<label class="cx-prob"><input type="checkbox" name="prob-'+k+'"'+(probs.includes(k)?' checked':'')+'><span><b>'+esc(c.plain)+'</b><small>'+esc(c.hint)+'</small></span></label>';}).join('')+'</div></fieldset>'+
-      (probs.includes('colour')?radios('colourNow',red(f.flags.ischaemia),'','<p class="cx-healthy"><span class="cx-pic" aria-hidden="true">'+G.pic('colourNow','healthy')+'</span> A healthy stoma is pink or red, and moist.</p>'):'')+
-      (probs.includes('bleeding')?radios('bleedAmount',red(f.flags.bleeding)):'')+
-      (probs.includes('skin')?radios('skinLook'):'')+'</section>';
-    // 3. Output and leaks: the stool chart, or the urine chart of a urostomy
-    const kind=outputOf(),tummy=note('If there is also tummy pain, swelling or vomiting, '+help,true);
+    const kind=outputOf(),wait=np?!np.stoma:!pt||ask,tummy=note('If there is also tummy pain, swelling or vomiting, '+help,true);
     const stoolNote={none:note('Gas is output too: if there is gas in the bag, choose “Only gas”.')+tummy,gas:note('Gas is output too: let it out before the bag fills up.')+tummy,
       t7:note('If the patient is also dizzy or passing very little urine, '+help,true)};stoolNote.watery=stoolNote.t7;
     const urineNote={none:tummy,dark:note('Dark urine often means that the patient needs to drink more.'),mucus:note('Some mucus is normal with a urostomy.'),
       cloudy:note('Cloudy urine with a bad smell, fever or pain can be an infection: send the ticket.'),blood:note('If there is a lot of blood, or clots, '+help,true)};
-    h+='<section class="cx-card">'+step(3,'Output and leaks')+
+    h+='<section class="cx-card">'+step(3,'Stoma assessment','Every time: the colour of the stoma, and the output (effluent).')+radios('colourNow',red(f.flags.ischaemia))+
       // A urostomy is asked about the urine, so the patient (or the type of stoma) comes first.
-      ((np?!np.stoma:!pt||ask)?'<div class="cx-q" data-output-wait><b>What is coming out?</b>'+note((np?'Choose the type of stoma':pt?'Choose which stoma has the problem':'Choose the patient')+' at the top first. A urostomy is asked about the urine, any other stoma about the stool.')+'</div>'
+      (wait?'<div class="cx-q" data-output-wait><b>What is coming out?</b>'+note((np?'Choose the type of stoma':pt?'Choose which stoma has the problem':'Choose the patient')+' at the top first. A urostomy is asked about the urine, any other stoma about the stool.')+'</div>'
       :kind==='urine'?'':radios('outputType',stoolNote[a.outputType]||'',kind==='stool'?'urine':'','<p class="cx-muted cx-small">Types 1 to 7 are those of the Bristol stool chart.</p>'))+
-      (a.outputType==='urine'&&(np?np.stoma:pt&&!ask)?radios('urineLook',urineNote[a.urineLook]||''):'')+
-      radios('outputAmount')+(probs.includes('leakage')?'':radios('leaking'))+(leaking?radios('leakFreq'):'')+'</section>';
-    // 4. Four things to check before sending. When one is not right the form says what to do, and
+      (a.outputType==='urine'&&!wait?radios('urineLook',urineNote[a.urineLook]||''):'')+
+      (!wait&&C.asksAmount(a)?radios('outputAmount'):'')+'</section>';
+    // 4. What else the nurse sees, in plain words. A change of colour or output is known from part 3.
+    const found=C.assessed(a).map(k=>C.CATEGORIES[k].plain);
+    h+='<section class="cx-card">'+step(4,'What else has been noticed?','Tick all that apply.')+
+      '<fieldset class="cx-q cx-q-bare"><legend class="cx-sr">What else has been noticed?</legend><div class="cx-probs">'+C.FORM_TICKS.map(k=>{const c=C.CATEGORIES[k];
+        return '<label class="cx-prob"><input type="checkbox" name="prob-'+k+'"'+(probs.includes(k)?' checked':'')+'><span><b>'+esc(c.plain)+'</b><small>'+esc(c.hint)+'</small></span></label>';}).join('')+'</div></fieldset>'+
+      (found.length?'<p class="cx-note" data-found>From the assessment above: <b>'+esc(found.join(', '))+'</b>.</p>':'')+
+      (probs.includes('leakage')?'':radios('leaking'))+(leaking?radios('leakFreq'):'')+
+      (probs.includes('skin')?radios('skinLook'):'')+
+      (probs.includes('bleeding')?radios('bleedAmount',red(f.flags.bleeding)):'')+'</section>';
+    // 5. Four things to check before sending. When one is not right the form says what to do, and
     // an easy problem (a leak or red skin with a cause that is plain to see) needs no ticket.
     const who=about(),wrong=C.checksWrong(f.answers,who),belt=pt&&C.beltOnFile(pt,a.stoma);
-    h+='<section class="cx-card cx-first4">'+step(4,'Check these first','Leaks and sore skin often start with one of these.')+'<div class="cx-four">'+
+    h+='<section class="cx-card cx-first4">'+step(5,'Check these first','Leaks and sore skin often start with one of these.')+'<div class="cx-four">'+
       C.checksFor(f.answers).map(k=>radios(k,wrong.includes(k)?'<p class="cx-tip4"><span aria-hidden="true">💡</span> <span>'+esc(C.checkTip(k,f.answers,who))+'</span></p>':'','',
-        k==='belt'&&belt?'<p class="cx-muted cx-small">A stoma belt is on file for '+esc(pt.firstName)+(belt.on?' ('+fmtDay(belt.on)+')':'')+'.</p>':'')).join('')+'</div><div data-fix aria-live="polite">'+fixHTML()+'</div></section>';
-    // 5. In the nurse's own words
-    h+='<section class="cx-card">'+step(5,esc(Q.describe.label),'From here on, only to send a ticket.')+
+        k==='belt'&&pt&&(belt||!pt.onFileError)?'<p class="cx-muted cx-small">'+(belt?'A':'No')+' stoma belt is on file for '+esc(pt.firstName)+(belt&&belt.on?' ('+fmtDay(belt.on)+')':'')+'.</p>':'')).join('')+'</div><div data-fix aria-live="polite">'+fixHTML()+'</div></section>';
+    // 6. In the nurse's own words
+    h+='<section class="cx-card">'+step(6,esc(Q.describe.label),'From here on, only to send a ticket.')+
       '<label class="cx-q cx-q-text cx-q-bare"><span class="cx-sr">'+esc(Q.describe.label)+'</span><textarea name="ans-describe" rows="3" required minlength="'+Q.describe.min+'" aria-describedby="cx-describe-count">'+esc(a.describe||'')+'</textarea><small class="cx-chars" id="cx-describe-count">'+describeCount(a.describe)+'</small></label>'+
       '<label class="cx-q cx-q-text cx-q-short"><span>'+esc(Q.noticed.label)+'</span><input type="date" name="ans-noticed" value="'+esc(a.noticed||'')+'" max="'+todayInput()+'"></label></section>';
-    // 6. Bag type, with drawings: it decides the second photograph.
-    const onFile=pt&&C.systemOnFile(pt,a.stoma);
-    h+='<section class="cx-card">'+step(6,'Which kind of bag does the patient use?','It decides how the second photograph is taken.')+
-      (onFile?'<p class="cx-note cx-bag-file">Chosen from the bag on file for '+esc(pt.firstName)+': <b>'+(onFile==='one'?'One-piece':'Two-piece')+'</b>. Change it only if the patient now uses a different bag.</p>':'')+
-      '<fieldset class="cx-q cx-q-bare"><legend class="cx-sr">'+esc(Q.system.label)+'</legend><div class="cx-bags">'+
-      [['one','One-piece','The bag and the sticky part are all one piece. It comes off in one go.'],['two','Two-piece','A flat ring (the flange) stays stuck on the skin; the bag clips or sticks onto it.']].map(([v,t,d])=>
-        '<label class="cx-bag"><input type="radio" name="ans-system" value="'+v+'"'+(a.system===v?' checked':'')+'><span class="cx-bag-pic">'+G.svg(v)+'</span><span class="cx-bag-txt"><b>'+t+'</b><small>'+esc(d)+'</small></span></label>').join('')+
-      '</div></fieldset></section>';
     // 7. Photographs: two needed, each with a faint outline to copy; more if they help.
     const slots=C.formPhotoSlots({answers:f.answers});
     h+='<section class="cx-card">'+step(7,'Photographs','Two are needed every time. Take each one to match the faint outline.')+
@@ -1172,12 +1214,20 @@
     if(ps&&!ps.disabled)draft.patientId=fd.get('patientId')||'';
     if(fd.get('ccname')!=null)draft.ccname=String(fd.get('ccname'));
     if(draft.np)draft.np=readNp(fd);
-    a.problems=C.FORM_PROBLEMS.filter(k=>fd.get('prob-'+k)).join(',');
+    a.problems=C.FORM_TICKS.filter(k=>fd.get('prob-'+k)).join(',');
     draft.flags={};Object.keys(C.PLAIN_AMBER).forEach(k=>{if(fd.get('flag-'+k))draft.flags[k]=true;});
     const sysWas=a.system;
     C.FORM_ORDER.forEach(k=>{if(k==='problems')return;const v=fd.get('ans-'+k);if(v!=null)a[k]=String(v);});
-    if(a.system!==sysWas)delete draft.systemFrom;   // the nurse chose the bag type themselves
-    fitSystem();fitOutput();
+    fitOutput();
+    if(fd.get('appl-for')&&fd.get('appl-for')===applKey()){
+      const file=applFile(),add=String(fd.get('appl-add')||''),typed=String(fd.get('appl-other')||'').trim(),many=stomasOf();
+      let on=fd.getAll('appl-on').map(String);
+      if(add==='other')draft.applOther=true;else if(add)on=C.addAppliance(on,add,file,many.length>0&&a.stoma===many[many.length-1]);
+      if(typed){on.push(typed);draft.applOther=false;}
+      a.appliance=C.applianceText(on);
+    }
+    if(a.system!==sysWas){a.appliance=C.applianceText(C.fitsSystem(C.applianceNames(a.appliance),a.system,applFile()));delete draft.systemFrom;}   // the nurse chose the drawing
+    fitAppliance();
     draft.photos.forEach((p,i)=>{const t=fromInput(fd.get('ph-taken-'+i));if(t)p.takenAt=t;const d=fd.get('ph-desc-'+i);if(d!=null)p.description=String(d).trim();});
     const xk=fd.get('ph-extra-kind');if(xk)draft.extraKind=xk;
   }
@@ -1198,7 +1248,8 @@
   }
   // After a re-render, put the keyboard back where it was.
   function refocus(t){
-    const el=$('cx-main').querySelector(t.type==='radio'?'[name="'+t.name+'"][value="'+t.value+'"]':'[name="'+t.name+'"]');
+    const all=[...$('cx-main').querySelectorAll('[name="'+t.name+'"]')];
+    const el=t.type==='radio'||t.name==='appl-on'?all.find(x=>x.value===t.value)||$('cx-main').querySelector('[name="appl-add"]'):t.value==='other'&&$('cx-main').querySelector('[name="appl-other"]')||all[0];
     if(el)try{el.focus({preventScroll:true});}catch(x){}
   }
 
@@ -1309,6 +1360,11 @@
         if(ep.stomaOwner&&!confirm(ep.ref+' is with '+ep.stomaOwner+'. Take it over?'))return;
         C.allocate(S,me,ep,now());save();render();return say(ep.ref+' is now yours.');
       }
+      if(act==='appl-change'||act==='appl-file'){
+        readDraft(b.closest('form'));const back=act==='appl-file';draft.applOpen=!back;
+        if(back){draft.answers.appliance=draft.answers.applianceFile;draft.applOther=false;delete draft.answers.system;delete draft.systemFrom;}
+        render();const el=$('cx-main').querySelector(back?'[data-act="appl-change"]':'[name="appl-on"],[name="appl-add"]');if(el)try{el.focus({preventScroll:true});}catch(x){}return;
+      }
       if(act==='detach-photo'){readDraft(b.closest('form'));draft.photos.splice(+b.dataset.i,1);render();return say('Photograph removed.');}
       if(act==='uat-as'){useView(b.dataset.id);render();return say('Now viewing as '+viewLabel(me)+'.');}
       if(act==='open-ticket'||act==='open-for'){finder={q:act==='open-for'?b.dataset.id:'',tried:act==='open-for'};go('open');if(act==='open-ticket')try{$('cx-find-q').focus();}catch(x){}return;}
@@ -1389,7 +1445,7 @@
     if(f.dataset.form!=='refer'||!draft||!f.isConnected)return;
     if(t.dataset.slot!=null){slotPhoto(t);return;}
     if(t.name==='ph-extra-kind'){draft.extraKind=t.value;return guide(t.value);}
-    if(/^(patientId|prob-|flag-|np-stoma$|ans-(stoma|leaking|system|colourNow|bleedAmount|skinLook|outputType|urineLook|outputAmount|opening|belt|third|gas)$)/.test(t.name)){
+    if(/^(patientId|prob-|flag-|np-stoma$|appl-(on|add)$|ans-(stoma|leaking|system|colourNow|bleedAmount|skinLook|outputType|urineLook|outputAmount|opening|belt|third|gas)$)/.test(t.name)){
       readDraft(f);
       render();refocus(t);return;
     }
@@ -1403,6 +1459,7 @@
     const t=e.target,f=t.form;
     if(e.key!=='Enter'||e.isComposing||!f||f.dataset.form!=='refer'||t.tagName!=='INPUT'||t.type==='file')return;
     e.preventDefault();
+    if(t.name==='appl-other'&&t.value.trim()){readDraft(f);render();const el=$('cx-main').querySelector('[name="appl-add"]');if(el)el.focus({preventScroll:true});return;}   // the typed name joins the list
     const n=/^np-(\w+)$/.exec(t.name),keys=Object.keys(C.NEW_PATIENT),next=n&&keys[keys.indexOf(n[1])+1];
     const el=next&&(f.querySelector('[name="np-'+next+'"]:checked')||f.querySelector('[name="np-'+next+'"]'));
     if(el)el.focus();

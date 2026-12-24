@@ -14,10 +14,10 @@
 ALTER TABLE public.appointments ADD COLUMN IF NOT EXISTS stoma_assessment jsonb;
 
 CREATE TABLE IF NOT EXISTS public.assessment_options (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), field text NOT NULL CHECK (field IN ('colour','output','skin')), name text NOT NULL, created_by text, created_at timestamptz NOT NULL DEFAULT now(), UNIQUE (field, name));
-GRANT ALL ON public.assessment_options TO anon, authenticated;
+GRANT ALL ON public.assessment_options TO authenticated;
 ALTER TABLE public.assessment_options ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS assessment_options_all ON public.assessment_options;
-CREATE POLICY assessment_options_all ON public.assessment_options FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+CREATE POLICY assessment_options_all ON public.assessment_options FOR ALL TO authenticated USING (true) WITH CHECK (true);
 
 ALTER TABLE public.patients ADD COLUMN IF NOT EXISTS support_referrals jsonb;
 

@@ -38,7 +38,14 @@ test('finds the patient whatever the spaces, small letters or leading zeros, and
   assert.ok(r1.dischargeLetter&&r1.dischargeLetter.approved,'the discharge letter on file is shown');
   assert.equal(r1.referral,null,'no referral is invented');
   assert.deepEqual(r1.onFile,[{i:0,bags:['Closed Bag 57mm','Flange 57mm'],extras:['Stoma Belt'],on:'2026-10-05',system:'two'}],'the bag and the belt on file; a visit still to come does not count');
-  assert.deepEqual((await live.lookupIdCard('90701M'))[0].onFile,[],'nothing on file');
+  const [r4]=await live.lookupIdCard('90701M');assert.deepEqual([r4.onFile,r4.onFileError],[[],false],'nothing on file');
+});
+
+test('when the appliances cannot be read the patient still opens, and the form knows not to say “none on file”',async()=>{
+  const SB=stub(registry()),from=SB.from.bind(SB);
+  SB.from=t=>{const q=from(t);if(t!=='clinical_records')return q;const bad={select:()=>bad,in:()=>bad,order:async()=>({data:null,error:{message:'network down'}})};return bad;};
+  const [r1]=await L.create(SB).lookupIdCard('90701L');
+  assert.deepEqual([r1.firstName,r1.onFile,r1.onFileError],['Testa',[],true]);
 });
 
 test('another number is never matched: a longer number, a different letter, a part of a number',async()=>{

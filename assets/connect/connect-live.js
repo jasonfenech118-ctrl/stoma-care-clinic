@@ -108,6 +108,7 @@
     return {id:row.id,idCard:String(row.id_card||''),firstName:row.first_name||'',surname:row.surname||'',dob:row.date_of_birth||null,
       stomas:currentStomas(row),
       onFile:onFileNow(row,used),                                // read each time, never saved (not in FILE_KEYS)
+      onFileError:!!(used&&used.failed),                         // it could not be read: the form must not say “none on file”
       dischargeLetter:letterAt?{approved:true,file:true}:null,   // on file; its text is read by latestLetter
       // A recorded date of death counts as deceased whatever the status says.
       followup:row.deceased_date?'deceased':String(row.followup_status||'active'),
@@ -138,10 +139,10 @@
     async function usedBy(ids){
       const out={},parts=[];ids.forEach(id=>{out[id]={records:[],visits:[]};});
       for(let i=0;i<ids.length;i+=25)parts.push(ids.slice(i,i+25));
-      const read=async(key,ask)=>{try{const {data,error}=await ask();if(!error)(data||[]).forEach(r=>{if(out[r.patient_id])out[r.patient_id][key].push(r);});}catch(e){}};
+      const read=async(part,key,ask)=>{try{const {data,error}=await ask();if(error)throw error;(data||[]).forEach(r=>{if(out[r.patient_id])out[r.patient_id][key].push(r);});}catch(e){part.forEach(id=>{out[id].failed=true;});}};
       await Promise.all(parts.flatMap(part=>[
-        read('records',()=>SB.from('clinical_records').select('patient_id,kind,record_date,created_at,appliances,title,detail').in('patient_id',part).in('kind',['episode','appliance']).order('record_date',{ascending:false})),
-        read('visits',()=>SB.from('appointments').select('patient_id,appt_date,created_at,status,appliances,accessories,stoma_appliances').in('patient_id',part).eq('status','attended').order('appt_date',{ascending:false}))]));
+        read(part,'records',()=>SB.from('clinical_records').select('patient_id,kind,record_date,created_at,appliances,title,detail').in('patient_id',part).in('kind',['episode','appliance']).order('record_date',{ascending:false})),
+        read(part,'visits',()=>SB.from('appointments').select('patient_id,appt_date,created_at,status,appliances,accessories,stoma_appliances').in('patient_id',part).eq('status','attended').order('appt_date',{ascending:false}))]));
       return out;
     }
     /* The one letter that counts for a patient: the newest finished one. A newer letter with
@@ -300,7 +301,7 @@
       stoma_careplan:[].concat(...state.patients.map(p=>(p.carePlans||[]).map(v=>({stoma_patientid:p.id,stoma_version:v.version,stoma_summary:v.summary,
         stoma_sections:JSON.stringify(v.sections),stoma_issuedby:v.byName,stoma_issuedon:iso(v.at),stoma_acknowledgements:JSON.stringify(v.acks||[])})))),
       stoma_communicationepisode:state.episodes.map(e=>({stoma_communicationepisodeid:e.id,stoma_reference:e.ref,stoma_patientid:e.patientId,
-        stoma_category:e.category,stoma_form:e.form||1,stoma_fixed:e.fixed?JSON.stringify(e.fixed):null,stoma_status:e.status,stoma_level:e.level,stoma_priority:e.priority,stoma_openedon:iso(e.openedAt),
+        stoma_category:e.category,stoma_form:e.form||1,stoma_checks:+e.checks||null,stoma_fixed:e.fixed?JSON.stringify(e.fixed):null,stoma_status:e.status,stoma_level:e.level,stoma_priority:e.priority,stoma_openedon:iso(e.openedAt),
         stoma_resolvedon:iso(e.resolvedAt),stoma_nextaction:e.nextAction||null,stoma_nextowner:e.nextOwner||null,stoma_reassesson:iso(e.reassessAt),
         stoma_answers:JSON.stringify(e.answers||{}),stoma_checklist:JSON.stringify(e.checklist||{}),stoma_flags:JSON.stringify(e.flags||{}),
         stoma_stomanurse:e.stomaOwner||null,stoma_commcarenurse:e.commcareOwner||null,stoma_dueon:iso(e.dueBy)})),
