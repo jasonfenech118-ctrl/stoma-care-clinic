@@ -496,7 +496,8 @@ two before the build starts.
 6. **Clinical governance:** the red/amber/green decision support, the response
    times and service hours, the use of photographs, which answers make a ticket
    urgent, the advice shown beside the four checks, and what CommCare may put right
-   without a ticket, including the 14 days (§4).
+   without a ticket, including the 14 days (§4). Jason approved the wording of the
+   advice and the 14 days on 24 December 2026; the hospital's approval is still needed.
 7. **Is it a medical device?** Software that gives advice about one patient's care can
    count as one under EU rules (Regulation 2017/745; guidance MDCG 2019-11). Ask the
    hospital's governance, and the Malta Medicines Authority if they say so, before

@@ -72,7 +72,9 @@ See `docs/connect/commcare-power-app.md` §12.
 3. Phase 2 sign-off: the 26 scenarios pass (Test script, Demo).
 4. Governance: approve the GREEN/AMBER/RED decision support, the service hours
    used for response times, the use of photographs in Connect, the advice the form
-   gives, and what CommCare may put right without a ticket.
+   gives, and what CommCare may put right without a ticket. (Approved by Jason on 24
+   December 2026: the wording of the advice, and the 14 days. The hospital's approval
+   is still needed.)
 5. Data protection: confirm the export file handling and retention.
 6. Add pilot members, tick Pilot, set rollout **pilot**.
 7. After the pilot review, set rollout **all**.
