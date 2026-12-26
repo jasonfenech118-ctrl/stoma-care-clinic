@@ -281,3 +281,17 @@ test('each admission in the Episodes tab opens its admission summary',()=>{
   assert.match(body,/meta\.kind==='episode'\?`<button class="clr-mini" onclick="openCareEpisode\('\$\{jsSafe\(String\(r\.id\)\)\}'\)"[^`]*>🗂 Admission summary<\/button>`/);
   assert.match(source('openCareEpisode'),/^async function openCareEpisode\(episodeId,forPatientId\)\{\n  const patientId=forPatientId\|\|clrState\.patientId;/);
 });
+
+test('the admission summary gives the day the rod was removed; corrected on the profile, that day; undone or back in place, not yet removed',t=>{
+  const w=setup(t),J=w.JasonEncounters,ep=w.fixture.episode,due={status:'In place',due:'2026-10-07',removed:''};
+  const said=(rods,patient)=>{const recs=rods.map((rod,i)=>{const s=snap('Healthy pink','Review '+(i+1)+'.');s.stomas[0].rod=rod;return enc('r'+i,'2026-10-0'+(i+1),'10:00','Jason Fenech',ME,s);}).reverse();
+    const out=J.admission({...w.fixture.patient,...patient},ep,recs,{siting:SITING}),box=new w.DOMParser().parseFromString(out.sections,'text/html').querySelector('[data-adm="rod"]');assert.ok(box,'a Rod section');
+    return [...box.querySelectorAll('li')].map(x=>x.textContent);};
+  const out2={status:'Removed',due:'2026-10-07',removed:'2026-10-02'},IN='In place (Loop Ileostomy) · planned removal Wed 7 Oct';
+  assert.deepEqual(said([due,out2],{rod_removed_date:'2026-10-02'}),[IN,'Removed Fri 2 Oct (POD 2)']);
+  assert.deepEqual(said([due,out2],{rod_removed_date:'2026-10-01'}),[IN,'Removed Thu 1 Oct (POD 1)'],'the day was corrected on the profile');
+  assert.deepEqual(said([due],{rod_removed_date:'2026-10-03'}),[IN,'Removed Sat 3 Oct (POD 3)'],'removed on the profile or in the bell');
+  assert.deepEqual(said([due,out2],{rod_removed_date:null}),[IN,'Not yet removed'],'undone on the profile');
+  assert.deepEqual(said([due,out2,due],{rod_removed_date:null}),[IN,'Not yet removed'],'a later review found it in place');
+  assert.deepEqual(said([due,out2],{rod_stoma_uid:'another',rod_removal_date:'2026-10-30',rod_removed_date:null}),[IN,'Removed Fri 2 Oct (POD 2)'],'the record now speaks of the rod of another stoma');
+});

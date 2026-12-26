@@ -26,7 +26,9 @@ const db={patients:[
     {id:'a3',patient_id:'pa',category:'doc_icm',entry_date:D(-60),title:'Oncology',result:'Completed long-course chemoradiotherapy.'},
     {id:'a4',patient_id:'pa',category:'surgery',entry_date:D(-500),title:'Open inguinal hernia repair',source:'Ms Other'},
     {id:'b1',patient_id:'pb',category:'consult',entry_date:D(-100),title:'Cystectomy',result:'§ Indications\nBladder tumour\n§ Procedure\nIleal conduit fashioned in RIF.'}],
-  staff:[],clinical_records:[],appointments:[],audit_log:[],localities:[],firms:[],complication_types:[],leave_records:[],roster:[],public_holidays:[]};
+  staff:[],clinical_records:[],appointments:[],audit_log:[],localities:[],firms:[],complication_types:[],leave_records:[],roster:[],public_holidays:[],
+  // On a Saturday the weekly stores order opens by itself until it is sent, and would cover the patient: it is sent.
+  clinic_orders:[{week_ending:D(0),status:'sent'}]};
 try{
   for(const [W,H] of [[1300,900],[390,844]]){
     const ctx=await browser.newContext({viewport:{width:W,height:H}});

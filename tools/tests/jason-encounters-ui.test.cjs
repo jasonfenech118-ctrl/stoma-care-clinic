@@ -255,10 +255,10 @@ test('"+ Add other…" adds a new skin finding, output or colour to the list for
   assert.deepEqual(plain(w.JasonEncounters.options('output')).slice(-1),['Mucus']);assert.equal(w.JasonEncounters.isSkinProblem('contact allergy'),true);assert.equal(w.JasonEncounters.isSkinProblem('Healthy skin'),false);
   const kept=JSON.parse(w.localStorage.getItem('jenc-assessment-options'));assert.deepEqual(kept,{colour:['Pale pink'],output:['Mucus'],skin:['Contact allergy']});});
 
-// The rod is placed at surgery: it is asked at the first post-op encounter, and
-// again at every later encounter WHILE it is in place, so its removal is
-// recorded there (untick "Rod present"). Once it is out — or when no rod was
-// recorded — later encounters do not ask it.
+// The rod is placed at surgery: a loop stoma has two boxes, Rod present and Rod removed,
+// at its first post-op encounter and at every later one while the rod is in place. They
+// stay for six weeks after the operation, or after the removal, so a rod nobody ticked at
+// first can be recorded and the day it was removed can be seen and corrected.
 const priorRodRecord=w=>{const snap={stomas:[{uid:'stoma-one',type:'Loop ileostomy',rod:{status:'In place',due:'2026-10-07',removed:''},complications:[],appliances:[],accessories:[]}],scope:['stoma-one'],notes:'',infection:{status:'',organism:''},referrals:[]};
   w.fixture.records.push({id:'55555555-5555-4555-8555-555555555555',patient_id:w.fixture.patient.id,episode_id:w.fixture.episode.id,encounter_date:'2026-10-03',created_at:'2026-10-03T10:00:00Z',assessment:{schema:2,current_version:1,snapshot:snap,versions:[{version:1,snapshot:snap,report:'r'}]}});};
 test('a later encounter asks the rod again while it is in place, and unticking it records the removal',async t=>{const w=setup(t);priorRodRecord(w);
@@ -279,15 +279,76 @@ test('a later encounter asks the rod again while it is in place, and unticking i
   assert.match(a.p_report,/rod removed 2026-10-05/i);
   click(w,'history');[...w.document.querySelectorAll('[data-action="view"]')].find(b=>b.dataset.id==='55555555-5555-4555-8555-555555555555').click();
   assert.equal(w.JasonEncounters.state.draft.stomas[0].rod.status,'In place','the original snapshot retains its rod answer');assert.equal(q('[data-kind="rod"]'),null,'saved report has no form control');assert.equal(w.JasonEncounters.state.viewVersion.report,'r','stored historical report is preserved');assert.match(q('#jenc-report').textContent,/Present/);});
-test('once the rod is out, or when no rod was recorded, a later encounter does not ask it',async t=>{
-  for(const [label,patch] of [['removed',{rod_removed_date:'2026-10-04'}],['none recorded',{rod_stoma_uid:null,rod_removal_date:null,rod_removed_date:null}]]){
-    const w=setup(t);Object.assign(w.fixture.patient,patch);priorRodRecord(w);
-    await w.JasonEncounters.open(w.fixture.patient.id);
-    assert.equal(w.document.querySelector('[data-kind="rod"]'),null,label+': no rod question');
-    assert.notEqual(w.JasonEncounters.state.draft.stomas[0].rod.status,'In place',label+': the older snapshot does not bring the rod back');
-    notes(w,'Second review.','jenc-notes');await w.JasonEncounters.save();
-    assert.doesNotMatch(w.fixture.calls[0].args.p_report,/rod/i,label);assert.deepEqual(plain(w.fixture.calls[0].args.p_impact.patient_patch),{},label);
+const rodBox=(w,field,uid='stoma-one')=>w.document.querySelector('[data-kind="rod"][data-field="'+field+'"][data-uid="'+uid+'"]');
+const ROD=field=>'[data-kind="rod"][data-field="'+field+'"][data-uid="stoma-one"]';
+const NO_ROD={rod_stoma_uid:null,rod_removal_date:null,rod_removed_date:null};
+// Both stomas formed on this day (the plain fixture does not say when).
+const formed=(w,day)=>{const list=w.stomaTimeline().map(s=>({...s,formed:day}));w.stomaTimeline=()=>plain(list);w.stomasPresentOn=()=>plain(list);};
+const refused=w=>w.document.querySelector('[role="alert"]')?.textContent||'';
+test('once the rod is out a later encounter shows Rod removed with its day, and says nothing about it again in its report',async t=>{const w=setup(t);
+  Object.assign(w.fixture.patient,{rod_removed_date:'2026-10-04'});formed(w,'2026-10-01');priorRodRecord(w);
+  await w.JasonEncounters.open(w.fixture.patient.id);
+  assert.deepEqual([rodBox(w,'present').checked,rodBox(w,'out').checked,rodBox(w,'removed').value,rodBox(w,'due')],[false,true,'2026-10-04',null]);
+  assert.equal(w.JasonEncounters.state.draft.stomas[0].rod.status,'Removed','the older snapshot does not bring the rod back');
+  notes(w,'Second review.','jenc-notes');await w.JasonEncounters.save();
+  assert.doesNotMatch(w.fixture.calls[0].args.p_report,/rod/i);assert.deepEqual(plain(w.fixture.calls[0].args.p_impact.patient_patch),{});
+  assert.doesNotMatch(w.document.querySelector('#jenc-report').textContent,/Rod/);});
+test('with no rod on record the two boxes stay, both empty, for six weeks after the operation or the removal',async t=>{
+  const show=async(patch,day)=>{const w=setup(t);Object.assign(w.fixture.patient,patch);if(day)formed(w,day);priorRodRecord(w);await w.JasonEncounters.open(w.fixture.patient.id);
+    const seen=rodBox(w,'present')?[rodBox(w,'present').checked,rodBox(w,'out').checked,rodBox(w,'removed')?.value||'']:null;
+    assert.equal(rodBox(w,'present','stoma-two'),null,'never on a urostomy');
+    notes(w,'Later review.','jenc-notes');await w.JasonEncounters.save();assert.doesNotMatch(w.fixture.calls[0].args.p_report,/rod/i);assert.deepEqual(plain(w.fixture.calls[0].args.p_impact.patient_patch),{});return seen;};
+  assert.deepEqual(await show(NO_ROD,'2026-08-24'),[false,false,''],'42 days after the operation');
+  assert.equal(await show(NO_ROD,'2026-08-23'),null,'43 days after it');
+  assert.equal(await show(NO_ROD),null,'an older record that does not say when');
+  assert.deepEqual(await show({rod_removed_date:'2026-08-24'},'2026-08-01'),[false,true,'2026-08-24'],'42 days after the removal');
+  assert.equal(await show({rod_removed_date:'2026-08-23'},'2026-08-01'),null,'43 days after it');});
+test('Rod removed: one answer at a time, today at first, and another day when it came out earlier',async t=>{const w=setup(t);formed(w,'2026-10-01');priorRodRecord(w);await w.JasonEncounters.open(w.fixture.patient.id);
+  const st=w.JasonEncounters.state.draft.stomas[0];
+  change(w,ROD('out'),true);
+  assert.deepEqual([rodBox(w,'present').checked,rodBox(w,'out').checked,rodBox(w,'due')],[false,true,null]);
+  assert.equal(w.document.activeElement.dataset.field,'out','the keyboard stays on the box');
+  const day=rodBox(w,'removed');assert.deepEqual([day.value,day.min,day.max,day.getAttribute('aria-label')],['2026-10-05','2026-10-01','2026-10-05','Rod removed on']);
+  assert.deepEqual(plain(st.rod),{status:'Removed',due:'2026-10-07',removed:'2026-10-05'});
+  // Ticked by mistake: Rod present again, and nothing has changed.
+  change(w,ROD('present'),true);assert.deepEqual([rodBox(w,'out').checked,rodBox(w,'due').value],[false,'2026-10-07']);assert.deepEqual(plain(w.JasonEncounters.state.draft),plain(w.JasonEncounters.state.baseline));
+  change(w,ROD('out'),true);change(w,ROD('removed'),'2026-10-03');assert.match(w.document.querySelector('#jenc-report').textContent,/rod removed 2026-10-03/);
+  await w.JasonEncounters.save();const a=w.fixture.calls[0].args;
+  assert.deepEqual(plain(a.p_impact.patient_patch),{rod_stoma_uid:'stoma-one',rod_removal_date:'2026-10-07',rod_removed_date:'2026-10-03'});
+  assert.deepEqual(plain(a.p_impact.expected_patient),{rod_stoma_uid:'stoma-one',rod_removal_date:'2026-10-07',rod_removed_date:null});
+  assert.deepEqual([a.p_snapshot.stomas[0].rod.removed,a.p_snapshot.stomas[0].rod_asked],['2026-10-03',true]);assert.match(w.document.querySelector('#jenc-report').textContent,/Removed — 2026-10-03|Removed — 3 Oct 2026/);});
+test('a rod nobody recorded at first can be put in later: in place, or as removed with its day',async t=>{
+  for(const [box,date,day,patch,words] of [['out','removed','2026-10-04',{rod_stoma_uid:'stoma-one',rod_removal_date:null,rod_removed_date:'2026-10-04'},/rod removed 2026-10-04/],['present','due','2026-10-08',{rod_stoma_uid:'stoma-one',rod_removal_date:'2026-10-08',rod_removed_date:null},/rod present \(planned removal 2026-10-08\)/]]){
+    const w=setup(t);Object.assign(w.fixture.patient,NO_ROD);formed(w,'2026-10-01');priorRodRecord(w);w.fixture.records[0].assessment.snapshot.stomas[0].rod={status:'Not recorded',due:'',removed:''};
+    await w.JasonEncounters.open(w.fixture.patient.id);assert.doesNotMatch(w.document.querySelector('.jenc-rod').textContent,/Last review/,'the last review had none to show');
+    change(w,ROD(box),true);change(w,ROD(box),false);assert.deepEqual([rodBox(w,'present').checked,rodBox(w,'out').checked,w.JasonEncounters.state.draft.stomas[0].rod.status],[false,false,'Not recorded'],'a wrong tick is taken off again');
+    change(w,ROD(box),true);change(w,ROD(date),day);await w.JasonEncounters.save();
+    assert.deepEqual(plain(w.fixture.calls[0].args.p_impact.patient_patch),patch);assert.match(w.fixture.calls[0].args.p_report,words);
   }});
+test('the day the rod was removed is checked before anything is saved',async t=>{const w=setup(t);formed(w,'2026-10-01');await w.JasonEncounters.open(w.fixture.patient.id);change(w,ROD('out'),true);
+  for(const [day,why] of [['',/^Choose the day the rod was removed\./],['2026-10-06',/^The day the rod was removed is after today\. Check the date\./],['2026-09-30',/^The day the rod was removed is before the operation \(.*\)\. Check the date\./],['0002-10-04',/^The year of the day the rod was removed is not complete\. Type the date again\./]]){
+    change(w,ROD('removed'),day);await w.JasonEncounters.save();assert.match(refused(w),why,day);assert.equal(w.fixture.calls.length,0,day);}
+  change(w,ROD('removed'),'2026-10-01');await w.JasonEncounters.save();assert.equal(w.fixture.calls[0].args.p_impact.patient_patch.rod_removed_date,'2026-10-01','on the day of the operation');});
+test('correcting today’s encounter: a rod first ticked in it can be taken off; one from an earlier review stays in place or removed',async t=>{
+  const w=setup(t);Object.assign(w.fixture.patient,NO_ROD);formed(w,'2026-10-01');await w.JasonEncounters.open(w.fixture.patient.id);
+  change(w,ROD('out'),true);await w.JasonEncounters.save();Object.assign(w.fixture.patient,w.fixture.calls[0].args.p_impact.patient_patch);
+  await w.JasonEncounters.open(w.fixture.patient.id,w.fixture.records[0].id);click(w,'edit');assert.equal(rodBox(w,'out').checked,true);
+  change(w,ROD('out'),false);assert.deepEqual([rodBox(w,'present').checked,rodBox(w,'out').checked],[false,false]);assert.match(w.document.querySelector('.jenc-rod .jenc-previous').textContent,/Previously: Removed 2026-10-05/);
+  await w.JasonEncounters.save();assert.deepEqual(plain(w.fixture.calls[1].args.p_impact.patient_patch),NO_ROD_ON('stoma-one'));assert.doesNotMatch(w.fixture.calls[1].args.p_report,/rod/i);
+  const v=setup(t);formed(v,'2026-10-01');priorRodRecord(v);await v.JasonEncounters.open(v.fixture.patient.id);change(v,ROD('out'),true);await v.JasonEncounters.save();Object.assign(v.fixture.patient,v.fixture.calls[0].args.p_impact.patient_patch);
+  await v.JasonEncounters.open(v.fixture.patient.id,v.fixture.records[0].id);click(v,'edit');change(v,ROD('out'),false);assert.deepEqual([rodBox(v,'present').checked,rodBox(v,'out').checked,rodBox(v,'due').value],[true,false,'2026-10-07']);});
+const NO_ROD_ON=uid=>({rod_stoma_uid:uid,rod_removal_date:null,rod_removed_date:null});
+test('correcting today’s encounter starts from the rod as the profile has it now',async t=>{const w=setup(t);formed(w,'2026-10-01');await w.JasonEncounters.open(w.fixture.patient.id);
+  notes(w,'Morning review.','jenc-notes');await w.JasonEncounters.save();Object.assign(w.fixture.patient,{rod_removed_date:'2026-10-04'});
+  await w.JasonEncounters.open(w.fixture.patient.id,w.fixture.records[0].id);click(w,'edit');
+  assert.deepEqual([rodBox(w,'out').checked,rodBox(w,'removed').value],[true,'2026-10-04'],'removed on the profile since');
+  notes(w,'Morning review, corrected.','jenc-notes');await w.JasonEncounters.save();
+  assert.deepEqual(plain(w.fixture.calls[1].args.p_impact.patient_patch),{},'its removal is not undone');});
+test('two loop stomas: the removal of one is kept on the patient even when the other one is answered “no rod”',async t=>{const w=setup(t);Object.assign(w.fixture.patient,NO_ROD);
+  const two=w.stomaTimeline().map(s=>({...s,type:'Loop ileostomy',typeLabel:'Loop ileostomy',formed:'2026-10-01'}));w.stomaTimeline=()=>plain(two);w.stomasPresentOn=()=>plain(two);
+  await w.JasonEncounters.open(w.fixture.patient.id);const two2='[data-kind="rod"][data-field="out"][data-uid="stoma-two"]';change(w,two2,true);
+  w.JasonEncounters.state.baseline.stomas[0].rod={status:'In place',due:'2026-10-07',removed:''};
+  await w.JasonEncounters.save();assert.deepEqual(plain(w.fixture.calls[0].args.p_impact.patient_patch),{rod_stoma_uid:'stoma-two',rod_removal_date:null,rod_removed_date:'2026-10-05'});});
 test('an open skin complication on record pre-fills the peristomal skin as Not healthy',async t=>{const w=setup(t);w.fixture.patient.complications=JSON.stringify([{id:'c1',text:'Mucocutaneous separation',stoma_uid:'stoma-one',status:'open'},{id:'c2',text:'Retraction',stoma_uid:'stoma-one',status:'open'}]);
   await w.JasonEncounters.open(w.fixture.patient.id);const k=w.JasonEncounters.state.draft.stomas[0].skin;assert.deepEqual(plain(k),{status:'Not healthy',problems:['Mucocutaneous separation']});
   assert.deepEqual(plain(w.JasonEncounters.state.draft.stomas[1].skin),{status:'',problems:[]});});

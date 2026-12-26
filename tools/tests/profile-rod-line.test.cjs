@@ -17,7 +17,7 @@ function ctx(){
   const c=vm.createContext({TODAY:'2026-10-10',
     htmlSafe:v=>String(v==null?'':v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;'),
     jsSafe:v=>String(v==null?'':v),fmtShortDate:v=>'d:'+String(v||''),
-    patientStomaList:p=>p._stomas||[]});
+    patientStomaList:p=>p._stomas||[],prettyStomaType:v=>v});
   ['cutYear','stomaTypeCanHaveRod','rodNewStomaCandidates','rodOwnerUid','rodProfileFieldHTML'].forEach(n=>vm.runInContext(fn(n),c));
   return c;
 }
@@ -83,4 +83,30 @@ test('the profile Surgical details put the Rod line on each stoma block, and a r
   const editor=fn('openRodEditor');
   assert.match(editor,/<h2>🩹 Rod<\/h2>/);assert.match(editor,/rodSectionHTML\(/);
   assert.doesNotMatch(editor,/complicationsManagerBodyHTML/,'the rod editor does not carry the complications');
+});
+
+// The rod window (Edit beside Rod on the profile; Edit date in the bell): the day it was removed.
+test('the rod window has the day the rod was removed: today at first, never after today nor before its stoma was formed',()=>{
+  const c=ctx();['rodStomaText','rodStomaOptions','rodStomaControlHTML','rodStomaLabel','rodSectionInnerHTML','rodOutRowHTML','rodNewRodFormHTML'].forEach(n=>vm.runInContext(fn(n),c));
+  const box=out=>{const m=out.match(/<label for="rod-out">([^<]*)<\/label>\s*<input type="date" id="rod-out" value="([^"]*)"(?: min="([^"]*)")? max="([^"]*)"\/>\s*<button[^>]*onclick="([^"]*)">([^<]*)</);return m&&m.slice(1);};
+  const save="markRodRemoved('p1',this,document.getElementById('rod-out'))",p={id:'p1',_stomas:[LOOP]};
+  assert.deepEqual(box(c.rodSectionInnerHTML(p,'2026-10-14','','s1')),['Rod removed on','2026-10-10','2026-10-01','2026-10-10',save,'✓ Rod removed']);
+  const removed=c.rodSectionInnerHTML(p,'2026-10-14','2026-10-08','s1');
+  assert.deepEqual(box(removed),['Change the day','2026-10-08','2026-10-01','2026-10-10',save,'Save']);assert.match(removed,/✓ Rod removed on d:2026-10-08/);assert.match(removed,/onclick="undoRodRemoved\('p1'\)">Undo</);
+  assert.deepEqual(box(c.rodSectionInnerHTML(p,'2026-10-14','2026-10-08','')),['Change the day','2026-10-08',undefined,'2026-10-10',save,'Save'],'an older rod saved without its stoma');
+  assert.equal(box(c.rodSectionInnerHTML(p,'','','')),null,'no rod: nothing to remove');
+});
+
+test('the day chosen in the rod window is checked, then saved; the bell’s button still records today',async()=>{
+  const c=ctx(),told=[],writes=[];let focused=0,open=true;
+  Object.assign(c,{alert:x=>told.push(x),updatePatientTolerant:async(id,patch)=>{writes.push([id,JSON.parse(JSON.stringify(patch))]);return{error:null,dropped:[]};},closeReminderPanel(){},closeModal(){},
+    refreshReminders:async()=>{},refreshRodHost:async()=>{},document:{getElementById:()=>open?{}:null}});
+  for(const n of ['markRodRemoved'])vm.runInContext((html.includes('async function '+n)?'async ':'')+fn(n),c);
+  const box=(value,min='2026-10-01')=>({value,min,focus(){focused++;}});
+  for(const [day,why] of [['','Choose the day the rod was removed.'],['0002-10-08','The year is not complete. Type the date again.'],['2026-10-11','This day is after today. Check the date.'],['2026-09-30','This day is before the operation (d:2026-10-01). Check the date.']]){
+    const button={disabled:false};await c.markRodRemoved('p1',button,box(day));assert.equal(told.pop(),why,day);assert.deepEqual([writes.length,button.disabled],[0,false],day);}
+  assert.equal(focused,4,'back to the date each time');
+  for(const day of ['2026-10-01','2026-10-08','2026-10-10'])await c.markRodRemoved('p1',{disabled:false},box(day));
+  await c.markRodRemoved('p1',{disabled:false},box('2026-09-01',''));open=false;await c.markRodRemoved('p1');
+  assert.deepEqual(writes,['2026-10-01','2026-10-08','2026-10-10','2026-09-01','2026-10-10'].map(d=>['p1',{rod_removed_date:d}]));assert.equal(told.length,0);
 });

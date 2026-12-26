@@ -238,6 +238,15 @@ window.WSViews=(()=>{
     return section(title,host);
   }
 
+  // The rod, on the stoma it belongs to (as the full record says it): in place with its planned day, or the day it was
+  // removed. An older one saved without its stoma belongs to the only loop stoma formed before it came out.
+  function rodOf(p,s){
+    const due=U().iso(p.rod_removal_date),out=U().iso(p.rod_removed_date);
+    const loops=p._stomas.filter(x=>/loop|transverse/i.test(x.type)&&/ileo|colo/i.test(x.type)&&!(out&&x.formed>out));
+    if(p.rod_stoma_uid?![s.uid,s.oldId].includes(String(p.rod_stoma_uid)):loops.length!==1||loops[0]!==s)return '';
+    return out?'Removed '+U().fmt(out):due?'In place · removal due '+U().fmt(due):'';
+  }
+
   /* ---------- 5. Holistic patient summary ---------- */
   function holistic(ctx,state){
     const st=Object.assign({pid:null,filter:''},state||{});
@@ -287,7 +296,7 @@ window.WSViews=(()=>{
         complications(ctx,p),
         section('Stomas and operations ('+p._stomas.length+')',p._stomas.length?p._stomas.map(s=>h('div',{class:'ws-stoma'+(s.present?'':' is-closed')},
           h('strong',null,'Stoma '+s.number+' · '+(s.type||'Type not recorded')+(s.location?' · '+s.location:'')),' ',chip(s.present?'Present':ENDED[s.endedBy]||'Closed',s.present?'accent':''),
-          dl([['Formed',s.formed?U().fmt(s.formed):'Date not recorded'],['Operation',s.operation],['Discharged',s.discharge?U().fmt(s.discharge):''],[ENDED[s.endedBy]||'Closed',s.present?'':U().fmt(s.reversal||s.until)||'Date not recorded']]))):empty('No stoma recorded.')),
+          dl([['Formed',s.formed?U().fmt(s.formed):'Date not recorded'],['Operation',s.operation],['Rod',rodOf(p,s)],['Discharged',s.discharge?U().fmt(s.discharge):''],[ENDED[s.endedBy]||'Closed',s.present?'':U().fmt(s.reversal||s.until)||'Date not recorded']]))):empty('No stoma recorded.')),
         section('Clinical timeline ('+tl.length+')',[h('div',{class:'ws-filters'},filter),tlBox]),
         section('Episodes and encounters ('+eps.length+' episode'+(eps.length===1?'':'s')+', '+reviews.length+' review'+(reviews.length===1?'':'s')+')',eps.length+reviews.length+others.length?[
           h('ul',null,eps.map(r=>h('li',null,h('strong',null,U().fmt(r.record_date)||'No date'),' · ',chip('Episode'),' ',r.title||'',' · ',admitted(r)))),

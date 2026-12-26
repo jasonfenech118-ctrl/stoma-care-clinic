@@ -1966,7 +1966,7 @@ function startServer(){
         // end colostomy: never a rod
         Object.assign({},base,{id:'rod5',first_name:'Test',surname:'Endcol',id_card:'7000007M',stoma_type:'End Colostomy',inpatient_bed:'13',rod_stoma_uid:null,rod_removal_date:null,rod_removed_date:null}));
     },[plus(-3),plus(2),plus(-1)]);
-    page.on('dialog',d=>d.accept());
+    const said=[];page.on('dialog',d=>{said.push(d.message());d.accept();});
     await page.goto(CURRENT+'?stay=1#tab=handover');
     await until(()=>page.evaluate(()=>!!document.querySelector('#hv-table tr[data-pid="rod2"]')),20000,'handover row');
     const row=await page.evaluate(()=>{const tr=document.querySelector('#hv-table tr[data-pid="rod2"]');const chip=tr.querySelector('.hv-rodchip');const line=tr.querySelector('.hv-cmp-line');
@@ -2005,8 +2005,15 @@ function startServer(){
     eq(await page.evaluate(()=>window.__DB.patients.find(x=>x.id==='rod2').rod_removed_date),TODAY,'removed today');
     await until(()=>page.evaluate(t=>{const v=document.querySelector('#page-patient-record .pd-rod-field .pd-rod-value');return v&&v.textContent==='Removed '+t;},today),10000,'profile rod line repainted');
     eq(await page.evaluate(()=>document.querySelector('#page-patient-record .pd-rod-field .pd-rod-edit').textContent),'Edit','a removed rod can still be corrected');
+    // The day it was removed, corrected: never after today nor before the operation.
+    await page.waitForSelector('#rod-out');eq(await page.evaluate(()=>{const e=document.getElementById('rod-out');return [e.value,e.min,e.max,e.closest('.cmp-rod-out').innerText.replace(/\s+/g,' ').trim()];}),[TODAY,plus(-3),TODAY,'Change the day Save'],'the day, open to change');
+    for(const d of [plus(1),plus(-4),plus(-1)]){await page.fill('#rod-out',d);await page.click('.cmp-rod-out button');await page.waitForTimeout(80);}
+    await until(()=>page.evaluate(d=>window.__DB.patients.find(x=>x.id==='rod2').rod_removed_date===d,plus(-1)),10000,'the day corrected');
+    eq(said.slice(-2),['This day is after today. Check the date.','This day is before the operation ('+await page.evaluate(d=>fmtShortDate(d),plus(-3))+'). Check the date.'],'and only a day that can be right');
+    await until(()=>page.evaluate(d=>document.querySelector('#page-patient-record .pd-rod-field .pd-rod-value')?.textContent==='Removed '+fmtShortDate(d),plus(-1)),10000,'the profile shows the day chosen');
+    if(SHOTS)await page.locator('#mb').screenshot({path:path.join(SHOTS,'rod-editor-out.png')});
     await page.evaluate(()=>closeModal());
-    if(SHOTS){await page.locator('#page-patient-record .pd-identity-clinical').screenshot({path:path.join(SHOTS,'rod-profile-out.png')});
+    if(SHOTS){await page.waitForTimeout(700);await page.locator('#page-patient-record .pd-identity-clinical').screenshot({path:path.join(SHOTS,'rod-profile-out.png')});
       await page.setViewportSize({width:390,height:844});await page.waitForTimeout(400);
       await page.locator('#page-patient-record .pd-identity-clinical').screenshot({path:path.join(SHOTS,'rod-profile-phone.png')});
       await page.setViewportSize({width:1280,height:800});}
@@ -2082,6 +2089,70 @@ function startServer(){
     eq(await f.evaluate(()=>window.__DB.patients.find(p=>p.id==='rod10').rod_removal_date),due,'corrected');
     await f.evaluate(()=>switchTab('handover'));await until(async()=>{const x=await chip('rod10'),y=await chip('rod9');return x&&y&&x[1]==='rod due '+short&&y[1]==='rod due '+short;},15000,'both chips');
     c=await chip('rod10');eq(c[0],short+' · Due in 6 days','the chip counts the days again');eq(await bell(),'No reminders.','no reminder before the day');
+    eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'page errors');await ctx.close();
+  });
+
+  for(const in2027 of [true,false])await test('the Encounter has Rod removed beside Rod present, with the day it was removed; the Handover, the bell, the profile, the letter and the admission summary follow ('+(in2027?'2027':'current version')+')',async()=>{
+    const plus=n=>addDay(TODAY,n),R=x=>'[data-kind="rod"][data-field="'+x+'"]';
+    const {page,ctx,errors,typeDate,focused}=await typingPage({user:in2027?JASON:OTHER,viewport:{width:1360,height:900},tweak:db=>{
+      const base={sex:'Male',date_of_birth:'1958-04-11',followup_status:'active',is_inpatient:true,inpatient_ward:'SW2',stoma_type:'Loop Ileostomy',surgery_date:plus(-5),inpatient_since:plus(-6),procedure_performed:'Test anterior resection'};
+      const snap=(rod,asked)=>({stomas:[{uid:'base',number:'S1',type:'Loop Ileostomy',colour:'Healthy pink',output:['Liquid stools'],skin:{status:'Healthy',problems:[]},complications:[],appliances:['Test Bag 57mm'],accessories:[],notes:'',rod,rod_asked:asked}],scope:['base'],notes:'Made-up note.',referrals:[]});
+      const add=(id,surname,card,bed,rod,x)=>{db.patients.push({...base,id,first_name:'Test',surname,id_card:card,inpatient_bed:bed,rod_stoma_uid:null,rod_removal_date:null,rod_removed_date:null,...x});
+        db.clinical_records.push({id:id+'e',patient_id:id,kind:'episode',record_date:plus(-6),is_current:true,discharge_date:null,title:'Inpatient visit',detail:'Ward SW2'});
+        const at=plus(-4)+'T09:00:00Z',s=snap(rod,true);(db.encounters=db.encounters||[]).push({id:id+'r',patient_id:id,episode_id:id+'e',encounter_date:plus(-4),nursing_report:'Made-up.',created_by_name:'Test Nurse One',created_by_email:'one.test@example.test',created_at:at,assessment:{schema:2,current_version:1,snapshot:s,versions:[{version:1,saved_at:at,author_name:'Test Nurse One',author_email:'one.test@example.test',snapshot:s,report:'Made-up.'}]}});};
+      add('rr1','Rodday','7000095M','21',{status:'In place',due:TODAY,removed:''},{rod_stoma_uid:'base',rod_removal_date:TODAY});   // due today
+      add('rr2','Rodmissed','7000096M','22',{status:'Not recorded',due:'',removed:''},{});                                       // nobody ticked it at the first review
+    }});
+    await ctx.addInitScript(()=>{window.__saved=[];window.__RPC={save_jason_encounter:a=>{window.__saved.push(JSON.parse(JSON.stringify(a)));const at=new Date().toISOString();
+      Object.assign(window.__DB.patients.find(p=>p.id===a.p_patient_id),a.p_impact.patient_patch);
+      const row={id:'enc'+window.__saved.length,patient_id:a.p_patient_id,episode_id:a.p_episode_id,encounter_date:new Date().toLocaleDateString('en-CA'),created_at:at,created_by_name:'Test Nurse',created_by_email:'nurse.test@example.test',nursing_report:a.p_report,
+        assessment:{schema:2,current_version:1,snapshot:a.p_snapshot,versions:[{version:1,saved_at:at,author_name:'Test Nurse',author_email:'nurse.test@example.test',snapshot:a.p_snapshot,report:a.p_report}]}};
+      window.__DB.encounters.push(row);return {data:JSON.parse(JSON.stringify(row)),error:null};}};});
+    page.on('dialog',d=>d.accept());
+    let f=page;if(in2027){await openWs(page);f=await innerReady(page);await menuPage(page,'handover');await innerShown(page,'handover');}else await page.goto(CURRENT+'?stay=1#tab=handover');
+    const chip=()=>f.evaluate(()=>!!document.querySelector('#hv-table tr[data-pid="rr1"] .hv-rodchip')),short=d=>f.evaluate(d=>fmtShortDate(d),d),day=d=>f.evaluate(d=>JasonEncounters.dayLabel(d),d);
+    const bell=()=>f.evaluate(async()=>{await refreshReminders();const d=document.createElement('div');d.innerHTML=renderSitingReminderList((sitingReminders.items||[]).filter(r=>r.id==='rr1'));return d.textContent.replace(/\s+/g,' ').trim();});
+    const saves=()=>f.evaluate(()=>window.__saved.length),rodOn=id=>f.evaluate(id=>{const p=window.__DB.patients.find(x=>x.id===id);return [p.rod_stoma_uid,p.rod_removal_date,p.rod_removed_date];},id);
+    const boxes=()=>f.evaluate(()=>[...document.querySelectorAll('.jenc-rod .jenc-check')].map(l=>[l.textContent.trim(),l.querySelector('input').checked]).concat([...document.querySelectorAll('.jenc-rod input[type=date]')].map(d=>[d.getAttribute('aria-label'),d.value])));
+    const open=async id=>{await f.evaluate(id=>openEncounter(id),id);await f.waitForFunction(id=>JasonEncounters.state&&JasonEncounters.state.patient&&JasonEncounters.state.patient.id===id&&document.getElementById('jenc-notes'),id,{timeout:15000});};
+    await until(chip,20000,'the Rod due chip');assert(/Rod removed\? ✓ Yes, removed today Not yet Edit date/.test(await bell()),'the bell asks: '+await bell());
+    // 1. Both boxes, one answer at a time; the day is today at first and an earlier one can be typed.
+    await open('rr1');eq(await boxes(),[['Rod present',true],['Rod removed',false],['Planned removal date',TODAY]],'in place');
+    await f.click(R('out'));eq([await boxes(),await focused(f)],[[['Rod present',false],['Rod removed',true],['Rod removed on',TODAY]],'out'],'Rod removed: today, and the keyboard stays there');
+    if(SHOTS)await shot(page,'rod-removed'+(in2027?'-2027':''));
+    if(in2027){await page.setViewportSize({width:390,height:844});await page.waitForTimeout(250);
+      const b=await f.evaluate(()=>{const r=[...document.querySelectorAll('.jenc-rod .jenc-check')].map(x=>x.getBoundingClientRect());return [r[0].top===r[1].top,r[1].right<=document.documentElement.clientWidth,Math.min(r[0].height,r[1].height)>=36,document.documentElement.scrollWidth<=document.documentElement.clientWidth];});
+      eq(b,[true,true,true,true],'side by side on a phone');if(SHOTS){await f.evaluate(()=>document.querySelector('.jenc-rod').scrollIntoView({block:'center'}));await shot(page,'rod-removed-phone');}await page.setViewportSize({width:1360,height:900});}
+    await f.evaluate(()=>document.activeElement.blur());await typeDate(f,R('removed'),plus(-1));
+    eq([await f.inputValue(R('removed')),await focused(f)],[plus(-1),'removed'],'typed by hand, whole');await until(()=>f.evaluate(d=>JasonEncounters.state.draft.stomas[0].rod.removed===d,plus(-1)),3000,'kept');
+    // 2. A day that cannot be right is refused.
+    for(const [d,why] of [[plus(1),'The day the rod was removed is after today. Check the date.'],[plus(-6),'The day the rod was removed is before the operation ('+await f.evaluate(d=>{const t=new Date(d+'T12:00:00Z');return t.getUTCDate()+' '+['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][t.getUTCMonth()]+' '+t.getUTCFullYear();},plus(-5))+'). Check the date.'],['','Choose the day the rod was removed.']]){
+      await f.fill(R('removed'),d);await f.evaluate(()=>document.activeElement.blur());await f.click('#jenc-save');await until(async()=>(await f.evaluate(()=>document.querySelector('.jenc-actions .jenc-error')?.textContent||''))===why,3000,'refused: '+why);}
+    eq(await saves(),0,'nothing saved');
+    // 3. Saved: the patient, the report, the Handover, the bell.
+    await f.fill(R('removed'),plus(-1));await f.evaluate(()=>document.activeElement.blur());await f.click('#jenc-save');await until(async()=>await saves()===1,8000,'saved');
+    eq([await rodOn('rr1'),await f.evaluate(()=>window.__saved[0].p_report.includes('rod removed '+window.__saved[0].p_impact.patient_patch.rod_removed_date))],[['base',TODAY,plus(-1)],true],'the day is on the patient and in the report');
+    await until(()=>f.evaluate(()=>/Removed/.test(document.getElementById('jenc-report')?.textContent||'')&&!document.getElementById('jenc-save')),8000,'the saved encounter');
+    eq(await bell(),'No reminders.','the bell stops');await f.evaluate(()=>switchTab('handover'));await until(async()=>!await chip(),15000,'the chip is gone');
+    // 4. The profile, its rod window, the letter and the admission summary.
+    const line=()=>f.evaluate(()=>document.querySelector('#page-patient-record .pd-rod-value')?.textContent||'');
+    await f.evaluate(()=>openPatientRecord('rr1'));await until(async()=>await line()==='Removed '+await short(plus(-1)),20000,'the profile');
+    await f.click('#page-patient-record .pd-rod-edit');await f.waitForSelector('#rod-out');await f.evaluate(()=>document.activeElement.blur());await typeDate(f,'#rod-out',plus(-2));await f.click('.cmp-rod-out button');
+    await until(async()=>(await rodOn('rr1'))[2]===plus(-2),8000,'corrected');await until(async()=>await line()==='Removed '+await short(plus(-2)),8000,'and shown');if(SHOTS)await shot(page,'rod-window'+(in2027?'-2027':''));await f.evaluate(()=>closeModal());
+    eq(await f.evaluate(()=>fetchPatientById('rr1').then(r=>JSON.parse(JSON.stringify(dischargeLetterRodData(r.data))))),{state:'removed',due:'',removed:plus(-2)},'the discharge letter');
+    await f.evaluate(()=>openCareEpisode('rr1e','rr1'));const S='#page-care-episode [data-adm="rod"] li';await f.waitForSelector(S,{timeout:15000,state:'attached'});
+    eq((await f.$$eval(S,x=>x.map(e=>e.textContent))).at(-1),'Removed '+await day(plus(-2))+' (POD 3)','the admission summary has the corrected day');
+    // 5. Nobody recorded it at the first review: both boxes, empty; the removal can still be put in.
+    await f.evaluate(()=>switchTab('handover'));await open('rr2');eq(await boxes(),[['Rod present',false],['Rod removed',false]],'never recorded');
+    await f.click(R('out'));await f.fill(R('removed'),plus(-3));await f.evaluate(()=>document.activeElement.blur());await f.click('#jenc-save');await until(async()=>await saves()===2,8000,'saved');
+    eq(await rodOn('rr2'),['base',null,plus(-3)],'with its day');
+    // 6. 2027: the patient page has the rod on its stoma.
+    if(in2027){await page.evaluate(([a,b])=>{Object.assign(window.__DB.patients.find(p=>p.id==='rr2'),{rod_stoma_uid:'base',rod_removed_date:a});location.hash='#patient=rr1';},[plus(-3)]);
+      const rod=()=>page.evaluate(()=>{const dt=[...document.querySelectorAll('#workspace .ws-stoma dt')].find(x=>x.textContent==='Rod');return dt&&dt.nextElementSibling.textContent;}),named=n=>until(()=>page.evaluate(n=>(document.querySelector('#workspace')?.textContent||'').includes(n),n),15000,n);
+      await named('Rodday');eq(await rod(),'In place · removal due '+await short(TODAY),'in place');
+      await page.evaluate(()=>{location.hash='#patient=rr2';});await named('Rodmissed');await page.click('text=Refresh data');await until(async()=>/^Removed /.test(await rod()||''),15000,'removed');eq(await rod(),'Removed '+await short(plus(-3)),'the day it was removed');
+      if(SHOTS){await page.evaluate(()=>document.querySelector('#workspace .ws-stoma').scrollIntoView({block:'center'}));await shot(page,'rod-patient-page');}
+    }
     eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'page errors');await ctx.close();
   });
 
@@ -2666,7 +2737,7 @@ function startServer(){
     await page.route(/assets\/manual\.css/,r=>r.abort());
     await page.goto(CURRENT+'?stay=1');
     await until(()=>page.evaluate(()=>(document.getElementById('mlbl')||{}).textContent.trim().length>0),15000,'roster month shown');
-    assert(await page.locator('#roster-table td, #page-roster td').count()>50,'roster grid drawn');
+    await until(async()=>await page.locator('#roster-table td, #page-roster td').count()>50,5000,'roster grid drawn');   // drawn just after the month's name
     assert(await page.evaluate(()=>document.getElementById('jump-date').value===TODAY),'date boxes filled with today');
     assert(await page.evaluate(()=>!!document.querySelector('#tabs-primary .tab')),'section tabs drawn');
     eq(await page.evaluate(()=>getComputedStyle(document.getElementById('manual-dock')).display),'none','Help panel hidden');
@@ -4273,7 +4344,7 @@ function startServer(){
   for(const phone of [false,true])await test('Staff access: Jason chooses a person, ticks what they can open and saves'+(phone?' (phone)':''),async()=>{
     const r=await staffPage({at:BEFORE_LAUNCH,...(phone?{viewport:{width:390,height:844},mobile:true,touch:true}:{})}),{page,ctx,errors,calls,says,box,area,all}=r;
     const asked=[];let answer=false;page.on('dialog',d=>{asked.push(d.message());answer?d.accept():d.dismiss();});
-    await openWs(page);await go(page,'admin');await page.click('text=Open Staff access');await page.waitForSelector('#v2-staff-pick');
+    await openWs(page);await go(page,'admin');await page.click('text=Open Staff access');await page.waitForSelector('#v2-staff-pick option:nth-child(2)',{state:'attached'});   // the people are loaded
     await titled(page,'Staff access');
     eq(await page.$$eval('#v2-staff-pick option',o=>o.map(x=>x.textContent)),['Choose a person','Anna Test · Everything','Ben O Test · 3 ticks','Cleo Test · Nothing yet'],'the people, without Jason');
     // Everything → without Orders.

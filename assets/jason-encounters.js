@@ -428,6 +428,7 @@
     if(ctx._last===undefined)ctx._last=lastReviewSnapshot();const last=ctx._last;if(!last)return '';
     const s=list(last.snapshot.stomas).find(x=>x.uid===uid);if(!s)return '';
     const value=field==='colour'?s.colour:field==='output'?list(s.output).join(', '):field==='skin'?summarySkinText(s.skin):field==='rod'?(s.rod_asked!==false&&['In place','Removed'].includes(s.rod?.status)?(s.rod.status==='In place'?'Present'+(s.rod.due?' · removal '+dayLabel(s.rod.due):''):'Removed'+(s.rod.removed?' '+dayLabel(s.rod.removed):'')):''):'';
+    if(field==='rod'&&!value)return '';
     return '<div class="jenc-lasttime">Last review ('+esc(dayLabel(last.date))+'): '+esc(String(value||'').trim()||'not recorded')+'</div>';
   }
   /* Every appliance set or changed during THIS episode (admission), newest
@@ -598,16 +599,21 @@
       teaching_plan:saved&&saved.teaching_plan?normalizeTeaching(copy(saved.teaching_plan)):null,discharge_plan:saved&&saved.discharge_plan?copy(saved.discharge_plan):null,
       next_review:{plan,due:nextReviewDue(date,plan)}};
   }
-  // A rod is only placed at surgery, so the rod question belongs to the FIRST
-  // encounter that assessed a stoma (the first post-op review). While that rod is
-  // still in place every later encounter asks it again, so its removal is
-  // recorded there: untick "Rod present". Once it is out, it is not asked again.
+  // A rod is only placed at surgery, so a loop stoma is asked about it at its FIRST
+  // encounter (the first post-op review) and at every later one while it is in place.
+  // For six weeks after the operation, or after the removal, the two boxes stay on
+  // the form: a rod nobody ticked at first can still be recorded, and the day it was
+  // removed can be seen and corrected. `rod_asked` says whether this review speaks of
+  // it: an unchanged older removal is not written again in every report.
+  const earlierOf=rec=>list(ctx?.rows).filter(r=>!rec||(String(r.id)!==String(rec.id)&&String(r.created_at||'')<String(rec.created_at||'')));
   function firstAssessmentOf(uid){
-    const rec=ctx?.record;
-    return !list(ctx?.rows).some(r=>(!rec||(String(r.id)!==String(rec.id)&&String(r.created_at||'')<String(rec.created_at||'')))&&list(assessment(r).snapshot?.stomas).some(x=>x.uid===uid));
+    return !earlierOf(ctx?.record).some(r=>list(assessment(r).snapshot?.stomas).some(x=>x.uid===uid));
   }
   const rodInPlaceAtStart=s=>((ctx?.baseline?.stomas||[]).find(x=>x.uid===s?.uid)?.rod||s?.rod||{}).status==='In place';
   const rodAsked=s=>rodCapable(s?.type)&&(s?.rod_asked??(firstAssessmentOf(s?.uid)||rodInPlaceAtStart(s)));
+  const formedOn=uid=>{try{return isoDay(list(stomaTimeline(ctx.patient)).find(x=>x.uid===uid)?.formed);}catch(_){return '';}};
+  const rodRecent=s=>[formedOn(s.uid),isoDay(s.rod?.removed)].some(d=>{const n=d?daysBetween(d,TODAY):-1;return n>=0&&n<=42;});
+  const rodShown=s=>rodAsked(s)||(rodCapable(s?.type)&&rodRecent(s));
   function changedAppliances(base,draft){return list(draft.stomas).filter(s=>{
     const old=list(base.stomas).find(x=>x.uid===s.uid);return !old||!same([s.appliances,s.accessories,s.flange_due],[old.appliances,old.accessories,old.flange_due]);
   }).map(s=>({stoma_uid:s.uid,stoma_code:s.number,stoma_short:s.short,stoma_type:s.type,
@@ -746,6 +752,9 @@
     // Correcting today's encounter starts from the patient's current referrals,
     // so one ticked Seen elsewhere since is not quietly undone on save.
     if(edit){const pat=patientReferrals(ctx.patient);if(pat.length)ctx.draft.referrals=pat.concat(ctx.draft.referrals.filter(r=>!pat.some(x=>x.id===r.id)));}
+    // So does its rod: one marked as removed, or corrected, on the profile since is shown that way (the rule of seed).
+    if(edit){const now=stomaSeed(ctx.patient,ep,recordDay(rec)),tied=ctx.patient.rod_stoma_uid;
+      list(ctx.draft.stomas).forEach(x=>{const n=now.find(v=>v.uid===x.uid);if(n&&(!tied||tied===x.uid))x.rod={...x.rod,...n.rod};});}
     // 2027: so do its complications — one resolved or removed on the profile since stays that way.
     if(edit&&CF()){list(ctx.draft.stomas).forEach(x=>{x.complications=seedComplications(ownComplications(ctx.patient,x.uid,ctx.draft.stomas.length));});delete ctx.draft.complications_resolved;}
     const idx=vs.indexOf(v);
@@ -770,8 +779,8 @@
     return '<div class="jenc-field"><label>'+esc(label)+'</label><details class="jenc-multi"><summary>'+text+'</summary><div class="jenc-menu">'+options.map(v=>'<label><input type="checkbox" '+attrs(kind,field,extra)+' value="'+esc(v)+'"'+(values.includes(v)?' checked':'')+(ctx.editable?'':' disabled')+'>'+esc(v)+'</label>').join('')+add+'</div></details></div>';
   }
   function accordion(key,title,summary,body){return '<details class="jenc-accordion" data-section="'+esc(key)+'"'+(ctx.openSections.has(key)?' open':'')+'><summary>'+esc(title)+'<span class="jenc-summary">'+summary+'</span></summary><div class="jenc-body">'+body+'</div></details>';}
-  // One tick: "Rod present". Ticking it shows the planned removal date; unticking
-  // a rod that was in place records it as removed (today, adjustable).
+  // Two boxes: "Rod present" with the planned removal date, "Rod removed" with the day
+  // it was removed (today at first). Ticking one takes the other off.
   const rodText=r=>r?.status==='In place'?'Present'+(r.due?' · removal '+r.due:''):r?.status==='Removed'?'Removed'+(r.removed?' '+r.removed:''):'Not present';
   // "Show changes": the rod's red mark follows its date without drawing the field again.
   function markRod(el,s){
@@ -783,15 +792,20 @@
   // A year that starts with 0 was cut off while it was typed (before build 1122).
   const cutYear=d=>/^0/.test(String(d||''));
   function rodHTML(s,extra,old){
-    const r=s.rod||{},was=ctx.baseline?.stomas?.find(x=>x.uid===s.uid)?.rod||{},on=r.status==='In place',lock=ctx.editable?'':' disabled';
+    const r=s.rod||{},on=r.status==='In place',out=r.status==='Removed',lock=ctx.editable?'':' disabled',made=formedOn(s.uid);
     const changed=ctx.compare&&ctx.comparison&&!same(rodText(old?.rod),rodText(r));
-    let out='<div class="jenc-rod'+(changed?' jenc-changed':'')+'"><label class="jenc-check"><input type="checkbox" '+attrs('rod','present',extra)+(on?' checked':'')+lock+'> Rod present</label>';
-    if(on)out+='<div class="jenc-field"><label>Planned removal date *</label><input type="date" '+attrs('rod','due',extra)+' value="'+esc(r.due||'')+'"'+lock+'></div>';
-    else if(r.status==='Removed'&&(was.status==='In place'||ctx.record))out+='<div class="jenc-field"><label>Rod removed on</label><input type="date" '+attrs('rod','removed',extra)+' value="'+esc(r.removed||TODAY)+'" max="'+esc(TODAY)+'"'+lock+'></div>';
-    else if(r.status==='Removed')out+='<div class="jenc-meta">Rod removed'+(r.removed?' '+esc(r.removed):'')+'.</div>';
-    if(changed)out+='<div class="jenc-previous">Previously: '+esc(rodText(old?.rod))+'</div>';
-    return out+'</div>';
+    const box=(field,ticked,text)=>'<label class="jenc-check jenc-rod-'+field+'"><input type="checkbox" '+attrs('rod',field,extra)+(ticked?' checked':'')+lock+'> '+text+'</label>';
+    const day=(field,label,value,range)=>'<div class="jenc-field"><label>'+label+' *</label><input type="date" '+attrs('rod',field,extra)+' aria-label="'+label+'" value="'+esc(value||'')+'"'+range+lock+'></div>';
+    return '<div class="jenc-rod'+(changed?' jenc-changed':'')+'"><div class="jenc-rod-boxes" role="group" aria-label="Rod">'+box('present',on,'Rod present')+box('out',out,'Rod removed')+'</div>'+
+      (on?day('due','Planned removal date',r.due,''):out?day('removed','Rod removed on',r.removed,(made?' min="'+esc(made)+'"':'')+' max="'+esc(TODAY)+'"'):'')+
+      (changed?'<div class="jenc-previous">Previously: '+esc(rodText(old?.rod))+'</div>':'')+'</div>';
   }
+  const startStoma=uid=>list(ctx.baseline?.stomas).find(x=>x.uid===uid);
+  // Was a rod on record before this encounter? While today's encounter is corrected, an earlier one says so.
+  const hasRod=x=>['In place','Removed'].includes(x?.rod?.status);
+  const rodKnown=uid=>ctx.record?earlierOf(ctx.record).some(r=>list(assessment(r).snapshot?.stomas).some(x=>x.uid===uid&&hasRod(x))):hasRod(startStoma(uid));
+  // This review speaks of the rod once it is answered or corrected here; put back as it was, it is as before.
+  function rodAnswered(st){const was=startStoma(st.uid);if(was&&same(st.rod,was.rod)){if('rod_asked' in was)st.rod_asked=was.rod_asked;else delete st.rod_asked;}else st.rod_asked=true;}
   const skinValues=k=>k?.status==='Healthy'?[HEALTHY_SKIN]:k?.status==='Not assessed'?[SKIN_NOT_ASSESSED]:list(k?.problems);
   // Offered on every stoma; a hint points to it when the appliance is two-piece,
   // where the flange is often left in situ and the skin cannot be seen.
@@ -945,7 +959,7 @@
     const compSummary=ctx.compare&&ctx.comparison?diffHTML(careSummary(old),careSummary(s),true):esc(careSummary(s));
     return {
       review:'<div class="jenc-fields">'+(isFistulaCol(s)?'':withHint(colourSelect(s,extra,old),lastTimeHTML(s.uid,'colour')))+withHint(multi(isFistulaCol(s)?'Output':'Function / output',s.output,options('output'),'stoma','output',extra,old?.output||[],'output'),lastTimeHTML(s.uid,'output'))+'</div>'+
-        skinHTML(s,extra,old)+(rodAsked(s)?withHint(rodHTML(s,extra,old),lastTimeHTML(s.uid,'rod')):'')+(CF()?'<div class="jenc-field jenc-cf-field"><label>Complications</label><div class="jenc-cf" data-uid="'+esc(s.uid)+'"></div><p class="jenc-cf-none">None. Write it in the report below and answer the question.</p></div>'
+        skinHTML(s,extra,old)+(rodShown(s)?withHint(rodHTML(s,extra,old),lastTimeHTML(s.uid,'rod')):'')+(CF()?'<div class="jenc-field jenc-cf-field"><label>Complications</label><div class="jenc-cf" data-uid="'+esc(s.uid)+'"></div><p class="jenc-cf-none">None. Write it in the report below and answer the question.</p></div>'
           :accordion('complications:'+s.uid,'Complications',compSummary,compBody)),
       appliances:applianceHTML(s,extra,old)
     };
@@ -1055,9 +1069,11 @@
     // The rod, as the reviews of this admission recorded it (or the record, if corrected there).
     let rodIn=null,rodOut=null;
     snaps.forEach(s=>list(s.stomas).forEach(x=>{if(x.rod_asked===false)return;
-      if(x.rod?.status==='In place')rodIn={due:x.rod.due,name:stomaName(x,s.stomas)};
-      if(x.rod?.status==='Removed'&&x.rod.removed)rodOut={date:x.rod.removed,name:stomaName(x,s.stomas)};}));
-    const recRemoved=isoDay(p.rod_removed_date);if(!rodOut&&rodIn&&recRemoved&&recRemoved>=start)rodOut={date:recRemoved,name:''};
+      if(x.rod?.status==='In place'){rodIn={due:x.rod.due,name:stomaName(x,s.stomas)};if(rodOut?.uid===x.uid)rodOut=null;}
+      if(x.rod?.status==='Removed'&&x.rod.removed)rodOut={date:x.rod.removed,uid:x.uid,name:stomaName(x,s.stomas)};}));
+    const recRemoved=isoDay(p.rod_removed_date),sameRod=!rodOut||String(p.rod_stoma_uid||'')===String(rodOut.uid);
+    if(recRemoved&&recRemoved>=start&&sameRod&&(rodIn||rodOut))rodOut={...rodOut,date:recRemoved};
+    else if(rodOut&&sameRod&&isoDay(p.rod_removal_date)&&!recRemoved)rodOut=null;
     const rodPod=rodOut?podOn(rodOut.date,ops):null;
     const rodHTML=rodIn||rodOut?'<ul class="jenc-adm-list">'+(rodIn?'<li>In place'+(rodIn.name?' ('+esc(rodIn.name)+')':'')+(rodIn.due?' · planned removal '+esc(dayLabel(rodIn.due)):'')+'</li>':'')+
       (rodOut?'<li>Removed '+esc(dayLabel(rodOut.date))+(rodPod!=null?' (POD '+rodPod+')':'')+'</li>':ep.discharge_date?'':'<li>Not yet removed</li>')+'</ul>':'';
@@ -1307,12 +1323,15 @@
     if(kind==='referral')obj=ctx.draft.referrals[Number(el.dataset.index)];
     if(kind==='referral'&&field==='seen'&&obj){obj.seen=el.checked;obj.seen_on=el.checked?(obj.seen_on||TODAY):'';obj.seen_by=el.checked?ctx.who.name:'';render();return;}
     const st=ctx.draft.stomas.find(s=>s.uid===el.dataset.uid);
-    if(kind==='rod'&&field==='present'&&st){
-      const was=ctx.baseline.stomas.find(x=>x.uid===st.uid)?.rod||{};
-      if(el.checked)st.rod={status:'In place',due:st.rod?.due||(was.status==='In place'?was.due:'')||'',removed:''};
-      else if(was.status==='In place')st.rod={status:'Removed',due:was.due||'',removed:TODAY};
-      else st.rod=was.status==='Removed'?copy(was):{status:'Not recorded',due:'',removed:''};
-      render();return;
+    if(kind==='rod'&&['present','out'].includes(field)&&st){
+      // A rod that was on record before this encounter is in place or removed: taking one box off ticks the other, so a
+      // rod is never dropped by accident. One recorded here first can be taken off again: both boxes empty, no rod.
+      const was=startStoma(st.uid)?.rod||{},due=st.rod?.due||was.due||'';
+      const [answer,other]=field==='present'?['In place','Removed']:['Removed','In place'],now=el.checked?answer:rodKnown(st.uid)?other:'';
+      st.rod={...was,...(now==='In place'?{status:now,due,removed:''}:now==='Removed'?{status:now,due,removed:was.removed||TODAY}:{status:'Not recorded',due:'',removed:''})};
+      rodAnswered(st);render();
+      [...parentPage().querySelectorAll('[data-kind="rod"][data-field="'+field+'"]')].find(x=>x.dataset.uid===st.uid)?.focus({preventScroll:true});
+      return;
     }
     if(kind==='stoma'&&field==='colour'&&el.value==='__add__'&&st){addOptionFlow('colour',st);return;}
     if(kind==='skin'&&field==='pick'&&st){
@@ -1327,9 +1346,8 @@
     }else obj[field]=el.value;
     // A date changes nothing else on the form. Drawing it all again took the cursor out of the field while the year was
     // being typed, so "2" or "20" was kept as the year.
-    if(el.type==='date'){if(kind==='rod')markRod(el,st);refreshReport();return;}
+    if(el.type==='date'){if(kind==='rod'){rodAnswered(st);markRod(el,st);}refreshReport();return;}
     if(kind==='skin'){if(field==='status'&&st.skin.status!=='Not healthy')st.skin.problems=[];linkSkin(st);}
-    if(kind==='rod'&&field==='status'){if(el.value==='Removed'){st.rod.removed=TODAY;}else if(el.value==='Not recorded'){st.rod.due='';st.rod.removed='';}else st.rod.removed='';}
     // The multi-select picker collapses on each choice (reopen it to add another).
     render();
   }
@@ -1392,9 +1410,15 @@
     const rodChanges=draft.stomas.filter(s=>!same(s.rod,base.stomas.find(b=>b.uid===s.uid)?.rod));
     if(rodChanges.some(s=>s.rod?.status==='In place'&&!s.rod.due))throw new Error('Choose the planned rod removal date.');
     if(draft.stomas.some(s=>s.rod?.status==='In place'&&cutYear(s.rod.due)))throw new Error('The year of the planned rod removal date is not complete. Type the date again.');
-    const rod=rodChanges.length?(draft.stomas.filter(s=>s.rod?.status==='In place').sort((a,b)=>a.rod.due.localeCompare(b.rod.due))[0]||rodChanges[0]):null;
+    const out=rodChanges.filter(s=>s.rod?.status==='Removed');
+    if(out.some(s=>!s.rod.removed))throw new Error('Choose the day the rod was removed.');
+    if(draft.stomas.some(s=>s.rod?.status==='Removed'&&cutYear(s.rod.removed)&&rodShown(s)))throw new Error('The year of the day the rod was removed is not complete. Type the date again.');
+    if(out.some(s=>s.rod.removed>TODAY))throw new Error('The day the rod was removed is after today. Check the date.');
+    const early=out.find(s=>formedOn(s.uid)&&s.rod.removed<formedOn(s.uid));
+    if(early)throw new Error('The day the rod was removed is before the operation ('+showDay(formedOn(early.uid))+'). Check the date.');
+    const rod=rodChanges.length?(draft.stomas.filter(s=>s.rod?.status==='In place').sort((a,b)=>a.rod.due.localeCompare(b.rod.due))[0]||out[0]||rodChanges[0]):null;
     if(rod){
-      Object.assign(patch,{rod_stoma_uid:rod.uid,rod_removal_date:rod.rod.due||null,rod_removed_date:rod.rod.status==='Removed'?(rod.rod.removed||TODAY):null});
+      Object.assign(patch,{rod_stoma_uid:rod.uid,rod_removal_date:rod.rod.due||null,rod_removed_date:rod.rod.status==='Removed'?rod.rod.removed:null});
       ['rod_stoma_uid','rod_removal_date','rod_removed_date'].forEach(k=>expected[k]=p[k]??null);}
     if(!same(draft.infection,base.infection)){patch.inpatient_nurse_notes=!draft.infection.status?'':draft.infection.status==='Resolved'?'Infection status: Resolved':[draft.infection.organism,draft.infection.status].filter(Boolean).join(' · ');expected.inpatient_nurse_notes=p.inpatient_nurse_notes??null;}
     const appliances=changedAppliances(base,draft);
