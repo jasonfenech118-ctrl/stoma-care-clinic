@@ -25,7 +25,7 @@ html.ws-deep-pending .main>*{visibility:hidden!important;}
 html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24px 4px;color:#5B6B82;font-size:14px;}
 .ps-latest-link{color:var(--teal);font-weight:700;text-decoration:underline;cursor:pointer}
 .appt-flash{outline:3px solid #f59e0b;outline-offset:-3px;transition:outline-color .4s}
-.connect-ticket-btn{padding:2px 6px;border-radius:5px;font-size:9px;font-weight:700;cursor:pointer;border:none;background:#fce4ec;color:#880e4f;}
+.connect-ticket-btn{background:#fce4ec;color:#880e4f;}
 #connect-btn{position:relative}
 </style>
 <title>MDH Stoma Care Clinic — Roster</title>
@@ -56,7 +56,7 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <script src="assets/account.js?v=2026.12.24-1123"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.12.23-1104"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.26-1125"></script>
+<script src="assets/manual.js?v=2026.12.27-1126"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.12.23-1109"/>
 <script src="assets/audit-restore.js?v=2026.12.23-1109"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -2319,7 +2319,7 @@ details.annual-collapse>summary:hover{background:#f5f8fa;}
 
 
 /* v30AE — clearer appointment cells and cancelled-slot rebooking history */
-#slots-container table.daily-appt-grid{width:100%!important;border-collapse:separate!important;border-spacing:7px 9px!important;}
+#slots-container table.daily-appt-grid{width:100%!important;border-collapse:separate!important;border-spacing:7px 8px!important;}
 #slots-container table.daily-appt-grid thead th{border-radius:7px;}
 #slots-container table.daily-appt-grid td{background-clip:padding-box!important;}
 .appt-cell-card{border:1px solid #cfe1de!important;border-left:5px solid #0d7377!important;border-radius:11px!important;box-shadow:0 1px 5px rgba(0,0,0,.08)!important;}
@@ -2329,31 +2329,53 @@ details.annual-collapse>summary:hover{background:#f5f8fa;}
 .appt-cell-card.cancelled-holder{background:#fffdf8!important;border-left-color:#e6a817!important;}
 
 /* Appointment cell timing badge */
-.cell-time-badge{display:inline-flex;align-items:center;justify-content:center;min-width:46px;padding:2px 8px;margin-bottom:5px;border-radius:999px;background:#e8f5f4;color:var(--teal);font-size:10px;font-weight:900;letter-spacing:.2px;line-height:1.2;}
+.cell-time-badge{display:inline-flex;align-items:center;justify-content:center;min-width:58px;padding:2px 9px;margin-bottom:2px;border-radius:999px;background:#e8f5f4;color:var(--teal);font-size:14px;font-weight:900;letter-spacing:.2px;line-height:1.2;}
 .cell-time-badge.muted{background:#f3f6f8;color:#5f7286;border:1px solid #dde3ea;}
 .cell-time-badge.warning{background:#fff3cd;color:#856404;}
 .appt-cell-empty{border:1px dashed #d6dee8!important;border-radius:10px!important;background:#fbfcfd!important;}
 .cancel-history-box{margin:8px 0 4px 0;padding:9px 10px;border-radius:10px;background:#fff7f3;border:1px solid #e9b5ad;box-shadow:inset 0 0 0 1px rgba(255,255,255,.55);}
-.cancel-history-title{font-size:9px;font-weight:900;letter-spacing:.45px;color:#7f1d1d;text-transform:uppercase;margin-bottom:5px;}
-.cancel-history-item{display:flex;align-items:flex-start;gap:6px;margin-top:5px;padding:6px 7px;border-radius:8px;background:#fff;border:1px solid #f0c8c0;}
-.cancel-chip{font-size:9px;font-weight:900;color:#7f1d1d;background:#fee2e2;border-radius:999px;padding:2px 7px;white-space:nowrap;}
-.cancel-text{font-size:10px;color:#7f1d1d;line-height:1.25;font-weight:600;flex:1;min-width:0;}
+.cancel-history-title{font-size:12px;font-weight:900;letter-spacing:.45px;color:#7f1d1d;text-transform:uppercase;margin-bottom:5px;}
+.cancel-history-item{display:flex;flex-wrap:wrap;align-items:flex-start;gap:6px;margin-top:5px;padding:6px 7px;border-radius:8px;background:#fff;border:1px solid #f0c8c0;}
+.cancel-chip{font-size:12px;font-weight:900;color:#7f1d1d;background:#fee2e2;border-radius:999px;padding:2px 7px;white-space:nowrap;}
+.cancel-text{font-size:14px;color:#7f1d1d;line-height:1.25;font-weight:600;flex:1 1 130px;min-width:0;}
 .cancel-history-actions{display:flex;align-items:center;gap:5px;margin-left:auto;padding-left:4px;flex-shrink:0;}
-.cancel-history-btn{border:none;border-radius:7px;padding:4px 7px;font-size:9px;font-weight:900;cursor:pointer;font-family:'Inter',sans-serif;line-height:1;}
+.cancel-history-btn{border:none;border-radius:7px;padding:6px 10px;font-size:13px;font-weight:900;cursor:pointer;font-family:'Inter',sans-serif;line-height:1;}
 .cancel-history-btn.edit{background:#e8f5f4;color:#0d7377;border:1px solid #b7dedb;}
 .cancel-history-btn.delete{background:#fee2e2;color:#991b1b;border:1px solid #fecaca;}
 .cancel-history-btn:hover{filter:brightness(.96);transform:translateY(-1px);}
-.book-replacement-btn{width:100%;padding:8px 8px!important;margin-top:8px!important;border:2px dashed #0d7377!important;border-radius:9px!important;background:#f0faf9!important;color:#0d7377!important;font-size:11px!important;font-weight:800!important;cursor:pointer!important;}
+.book-replacement-btn{width:100%;padding:8px 8px!important;margin-top:8px!important;border:2px dashed #0d7377!important;border-radius:9px!important;background:#f0faf9!important;color:#0d7377!important;font-size:15px!important;font-weight:800!important;cursor:pointer!important;}
 .book-replacement-btn:hover{background:#e0f3f1!important;}
-.appt-action-row{margin-top:6px!important;display:flex!important;gap:5px!important;flex-wrap:wrap!important;align-items:center!important;border-top:1px solid rgba(13,115,119,.12);padding-top:6px;}
+.appt-action-row{margin-top:5px!important;display:flex!important;gap:5px!important;flex-wrap:wrap!important;align-items:center!important;border-top:1px solid rgba(13,115,119,.12);padding-top:5px;}
 
 /* v30AF — make ID card and telephone highly visible on appointment cards */
-.appt-patient-name{font-size:13px!important;font-weight:800!important;color:#10243d!important;line-height:1.2;margin-bottom:5px;}
-.appt-contact-row{display:flex;flex-wrap:wrap;gap:5px;margin:4px 0 5px 0;align-items:center;}
-.appt-contact-pill{display:inline-flex;align-items:center;gap:4px;padding:3px 7px;border-radius:8px;font-size:11px;font-weight:900;line-height:1.15;letter-spacing:.15px;background:#eef6ff;color:#0f3a5f;border:1px solid #bfdbfe;box-shadow:0 1px 2px rgba(15,58,95,.06);}
+.appt-patient-name{font-size:17px!important;font-weight:800!important;color:#10243d!important;line-height:1.2;margin-bottom:5px;}
+.appt-contact-row{display:flex;flex-wrap:wrap;gap:5px;margin:3px 0 4px 0;align-items:center;}
+.appt-contact-pill{display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border-radius:8px;font-size:15px;font-weight:900;line-height:1.15;letter-spacing:.15px;background:#eef6ff;color:#0f3a5f;border:1px solid #bfdbfe;box-shadow:0 1px 2px rgba(15,58,95,.06);}
 .appt-contact-pill.phone{background:#fff1f2;color:#9f1239;border-color:#fecdd3;}
-.appt-contact-label{font-size:8px;text-transform:uppercase;letter-spacing:.35px;opacity:.8;font-weight:900;}
-.appt-contact-value{font-family:'Inter',sans-serif;font-size:11px;font-weight:900;}
+.appt-contact-label{font-size:12px;text-transform:uppercase;letter-spacing:.35px;opacity:.8;font-weight:900;}
+.appt-contact-value{font-family:'Inter',sans-serif;font-size:15px;font-weight:900;}
+
+/* Daily Clinic: wording that can be read from the desk. The sizes are here and in the rules
+   above, never on a single button; nothing on a card is smaller than 12px. */
+#slots-container{position:relative;overflow-x:auto;}   /* narrow screen: swipe to the last nurse */
+.daily-appt-grid thead th{font-size:16px;}
+.daily-appt-grid thead th:first-child{font-size:14px;}
+.daily-appt-grid .appt-time-cell{font-size:17px;}
+.daily-appt-grid td{font-size:14px;}
+.appt-nurse-tag{display:inline-block;margin-left:6px;padding:2px 7px;border-radius:5px;color:#fff;font-size:12px;white-space:nowrap;}
+.appt-state{display:inline-block;padding:2px 9px;border-radius:9px;font-size:13px;font-weight:700;background:rgba(0,0,0,.08);}
+.appt-action-row button{min-height:28px;padding:4px 9px;border:none;border-radius:7px;font:700 14px/1.2 'Inter',sans-serif;cursor:pointer;}
+.appt-siting-line{font-size:14px;font-weight:800;color:#6d28d9;}
+.appt-siting-meta{font-size:15px;color:#4b5b6b;}
+.appt-warn{margin-top:3px;font-size:13px;font-weight:800;}
+.appt-book-btn{font:600 15px/1.2 'Inter',sans-serif;}
+.appt-book-btn:not(.book-replacement-btn){white-space:nowrap;}
+#slots-container .followup-status-badge{font-size:12px;}
+/* The top of the same page: date, banner, search and rebook. */
+#page-appointments :is(.hban,.sbadge,.patient-search-empty,.ps-meta,.patient-search-row button,.ps-actions .ncb-btn){font-size:14px;}
+#page-appointments :is(.appt-date-row label,.appt-date-row input,.patient-search-row input){font-size:15px;}
+#app #page-appointments :is(.patient-search-head strong,.ps-name){font-size:16px;}
+#page-appointments .patient-search-head .dntu-note{font-size:13px;}
 .outcome-click-row{cursor:pointer;}
 .outcome-click-row.row-attended td{background:#f0fdf4;}
 .outcome-click-row.row-dna td{background:#fffbeb;}
@@ -3144,11 +3166,11 @@ html:not(.ws-embed) #page-handover.hv-manual #hv-table .hv-wb .hv-inp{font-size:
       </div>
       <div style="background:white;border-radius:12px;border:1px solid #dde3ea;overflow:hidden;">
         <div style="background:#1a2e4a;color:white;padding:14px 18px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
-          <strong style="font-size:15px;">Daily Clinic - 11 Slots</strong>
+          <strong style="font-size:18px;">Daily Clinic - 11 Slots</strong>
           <span style="display:flex;align-items:center;gap:10px;">
-            <button type="button" onclick="openClinicChanges()" title="List the appliance & accessory changes made on the chosen day, set quantities, and print a pharmacy dispensary note" style="font:700 12px/1 Arial,sans-serif;padding:7px 12px;border:1px solid #0d7377;background:#0d7377;color:#fff;border-radius:7px;cursor:pointer;">📋 Changes</button>
-            <button type="button" id="dc-print-btn" onclick="printDailyClinic()" title="Print the day's clinic list: every slot, nurse and booked patient" style="font:700 12px/1 Arial,sans-serif;padding:7px 12px;border:1px solid #fff;background:#fff;color:#1a2e4a;border-radius:7px;cursor:pointer;">🖨 Print</button>
-            <span id="appt-slot-summary" style="font-size:11px;opacity:.65;"></span>
+            <button type="button" onclick="openClinicChanges()" title="List the appliance & accessory changes made on the chosen day, set quantities, and print a pharmacy dispensary note" style="font:700 14px/1 Arial,sans-serif;padding:8px 14px;border:1px solid #0d7377;background:#0d7377;color:#fff;border-radius:7px;cursor:pointer;">📋 Changes</button>
+            <button type="button" id="dc-print-btn" onclick="printDailyClinic()" title="Print the day's clinic list: every slot, nurse and booked patient" style="font:700 14px/1 Arial,sans-serif;padding:8px 14px;border:1px solid #fff;background:#fff;color:#1a2e4a;border-radius:7px;cursor:pointer;">🖨 Print</button>
+            <span id="appt-slot-summary" style="font-size:14px;opacity:.85;"></span>
           </span>
         </div>
         <div id="slots-container"></div>
@@ -4349,7 +4371,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.26-1125';
+const APP_BUILD='2026.12.27-1126';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -6028,13 +6050,13 @@ function cancelledSlotHistoryHTML(cancelledRows){
     const phone=a.patients?.phone_number?htmlSafe(a.patients.phone_number):'No phone';
     return `<div class="cancel-history-item ${statusCancellationClass(a)}">
       <span class="cancel-chip">${htmlSafe(cancellationSourceLabel(a))}</span>
-      <span class="cancel-text"><strong>${htmlSafe(nm)}</strong><br/><span style="font-weight:900;">ID ${id}</span> · <span style="font-weight:900;">☎ ${phone}</span></span>
+      <span class="cancel-text"><strong>${htmlSafe(nm)}</strong><br/><span style="font-weight:900;">ID ${id}</span> · <span style="font-weight:900;white-space:nowrap;">☎ ${phone}</span></span>
       <span class="cancel-history-actions">
         <button class="cancel-history-btn edit" title="Edit cancelled appointment" onclick="editAppointment('${a.id}')">Edit</button>
       </span>
     </div>`;
   }).join('');
-  const more=rows.length>5?`<div style="font-size:10px;color:#7f1d1d;margin-top:6px;font-weight:700;">+ ${rows.length-5} more cancelled record${rows.length-5!==1?'s':''} kept</div>`:'';
+  const more=rows.length>5?`<div style="font-size:13px;color:#7f1d1d;margin-top:6px;font-weight:700;">+ ${rows.length-5} more cancelled record${rows.length-5!==1?'s':''} kept</div>`:'';
   return `<div class="cancel-history-box">
     <div class="cancel-history-title">Cancelled history kept — slot can still be rebooked</div>
     ${shown}${more}
@@ -6160,7 +6182,7 @@ async function loadAppts(){
   const hban=document.getElementById('hban-appt');
   if(hban){
     if(isClinicDay(date)){
-      hban.innerHTML=`<div class="hban" style="background:#ecfdf5;border-color:#6ee7b7;color:#065f46;">🏥 Nurse-led clinic day — <strong>${htmlSafe(clinicDayReason(date))}</strong>. Common patients are booked Monday to Saturday.</div>`;
+      hban.innerHTML=`<div class="hban" style="background:#ecfdf5;border-color:#6ee7b7;color:#065f46;"><span>🏥 Nurse-led clinic day — <strong>${htmlSafe(clinicDayReason(date))}</strong>. Common patients are booked Monday to Saturday.</span></div>`;
     }else if(isCommonDay(date)){
       hban.innerHTML=`<div class="hban" style="background:#eff6ff;border-color:#93c5fd;color:#1e40af;">📋 Common weekday list — Monday to Saturday. The nurse-led clinic runs on Sundays and public holidays.</div>`;
     }else{
@@ -6245,20 +6267,20 @@ async function loadAppts(){
   if(!con)return;
 
   let html='<table class="daily-appt-grid">';
-  html+='<thead><tr><th style="padding:10px 14px;text-align:left;font-size:11px;font-weight:700;color:#7a8fa6;border-bottom:2px solid #dde3ea;background:#fafafa;min-width:65px;">Time</th>';
+  html+='<thead><tr><th style="padding:10px 14px;text-align:left;font-weight:700;color:#5f7286;border-bottom:2px solid #dde3ea;background:#fafafa;min-width:65px;">Time</th>';
   nurses.forEach(n=>{
     let nbadge='';
-    if(n.type==='ot') nbadge='<span style="font-size:9px;background:#e6a817;color:#fff;padding:1px 6px;border-radius:4px;margin-left:4px;">OT</span>';
-    else if(n.type==='core-ot') nbadge='<span style="font-size:9px;background:#e6a817;color:#fff;padding:1px 6px;border-radius:4px;margin-left:4px;">Core OT</span>';
-    else if(n.type==='til') nbadge='<span style="font-size:9px;background:#0d7377;color:#fff;padding:1px 6px;border-radius:4px;margin-left:4px;">TIL</span>';
-    else if(n.type==='common') nbadge='<span style="font-size:9px;background:#6c757d;color:#fff;padding:1px 6px;border-radius:4px;margin-left:4px;">General</span>';
-    else if(n.type==='absent'||n.type==='ot-booked') nbadge='<span style="font-size:9px;background:#c0392b;color:#fff;padding:1px 6px;border-radius:4px;margin-left:4px;">Booked / Not Working</span>';
-    html+=`<th style="padding:10px 14px;text-align:center;font-size:12px;font-weight:700;color:#1a2e4a;border-bottom:2px solid #dde3ea;border-left:1px solid #dde3ea;background:#fafafa;">${htmlSafe(n.name)}${nbadge}</th>`;
+    if(n.type==='ot') nbadge='<span class="appt-nurse-tag" style="background:#e6a817;">OT</span>';
+    else if(n.type==='core-ot') nbadge='<span class="appt-nurse-tag" style="background:#e6a817;">Core OT</span>';
+    else if(n.type==='til') nbadge='<span class="appt-nurse-tag" style="background:#0d7377;">TIL</span>';
+    else if(n.type==='common') nbadge='<span class="appt-nurse-tag" style="background:#6c757d;">General</span>';
+    else if(n.type==='absent'||n.type==='ot-booked') nbadge='<span class="appt-nurse-tag" style="background:#c0392b;">Booked / Not Working</span>';
+    html+=`<th style="padding:10px 14px;text-align:center;font-weight:700;color:#1a2e4a;border-bottom:2px solid #dde3ea;border-left:1px solid #dde3ea;background:#fafafa;">${htmlSafe(n.name)}${nbadge}</th>`;
   });
   html+='</tr></thead><tbody>';
 
   SLOTS.forEach((slot,si)=>{
-    html+=`<tr><td style="padding:10px 14px;font-weight:700;color:#0d7377;font-size:13px;border-bottom:1px solid #dde3ea;background:#fafafa;">${slot}</td>`;
+    html+=`<tr><td class="appt-time-cell" style="padding:10px 14px;font-weight:700;color:#0d7377;border-bottom:1px solid #dde3ea;background:#fafafa;">${slot}</td>`;
     nurses.forEach(n=>{
       // The siting box lives in whichever nurse column is hosting it, spanning its hour.
       if(sitingCover.has(String(n.id)+'|'+slot))return;   // covered by the row above
@@ -6269,18 +6291,18 @@ async function loadAppts(){
         const seen=ss.status==='seen';
         const boxBg=dntu?'#fff3cd':seen?'#e3f6ec':'#f3effe';
         const boxBar=dntu?'#e6c34a':seen?'#8fd6ad':'#d9c9f5';
-        const state=dntu?'<span style="padding:2px 6px;border-radius:8px;font-size:9px;font-weight:800;background:rgba(0,0,0,.08);">DID NOT ATTEND</span>'
-          :seen?'<span style="padding:2px 6px;border-radius:8px;font-size:9px;font-weight:800;background:rgba(0,0,0,.08);">SEEN</span>':'';
+        const state=dntu?'<span class="appt-state">DID NOT ATTEND</span>'
+          :seen?'<span class="appt-state">SEEN</span>':'';
         html+=`<td rowspan="2" class="appt-cell-card booked" style="padding:8px 10px;background:${boxBg};border-left:2px solid ${boxBar};vertical-align:top;">
-          <div style="font-size:10px;font-weight:800;color:#6d28d9;">📍 SITING · ${htmlSafe(sitingSlotLabel(ss.session_slot))}</div>
+          <div class="appt-siting-line">📍 SITING · ${htmlSafe(sitingSlotLabel(ss.session_slot))}</div>
           <div class="patient-name-avatar" style="gap:7px;margin:4px 0;">${patientAvatarHTML(ss,'xs')}<div class="appt-patient-name" style="margin:0;">${htmlSafe(nm||'—')}</div></div>
-          <div style="font-size:11px;color:#5a6b7b;font-family:monospace;">${htmlSafe(ss.id_card||'')}</div>
-          ${ss.consultant?`<div style="font-size:11px;color:#5a6b7b;">${htmlSafe(ss.consultant)}</div>`:''}
+          <div class="appt-siting-meta" style="font-family:monospace;">${htmlSafe(ss.id_card||'')}</div>
+          ${ss.consultant?`<div class="appt-siting-meta">${htmlSafe(ss.consultant)}</div>`:''}
           ${state?`<div style="margin-top:4px;">${state}</div>`:''}
           <div class="appt-action-row">
-            <button title="Seen" onclick="openSitingSeen('${ss.id}')" style="padding:2px 7px;border-radius:5px;font-size:9px;font-weight:700;cursor:pointer;border:none;background:#d4edda;color:#155724;">Seen</button>
-            ${dntu?'':`<button title="Did not attend" onclick="sitingDNTU('${ss.id}','${jsSafe(nm)}')" style="padding:2px 7px;border-radius:5px;font-size:9px;font-weight:700;cursor:pointer;border:none;background:#fff3cd;color:#856404;">DNTU</button>`}
-            <button title="Cancel" onclick="cancelSitingSession('${ss.id}','${jsSafe(nm)}')" style="padding:2px 7px;border-radius:5px;font-size:9px;font-weight:700;cursor:pointer;border:none;background:#f8d7da;color:#721c24;">Cancel</button>
+            <button title="Seen" onclick="openSitingSeen('${ss.id}')" style="background:#d4edda;color:#155724;">Seen</button>
+            ${dntu?'':`<button title="Did not attend" onclick="sitingDNTU('${ss.id}','${jsSafe(nm)}')" style="background:#fff3cd;color:#856404;">DNTU</button>`}
+            <button title="Cancel" onclick="cancelSitingSession('${ss.id}','${jsSafe(nm)}')" style="background:#f8d7da;color:#721c24;">Cancel</button>
           </div>
         </td>`;
         return;
@@ -6302,31 +6324,31 @@ async function loadAppts(){
           <div class="cell-time-badge">${slot}</div>
           <div class="patient-name-avatar${appt.patient_id?' appt-open-profile':''}" style="gap:7px;margin:4px 0;${appt.patient_id?'cursor:pointer;':''}"${appt.patient_id?` role="button" tabindex="0" title="Open patient profile" onclick="openPatientRecord('${jsSafe(appt.patient_id)}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openPatientRecord('${jsSafe(appt.patient_id)}');}"`:''}>${patientAvatarHTML(appt.patients||{},'xs')}<div class="appt-patient-name" style="margin:0;">${htmlSafe(nm)}</div></div>
           ${visiblePatientContactHTML(appt.patients)}
-          ${(n.type==='absent'||n.type==='ot-booked')?'<div style="font-size:10px;color:#c0392b;font-weight:700;margin-top:3px;">⚠ Nurse not rostered today</div>':''}
-          ${vacationBlocked?'<div style="font-size:11px;color:#9a3412;font-weight:800;">⚠ Vacation leave at this time — review this booking</div>':''}
+          ${(n.type==='absent'||n.type==='ot-booked')?'<div class="appt-warn" style="color:#c0392b;">⚠ Nurse not rostered today</div>':''}
+          ${vacationBlocked?'<div class="appt-warn" style="color:#9a3412;">⚠ Vacation leave at this time — review this booking</div>':''}
           <div style="margin-top:4px;display:flex;gap:3px;flex-wrap:wrap;align-items:center;">
-            <span style="padding:2px 6px;border-radius:8px;font-size:9px;font-weight:700;background:rgba(0,0,0,.08);">${sl}</span>
+            <span class="appt-state">${sl}</span>
           </div>
           ${followupStatusBadge(appt.patients?.followup_status)}
           ${cancelledSlotHistoryHTML(cancelledHere)}
           <div class="appt-action-row">
-            ${terminalPt?'':`${appt.status!=='attended'&&appt.status!=='cancelled'?`<button title="Seen" onclick="setAS('${appt.id}','attended')" style="padding:2px 6px;border-radius:5px;font-size:9px;font-weight:700;cursor:pointer;border:none;background:#d4edda;color:#155724;">✅</button>`:''}
-            ${appt.status!=='did_not_attend'?`<button onclick="setAS('${appt.id}','did_not_attend')" style="padding:2px 6px;border-radius:5px;font-size:9px;font-weight:700;cursor:pointer;border:none;background:#fff3cd;color:#856404;">DNTU</button>`:''}
-            ${appt.status==='booked'?`<button title="Cancel" onclick="setAS('${appt.id}','cancelled')" style="padding:2px 6px;border-radius:5px;font-size:9px;font-weight:700;cursor:pointer;border:none;background:#f8d7da;color:#721c24;">✖</button>`:''}`}
-            <button title="See what was written at this visit" onclick="openApptNotes('${appt.id}')" style="padding:2px 6px;border-radius:5px;font-size:9px;font-weight:700;cursor:pointer;border:none;background:#eef2ff;color:#3730a3;">📝</button>
-            ${terminalPt?'':`<button onclick="editAppointment('${appt.id}')" style="padding:2px 6px;border-radius:5px;font-size:9px;font-weight:700;cursor:pointer;border:none;background:#e8f5f4;color:#0d7377;">Edit</button>
-            <button title="Delete" onclick="delApp('${appt.id}')" style="padding:2px 6px;border-radius:5px;font-size:9px;font-weight:700;cursor:pointer;border:none;background:#f8d7da;color:#721c24;">🗑</button>`}
+            ${terminalPt?'':`${appt.status!=='attended'&&appt.status!=='cancelled'?`<button title="Seen" onclick="setAS('${appt.id}','attended')" style="background:#d4edda;color:#155724;">✅</button>`:''}
+            ${appt.status!=='did_not_attend'?`<button onclick="setAS('${appt.id}','did_not_attend')" style="background:#fff3cd;color:#856404;">DNTU</button>`:''}
+            ${appt.status==='booked'?`<button title="Cancel" onclick="setAS('${appt.id}','cancelled')" style="background:#f8d7da;color:#721c24;">✖</button>`:''}`}
+            <button title="See what was written at this visit" onclick="openApptNotes('${appt.id}')" style="background:#eef2ff;color:#3730a3;">📝</button>
+            ${terminalPt?'':`<button onclick="editAppointment('${appt.id}')" style="background:#e8f5f4;color:#0d7377;">Edit</button>
+            <button title="Delete" onclick="delApp('${appt.id}')" style="background:#f8d7da;color:#721c24;">🗑</button>`}
           </div>
         </td>`;
       }else if(vacationBlocked){
         html+=`<td style="padding:8px;background:#fff7df;color:#7a4a00;text-align:center;"><div class="cell-time-badge warning">${slot}</div>${cancelledSlotHistoryHTML(cancelledHere)}<strong>Vacation leave</strong><br/>${htmlSafe(LeaveHours.label(n.vacationLeave))}</td>`;
       }else if(n.type==='absent'||n.type==='ot-booked'){
-        html+=`<td style="padding:8px;border-bottom:1px solid #dde3ea;border-left:1px solid #dde3ea;background:${cellBg};text-align:center;color:#c0392b;font-size:10px;border-radius:7px;"><div class="cell-time-badge warning">${slot}</div>${cancelledSlotHistoryHTML(cancelledHere)}<br/>Not rostered</td>`;
+        html+=`<td style="padding:8px;border-bottom:1px solid #dde3ea;border-left:1px solid #dde3ea;background:${cellBg};text-align:center;color:#c0392b;border-radius:7px;"><div class="cell-time-badge warning">${slot}</div>${cancelledSlotHistoryHTML(cancelledHere)}<br/>Not rostered</td>`;
       }else{
         html+=`<td class="appt-cell-empty" style="padding:8px;background:${cellBg};vertical-align:top;">
           <div class="cell-time-badge muted">${slot}</div>
           ${cancelledSlotHistoryHTML(cancelledHere)}
-          <button onclick="bookSlot('${slot}','${date}','${jsSafe(n.id)}','${jsSafe(n.name)}','${jsSafe(n.type)}')" class="${cancelledHere.length?'book-replacement-btn':''}" style="width:100%;padding:6px;margin-top:${cancelledHere.length?'7px':'0'};border:2px dashed #dde3ea;border-radius:7px;background:none;color:#7a8fa6;font-size:11px;cursor:pointer;">${cancelledHere.length?'+ Book new patient in this slot':'+ Book'}</button>
+          <button onclick="bookSlot('${slot}','${date}','${jsSafe(n.id)}','${jsSafe(n.name)}','${jsSafe(n.type)}')" class="appt-book-btn${cancelledHere.length?' book-replacement-btn':''}" style="width:100%;padding:6px;margin-top:${cancelledHere.length?'7px':'0'};border:2px dashed #dde3ea;border-radius:7px;background:none;color:#5f7286;cursor:pointer;">${cancelledHere.length?'+ Book new patient in this slot':'+ Book'}</button>
         </td>`;
       }
     });

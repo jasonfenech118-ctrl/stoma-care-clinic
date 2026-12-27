@@ -2692,6 +2692,54 @@ function startServer(){
     await ctx.close();
   });
 
+  // A full made-up clinic day: three nurses, every outcome, a cancelled booking beside its replacement and one in a free slot, a siting.
+  const clinicDay=db=>{
+    const none=l=>l.filter(r=>(r.roster_date||r.start_date||r.appt_date)!==TODAY);let n=0;
+    db.roster=none(db.roster);db.leave_records=none(db.leave_records);db.appointments=none(db.appointments);
+    for(const s of db.staff)db.roster.push({id:'cd'+s.id,staff_id:s.id,roster_date:TODAY,status:['s1','s2'].includes(s.id)?'working':'off'});
+    db.leave_records.push({id:'cdot',staff_id:'s6',leave_type:'overtime',start_date:TODAY,notes:'Clinic cover [07:00–15:00]',staff:{full_name:'Test Tracey'}});
+    const names=['Testina Samplename','Testo Mockman','Testa Longersurname Example','Testu Short','Test Maria Theresa Mocksurname'],st=['attended','attended','booked','booked','did_not_attend','attended'];
+    const put=(slot,nurse,status,x,p)=>{const id='cdp'+(++n),nm=names[n%5].split(' ');
+      db.patients.push({id,first_name:nm.slice(0,-1).join(' '),surname:nm.at(-1),id_card:String(7300000+n)+'T',sex:n%2?'Male':'Female',date_of_birth:'1950-01-01',phone_number:'2100'+(1000+n),stoma_type:'End Colostomy',followup_status:'active',...p});
+      db.appointments.push({id:'cda'+n,patient_id:id,appt_date:TODAY,appt_slot:slot,assigned_to:nurse,status,...x});};
+    ['08:30','09:00','09:30','10:00','10:30','11:00','11:30','12:00','12:30','13:00','13:30'].forEach((slot,i)=>['s1','s2','s6'].forEach((nurse,k)=>{
+      if(!(nurse==='s2'&&(i===8||i===9))&&!(nurse==='s6'&&i>=9))put(slot,nurse,st[(i*3+k)%6],{},nurse==='s1'&&i===7?{followup_status:'reversed',reversal_date:TODAY}:{});}));
+    put('11:30','s2','cancelled',{cancellation_source:'patient',cancellation_reason:'transport'});put('13:00','s6','cancelled',{cancellation_source:'patient',cancellation_reason:'transport'});
+    db.siting_sessions=[{id:'cds',id_card:'7399001T',first_name:'Testy',surname:'Sitingname',session_date:TODAY,session_slot:'12:30',status:'booked',nurse_id:'s2',consultant:'Mr Test A'}];
+  };
+  for(const in2027 of [false,true])await test('Daily Clinic: wording that can be read from the desk, and every nurse can be reached on a phone and a tablet '+(in2027?'(2027)':'(current version)'),async()=>{
+    for(const width of [1920,1366,820,390]){const touch=width<900;
+      const {page,ctx,errors}=await newPage({user:in2027?JASON:OTHER,tweak:clinicDay,viewport:{width,height:touch?844:900},touch,mobile:touch});let f=page;
+      if(in2027){await openWs(page);await menuPage(page,'appointments');f=await innerReady(page);await innerShown(page,'appointments');}else await page.goto(CURRENT+'?stay=1#tab=appointments');
+      await f.waitForSelector('#slots-container .appt-cell-card',{timeout:20000});await page.waitForTimeout(300);
+      const m=await f.evaluate(()=>{
+        const grid=document.querySelector('.daily-appt-grid'),px=e=>parseFloat(getComputedStyle(e).fontSize),least=s=>Math.min(...[...grid.querySelectorAll(s)].map(px)),words=[];
+        const w=document.createTreeWalker(grid,NodeFilter.SHOW_TEXT);while(w.nextNode()){const e=w.currentNode.parentElement;if(w.currentNode.data.trim()&&!e.closest('style,script,svg,.wse-sr,.patient-avatar-ui'))words.push([px(e),w.currentNode.data.trim().slice(0,30)]);}
+        const card=[...grid.querySelectorAll('.appt-cell-card.booked')].find(c=>c.querySelector('.appt-contact-row')),at=s=>Math.round(card.querySelector(s).getBoundingClientRect().top),box=document.getElementById('slots-container');
+        return {name:least('.appt-patient-name'),id:least('.appt-contact-value'),state:least('.appt-state'),button:least('.appt-action-row button'),time:least('.appt-time-cell'),nurse:least('thead th:not(:first-child)'),small:words.filter(x=>x[0]<12).map(x=>x[1]),
+          press:Math.min(...[...grid.querySelectorAll('.appt-action-row button')].map(b=>Math.min(b.offsetWidth,b.offsetHeight))),
+          order:['.cell-time-badge','.appt-patient-name','.appt-contact-row','.appt-state','.appt-action-row'].map(at).every((y,i,a)=>!i||y>a[i-1]),
+          cut:[...grid.querySelectorAll('td,th')].filter(e=>e.scrollWidth>e.clientWidth+1).length,wide:box.scrollWidth-box.clientWidth,page:document.documentElement.scrollWidth<=innerWidth+1,
+          top:['#hban-appt .hban','#patient-rebook-search','.patient-search-empty','#appt-slot-summary','#dc-print-btn'].map(s=>px(document.querySelector(s)))};});
+      const at=(in2027?'2027 ':'')+width+' px: ';
+      eq([m.name,m.id,m.state,m.button,m.time,m.nurse],[17,15,13,14,17,16],at+'name, ID and telephone, status, buttons, time, nurse');
+      eq(m.small,[],at+'no word smaller than 12 px');assert(Math.min(...m.top)>=14,at+'the top of the page too: '+m.top);
+      assert(m.press>=24,at+'buttons easy to press: '+m.press);assert(m.order,at+'the order on the card is as before');eq([m.cut,m.page],[0,true],at+'nothing cut, the page does not move sideways');
+      if(!touch)eq(m.wide,0,at+'all the nurses fit');
+      else{
+        // A finger brings the last nurse; the page itself stays where it is, and still scrolls down.
+        await f.evaluate(()=>document.querySelector('.daily-appt-grid tbody tr:nth-child(2)').scrollIntoView({block:'center'}));await page.waitForTimeout(200);
+        for(let i=0;i<4;i++)await touchDrag(page,{x:width*.85,y:430},{x:width*.15,y:430},10);
+        await until(()=>f.evaluate(()=>{const r=[...document.querySelectorAll('.daily-appt-grid thead th')].at(-1).getBoundingClientRect();return r.right<=innerWidth+1;}),4000,at+'the last nurse is reached with a finger');
+        eq(await f.evaluate(()=>document.documentElement.scrollLeft),0,at+'the page stays');
+        const y=await f.evaluate(()=>document.querySelector('.daily-appt-grid').getBoundingClientRect().top);await touchDrag(page,{x:width/2,y:600},{x:width/2,y:300},10);
+        await until(()=>f.evaluate(y=>document.querySelector('.daily-appt-grid').getBoundingClientRect().top<y-100,y),4000,at+'a finger on the list still scrolls down');
+      }
+      await shot(page,'daily-clinic-'+(in2027?'2027-':'')+width);
+      eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],at+'page errors');await ctx.close();
+    }
+  });
+
   await test('dispensary changes print: header and footer on every page, Page X of Y, From / Change to / Started labels',async()=>{
     const {page,ctx}=await newPage({user:OTHER});
     await page.goto(CURRENT+'?stay=1#tab=appointments');
@@ -3990,8 +4038,8 @@ function startServer(){
   /* ===== Complications (2027): asked about where they are written, kept on the patient's profile (assets/complication-flow.js) ===== */
   const CF=require(path.join(ROOT,'assets/complication-flow.js')),cfDay=n=>CF.day(addDay(TODAY,n));
   // Made-up patients. cf1: one stoma, a visit today, two open complications and a resolved one. cf2: on the ward with two stomas, and an older complication whose stoma was not recorded.
-  const cfPeople=db=>{
-    const d=n=>addDay(TODAY,n),ev=(id,n,trend,source,by)=>({id,date:d(n),trend,note:'',by:by||'Test Nurse One',source});
+  const cfPeopleOn=today=>db=>{
+    const d=n=>addDay(today,n),ev=(id,n,trend,source,by)=>({id,date:d(n),trend,note:'',by:by||'Test Nurse One',source});
     db.patients.push({id:'cf1',first_name:'Test',surname:'Flow',id_card:'7100001T',sex:'Female',date_of_birth:'1958-04-02',phone_number:'2100 0001',stoma_type:'Loop Ileostomy',stoma_location:'RIF',surgery_date:d(-24),discharge_date:d(-14),
         procedure_performed:'Test anterior resection',consultant:'Mr Test A',followup_status:'active',followup_owner:'Lorraine',created_at:d(-24)+'T10:00:00Z',complications:JSON.stringify([
           {id:'k1',text:'Mucocutaneous separation',stoma:'initial',stoma_uid:'base',date:d(-20),status:'open',source:'Encounter',by:'Test Nurse One',events:[ev('v1',-20,'noted','Encounter')]},
@@ -4000,12 +4048,13 @@ function startServer(){
       {id:'cf2',first_name:'Test',surname:'Twostomas',id_card:'7100002T',sex:'Male',date_of_birth:'1949-09-12',stoma_type:'End Ileostomy',stoma_location:'RIF',surgery_date:d(-6),is_inpatient:true,inpatient_ward:'SW4',inpatient_bed:'9',inpatient_since:d(-6),
         extra_stomas:JSON.stringify([{uid:'x2',type:'Mucus Fistula',location:'LIF',formed_date:d(-6)}]),procedure_performed:'Test colectomy',consultant:'Ms Test B',followup_status:'active',created_at:d(-6)+'T10:00:00Z',
         complications:JSON.stringify([{id:'k4',text:'Bleeding',stoma:'',date:d(-3),status:'open',source:'Appointment',by:'Test Nurse Two',events:[ev('v6',-3,'noted','Appointment','Test Nurse Two')]}])});
-    db.appointments.push({id:'cfa',patient_id:'cf1',appt_date:TODAY,appt_slot:'08:30',assigned_to:'s1',status:'booked'});
+    db.appointments.push({id:'cfa',patient_id:'cf1',appt_date:today,appt_slot:'08:30',assigned_to:'s1',status:'booked'});
     const ap=(uid,type)=>JSON.stringify([{stoma_uid:uid,stoma_type:type,appliances:['Stomahesive Flange 57mm','Drainable Bag 57mm'],accessories:[],changed_on:d(-5),ward:'SW4',bed:'9'}]);
     db.clinical_records.push({id:'cfr1',patient_id:'cf1',kind:'episode',title:'Inpatient visit',detail:'Ward SW4, Bed 3',status:'Discharged',record_date:d(-24),discharge_date:d(-14),is_current:false,appliances:ap('base','Loop Ileostomy')},
       {id:'cfr2',patient_id:'cf2',kind:'episode',title:'Inpatient visit',detail:'Ward SW4, Bed 9',status:'Admitted',record_date:d(-6),is_current:true,appliances:ap('base','End Ileostomy')});
     db.complication_types.push(...['Skin redness','Prolapse','Bleeding'].map((name,i)=>({name,scope:'all',display_order:(i+1)*10,active:true})));
   };
+  const cfPeople=cfPeopleOn(TODAY);
   const cfLines=(f,sel)=>f.$$eval(sel,x=>x.filter(h=>!h.hidden).map(h=>h.innerText.replace(/\s+/g,' ').trim()).filter(Boolean).join(' / '));
   const cfSay=async(f,sel,want,msg)=>{let got;await until(async()=>(got=await cfLines(f,sel))===want,5000).catch(()=>eq(got,want,msg));};
   const cfList=(f,id)=>f.evaluate(id=>{const v=window.__DB.patients.find(x=>x.id===id).complications;return (typeof v==='string'?JSON.parse(v):v).map(c=>[c.text,c.stoma_uid,c.status,c.source].join('|'));},id);
@@ -4168,7 +4217,7 @@ function startServer(){
     cfErrors(errors);await ctx.close();
   });
   await test('Complications: the current version stays as it was — nothing is asked, and its own Complications windows are there',async()=>{
-    const {page,ctx,errors}=await newPage({user:OTHER,tweak:cfPeople,at:BEFORE_LAUNCH});page.on('dialog',d=>d.accept());await ctx.addInitScript(cfHelp);
+    const {page,ctx,errors}=await newPage({user:OTHER,tweak:cfPeopleOn(BEFORE_LAUNCH.slice(0,10)),at:BEFORE_LAUNCH});page.on('dialog',d=>d.accept());await ctx.addInitScript(cfHelp);
     await page.goto(CURRENT+'?stay=1#tab=handover');await until(()=>page.evaluate(()=>!!document.querySelector('#hv-table tr[data-pid="cf2"]')),20000,'the Handover');
     await page.evaluate(()=>openEncounter('cf2'));await page.waitForSelector('#jenc-notes',{timeout:20000});await page.click('#jenc-notes');await page.keyboard.type('Retraction seen, bleeding again',{delay:3});await page.waitForTimeout(700);
     eq([await page.locator('.cf-lines').count(),await page.locator('[data-section^="complications:"]').count()],[0,2],'the Encounter: a list for each stoma, no question');

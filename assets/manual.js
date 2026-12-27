@@ -12,7 +12,7 @@
    =========================================================================== */
 /* What changed last. For a change of the 2027 look only, the current version keeps the last change its nurses have:
    updated:document.documentElement.classList.contains('ws-embed')?'…':'…' */
-const MANUAL_META={updated:'26 December 2026 — The Encounter now has Rod removed beside Rod present, with the day it was removed. A wrong day can be corrected with Edit beside Rod on the patient’s profile.'};
+const MANUAL_META={updated:'27 December 2026 — The wording of the Daily Clinic is larger, on the patient cards and at the top of the page. On a phone or a tablet, swipe the list sideways to see the next nurse.'};
 
 /* ---- small picture helpers (crisp, printable, in-HTML) ------------------- */
 const MAN_TABS=[
@@ -481,7 +481,7 @@ const MANUAL_SECTIONS=[
 ]},
 
 {id:'appointments',title:'Appointments & Visits',icon:'🕘',color:'#2563eb',blurb:'Book clinics, record outcomes, complete a visit, plan follow-ups.',pages:[
-  {id:'daily',title:'The daily clinic list',keywords:'appointments daily clinic search patient rebook latest booking jump to date book appointment schedule slot what was written visit notes read only review assessment appliances complication follow-up decision see notes print clinic list sheet tick boxes cpas grey file appt book appointment book',html:`
+  {id:'daily',title:'The daily clinic list',keywords:'appointments daily clinic search patient rebook latest booking jump to date book appointment schedule slot what was written visit notes read only review assessment appliances complication follow-up decision see notes print clinic list sheet tick boxes cpas grey file appt book appointment book phone tablet swipe sideways next nurse',html:`
     ${manMap('appointments')}
     ${manWhen('To see and manage today’s clinic.')}
     ${manSteps([
@@ -491,6 +491,7 @@ const MANUAL_SECTIONS=[
     ${manNote('tip','📝','<b>See what was written at a visit.</b> Every appointment card has a <span class="man-kbd">📝</span> button in its row of actions. Press it to open a <b>read-only</b> view of everything recorded at that visit — the <b>follow-up decision</b>, the per-stoma <b>assessment</b> (with its signed versions, via <b>Open review</b>), the <b>complication review</b>, and the <b>appliances &amp; accessories</b> used — without opening the full patient record. The <b>Follow-up decision</b> and the signed <b>Open review</b> both now show the patient’s <b>next follow-up due month</b>. If nothing was written yet (for example a booked or missed appointment), it says so. Nothing can be changed from this view.')}
     ${manNote('tip','👤','<b>Open the patient profile.</b> Tap the patient’s <b>avatar (photo) or name</b> on the appointment card to jump straight to that patient’s full record (Overview, Stomas, Outcome, Appointments, Episodes) — the <b>‹ Back</b> button returns you to the clinic. (The separate 👤 button has been removed.)')}
     ${manNote('auto','💬','<b>Community communication.</b> When a patient has an open Stoma Care Connect ticket (for example one opened for a CommCare nurse), their card shows <b>💬 COM-…</b>; press it to open that ticket in Connect. Only accounts that can use Connect see it.')}
+    ${manNote('tip','👉','<b>On a phone or a tablet</b>, swipe the list sideways to see the next nurse’s patients.')}
     ${manNote('tip','🔎','<b>Jump to a patient’s latest booking.</b> In <b>Search Patient &amp; Rebook</b>, tap the underlined <b>Latest:</b> date under a patient to open the Daily Clinic on that day, with the booking highlighted.')}
     ${manNote('tip','🗑','<b>Deleting a booking.</b> 🗑 deletes a booking made by mistake, after one confirmation, even if it was cancelled once and the cancellation was undone (the deletion is kept in the Audit Trail). A booking that is <b>cancelled right now</b> is kept; use <b>Undo cancellation</b> if it was cancelled by mistake.')}
     ${manNote('auto','🔒','When a patient is <b>deceased, reversed, discharged to Gozo or relocated overseas</b>, their appointment’s <b>Seen, DNTU, Edit and Delete</b> buttons are <b>hidden</b> (the read-only 📝 stays). Revert the patient to <b>active</b> from their record to bring the buttons back.')}
