@@ -97,7 +97,10 @@
 .ar-people select{width:100%;min-width:210px;min-height:40px;padding:6px 8px;border:1.5px solid var(--border);border-radius:8px;background:#fff;font-family:inherit;font-size:13.5px;}
 .ar-why td:nth-child(3){width:36%;}
 .ar-visits select{min-width:130px;}
-.ar-people select~small{margin-top:4px;}
+.ar-sug{margin-top:6px;}
+.ar-sug[hidden]{display:none;}
+.ar-sug .ar-btn{white-space:normal;text-align:left;}
+.ar-sug small{margin-top:3px;}
 #ar-list-error{margin:0 0 12px;}
 .ar-saved{display:block;font-size:12.5px;font-weight:700;color:#0b6b46;}
 .ar-saved.ar-bad{color:#b91c1c;}

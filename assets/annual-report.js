@@ -465,7 +465,9 @@ const at=(t,c,k)=>cells.get(`${t}|${c}|${k}`)||[];
 const n=(t,c,k='total')=>at(t,c,k).length;
 
 /* ── THE PAGE ─────────────────────────────────────────────────────────────── */
-function status(text,bad){const s=$('annual-status');if(s){s.textContent=text||'';s.classList.toggle('ar-bad',!!bad);}}
+let told='',until=0;   // what was just saved or downloaded stays readable while the page refreshes itself
+function status(text,bad){const s=$('annual-status');if(s){s.textContent=[!bad&&Date.now()<until?told:'',text].filter(Boolean).join(' ');s.classList.toggle('ar-bad',!!bad);}}
+function tell(text){told=text;until=Date.now()+8000;status('');}
 function drawControls(){
   const p=period(),years=[];
   for(let y=Math.max(thisYear(),+p.to.slice(0,4));y>=Math.min(mem.first||thisYear(),+p.from.slice(0,4));y--)years.push(String(y));
@@ -681,10 +683,11 @@ function boxes(print){
   </div>`;
 }
 const outsideMDH=()=>at('outside','total','total');
-// The stomas that no record gives a reason for, or only with a question mark. On screen only.
+// The stomas that no record gives a reason for, and the reasons written with a question mark. On screen only.
 function needLine(){
-  const c=n('reason','need');if(!c)return '';
-  return `<div class="ar-need"><span><b>${plural(c,'stoma')}</b> ${c===1?'needs its':'need their'} reason from a nurse.</span><button type="button" class="ar-btn" data-ar="reason|need|total">Choose now</button></div>`;
+  const all=at('reason','need','total'),c=all.filter(r=>!r.why.label).length,ask=all.length-c;if(!all.length)return '';
+  const words=[c?`<b>${plural(c,'stoma')}</b> ${c===1?'needs its':'need their'} reason from a nurse`:'',ask?`<b>${plural(ask,'reason')}</b> ${ask===1?'needs':'need'} checking`:''].filter(Boolean).join(', and ');
+  return `<div class="ar-need"><span>${words}.</span><button type="button" class="ar-btn" data-ar="reason|need|total">Choose now</button></div>`;
 }
 function heading(){
   const p=period();
@@ -859,7 +862,7 @@ async function mine(act,i){
     drawMine();if(bad)complain('ar-mine-error',(act==='up'?'Not moved':'Not removed')+': the connection did not answer. Try again.');
   }
   else if(act==='print')paper('Annual report',`<h1>MDH Stoma Care Clinic: annual report</h1>${list.map(s=>`<section><h3>${esc(s.title)}</h3><p class="when">${esc(s.when)}</p>${s.svgs.join('')}${s.html}${s.notes.map(t=>`<p class="note">${esc(t)}</p>`).join('')}</section>`).join('')}`,{paper:list.some(s=>/ar-across/.test(s.html)&&/colgroup/.test(s.html))?'landscape':'portrait',size:'normal'});
-  else if(act==='word'){try{await wordFile(list,'annual report','stoma-care-annual-report.docx');status('The Word file is in Downloads.');closeModal();}catch(e){complain('ar-mine-error','Not saved: '+(e.message||'try again.'));}}
+  else if(act==='word'){try{await wordFile(list,'annual report','stoma-care-annual-report.docx');tell('The Word file is in Downloads.');closeModal();}catch(e){complain('ar-mine-error','Not saved: '+(e.message||'try again.'));}}
 }
 let sized=0;
 window.addEventListener('resize',()=>{clearTimeout(sized);sized=setTimeout(()=>{if(mem.pats)TABLES.forEach(id=>{if((state.charts[id]||{}).open)drawChart(id);});},200);});
@@ -950,7 +953,7 @@ function drawList(){
   const p=period(),when=s.table==='undated'?'':s.key==='total'?periodWords(p):(periodRows(p).find(t=>t.k===s.key)||{words:''}).words;
   const why=s.table==='reason',need=why&&s.col==='need',visits=s.table==='reviews';
   const reasonCell=(r,i,name)=>`<td data-l="Recorded"><span class="ar-words">${esc(r.why.text||'Nothing recorded')}</span></td>
-        <td data-l="Reason"><select data-reason="${i}" aria-label="${esc('Reason for '+name)}">${need?reasonOptions('','Choose the reason').replace(`<option>${esc(r.why.maybe)}<`,`<option selected>${esc(r.why.maybe)}<`):reasonOptions(r.why.chosen?r.why.label:'',readWords(r.why))}</select><span class="ar-saved" role="status"></span>${need&&r.why.maybe?`<small>${r.why.because==='?'?'Written with a question mark':`Suggested from “${esc(r.why.because)}”`}. Check it.</small>`:''}</td>`;
+        <td data-l="Reason"><select data-reason="${i}" aria-label="${esc('Reason for '+name)}">${need?reasonOptions('','Choose the reason'):reasonOptions(r.why.chosen?r.why.label:'',readWords(r.why))}</select><span class="ar-saved" role="status"></span>${need&&r.why.maybe?`<div class="ar-sug"><button type="button" class="ar-btn" data-take="${i}">✓ ${esc(r.why.maybe)}</button><small>${r.why.because==='?'?'Written with a question mark.':`Usual for “${esc(r.why.because)}”.`}${r.why.label?` Counted now as: ${esc(r.why.label)}.`:''}</small></div>`:''}</td>`;
   const visitCell=(r,i,name)=>`<td data-l="Locality">${esc((r.p&&r.p.locality)||'')}</td>
         <td data-l="Visit">${r.visit&&r.p?`<select data-visit="${i}" aria-label="${esc('Visit of '+name)}">${Object.entries(VISIT).map(([k,t])=>`<option value="${k}"${k===r.visit?' selected':''}>${t}</option>`).join('')}</select><span class="ar-saved" role="status">${r.twice?'Marked Seen twice that day':''}</span>`:esc(detail(r,s))}</td>`;
   const line=(r,i)=>{
@@ -964,7 +967,8 @@ function drawList(){
   const unit=mixed?['stoma or reversal','stomas or reversals']:{stoma:['stoma'],reversal:['reversal'],review:['review'],siting:['siting']}[what];
   mb.className='mb mb-wide ar-mb';
   mb.innerHTML=`<div id="annual-list" data-no-loss><h2 id="annual-list-title" tabindex="-1">${esc(listTitle(s.table,s.col))}${when?` · ${esc(when)}`:''}</h2>${filtering(state.filter)?`<p class="ar-only">Only: ${esc(filterWords())}</p>`:''}
-    <p class="msub"><span id="annual-list-count">${plural(all.length,...unit)} · ${plural(people,'patient')}</span> <span id="annual-list-status" role="status"></span></p>
+    <p class="msub"><span id="annual-list-count">${plural(all.length,...unit)} · ${plural(people,'patient')}</span> <span id="annual-list-status" role="status"></span></p>${need&&all.length?`
+    <p class="msub">Read each operation, then choose the reason, or press the suggestion when it is right.</p>`:''}
     ${all.length?`<div class="ar-people-box"><table class="ar-people${why?' ar-why':visits?' ar-visits':''}"><thead><tr><th scope="col">Patient</th><th scope="col">Date</th>${why?'<th scope="col">Recorded operation and findings</th><th scope="col">Reason</th>':visits?'<th scope="col">Locality</th><th scope="col">Visit</th>':'<th scope="col">Details</th>'}<th scope="col"><span class="ar-sr">Edit</span></th></tr></thead>
       <tbody>${shown.map(line).join('')}</tbody></table>
       ${all.length>shown.length?`<button type="button" class="btn-cancel ar-more" data-more="1">Show ${Math.min(STEP,all.length-shown.length)} more</button>`:''}</div>`
@@ -1080,13 +1084,23 @@ async function chooseOne(sel,r,before,make,done){
 }
 function chooseReason(sel){
   const r=shown[+sel.dataset.reason];if(!r)return;
-  if(session.col==='need'){sel.dataset.touched='1';return;}   // saved together, with the button
+  if(session.col==='need'){   // saved together, with the button
+    const hint=sel.parentElement.querySelector('.ar-sug');if(hint)hint.hidden=!!sel.value;
+    if(sel.value)sel.dataset.touched='1';else delete sel.dataset.touched;
+    return;
+  }
   chooseOne(sel,r,r.why.chosen?r.why.label:'',reasonFor(r,sel.value),now=>{r.why=reasonOf(now,stomaBySlot(now,r.slot)||r.x);});
 }
 function chooseVisit(sel){
   const r=shown[+sel.dataset.visit],kind=sel.value;if(!r)return;
   chooseOne(sel,r,r.visit,p=>{const links=linksOf(p);
     return {stoma_care_links:{...links,visit_kinds:{...(links.visit_kinds||{}),[r.a.id]:{kind:kind==='newCase'?'new_case':'follow_up',updated_at:new Date().toISOString(),updated_by:shelf.email||null}}}};},()=>{r.visit=kind;});
+}
+// A reason that was chosen and not saved yet stays chosen when the list is drawn again.
+function drawAgain(){
+  const kept=new Map([...document.querySelectorAll('#annual-list select[data-touched]')].map(sel=>[(shown[+sel.dataset.reason]||{}).id,sel.value]));
+  drawList();
+  shown.forEach((r,i)=>{if(kept.has(r.id)){const sel=document.querySelector(`#annual-list select[data-reason="${i}"]`);sel.value=kept.get(r.id);chooseReason(sel);}});
 }
 // The list of stomas that need their reason: everything chosen in it is saved with one button.
 async function saveReasons(){
@@ -1106,8 +1120,8 @@ async function saveReasons(){
   const left=n('reason','need',s.key),done=`${plural(saved,'reason')} saved.`;
   if(session!==s||!listOpen())return;
   modalCloseGuard=null;
-  if(!left&&!bad.length){closeModal();status(done+' Every stoma has its reason.');return;}
-  s.top=null;drawList();say(done);
+  if(!left&&!bad.length){closeModal();tell(done+' Every stoma has its reason.');return;}
+  s.top=null;drawAgain();say(done);
   if(bad.length)complain('ar-list-error','Not saved: '+bad.join(' · '));
 }
 /* The same sheet the clinic writes by hand: name, locality, ID card, N/C or F/U, and the totals. */
@@ -1213,22 +1227,23 @@ document.addEventListener('click',e=>{
     const s=section();if(!s)return;
     const go=el.closest('#ar-save-go'),box=$('annual-save');go.disabled=true;
     keepSection(s).catch(()=>'the connection did not answer. Try again.').then(bad=>{
-      if(!bad)status(`Saved: ${s.title}. Open My annual report to use it.`);
+      if(!bad)tell(`Saved: ${s.title}. Open My annual report to use it.`);
       if($('annual-save')!==box){if(bad)status(`Not saved: ${s.title}.`);return;}
       if(bad){go.disabled=false;complain('ar-save-error','Not saved: '+bad);}else closeModal();
     });return;
   }
   if(el.closest('#ar-save-word')){
     const s=section();if(!s)return;
-    wordFile([s],s.title.toLowerCase(),fileName(s.title,'docx')).then(()=>{closeModal();status('The Word file is in Downloads.');},e=>complain('ar-save-error','Not saved: '+(e.message||'try again.')));return;
+    wordFile([s],s.title.toLowerCase(),fileName(s.title,'docx')).then(()=>{closeModal();tell('The Word file is in Downloads.');},e=>complain('ar-save-error','Not saved: '+(e.message||'try again.')));return;
   }
-  if(el.closest('#ar-bi-go')){save(new Blob(['\ufeff'+powerBiFile()],{type:'text/csv;charset=utf-8'}),fileName('stoma care',"csv"));closeModal();status('The Power BI file is in Downloads.');return;}
+  if(el.closest('#ar-bi-go')){save(new Blob(['\ufeff'+powerBiFile()],{type:'text/csv;charset=utf-8'}),fileName('stoma care',"csv"));closeModal();tell('The Power BI file is in Downloads.');return;}
   if(!el.closest('#annual-list')||!session)return;
   if(el.closest('#ar-list-print')){printList();return;}
   if(el.closest('#ar-need-save')){saveReasons();return;}
+  {const take=el.closest('[data-take]');if(take){const sel=take.closest('td').querySelector('select');sel.value=shown[+take.dataset.take].why.maybe;chooseReason(sel);sel.focus();return;}}
   const edit=el.closest('[data-edit]'),open=el.closest('[data-open]'),row=el.closest('tr[data-go]');
   if(edit)editRow(+edit.dataset.edit);
-  else if(el.closest('[data-more]')){session.top=listTop();session.limit=(session.limit||STEP)+STEP;drawList();}
+  else if(el.closest('[data-more]')){session.top=listTop();session.limit=(session.limit||STEP)+STEP;drawAgain();}
   else if(open)openPerson(+open.dataset.open);
   else if(row&&!el.closest('select,button,a')&&!String(window.getSelection&&getSelection()||''))openPerson(+row.dataset.go);
 });

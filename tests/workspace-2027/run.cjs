@@ -1938,11 +1938,14 @@ function startServer(){
     eq((await page.textContent('.ar-need')).trim(),'1 stoma needs its reason from a nurse.Choose now');
     await page.click('.ar-need button');await page.waitForSelector('#annual-list');
     assert(/Cystectomy and ileal conduit/.test(await page.textContent('#annual-list')),'the recorded words are shown');
-    eq(await page.inputValue('#annual-list select'),'Cancer / tumour');assert(/Suggested from “cystectomy”/.test(await page.textContent('#annual-list')),'and where the suggestion comes from');
+    eq([await page.inputValue('#annual-list select'),await page.textContent('#annual-list [data-take]'),await page.textContent('#annual-list .ar-sug small')],['','✓ Cancer / tumour','Usual for “cystectomy”.'],'a suggestion with what it comes from: nothing is chosen for the nurse');
+    await page.click('#ar-need-save');assert(/Choose a reason first/.test(await page.textContent('#ar-list-error')),'Save alone counts nothing');
+    await page.click('#annual-list [data-take]');eq([await page.inputValue('#annual-list select'),await page.isVisible('#annual-list .ar-sug')],['Cancer / tumour',false],'one press takes it');
+    await page.selectOption('#annual-list select','');eq(await page.isVisible('#annual-list .ar-sug'),true,'and it can be taken back');
     await page.selectOption('#annual-list select','Bladder problem (not cancer)');
     eq(await page.evaluate(()=>window.__DB.patients.find(x=>x.id==='r3').stoma_care_links),{},'nothing is saved before the button');
     await page.click('#ar-need-save');await until(()=>page.evaluate(()=>!document.getElementById('mo').classList.contains('open')),6000,'saved, and the window closes when nothing is left');
-    assert(/1 reason saved. Every stoma has its reason/.test(await page.textContent('#annual-status')),'said');eq(await page.locator('.ar-need').count(),0,'nothing more is asked');
+    await page.waitForTimeout(700);assert(/1 reason saved. Every stoma has its reason/.test(await page.textContent('#annual-status')),'said, and still there after the page refreshed itself');eq(await page.locator('.ar-need').count(),0,'nothing more is asked');
     const row=await page.evaluate(()=>{const p=window.__DB.patients.find(x=>x.id==='r3');return {words:p.procedure_performed,reason:p.stoma_care_links.formation_reasons.base.reason};});
     eq(row,{words:'Cystectomy and ileal conduit',reason:'Bladder problem (not cancer)'},'kept on the record, wording untouched');
     eq(await reasons(),[['Cancer / tumour',2],['Diverticular disease',1],['Bladder problem (not cancer)',1],['Total',4]],'the table follows');
@@ -2135,15 +2138,18 @@ function startServer(){
     await until(()=>whyTable(page).then(t=>t.Fistula===2&&!('Injury' in t)),6000,'both stomas of that operation');
     await page.evaluate(()=>closeModal());
     // Three stomas are left for a nurse: one with nothing, one usual for cancer, one written with a question mark (counted as the emergency it was).
-    eq((await page.textContent('.ar-need')).trim(),'3 stomas need their reason from a nurse.Choose now');
+    eq((await page.textContent('.ar-need')).trim(),'2 stomas need their reason from a nurse, and 1 reason needs checking.Choose now');
+    assert(/The reason is recorded for 8 of 10 stomas/.test(await page.textContent('section[aria-labelledby="ar-h-reason"] .report-note')),'the same two are missing in the note');
     await page.click('.ar-need button');await page.waitForSelector('#ar-need-save');
-    eq(await page.$$eval('#annual-list tr[data-row]',r=>r.map(x=>[x.querySelector('.ar-name').textContent.slice(-2),x.querySelector('select').value,(x.querySelector('td:nth-child(4) small')||{textContent:''}).textContent])),
-      [['w5','',''],['w8','Cancer / tumour','Suggested from “abdominoperineal resection”. Check it.'],['w9','Cancer / tumour','Written with a question mark. Check it.']],'suggested, never decided');
+    eq(await page.$$eval('#annual-list tr[data-row]',r=>r.map(x=>[x.querySelector('.ar-name').textContent.slice(-2),x.querySelector('select').value,...['button[data-take]','small'].map(q=>(x.querySelector('td:nth-child(4) '+q)||{textContent:''}).textContent)])),
+      [['w5','','',''],['w8','','✓ Cancer / tumour','Usual for “abdominoperineal resection”.'],['w9','','✓ Cancer / tumour','Written with a question mark. Counted now as: Bowel perforation / abdominal sepsis.']],'suggested, never decided');
+    for(const i of [1,2])await page.locator('#annual-list tr[data-row]').nth(i).locator('[data-take]').click();
     // One of them cannot be saved: it stays in the list and is named; the other is saved.
     await page.evaluate(()=>{const real=window.updatePatientTolerant;window.__real=real;window.updatePatientTolerant=async(id,p)=>id==='w9'?{error:{message:'no connection'},dropped:[]}:real(id,p);});
     await page.click('#ar-need-save');await until(()=>page.evaluate(()=>!document.getElementById('ar-list-error').hidden),6000,'the failure is said');
     eq([await page.textContent('#annual-list-status'),await page.textContent('#ar-list-error'),(await arNames(page)).length],['1 reason saved.','Not saved: Test Whyw9: no connection',2]);
     await page.evaluate(()=>{window.updatePatientTolerant=window.__real;});
+    eq(await page.$$eval('#annual-list select',s=>s.map(x=>x.value)),['','Cancer / tumour'],'what could not be saved is still chosen');
     // A choice that was not saved is not lost by a wrong press.
     let asks=0;page.on('dialog',d=>{asks++;d.dismiss();});
     await page.locator('#annual-list tr[data-row]').nth(0).locator('select').selectOption('Volvulus');await page.click('#annual-list .btn-cancel');
@@ -2154,11 +2160,22 @@ function startServer(){
     eq(arErrors(errors),[],'no page errors');await ctx.close();
   });
 
+  await test('annual report: a very long list of stomas without a reason keeps what was chosen when more are shown',async()=>{
+    const {page,errors,ctx}=await arOpen(()=>{window.__DB.siting_sessions=[];window.__DB.patients=Array.from({length:310},(_,i)=>({id:'n'+i,first_name:'Test',surname:'Long'+String(i).padStart(3,'0'),id_card:(200000+i)+'M',sex:'Male',date_of_birth:'1950-01-01',
+      followup_status:'active',stoma_type:'End colostomy',surgery_date:'2025-05-05',procedure_performed:'Formation of end colostomy',stoma_care_links:{}}));});
+    await arPick(page,{year:'2025'});await page.click('.ar-need button');await page.waitForSelector('#annual-list');
+    const row=i=>page.locator('#annual-list tr[data-row]').nth(i).locator('select');await row(2).selectOption('Volvulus');await page.click('#annual-list [data-more]');
+    eq([await page.locator('#annual-list tr[data-row]').count(),await row(2).inputValue(),await row(3).inputValue()],[310,'Volvulus','']);
+    await row(309).selectOption('Injury');await page.click('#ar-need-save');await until(async()=>/2 reasons saved/.test(await page.textContent('#annual-list-status')),8000,'saved');
+    eq(await page.evaluate(()=>window.__DB.patients.filter(p=>p.stoma_care_links.formation_reasons).map(p=>[p.surname,p.stoma_care_links.formation_reasons.base.reason])),[['Long002','Volvulus'],['Long309','Injury']]);
+    eq((await page.textContent('#annual-list-count')).trim(),'308 stomas · 308 patients');eq(arErrors(errors),[],'no page errors');await ctx.close();
+  });
+
   await test('annual report: when the other records cannot be read the page still opens, and says which stomas need their reason',async()=>{
     const {page,ctx}=await arOpen(()=>{window.__MISSING={patient_history_entries:true};});
     await page.evaluate(whySeed);await page.evaluate(()=>loadAnnualReport());await arPick(page,{year:'2025'});
     let t=await whyTable(page);eq([t.Total,t['Diverticular disease'],t['Cancer / tumour']],[6,undefined,2],'without the hospital notes: what the sitings say');
-    eq((await page.textContent('.ar-need b')).trim(),'5 stomas');
+    eq(await page.$$eval('.ar-need b',b=>b.map(x=>x.textContent)),['4 stomas','1 reason']);
     // Only the patients who need it are looked up, once, with light columns.
     await page.evaluate(()=>{window.__MISSING={};return loadAnnualReport();});t=await whyTable(page);eq([t.Total,t['Diverticular disease']],[8,1],'read again with Refresh');
     const reads=()=>page.evaluate(()=>window.__queries.filter(q=>q.table==='patient_history_entries').length);const before=await reads();
