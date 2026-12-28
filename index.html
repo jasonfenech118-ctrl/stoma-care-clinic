@@ -56,7 +56,7 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <script src="assets/account.js?v=2026.12.24-1123"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.12.23-1104"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.28-1133"></script>
+<script src="assets/manual.js?v=2026.12.28-1134"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.12.23-1109"/>
 <script src="assets/audit-restore.js?v=2026.12.23-1109"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -2896,11 +2896,11 @@ html:not(.ws-embed) #page-handover.hv-manual #hv-table .hv-wb .hv-inp{font-size:
 <link rel="stylesheet" href="assets/visit-review-editor.css?v=2026.11.01-699"/>
 <script defer src="assets/discharge-archive.js?v=2026.11.30-944"></script>
 <link rel="stylesheet" href="assets/christmas.css?v=2026.11.18-817"/><script src="assets/christmas.js?v=2026.12.10-1007"></script>
-<link rel="stylesheet" href="assets/annual-report.css?v=2026.12.28-1133"/>
+<link rel="stylesheet" href="assets/annual-report.css?v=2026.12.28-1134"/>
 <script defer src="assets/annual-charts.js?v=2026.12.28-1130"></script>
 <script defer src="assets/annual-word.js?v=2026.12.28-1130"></script>
 <script defer src="assets/stoma-reasons.js?v=2026.12.28-1132"></script>
-<script defer src="assets/annual-report.js?v=2026.12.28-1133"></script>
+<script defer src="assets/annual-report.js?v=2026.12.28-1134"></script>
 <link rel="stylesheet" href="assets/ws-embed.css?v=2026.12.24-1124" media="screen">
 <script src="assets/pages-2027.js?v=2026.12.23-1108" defer></script>
 <script src="assets/ws-embed.js?v=2026.12.28-1127" defer></script>
@@ -4387,7 +4387,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.28-1133';
+const APP_BUILD='2026.12.28-1134';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -14224,52 +14224,32 @@ function metricOperatedInYear(p,year){return metricFormationDates(p).some(d=>d.s
 // Tele (Comcare) follow-ups are stored as appointments but are not clinic visits.
 function isTeleAppointment(a){return a&&a.community_followup===true;}
 function withoutTeleAppointments(rows){return (rows||[]).filter(a=>!isTeleAppointment(a));}
-/* Which appointments were NEW-CASE visits. A patient's type flips to follow-up
-   when their first visit is marked Seen, so the patient's CURRENT type cannot
-   say what an older visit was. Instead: after each new stoma formation, every
-   non-cancelled visit up to and including the first attended one is a new-case
-   visit; later visits are follow-ups. A patient with no formation on record who
-   is still a new case counts their visits up to the first attended one. A patient
-   operated outside MDH is new to this clinic whenever that operation was, so their
-   first visits here are new-case visits even with no date of surgery.
-   A stoma formed before the clinic's appointments were kept in this app was usually
-   seen before on paper: its first visit HERE is a new case only when it is within
-   60 days of the operation. A visit a nurse corrected in the Annual Report counts
-   as corrected (stoma_care_links.visit_kinds). */
-const NEW_CASE_DAYS=60;
-function clinicRecordsStart(byPatient){
-  const months=new Map();
-  byPatient.forEach(list=>list.forEach(a=>{if(a.status==='attended'){const m=String(a.appt_date||'').slice(0,7);months.set(m,(months.get(m)||0)+1);}}));
-  // The first month with a real number of visits; a few old ones written in later are not the start.
-  const full=[...months].filter(([m,n])=>/^\d{4}-\d{2}$/.test(m)&&n>=10).map(([m])=>m).sort()[0];
-  return full?full+'-01':'';
-}
-function newCaseAppointmentIds(allAppts,patientsById){
-  const byPatient=new Map();
+/* NEW CASES (N/C) are the patients who came to the clinic for a stoma siting;
+   everyone else who is seen is a follow-up (F/U). A siting has a record of its own
+   (siting_sessions). Some were booked as a normal appointment instead, and this
+   finds those: a patient's first visit marked Seen, up to 180 days before the first
+   stoma was formed, when no siting is recorded for that operation (sited: patient
+   id -> the days of the sitings done). A patient operated outside MDH already had
+   the stoma. A visit a nurse corrected in the Annual Report counts as corrected
+   (stoma_care_links.visit_kinds). */
+const SITED_BEFORE_DAYS=180;
+function newCaseAppointmentIds(allAppts,patientsById,sited){
+  const first=new Map(),ids=new Set(),dayOf=a=>String(a.appt_date||'').slice(0,10);
   (allAppts||[]).forEach(a=>{
-    if(!a||!a.patient_id||a.status==='cancelled'||isTeleAppointment(a))return;
-    const k=String(a.patient_id);if(!byPatient.has(k))byPatient.set(k,[]);byPatient.get(k).push(a);
+    if(!a||!a.patient_id||a.status!=='attended'||isTeleAppointment(a))return;
+    const pid=String(a.patient_id),b=first.get(pid);
+    if(!b||dayOf(a)<dayOf(b)||dayOf(a)===dayOf(b)&&String(a.id)<String(b.id))first.set(pid,a);
   });
-  const ids=new Set(),began=clinicRecordsStart(byPatient);
   const daysBetween=(a,b)=>Math.round((Date.parse(b)-Date.parse(a))/86400000);
-  byPatient.forEach((list,pid)=>{
-    list.sort((x,y)=>String(x.appt_date).localeCompare(String(y.appt_date))||String(x.id).localeCompare(String(y.id)));
-    const p=patientsById[pid];
-    let starts=p?metricFormationDates(p):[];
-    if(p&&p.operated_abroad)starts=['0000-00-00',...starts.slice(1)];
-    if(!starts.length&&p&&normaliseFollowupType(p.followup_type)==='new_case')starts=['0000-00-00'];
-    starts.forEach((f,i)=>{
-      const next=starts[i+1]||'9999-99-99';
-      for(const a of list){
-        const d=String(a.appt_date||'').slice(0,10);
-        if(d<f||d>=next)continue;
-        if(began&&f<began&&f>'0000-00-00'&&daysBetween(f,d)>NEW_CASE_DAYS)break;
-        ids.add(String(a.id));
-        if(a.status==='attended')break;
-      }
-    });
-    const fixed=p?careJSON(p.stoma_care_links,{}).visit_kinds:null;
-    if(fixed)list.forEach(a=>{const k=fixed[a.id]&&fixed[a.id].kind;if(k==='new_case')ids.add(String(a.id));else if(k==='follow_up')ids.delete(String(a.id));});
+  first.forEach((a,pid)=>{
+    const p=patientsById[pid],d=dayOf(a),formed=p&&!p.operated_abroad?metricFormationDates(p)[0]:'';
+    if(!formed||d>=formed||!(daysBetween(d,formed)<=SITED_BEFORE_DAYS))return;
+    if(((sited&&sited.get(pid))||[]).some(x=>x<=formed&&daysBetween(x,formed)<=366))return;
+    ids.add(String(a.id));
+  });
+  first.forEach((a,pid)=>{
+    const p=patientsById[pid],fixed=p?careJSON(p.stoma_care_links,{}).visit_kinds:null;
+    Object.keys(fixed||{}).forEach(id=>{const k=fixed[id]&&fixed[id].kind;if(k==='new_case')ids.add(id);else if(k==='follow_up')ids.delete(id);});
   });
   return ids;
 }
@@ -23085,14 +23065,16 @@ function episodeCategoryHTML(meta,open){
    date, firm, what they were sited for, the assessed site, notes and status,
    with actions to open the assessment or edit it. No clinical image yet. */
 async function fetchPatientSiting(patientId,idCard){
+  // The latest one; a siting without its day (added from the paper record) never hides one with a day.
+  const latest=rows=>rows.find(r=>r.session_date)||rows[0];
   try{
     const{data:byPid}=await SB.from('siting_sessions').select('*')
       .eq('patient_id',patientId).neq('status','cancelled').order('session_date',{ascending:false});
-    if(byPid&&byPid.length)return byPid[0];
+    if(byPid&&byPid.length)return latest(byPid);
     if(idCard){
       const{data:byId}=await SB.from('siting_sessions').select('*')
         .eq('id_card',idCard).neq('status','cancelled').order('session_date',{ascending:false});
-      if(byId&&byId.length)return byId[0];
+      if(byId&&byId.length)return latest(byId);
     }
   }catch(e){}
   return null;
@@ -27514,7 +27496,7 @@ async function openPatientSitingSessions(patientId,idCard,name){
         <span style="font-weight:700;color:${stColor};">${htmlSafe(st)}</span>
       </div>
       <div style="display:grid;grid-template-columns:auto 1fr;gap:2px 14px;margin-top:6px;font-size:13px;">
-        <span style="color:#6b7280;">Siting date</span><span>${r.session_date?htmlSafe(fmtShortDate(r.session_date)):'—'}${r.session_slot?' · '+htmlSafe(sitingSlotLabel(r.session_slot)):''}</span>
+        <span style="color:#6b7280;">Siting date</span><span>${r.session_date?htmlSafe(fmtShortDate(r.session_date)):htmlSafe((/^From the appointments record: siting in ([A-Z][a-z]+ \d{4})/.exec(r.notes||'')||[])[1]||'—')}${r.session_slot?' · '+htmlSafe(sitingSlotLabel(r.session_slot)):''}</span>
         <span style="color:#6b7280;">Surgery date</span><span>${r.surgery_date?htmlSafe(fmtShortDate(r.surgery_date)):'—'}</span>
         <span style="color:#6b7280;">Firm</span><span>${htmlSafe(r.consultant||'—')}</span>
         ${cancelled&&r.cancellation_note?`<span style="color:#6b7280;">Cancellation note</span><span>${htmlSafe(r.cancellation_note)}</span>`:''}
@@ -28656,7 +28638,7 @@ async function loadStomaPerformed(){
   const body=document.getElementById('stomaperformed-body');
   if(!body)return;
   await reconcileSitedInpatients();
-  const{rows:data,error}=await fetchAllRows(()=>SB.from('siting_sessions').select('*').order('surgery_date',{ascending:false}));
+  const{rows:data,error}=await fetchAllRows(()=>SB.from('siting_sessions').select('*').order('surgery_date',{ascending:false,nullsFirst:false}));
   if(error){
     const missing=/siting_sessions|relation|does not exist|column/i.test(String(error.message||''));
     body.innerHTML=missing

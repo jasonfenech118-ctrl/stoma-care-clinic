@@ -1788,11 +1788,12 @@ function startServer(){
     const kpis=await page.$$eval('.annual-top .annual-kpi',k=>k.map(x=>x.getBoundingClientRect().top));
     eq(kpis.length,7,'seven boxes including Reversals');assert(kpis.every(t=>Math.abs(t-kpis[0])<2),'all boxes on one line');
     assert(/Reversals\s*3/.test(await page.textContent('.annual-top')),'Reversals box shows 3');
-    const RK=['seen','dntu','cancelledPatient','cancelledClinic','cancelledUnrecorded','cancelled','booked','total'];
-    eq(z(RK,grid.reviews['01']),z(RK,{seen:2,dntu:1,total:3}),'January reviews');
+    const RK=['newCase','followUp','seen','dntu','cancelledPatient','cancelledClinic','cancelledUnrecorded','cancelled','booked','total'];
+    eq(z(RK,grid.reviews['01']),z(RK,{followUp:2,seen:2,dntu:1,total:3}),'January reviews');
+    eq([z(RK,grid.reviews['02']),z(RK,grid.reviews['03'])],[z(RK,{newCase:3,seen:3,total:3}),z(RK,{newCase:1,seen:1,total:1})],'the sitings done are the new cases');
     eq(z(RK,grid.reviews['04']),z(RK,{cancelledPatient:2,cancelledClinic:1,cancelledUnrecorded:1,cancelled:4,booked:1,total:5}),'April reviews (telephone left out)');
     eq(z(RK,grid.reviews['12']),z(RK,{}),'December: other years left out');
-    eq(z(RK,grid.reviews.year),z(RK,{seen:2,dntu:1,cancelledPatient:2,cancelledClinic:1,cancelledUnrecorded:1,cancelled:4,booked:1,total:8}),'year reviews');
+    eq(z(RK,grid.reviews.year),z(RK,{newCase:4,followUp:2,seen:6,dntu:1,cancelledPatient:2,cancelledClinic:1,cancelledUnrecorded:1,cancelled:4,booked:1,total:12}),'year reviews');
     const TK=['planned','done','formed','notFormed','outcomePending'];
     eq(Object.keys(grid.siting.year),TK,'Did not turn up and Still booked are not in the sitings table');
     eq(z(TK,grid.siting['02']),z(TK,{planned:3,done:3,formed:1,notFormed:1,outcomePending:1}),'February sitings');
@@ -1813,8 +1814,8 @@ function startServer(){
     await page.selectOption('#annual-year','2024');
     await until(()=>page.evaluate(()=>/Annual Report 2024/.test(document.querySelector('#annual-report-print h1')?.textContent||'')),8000,'2024 loaded');
     eq(await page.textContent('[data-annual="stomas"] td[data-month="year"][data-col="total"]'),'1','2024: one colostomy');
-    eq(await page.textContent('[data-annual="reviews"] td[data-month="year"][data-col="total"]'),'1','2024: one review');
-    eq(await page.textContent('[data-annual="siting"] td[data-month="year"][data-col="done"]'),'1','2024: one siting done');
+    eq(await page.textContent('[data-annual="reviews"] td[data-month="year"][data-col="total"]'),'2','2024: one siting, and one visit of a patient whose first stoma was formed ten weeks later');
+    eq(await page.textContent('[data-annual="siting"] td[data-month="year"][data-col="done"]'),'2','2024: both are sitings done');
     eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'no page errors');
     if(SHOTS){await page.selectOption('#annual-year','2025');await page.waitForTimeout(800);await page.screenshot({path:path.join(SHOTS,'annual-report.png'),fullPage:true});}
     await ctx.close();
@@ -2066,9 +2067,18 @@ function startServer(){
           stoma_type:T[R(6)],surgery_date:s>'2026-12-20'?'2026-11-11':s,reversal_date:R(4)?null:'2026-12-1'+R(9),archived:!R(20),followup_status:'active'};});
       window.__DB.appointments=Array.from({length:2500},(_,i)=>({id:'b'+i,patient_id:'q'+R(400),appt_date:day(),appt_slot:'09:00',status:['attended','did_not_attend','cancelled','booked'][R(4)],cancellation_source:['patient','clinic',null][R(3)],community_followup:!R(9)}));
       window.__DB.appointments.push(...window.__DB.appointments.filter(a=>a.status==='attended').slice(0,40).map(a=>({...a,id:'again'+a.id,appt_slot:'11:00'})));
-      window.__DB.siting_sessions=Array.from({length:300},(_,i)=>({id:'c'+i,patient_id:'q'+R(400),first_name:'Rnd',surname:'S',id_card:'x'+i,session_date:day(),status:['seen','cancelled','booked','did_not_attend'][R(4)],surgery_performed:R(2)?true:null,stoma_formed:null}));
+      const M=['January','February','March','April','May','June','July','August','September','October','November','December'];
+      // Some sitings have an operation before the siting day, some are on the day of a Seen visit, some were entered twice, some have only their month.
+      window.__DB.siting_sessions=Array.from({length:300},(_,i)=>{const op=R(3),q=R(400);return {id:'c'+i,patient_id:'q'+q,first_name:'Rnd',surname:'Person'+q,id_card:(100000+q)+'M',session_date:day(),status:['seen','done','cancelled','booked','did_not_attend'][R(5)],
+        surgery_performed:op?op===1:null,stoma_formed:op===1?!!R(2):null,surgery_date:op===1&&R(2)?day():null};});
+      window.__DB.siting_sessions.push(...window.__DB.siting_sessions.slice(0,30).map(x=>({...x,id:'again'+x.id})),
+        ...window.__DB.appointments.filter(a=>a.status==='attended').slice(50,80).map((a,i)=>({id:'d'+i,patient_id:a.patient_id,id_card:(100000+ +a.patient_id.slice(1))+'M',session_date:a.appt_date,status:'seen'})),
+        ...Array.from({length:40},(_,i)=>{const q=R(400);return {id:'e'+i,patient_id:'q'+q,id_card:(100000+q)+'M',session_date:null,status:'done',surgery_performed:true,stoma_formed:true,notes:`From the appointments record: siting in ${M[R(12)]} ${2022+R(5)}, day not written.`};}));
+      // Visits a nurse put right in the list.
+      window.__DB.appointments.filter(a=>a.status==='attended').slice(100,140).forEach((a,i)=>{const p=window.__DB.patients[+a.patient_id.slice(1)];
+        p.stoma_care_links={visit_kinds:{...((p.stoma_care_links||{}).visit_kinds||{}),[a.id]:{kind:i%3?'new_case':'follow_up'}}};});
     });
-    let seen=0,twice=0;
+    let seen=0,twice=0,found=0,corrected=0,again=0;
     for(const [f,t,by] of [['2026-01','2026-12','month'],['2025-07','2026-02','month'],['2024-02','2024-02','month'],['2022-01','2026-12','year'],['2023-05','2025-04','year']]){
       const r=await page.evaluate(async([f,t,by])=>{
         const AR=AnnualReport.test;AR.state.by=by;AR.state[by]={by,from:f,to:t};await loadAnnualReport();
@@ -2081,27 +2091,43 @@ function startServer(){
             add('age|'+(a==null?'Not recorded':a<40?'Under 40':a<55?'40–54':a<65?'55–64':a<75?'65–74':a<85?'75–84':'85 and over'),p.surgery_date);}
           if(inside(p.reversal_date)&&(c==='Ileostomy'||c==='Colostomy')){add('stomas|revTotal',p.reversal_date);add('stomas|'+(c==='Ileostomy'?'revIleo':'revColo'),p.reversal_date);}
         });
-        const visits=DB.appointments.filter(a=>!a.community_followup&&a.status!=='cancelled').sort((a,b)=>a.appt_date<b.appt_date?-1:a.appt_date>b.appt_date?1:a.id<b.id?-1:1),busy={},fresh=new Set(),before=new Set();
-        visits.filter(a=>a.status==='attended').forEach(a=>{const m=a.appt_date.slice(0,7);busy[m]=(busy[m]||0)+1;});const began=Object.keys(busy).filter(m=>busy[m]>=10).sort()[0]+'-01';
-        DB.patients.forEach(p=>{for(const a of visits){if(a.patient_id!==p.id||!p.surgery_date||a.appt_date<p.surgery_date)continue;
-          if(p.surgery_date<began&&(new Date(a.appt_date)-new Date(p.surgery_date))/864e5>60)break;fresh.add(a.id);if(a.status==='attended')break;}});
-        const day=a=>a.patient_id+a.appt_date;DB.appointments.filter(a=>!a.community_followup&&a.status==='attended'&&fresh.has(a.id)).forEach(a=>before.add(day(a)));const once=new Set();let twice=0;
-        DB.appointments.filter(a=>!a.community_followup&&inside(a.appt_date)).forEach(a=>{
-          if(a.status==='attended'){if(once.has(day(a))){twice++;return;}once.add(day(a));add('reviews|'+(before.has(day(a))?'newCase':'followUp'),a.appt_date);}
-          add('reviews|total',a.appt_date);
-          const c={attended:'seen',did_not_attend:'dntu',booked:'booked',cancelled:'cancelled'}[a.status];add('reviews|'+c,a.appt_date);
-          if(c==='cancelled')add('reviews|'+({patient:'cancelledPatient',clinic:'cancelledClinic'}[a.cancellation_source]||'cancelledUnrecorded'),a.appt_date);});
-        DB.siting_sessions.filter(s=>s.status!=='cancelled'&&inside(s.session_date)).forEach(s=>{add('siting|planned',s.session_date);
-          if(s.status==='seen'||s.surgery_performed){add('siting|done',s.session_date);add('siting|'+(s.surgery_performed?'notFormed':'outcomePending'),s.session_date);}});
+        // New cases: the sitings done, one a day for each patient; and a first visit up to 180 days before the first stoma when no siting of that operation is recorded.
+        const M=['January','February','March','April','May','June','July','August','September','October','November','December'],gap=(a,b)=>Math.round((new Date(b)-new Date(a))/864e5),came={},who=x=>x.patient_id;
+        const words=x=>/siting in (\w+) (\d{4})/.exec(x.notes||''),when=x=>{const m=words(x);return x.session_date||(m?m[2]+'-'+String(M.indexOf(m[1])+1).padStart(2,'0')+'-01':'');};
+        const op=x=>(DB.patients.find(p=>p.id===x.patient_id)||{}).surgery_date||'',result=x=>x.stoma_formed?'formed':x.surgery_performed!=null?'notFormed':op(x)>=when(x)&&gap(when(x),op(x))<=366?'formed':'outcomePending';let sitedTwice=0;
+        DB.siting_sessions.forEach(x=>{
+          const d=when(x);if(!d||x.status==='cancelled')return;
+          const late=x.surgery_performed&&x.status!=='seen'&&x.session_date&&x.surgery_date&&x.surgery_date<x.session_date,done=!late&&(x.status==='seen'||x.status==='done'||x.surgery_performed);
+          if(done){const k=who(x)+'|'+(x.session_date||d.slice(0,7));if(came[k]){sitedTwice++;return;}came[k]=result(x);}
+          if(!inside(d))return;
+          add('siting|planned',d);if(done){add('siting|done',d);add('siting|'+result(x),d);add('reviews|newCase',d);add('reviews|seen',d);add('reviews|total',d);}
+        });
+        const days=p=>Object.keys(came).filter(k=>k.split('|')[0]===p.id).map(k=>k.split('|')[1]).map(d=>d.length===7?d+'-01':d);
+        const kinds=p=>(p.stoma_care_links||{}).visit_kinds||{},seenDays={};let twice=0,found=0,corrected=0;
+        DB.appointments.filter(a=>!a.community_followup&&a.status==='attended').forEach(a=>{const k=a.patient_id+'|'+a.appt_date;(seenDays[k]=seenDays[k]||[]).push(a);});
+        const firstDay={};Object.keys(seenDays).forEach(k=>{const [p,d]=k.split('|');if(!firstDay[p]||d<firstDay[p])firstDay[p]=d;});
+        Object.keys(seenDays).forEach(k=>{
+          const [pid,d]=k.split('|'),rows=seenDays[k],p=DB.patients.find(x=>x.id===pid);if(!inside(d))return;
+          if(came[k])return;                       // sited that day: already counted
+          if(rows.length>1)twice++;
+          const said=rows.map(a=>kinds(p)[a.id]).filter(Boolean)[0],op=p.surgery_date;if(said)corrected++;
+          const alone=firstDay[pid]===d&&d<op&&gap(d,op)<=180&&!days(p).some(x=>x<=op&&gap(x,op)<=366);
+          const fresh=said?said.kind==='new_case':alone;if(fresh&&!said)found++;
+          add('reviews|'+(fresh?'newCase':'followUp'),d);add('reviews|seen',d);add('reviews|total',d);
+          if(fresh){add('siting|planned',d);add('siting|done',d);add('siting|'+(op>=d&&gap(d,op)<=366?'formed':'outcomePending'),d);}
+        });
+        DB.appointments.filter(a=>!a.community_followup&&a.status!=='attended'&&inside(a.appt_date)).forEach(a=>{
+          add('reviews|total',a.appt_date);add('reviews|'+{did_not_attend:'dntu',booked:'booked',cancelled:'cancelled'}[a.status],a.appt_date);
+          if(a.status==='cancelled')add('reviews|'+({patient:'cancelledPatient',clinic:'cancelledClinic'}[a.cancellation_source]||'cancelledUnrecorded'),a.appt_date);});
         const bad=[];let count=0;const totals=AR.periodRows({by,from:f,to:t}).map(x=>[x.mark,x.k]).concat([['year','total']]);
         document.querySelectorAll('#annual-body [data-annual]').forEach(tb=>{if(tb.dataset.annual==='reason')return;tb.querySelectorAll('td[data-col]').forEach(td=>{
           const id=(tb.dataset.annual!=='reviews'&&tb.dataset.annual!=='siting'&&td.dataset.col==='total'?'stomas':tb.dataset.annual)+'|'+td.dataset.col+'|'+totals.find(x=>x[0]===td.dataset.month)[1];
           count++;if(Number(td.textContent)!==(want[id]||0))bad.push([id,td.textContent,want[id]||0]);});});
-        return {bad:bad.slice(0,5),count,all:want['stomas|total|total'],fresh:want['reviews|newCase|total']||0,twice};
+        return {bad:bad.slice(0,5),count,all:want['stomas|total|total'],fresh:want['reviews|newCase|total']||0,same:(want['reviews|newCase|total']||0)===(want['siting|done|total']||0),twice,found,corrected,sitedTwice};
       },[f,t,by]);
-      eq(r.bad,[],`${f} to ${t} by ${by}`);seen+=r.count;assert((r.all>0&&r.fresh>0)||f===t,'something to count');twice+=r.twice;
+      eq(r.bad,[],`${f} to ${t} by ${by}`);seen+=r.count;assert((r.all>0&&r.fresh>0)||f===t,'something to count');assert(r.same,'the new cases are the sitings done');twice+=r.twice;found+=r.found;corrected+=r.corrected;again=r.sitedTwice;
     }
-    assert(seen>900,'cells compared: '+seen);assert(twice>0,'some were marked Seen twice in a day');
+    assert(seen>900,'cells compared: '+seen);assert(twice>0&&found>0&&corrected>0&&again>0,'marked Seen twice, sited in an appointment, put right by a nurse, entered twice: '+[twice,found,corrected,again]);
     // Over a thousand appointments are all read, and a long list opens in parts.
     await arPick(page,{year:'2022','to-year':'2026'});const all=await arCell(page,'reviews','total');assert(all>1000,'more than one page of rows: '+all);
     await arClick(page,'reviews','total');eq((await page.$$eval('#annual-list tr[data-row]',r=>r.length)),300);
@@ -2183,44 +2209,133 @@ function startServer(){
     eq((await page.evaluate(()=>window.__refused)).filter(x=>/^(siting_sessions|patient_history)/.test(x)),[]);await ctx.close();
   });
 
-  await test('annual report reviews: Seen is New cases + Follow-ups as in the paper record, a wrong one is corrected in the list, and the list prints',async()=>{
+  await test('annual report reviews: New cases (N/C) are the sitings done, Follow-ups (F/U) every other patient seen; a wrong one is corrected in the list, and the list prints',async()=>{
     const {page,errors,ctx}=await arOpen(()=>{
       const P=(id,day,o)=>Object.assign({id,first_name:'Test',surname:'Visit'+id,id_card:'82'+id.slice(1)+'M',locality:'Mosta',sex:'Male',date_of_birth:'1950-01-01',followup_status:'active',followup_type:'follow_up',stoma_type:'End colostomy',surgery_date:day,procedure_performed:'Hartmanns due to sigmoid cancer',stoma_care_links:{hosp_ops:{k:1}}},o);
-      window.__DB.patients=[P('n1','2025-03-10'),P('n2','2025-03-10'),P('n3','2020-01-01'),P('n4','2024-12-20'),P('n5','2019-05-05',{operated_abroad:true}),P('n6','2025-04-01'),P('n7','2010-01-01')];
+      window.__DB.patients=[P('n1','2025-04-20'),P('n2','2025-05-02'),P('n3','2025-05-12'),P('n4','2025-04-01'),P('n5','2019-05-05',{operated_abroad:true}),P('n6','2010-01-01'),P('n7','2025-12-10')];
       let i=0;const A=(pid,day,status)=>window.__DB.appointments.push({id:'v'+(++i),patient_id:pid,appt_date:day,appt_slot:'09:00',status:status||'attended'});window.__DB.appointments=[];
-      for(let d=10;d<22;d++)A('n7','2025-01-'+d);      // the clinic's records begin in January 2025
-      A('n1','2025-04-01');A('n1','2025-05-01');          // a new case, then a follow-up
-      A('n2','2025-04-02','did_not_attend');A('n2','2025-04-09');   // missed, then seen: still the first visit seen
-      A('n3','2025-02-03');                                 // a stoma of 2020: followed on paper before
-      A('n4','2025-01-15');                                 // operated just before the records began
-      A('n5','2025-04-05');                                 // operated outside MDH: new to this clinic
-      A('n6','2025-04-20');A('n6','2025-04-20');          // marked Seen twice on the same day
+      const S=(pid,day,status,o)=>{const p=window.__DB.patients.find(x=>x.id===pid)||{};window.__DB.siting_sessions.push({id:'s'+(++i),patient_id:p.id||null,id_card:p.id_card||'99123M',first_name:'Test',surname:p.surname||'Onlysited',session_date:day,session_slot:'09:00',status,surgery_performed:null,stoma_formed:null,surgery_date:null,...o});};window.__DB.siting_sessions=[];
+      const op={surgery_performed:true,stoma_formed:true};
+      S('n1','2025-04-03','done',{...op,surgery_date:'2025-04-20'});A('n1','2025-05-06');A('n1','2025-06-10');A('n1','2025-07-01','did_not_attend');   // sited, operated, then followed
+      A('n2','2025-04-15');A('n2','2025-05-20');            // sited in a normal appointment: found by itself
+      S('n3','2025-04-22','seen');A('n3','2025-04-22');     // a siting and a Seen visit of the same day: one patient
+      S('n4','2025-04-24','done',{...op,surgery_date:'2025-04-01'});   // operated before the siting day: the patient never came for it
+      S('n4','2025-04-25','cancelled');S('n4','2025-04-28','did_not_attend');
+      A('n5','2025-04-05');                                 // operated outside MDH: already had the stoma
+      A('n6','2025-04-08');A('n6','2025-04-08');           // marked Seen twice on the same day
+      A('n7','2025-02-03');                                 // seen ten months before the stoma: not its siting
+      S('','2025-04-29','seen');                            // not in the registry, awaiting the operation
     });
     await arPick(page,{year:'2025'});
     const row=async m=>[await arCell(page,'reviews','newCase',m),await arCell(page,'reviews','followUp',m),await arCell(page,'reviews','seen',m)];
-    eq([await row('01'),await row('02'),await row('04'),await row('05'),await row('year')],[[1,12,13],[0,1,1],[4,0,4],[0,1,1],[5,14,19]],'N/C, F/U and total');
+    const sat=async m=>Promise.all(['planned','done','formed','notFormed','outcomePending'].map(c=>arCell(page,'siting',c,m)));
+    eq([await row('02'),await row('04'),await row('05'),await row('06'),await row('year')],[[0,1,1],[4,2,6],[0,2,2],[0,1,1],[4,6,10]],'N/C, F/U and total');
+    eq(await sat('04'),[6,4,3,0,1],'the sitings done are the same four; the registry says a stoma was formed after the one with no result');
     eq(await page.$$eval('[data-annual="reviews"] thead th',h=>h.slice(0,5).map(x=>x.textContent)),['Month','Seen','Did not turn up','Cancelled','Still booked']);
     assert(/New cases \(N\/C\)\s*Follow-ups \(F\/U\)\s*Total/.test(await page.textContent('[data-annual="reviews"] thead')),'the same words as the paper record');
-    assert(/1 patient marked Seen twice on the same day is counted once/.test(await page.textContent('section[aria-labelledby="ar-h-reviews"]')),'said under the table');
-    assert(/5 new cases · 14 follow-ups/.test(await page.textContent('.annual-top')),'in the box');
-    // The clinic's own list of the month, and a wrong one put right.
-    await arClick(page,'reviews','seen','04');eq((await page.$$eval('#annual-list tr[data-row]',r=>r.map(x=>[x.querySelector('.ar-name').textContent,x.querySelector('[data-l="Locality"]').textContent,x.querySelector('select').value]))),
-      [['Test Visitn1','Mosta','newCase'],['Test Visitn5','Mosta','newCase'],['Test Visitn2','Mosta','newCase'],['Test Visitn6','Mosta','newCase']]);
-    await page.locator('#annual-list select').nth(1).selectOption('followUp');await until(()=>row('04').then(r=>r[1]===1),6000,'the table follows');
-    eq([await row('04'),await page.textContent('#annual-list tr[data-row]:nth-child(2) .ar-saved')],[[3,1,4],'Saved ✓']);
-    eq(await page.evaluate(()=>{const p=window.__DB.patients.find(x=>x.id==='n5');return [p.stoma_care_links.hosp_ops,Object.values(p.stoma_care_links.visit_kinds).map(v=>v.kind),p.followup_type];}),[{k:1},['follow_up'],'follow_up'],'kept beside that visit, nothing else touched');
-    eq(await page.evaluate(async()=>[...await reportNewCaseIds(window.__DB.patients)].includes(window.__DB.appointments.find(a=>a.patient_id==='n5').id)),false,'the Reports page counts it the same way');
+    const under=await page.textContent('section[aria-labelledby="ar-h-reviews"]');
+    assert(/New cases \(N\/C\) are the patients who came for a siting; follow-ups \(F\/U\) are all the other patients seen/.test(under)&&/1 patient marked Seen twice on the same day is counted once/.test(under),'said under the table');
+    assert(/4 new cases · 6 follow-ups/.test(await page.textContent('.annual-top')),'in the box');
+    // The clinic's own list of the month.
+    const rows=()=>page.$$eval('#annual-list tr[data-row]',r=>r.map(x=>[x.querySelector('.ar-name,strong').textContent,x.querySelector('[data-l="Locality"]').textContent,(x.querySelector('select')||{}).value||x.querySelector('[data-l="Visit"]').textContent]));
+    await arClick(page,'reviews','seen','04');
+    eq(await rows(),[['Test Visitn1','Mosta','New case: sitingStoma formed'],['Test Visitn5','Mosta','followUp'],['Test Visitn6','Mosta','followUp'],['Test Visitn2','Mosta','newCase'],['Test Visitn3','Mosta','New case: sitingStoma formed'],['Test Onlysited','','New case: sitingAwaiting operation · not in the registry']]);
+    eq(await page.textContent('#annual-list-count'),'6 visits · 6 patients');assert(/Seen before the stoma was formed/.test(await page.textContent('#annual-list')),'why a visit is a new case');
+    // A wrong one put right, both ways: the sitings follow.
+    const said=i=>page.locator('#annual-list .ar-saved').nth(i).textContent();
+    await page.locator('#annual-list select').nth(2).selectOption('followUp');await until(()=>row('04').then(r=>r[0]===3),6000,'the table follows');
+    eq([await row('04'),await sat('04'),await said(2)],[[3,3,6],[5,3,2,0,1],'Saved ✓']);
+    await page.locator('#annual-list select').nth(0).selectOption('newCase');await until(()=>row('04').then(r=>r[0]===4),6000,'and back');
+    eq([await row('04'),await sat('04')],[[4,2,6],[6,4,2,0,2]]);
+    eq(await page.evaluate(()=>{const p=window.__DB.patients.find(x=>x.id==='n5');return [p.stoma_care_links.hosp_ops,Object.values(p.stoma_care_links.visit_kinds).map(v=>v.kind),p.followup_type];}),[{k:1},['new_case'],'follow_up'],'kept beside that visit, nothing else touched');
     const [pop]=await Promise.all([ctx.waitForEvent('page'),page.click('#ar-list-print')]);await pop.waitForLoadState('load');
     eq(await pop.$$eval('thead th',h=>h.map(x=>x.textContent)),['No.',"Patient's name and surname",'Locality','ID card','Date','F/U or N/C']);
-    eq([await pop.$$eval('tbody tr',r=>r.map(x=>x.lastElementChild.textContent)),await pop.textContent('.sum'),await pop.$$eval('button,select',b=>b.length)],[['N/C','F/U','N/C','N/C'],'New cases: 3 · Follow-ups: 1 · Total: 4',0]);await pop.close();
+    eq([await pop.$$eval('tbody tr',r=>r.map(x=>x.lastElementChild.textContent)),await pop.textContent('.sum'),await pop.$$eval('button,select',b=>b.length)],[['N/C','N/C','F/U','F/U','N/C','N/C'],'New cases: 4 · Follow-ups: 2 · Total: 6',0]);
+    eq(await pop.$$eval('tbody tr:last-child td',c=>c.map(x=>x.textContent)),['6','Test Onlysited','','99123M','29 Apr 2025','N/C']);await pop.close();
     // Not saved: said, and the choice goes back.
     await page.evaluate(()=>{window.updatePatientTolerant=async()=>({error:{message:'no connection'},dropped:[]});});
-    await page.locator('#annual-list select').nth(0).selectOption('followUp');await until(()=>page.evaluate(()=>/Not saved: no connection/.test(document.querySelector('#annual-list .ar-saved').textContent)),6000,'failure said');
-    eq([await page.locator('#annual-list select').nth(0).inputValue(),await row('04')],['newCase',[3,1,4]],'nothing changed');
-    // The correction is still there after a new reading, and in the list of missed visits there is nothing to correct.
-    await page.evaluate(()=>closeModal());await page.evaluate(()=>loadAnnualReport());eq(await row('04'),[3,1,4],'kept');
-    await arClick(page,'reviews','dntu');eq([await page.locator('#annual-list select').count(),/Did not turn up/.test(await page.textContent('#annual-list tbody'))],[0,true]);
+    await page.locator('#annual-list select').nth(1).selectOption('newCase');await until(()=>said(1).then(t=>/Not saved: no connection/.test(t)),6000,'failure said');
+    eq([await page.locator('#annual-list select').nth(1).inputValue(),await row('04')],['followUp',[4,2,6]],'nothing changed');
+    // The corrections are still there after a new reading, and in the list of missed visits there is nothing to correct.
+    await page.evaluate(()=>closeModal());await page.evaluate(()=>loadAnnualReport());eq([await row('04'),await row('year')],[[4,2,6],[4,6,10]],'kept');
+    await arClick(page,'reviews','dntu');eq([await page.locator('#annual-list select').count(),/Did not turn up/.test(await page.textContent('#annual-list tbody'))],[0,true]);await page.evaluate(()=>closeModal());
+    await arClick(page,'siting','done','04');assert(/Awaiting operation · booked as an appointment/.test(await page.textContent('#annual-list tbody')),'the same visit in the list of the sitings');
+    // In every month and year the new cases are the sitings done.
+    for(const m of ['01','02','03','04','05','06','07','08','09','10','11','12','year'])eq(await arCell(page,'reviews','newCase',m),await arCell(page,'siting','done',m),'N/C = sitings done, '+m);
     eq(arErrors(errors),[],'no page errors');await ctx.close();
+  });
+
+  const paperSeed=()=>{
+    const P=(id,card,day,o)=>Object.assign({id,first_name:'Test',surname:'Paper'+id,id_card:card,locality:'Mosta',sex:'Male',date_of_birth:'1950-01-01',followup_status:'active',followup_type:'follow_up',stoma_type:'End colostomy',surgery_date:day,procedure_performed:'Hartmanns due to sigmoid cancer',stoma_care_links:{}},o);
+    window.__DB.patients=[P('p1','612001M','2025-07-20'),P('p2','612002M','2015-01-01'),P('p3','612003G','2025-08-08'),P('p4','612003M',null,{stoma_type:''}),P('p5','612005M','2025-09-01'),P('p6',"612009M",'2025-07-02',{surname:"O'Paper"})];
+    window.__DB.appointments=[{id:'a1',patient_id:'p5',appt_date:'2025-07-09',appt_slot:'09:00',status:'attended'},{id:'a2',patient_id:'p2',appt_date:'2025-07-14',appt_slot:'09:00',status:'attended'},{id:'a3',patient_id:'p2',appt_date:'2025-02-14',appt_slot:'09:00',status:'attended'}];
+    window.__DB.siting_sessions=[{id:'t1',patient_id:'p3',id_card:'612003G',first_name:'Test',surname:'Paperp3',session_date:'2025-08-01',session_slot:'09:00',status:'done',surgery_performed:true,stoma_formed:true,surgery_date:'2025-08-08'}];
+  };
+  await test('annual report: a siting that is only on paper is added from the number under N/C with the ID card alone, never twice, and can be removed',async()=>{
+    const {page,errors,ctx}=await arOpen(paperSeed);await arPick(page,{year:'2025'});
+    const row=async m=>[await arCell(page,'reviews','newCase',m),await arCell(page,'reviews','followUp',m)],sat=async m=>Promise.all(['planned','done','formed','notFormed','outcomePending'].map(c=>arCell(page,'siting',c,m)));
+    const db=()=>page.evaluate(()=>window.__DB.siting_sessions.length),last=()=>page.evaluate(()=>{const {id,created_at,updated_at,...r}=window.__DB.siting_sessions.at(-1);return r;});
+    const card=async t=>{await page.fill('#ar-add-card','');await page.type('#ar-add-card',t);},add=()=>page.click('#ar-add-go'),wrong=()=>page.textContent('#ar-add-error');
+    const under=()=>page.textContent('section[aria-labelledby="ar-h-reviews"]');
+    assert(/The app has siting sessions from August 2025; before that, only a siting booked as a normal appointment is counted\./.test(await under())&&/To add a siting that is only on paper, click the number under New cases \(N\/C\)/.test(await under()),'the empty months are explained');
+    eq(await page.$$eval('[data-annual="reviews"] td.ar-zero',c=>c.some(x=>x.dataset.col==='newCase')),false,'a 0 under N/C can be pressed');
+    eq(await page.$$eval('[data-annual="reviews"] button.ar-zero',c=>[...new Set(c.map(x=>x.dataset.ar.split('|')[1]))]),['newCase'],'no other 0 can');
+    // A month with none: the form is there at once, and the ID card is enough (the letter may be left out).
+    await arClick(page,'reviews','newCase','06');
+    eq([await page.textContent('#annual-list-title'),await page.evaluate(()=>document.activeElement.id),await page.isVisible('#ar-add-month'),await page.isVisible('#ar-add-names'),await page.isVisible('#ar-add-after')],['New cases (N/C) · June 2025','ar-add-card',false,false,false]);
+    assert(/No siting of June 2025 is in the app/.test(await page.textContent('#annual-list')),'said');
+    await card('612001');eq(await page.textContent('#ar-add-who'),'✓ Test Paperp1 · 612001M · stoma formed 20 Jul 2025');
+    await page.keyboard.press('Enter');await until(()=>db().then(n=>n===2),6000,'added');
+    eq(await last(),{id_card:'612001M',first_name:'Test',surname:'Paperp1',consultant:null,session_date:null,patient_id:'p1',status:'done',surgery_performed:true,stoma_formed:true,surgery_date:'2025-07-20',notes:'From the appointments record: siting in June 2025, day not written.'},'what is saved');
+    await until(()=>page.evaluate(()=>/Added: Test Paperp1\./.test(document.getElementById('annual-list-status').textContent)),4000,'said');
+    eq([await row('06'),await sat('06'),await arCell(page,'reviews','seen','06')],[[1,0],[1,1,1,0,0],1],'both tables follow');
+    eq([await page.evaluate(()=>[document.activeElement.id,document.activeElement.value]),await page.textContent('#annual-list tr[data-row] td:nth-child(2)')],[['ar-add-card',''],'June 2025'],'ready for the next one');
+    // The same patient again in that month.
+    await card('0612001m');await add();eq([await wrong(),await db()],['This patient is already a new case in June 2025.',2]);
+    // Two patients with the same number: the nurse chooses. No stoma on record: the result is asked.
+    await card('612003');await page.keyboard.press('Enter');eq([await wrong(),/Which patient\?/.test(await page.textContent('#ar-add-who')),await page.isVisible('#ar-add-names')],['Choose the patient.',true,false]);
+    await page.click('[data-near="612003M"]');eq([await page.inputValue('#ar-add-card'),await page.isVisible('#ar-add-after')],['612003M',true]);assert(/no stoma recorded after this siting/.test(await page.textContent('#ar-add-who')));
+    await add();eq(await wrong(),'Choose what happened after the siting.');
+    await page.selectOption('#ar-add-out','notFormed');await add();await until(()=>db().then(n=>n===3),6000,'added');eq([await row('06'),await sat('06')],[[2,0],[2,2,1,1,0]]);
+    // One number different from a patient of the registry: offered. Not in the registry: the name is written.
+    await card('612008M');eq(await page.$$eval('#ar-add-who [data-near]',b=>b.map(x=>x.textContent)),['Test Paperp1 · 612001M','Test Paperp2 · 612002M','Test Paperp4 · 612003M'],'near ones offered');
+    await card('799001M');await page.keyboard.press('Tab');eq([await page.isVisible('#ar-add-names'),await page.isVisible('#ar-add-after')],[true,true]);await add();eq(await wrong(),'Write the name and surname.');
+    await page.type('#ar-add-first','test');await page.type('#ar-add-last','unlisted');await page.selectOption('#ar-add-out','waiting');await add();assert(/Write the day of the siting too/.test(await wrong()),'a patient still waiting needs the day');
+    await page.fill('#ar-add-day','31');await add();eq(await wrong(),'That day is not right.');await page.fill('#ar-add-day','5');
+    // Not saved: said, and what was written stays.
+    await page.evaluate(()=>{window.__FAIL={siting_sessions:1};});await add();await until(()=>wrong().then(t=>/Not added: Simulated network failure/.test(t)),6000,'failure said');eq([await page.inputValue('#ar-add-last'),await db()],['Unlisted',3]);
+    await add();await until(()=>db().then(n=>n===4),6000,'added');const l=await last();eq([l.id_card,l.first_name,l.surname,l.patient_id,l.session_date,l.status,l.notes],['799001M','Test','Unlisted',null,'2025-06-05','seen','From the appointments record.']);
+    eq([await row('06'),await sat('06')],[[3,0],[3,3,1,1,1]]);eq(await page.$$eval('#annual-list tr[data-row] td:nth-child(2)',c=>c.map(x=>x.textContent)),['05 Jun 2025','June 2025','June 2025']);
+    // The page reads the records again while the nurse is writing: nothing is lost, and the caret stays.
+    await card('6120');await page.evaluate(()=>{const e=document.getElementById('ar-add-card');e.setSelectionRange(2,2);window.__form=document.getElementById('ar-add');return loadAnnualReport();});
+    eq(await page.evaluate(()=>{const e=document.activeElement;return [e.id,e.value,e.selectionStart,document.getElementById('ar-add')===window.__form];}),['ar-add-card','6120',2,true]);
+    // Printed like the paper record, with the month when the day is not known.
+    const [pop]=await Promise.all([ctx.waitForEvent('page'),page.click('#ar-list-print')]);await pop.waitForLoadState('load');
+    eq(await pop.$$eval('tbody tr',r=>r.map(x=>[...x.children].slice(3).map(c=>c.textContent).join(' '))),['799001M 05 Jun 2025 N/C','612001M June 2025 N/C','612003M June 2025 N/C']);await pop.close();
+    // Removed: only after Yes, and only what was added here can be.
+    const drop=async yes=>{page.once('dialog',d=>yes?d.accept():d.dismiss());await page.click('#annual-list tr[data-row]:nth-child(3) [data-drop]');};
+    await drop(false);eq(await db(),4,'kept');await drop(true);await until(()=>db().then(n=>n===3),6000,'removed');await until(()=>row('06').then(r=>r[0]===2),4000,'the table follows');
+    await page.evaluate(()=>closeModal());await arClick(page,'reviews','newCase','08');eq([await page.locator('#annual-list tr[data-row]').count(),await page.locator('[data-drop]').count(),await page.isVisible('#ar-add')],[1,0,false],'a siting booked in the app has no Remove here');
+    // The other patient with that number is not the one already in the list.
+    await page.click('#ar-add-open');await card('612003G');await add();eq(await wrong(),'This patient is already a new case in August 2025.');
+    await card('612003M');await page.selectOption('#ar-add-out','none');await add();await until(()=>row('08').then(r=>r[0]===2),6000,'another patient');eq(await sat('08'),[2,2,1,1,0]);
+    // A visit already in the list as a follow-up that was the siting; one found by itself is not added again.
+    await page.evaluate(()=>closeModal());eq(await row('07'),[1,1]);await arClick(page,'reviews','newCase','07');assert(/Seen before the stoma was formed/.test(await page.textContent('#annual-list')));
+    await page.click('#ar-add-open');eq(await page.evaluate(()=>document.activeElement.id),'ar-add-card');
+    await card('612005M');await add();eq(await wrong(),'This patient is already a new case in July 2025.');
+    await card('612002M');assert(/Seen on 14 Jul 2025 as a follow-up/.test(await page.textContent('#ar-add-who')));await page.click('[data-was]');await until(()=>row('07').then(r=>r[0]===2&&r[1]===0),6000,'that visit is the new case');
+    eq([await db(),await page.evaluate(()=>window.__DB.patients.find(p=>p.id==='p2').stoma_care_links.visit_kinds.a2.kind)],[4,'new_case']);await page.evaluate(()=>closeModal());
+    // From the total the month is asked; a name with an apostrophe is not a trap.
+    await page.click('[data-annual="reviews"] td[data-month="year"][data-col="newCase"] button');await page.waitForSelector('#annual-list');await page.click('#ar-add-open');
+    await card('612009M');await add();eq(await wrong(),'Choose the month.');eq(await page.$$eval('#ar-add-month option',o=>[o.length,o[1].textContent,o[12].textContent]),[13,'January 2025','December 2025']);
+    await page.selectOption('#ar-add-month','2025-05');assert(/Test O'Paper · 612009M · stoma formed 02 Jul 2025/.test(await page.textContent('#ar-add-who')));await add();await until(()=>row('05').then(r=>r[0]===1),6000,'added in May');
+    eq(await page.inputValue('#ar-add-month'),'2025-05','the month stays for the next one');
+    // The patient's profile: a siting without its day says so, and never hides one with a day.
+    eq(await page.evaluate(async()=>{window.__DB.siting_sessions.push({id:'zz',patient_id:'p1',id_card:'612001M',session_date:'2025-06-20',status:'done'});return (await fetchPatientSiting('p1','612001M')).id;}),'zz');
+    await page.evaluate(()=>closeModal());await page.evaluate(()=>openPatientSitingSessions('p6','612009M','x'));await until(()=>page.evaluate(()=>/May 2025/.test((document.getElementById('patient-siting-body')||{}).textContent||'')),6000,'the month in the siting history');
+    // With a filter on, nothing is added: the patient might not be in the list.
+    await page.evaluate(()=>closeModal());await arPick(page,{sex:'Female'});eq([await page.locator('[data-annual="reviews"] button.ar-zero').count(),/To add a siting/.test(await under())],[0,false]);
+    eq([await page.evaluate(()=>window.__refused),arErrors(errors).filter(e=>!/Simulated/.test(e))],[[],[]],'every column is in the table; no page errors');await ctx.close();
   });
 
   await test('annual report print: one table with its own settings, remembered, and the whole report',async()=>{
@@ -2253,7 +2368,7 @@ function startServer(){
     await arClick(page,'stomas','total');eq((await arNames(page)).length,3,'the list');assert(/Only: Female/.test(await page.textContent('#annual-list')));await page.evaluate(()=>closeModal());
     await arPick(page,{age:'Under 40'});eq([await arCell(page,'stomas','total'),await arCell(page,'reviews','total')],[1,1],'and under 40');
     await arPick(page,{sex:'',age:'',type:'Ileostomy',reason:'Cancer / tumour'});
-    eq([await arCell(page,'stomas','total'),await arCell(page,'reviews','total'),await arCell(page,'siting','planned')],[1,1,1],'an ileostomy for cancer, with the reviews and sitings of those patients');
+    eq([await arCell(page,'stomas','total'),await arCell(page,'reviews','total'),await arCell(page,'siting','planned')],[1,2,1],'an ileostomy for cancer, with the reviews and sitings of those patients; the siting is a new case seen');
     assert(/only the patients who have such a stoma/.test(await page.textContent('#annual-body')),'explained');
     await page.click('#annual-clear');await until(()=>arCell(page,'stomas','total').then(v=>v===4),4000,'everybody again');eq(await page.isVisible('#annual-clear'),false);
     // The parts always add up to the whole.
@@ -2356,8 +2471,9 @@ function startServer(){
     const rows=f.raw.slice(1).trim().split('\r\n').map(l=>l.split(','));
     eq(rows[0],['Record','Month','Year','Patient number','Sex','Age group','Stoma type','Stoma type in detail','Reason','Result','Visit type']);
     const count=(...w)=>rows.filter(r=>w.every(([i,v])=>r[i]===v)).length;
-    eq([count([0,'Stoma formed']),count([0,'Reversal']),count([0,'Outpatient review']),count([0,'Stoma siting']),count([0,'Stoma formed'],[4,'Female']),count([0,'Outpatient review'],[9,'Seen'])],
-      [await arCell(page,'stomas','total'),await arCell(page,'stomas','revTotal'),await arCell(page,'reviews','total'),await arCell(page,'siting','planned'),await arCell(page,'sex','Female'),await arCell(page,'reviews','seen')],'the numbers of the page');
+    const news=await arCell(page,'reviews','newCase');assert(news>0,'some sitings');
+    eq([count([0,'Stoma formed']),count([0,'Reversal']),count([0,'Outpatient review']),count([0,'Stoma siting']),count([0,'Stoma formed'],[4,'Female']),count([0,'Outpatient review'],[9,'Seen']),count([0,'Stoma siting'],[10,'New case'])],
+      [await arCell(page,'stomas','total'),await arCell(page,'stomas','revTotal'),await arCell(page,'reviews','total')-news,await arCell(page,'siting','planned'),await arCell(page,'sex','Female'),await arCell(page,'reviews','followUp'),news],'the numbers of the page: a siting is on one line only');
     eq([count([10,'New case'])+count([10,'Follow-up']),rows.slice(1).some(r=>/not (?:clear|recorded)/i.test(r[8]))],[await arCell(page,'reviews','seen'),false],'the visit type of every review seen; no reason is left blank, never "not clear"');
     assert(!/Test|Report|70\dM|555|secret|carcinoma|Hartmann|Formation/i.test(f.raw.replace(/^.*\r\n/,'')),'nothing that names a patient, nothing typed');
     assert(rows.slice(1).every(r=>/^2025-\d\d-01$/.test(r[1])),'the month only');
@@ -2385,17 +2501,34 @@ function startServer(){
     eq(arErrors(x.errors),[],'no page errors');await x.ctx.close();
   });
 
+  await test('annual report: a siting is added on a phone and in 2027, where nothing slides sideways',async()=>{
+    const fits=()=>{const m=document.getElementById('mb'),b=document.getElementById('ar-add').getBoundingClientRect();return document.documentElement.scrollWidth<=innerWidth+1&&m.scrollWidth<=m.clientWidth+1&&b.left>=0&&b.right<=innerWidth+1&&[...document.querySelectorAll('#ar-add input,#ar-add select,#ar-add button')].filter(e=>e.offsetParent).every(e=>{const r=e.getBoundingClientRect();return r.left>=b.left-1&&r.right<=b.right+1&&r.height>=36;});};
+    const {page,errors,ctx}=await arOpen(paperSeed,{viewport:{width:390,height:844}});await arPick(page,{year:'2025'});
+    await arClick(page,'reviews','newCase','06');eq(await page.evaluate(fits),true,'the form fits a phone');
+    await page.type('#ar-add-card','799001M');await page.keyboard.press('Tab');eq([await page.isVisible('#ar-add-names'),await page.evaluate(fits)],[true,true],'also with the name and the result');
+    if(SHOTS)await page.screenshot({path:path.join(SHOTS,'ar-add-phone.png')});
+    await page.fill('#ar-add-card','');await page.type('#ar-add-card','612001');await page.tap?.('#ar-add-go').catch(()=>page.click('#ar-add-go'));await until(()=>arCell(page,'reviews','newCase','06').then(n=>n===1),6000,'added on a phone');
+    eq(arErrors(errors),[],'no page errors');await ctx.close();
+    const x=await newPage();await x.ctx.addInitScript(paperSeed);await x.page.goto(PAGE+'#page=annual-report');
+    const f=x.page.frameLocator('iframe.v2-embed-frame');await f.locator('#annual-report-print').waitFor({timeout:15000});await f.locator('#annual-year').selectOption('2025');
+    await f.locator('[data-annual="reviews"] td[data-month="06"][data-col="newCase"] button').click();
+    await f.locator('#ar-add-card').fill('612001m');await f.locator('#ar-add-card').press('Enter');
+    await until(()=>f.locator('[data-annual="reviews"] td[data-month="06"][data-col="newCase"]').textContent().then(t=>t.trim()==='1'),9000,'added in 2027');
+    eq(await f.locator('#annual-list tr[data-row]').count(),1);eq(arErrors(x.errors),[],'no page errors');await x.ctx.close();
+  });
+
   await test('new case in follow-up: operated outside MDH, and a newly formed stoma, until the next visit is Seen',async()=>{
     const {page,errors,ctx}=await arOpen(()=>{
       const P=(id,o)=>Object.assign({id,first_name:'Test',surname:'Case'+id,id_card:'50'+id.slice(1)+'M',sex:'Male',date_of_birth:'1950-01-01',locality:'Mosta',consultant:'Mr T',stoma_type:'End Ileostomy',followup_status:'active',followup_type:'follow_up',stoma_operation_history:[],extra_stomas:[]},o);
       window.__DB.patients=[P('n1',{surgery_date:'2015-01-01'}),P('n2',{surgery_date:'2024-01-01'}),P('n3',{surgery_date:'2024-01-01'}),P('n4',{surgery_date:'2020-01-01',followup_type:'tele'})];
       window.__DB.appointments=[{id:'v1',patient_id:'n2',appt_date:'2024-03-01',status:'attended'},{id:'v2',patient_id:'n3',appt_date:'2026-12-10',status:'attended'}];window.__DB.siting_sessions=[];
     });
-    // Which visits are new-case visits.
-    eq(await page.evaluate(()=>{const A=(id,p,d,s)=>({id,patient_id:p,appt_date:d,status:s||'attended'}),run=(p,a)=>[...newCaseAppointmentIds(a,{x:{id:'x',followup_type:'follow_up',...p}})];
-      const v=[A('1','x','2026-01-05','did_not_attend'),A('2','x','2026-02-05'),A('3','x','2026-06-05')];
-      return [run({operated_abroad:true,stoma_type:'End Ileostomy'},v),run({operated_abroad:true,stoma_type:'End Ileostomy',surgery_date:'2026-05-01'},v),run({stoma_type:'End Ileostomy'},v),
-        run({operated_abroad:true,stoma_type:'End Ileostomy',surgery_date:'2020-01-01',extra_stomas:[{uid:'e',type:'Loop Colostomy',formed_date:'2026-06-01'}]},v)];}),[['1','2'],['1','2'],[],['1','2','3']],'first visits here; a new stoma starts again');
+    // Which visits were a siting: the first one Seen, up to 180 days before the first stoma, unless a siting of that operation is recorded; as a nurse corrected it.
+    eq(await page.evaluate(()=>{const A=(id,d,s,o)=>({id,patient_id:'x',appt_date:d,status:s||'attended',...o}),run=(p,a,sited)=>[...newCaseAppointmentIds(a,{x:{id:'x',stoma_type:'End Ileostomy',...p}},sited&&new Map([['x',sited]]))];
+      const v=[A('1','2026-01-05','did_not_attend'),A('2','2026-02-05'),A('3','2026-06-05')],op={surgery_date:'2026-03-01'};
+      return {before:run(op,v),long:run({surgery_date:'2026-09-01'},v),sameDay:run({surgery_date:'2026-02-05'},v),outside:run({...op,operated_abroad:true},v),none:run({},v),recorded:run(op,v,['2026-02-20']),older:run(op,v,['2024-01-01']),
+        phone:run(op,[A('t','2026-02-01','attended',{community_followup:true}),...v]),corrected:run({...op,stoma_care_links:{visit_kinds:{2:{kind:'follow_up'},3:{kind:'new_case'}}}},v)};}),
+      {before:['2'],long:[],sameDay:[],outside:[],none:[],recorded:[],older:['2'],phone:['2'],corrected:['3']});
     const type=id=>page.evaluate(id=>window.__DB.patients.find(p=>p.id===id).followup_type,id);
     const mark=id=>page.evaluate(async id=>{const d=document.createElement('div');d.innerHTML='<input id="ab-idcard" data-patient-id="'+id+'"><input id="ab-date" value="2015-01-01">';document.body.appendChild(d);try{await saveAbroadForExisting();}finally{d.remove();}},id);
     await mark('n1');eq(await type('n1'),'new_case','marked outside MDH, never seen here: New case');

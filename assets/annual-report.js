@@ -7,9 +7,9 @@
    the list of records behind it, and a click on that number opens the very same
    list, so a number and its patients can never disagree.
 
-   Reads only, except two things a nurse does on purpose from a list: choosing
-   the reason a stoma was formed (or New case / Follow-up of a review), and Edit,
-   which opens the app's own windows.
+   Reads only, except what a nurse does on purpose from a list: choosing the reason
+   a stoma was formed (or New case / Follow-up of a review), adding a siting that is
+   not in the app, and Edit, which opens the app's own windows.
    Shared by the current version and the 2027 page (which shows this same page). */
 (()=>{
 'use strict';
@@ -22,7 +22,7 @@ const RARE=[['Caecostomy',/ca?ecostom/i,'Caecostomies'],['Jejunostomy',/jejunost
 const COLORS={attended:'#1baf7a',did_not_attend:'#eda100',cancelled:'#d1442f'};
 const NOT_RECORDED='Not recorded';
 const MAX_MONTHS=24;   // a longer period is shown by year
-const SITING_COLS='id,patient_id,id_card,first_name,surname,session_date,session_slot,status,surgery_performed,surgery_date,stoma_formed';
+const SITING_COLS='id,patient_id,id_card,first_name,surname,session_date,session_slot,status,surgery_performed,surgery_date,stoma_formed,notes';
 const pad=n=>String(n).padStart(2,'0');
 const plural=(n,one,many)=>`${n} ${n===1?one:many||one+'s'}`;
 const thisYear=()=>Number(String(TODAY).slice(0,4))||new Date().getFullYear();
@@ -293,16 +293,61 @@ function matches(r,f,people){
 const typeName=c=>c==='Other'?'Other / not recorded':c;
 const filterWords=()=>{const f=state.filter;return [f.sex==='Not recorded'?'Sex not recorded':f.sex,f.age&&(f.age===NOT_RECORDED?'Age not recorded':/^\d+–/.test(f.age)?`Age ${f.age}`:f.age),
   f.type&&(f.type==='Other'?'Other stoma types':f.type),f.reason&&`Reason: ${f.reason}`].filter(Boolean).join(' · ');};
+/* Sitings on the day of the siting. A cancelled one is not planned any more. An
+   operation or a stoma recorded against a siting means the patient was sited, unless
+   the operation came before the siting day: then the patient never came for it.
+   When its result is not written, the registry says whether a stoma was formed after it.
+   A siting that was done is also a new case (N/C) of the outpatient reviews.
+   One added from the paper record without its day has no date: its notes say the
+   month. A patient sited twice on the same day was sited once.                */
+const SITING={formed:'Stoma formed',notFormed:'No stoma formed',outcomePending:'Awaiting operation',dntu:'Did not turn up',awaiting:'Still booked',cancelled:'Cancelled',before:'Operated before the siting day'};
+const RECORD='From the appointments record';
+const added=x=>!!x&&String(x.notes||'').startsWith(RECORD);
+const cardKey=v=>String(v||'').toUpperCase().replace(/[^A-Z0-9]/g,'').replace(/^0+/,'');
+function sitingDay(x){
+  const d=realDay(x.session_date);if(d)return {d,month:false};
+  const m=/^From the appointments record: siting in ([A-Z][a-z]+) (\d{4})/.exec(String(x.notes||'')),i=m?MONTHS.indexOf(m[1]):-1;
+  return i<0?null:{d:`${m[2]}-${pad(i+1)}-15`,month:true};   // the middle of the month, only to put it in its month
+}
+function sitingRecords(sitings,byId,byCard){
+  const out=[],done=new Map();
+  (sitings||[]).forEach(s=>{
+    const on=s&&sitingDay(s);if(!on)return;
+    const d=on.d,st=String(s.status||'').trim().toLowerCase(),operated=s.surgery_performed===true||s.stoma_formed===true,op=realDay(s.surgery_date);
+    let col=st==='cancelled'?'cancelled':operated&&st!=='seen'&&!on.month&&op&&op<d?'before':st==='seen'||st==='done'||operated
+      ?(s.stoma_formed===true?'formed':operated||s.surgery_performed===false?'notFormed':'outcomePending')
+      :st==='did_not_attend'?'dntu':'awaiting';
+    const p=byId.get(String(s.patient_id??''))||(byCard&&s.id_card&&byCard.get(cardKey(s.id_card)))||null;
+    if(col==='outcomePending'&&p&&formedAfter(p,firstDay(on)))col='formed';
+    const r={kind:'siting',id:'t:'+s.id,d,month:on.month,pid:p?String(p.id):'',p,s,col};
+    if(sited(col)){
+      const k=personDay(p||s,on.month?d.slice(0,7):d),same=done.get(k);
+      if(same){same.twice=true;if(same.col==='outcomePending')same.col=col;return;}
+      done.set(k,r);r.visit='newCase';
+    }
+    out.push(r);
+  });
+  out.forEach(r=>{r.at=r.visit?{siting:['planned','done',r.col],reviews:['newCase','seen','total']}:{siting:r.col==='cancelled'?[r.col]:['planned',r.col]};});
+  return out;
+}
+const sited=col=>col==='formed'||col==='notFormed'||col==='outcomePending';
+// The same sitings by person and day, and the days each patient was sited: for the reviews below.
+const sitedOn=list=>new Map(list.filter(r=>r.visit&&!r.month).map(r=>[personDay(r.p||r.s,r.d),r]));
+const sitedDays=list=>{const m=new Map();list.forEach(r=>{if(r.visit&&r.p)push(m,r.pid,firstDay(r));});return m;};
+const firstDay=x=>x.month?x.d.slice(0,8)+'01':x.d;
+// The first stoma formed on or after a day, within a year: what that siting was for.
+const formedAfter=(p,d)=>metricFormationDates(p).find(f=>pastDay(f)&&f>=d&&f<=daysFrom(d,366))||'';
 /* Outpatient reviews: clinic appointments on the day they were booked for.
    Telephone follow-ups, patients followed for a fistula or bagging advice, and
-   the lines the app once made only to keep an appliance are not reviews. A review
-   that was seen is a new case (N/C) or a follow-up (F/U), by the app's own rule
-   (newCaseAppointmentIds in index.html) or as a nurse corrected it. A patient
-   marked Seen twice on the same day was reviewed once.                        */
+   the lines the app once made only to keep an appliance are not reviews. Seen is
+   the new cases (N/C), the patients who came for a siting, and the follow-ups
+   (F/U), every other patient seen. A siting that was booked as a normal appointment
+   is found by the app's own rule (newCaseAppointmentIds in index.html), or a nurse
+   says so in the list, and counts in the sitings too. A patient is counted once a day. */
 const VISIT={newCase:'New case',followUp:'Follow-up'};
 const REVIEW={seen:'Seen',dntu:'Did not turn up',cancelledPatient:'Cancelled by the patient',cancelledClinic:'Cancelled by the clinic',
   cancelledUnrecorded:'Cancelled, by whom not recorded',booked:'Still booked'};
-function reviewRecords(appts,byId,newIds){
+function reviewRecords(appts,byId,newIds,onDay){
   const out=[],seenOn=new Map();
   (appts||[]).forEach(a=>{
     if(!a||isTeleAppointment(a)||(typeof isLegacyAdminAppliancePlaceholder==='function'&&isLegacyAdminAppliancePlaceholder(a)))return;
@@ -317,29 +362,15 @@ function reviewRecords(appts,byId,newIds){
       r.visit=newIds&&newIds.has(String(a.id))?'newCase':'followUp';
       r.fixed=!!(linksOf(p).visit_kinds||{})[a.id];
       const k=p?personDay(p,d):r.id,same=seenOn.get(k);
+      if(p&&onDay&&onDay.has(k))return;   // the siting of that day already counts this patient
       if(same){same.twice=true;if(!same.fixed&&(r.fixed||r.visit==='newCase')){same.visit=r.visit;same.fixed=r.fixed;}return;}
       seenOn.set(k,r);
     }
     out.push(r);
   });
-  out.forEach(r=>{r.at={reviews:r.visit?[r.visit,'seen','total']:r.col.startsWith('cancelled')?[r.col,'cancelled','total']:[r.col,'total']};});
-  return out;
-}
-/* Sitings on the day of the siting. A cancelled one is not planned any more. An
-   operation or a stoma recorded against a siting means the patient was sited. */
-const SITING={formed:'Stoma formed',notFormed:'No stoma formed',outcomePending:'Awaiting operation',dntu:'Did not turn up',awaiting:'Still booked',cancelled:'Cancelled'};
-const cardKey=v=>String(v||'').toUpperCase().replace(/[^A-Z0-9]/g,'').replace(/^0+/,'');
-function sitingRecords(sitings,byId,byCard){
-  const out=[];
-  (sitings||[]).forEach(s=>{
-    const d=s&&realDay(s.session_date);if(!d)return;
-    const st=String(s.status||'').trim().toLowerCase(),operated=s.surgery_performed===true||s.stoma_formed===true;
-    const col=st==='cancelled'?'cancelled':st==='seen'||st==='done'||operated
-      ?(s.stoma_formed===true?'formed':operated||s.surgery_performed===false?'notFormed':'outcomePending')
-      :st==='did_not_attend'?'dntu':'awaiting';
-    const p=byId.get(String(s.patient_id??''))||(byCard&&s.id_card&&byCard.get(cardKey(s.id_card)))||null;
-    out.push({kind:'siting',id:'t:'+s.id,d,pid:p?String(p.id):'',p,s,col,
-      at:{siting:col==='cancelled'?[col]:col==='dntu'||col==='awaiting'?['planned',col]:['planned','done',col]}});
+  out.forEach(r=>{
+    if(r.visit==='newCase')r.after=r.p&&(formedAfter(r.p,r.d)||patientStomaList(r.p).some(x=>x.kind!=='refashion'&&!x.formed_date))?'formed':'outcomePending';
+    r.at={reviews:r.visit?[r.visit,'seen','total']:r.col.startsWith('cancelled')?[r.col,'cancelled','total']:[r.col,'total'],...(r.after?{siting:['planned','done',r.after]}:{})};
   });
   return out;
 }
@@ -357,11 +388,11 @@ const idMap=pats=>new Map((pats||[]).map(p=>[String(p.id),p]));
 const cardMap=pats=>{const m=new Map();(pats||[]).forEach(p=>{const k=cardKey(p.id_card);if(k&&(!m.has(k)||m.get(k).archived===true))m.set(k,p);});return m;};
 const STOMA_COLS=['Ileostomy','Colostomy','Urostomy',...RARE.map(k=>k[0]),'Other','total','revIleo','revColo',...RARE.map(k=>'rev'+k[0]),'revOther','revTotal'];
 const REVIEW_COLS=['total','newCase','followUp','seen','dntu','cancelled','cancelledPatient','cancelledClinic','cancelledUnrecorded','booked'];
-const SITING_KEYS=['planned','done','dntu','awaiting','cancelled','formed','notFormed','outcomePending'];
+const SITING_KEYS=['planned','done','dntu','awaiting','before','cancelled','formed','notFormed','outcomePending'];
 // Every figure of one calendar year, from the raw rows, with no database access.
 function computeAnnualReport(year,{appts=[],sitings=[],pats=[]}={}){
-  const p={by:'month',from:ym(year,1),to:ym(year,12)},byId=idMap(pats);
-  const cells=groupRecords([...stomaRecords(pats).dated,...reviewRecords(appts,byId,newCaseAppointmentIds(appts,Object.fromEntries(byId))),...sitingRecords(sitings,byId,cardMap(pats))],p);
+  const p={by:'month',from:ym(year,1),to:ym(year,12)},byId=idMap(pats),came=sitingRecords(sitings,byId,cardMap(pats));
+  const cells=groupRecords([...stomaRecords(pats).dated,...came,...reviewRecords(appts,byId,newCaseAppointmentIds(appts,Object.fromEntries(byId),sitedDays(came)),sitedOn(came))],p);
   const row=(t,cols,k)=>Object.fromEntries(cols.map(c=>[c,(cells.get(`${t}|${c}|${k}`)||[]).length]));
   const table=(t,cols)=>periodRows(p).map(m=>row(t,cols,m.k));
   return {year:String(year),stomas:table('stomas',STOMA_COLS),reviews:table('reviews',REVIEW_COLS),siting:table('siting',SITING_KEYS),
@@ -369,31 +400,28 @@ function computeAnnualReport(year,{appts=[],sitings=[],pats=[]}={}){
 }
 
 /* ── WHAT IS READ ────────────────────────────────────────────────────────────
-   The patients once, and the appointments and sitings of each calendar year the
+   The patients and the sitings once, and the appointments of each calendar year the
    period touches. Changing the months needs no new reading. The whole history of
-   appointments (light columns) tells a new case from a follow-up.            */
-const mem={pats:null,stomas:null,people:null,newIds:null,history:null,years:new Map(),first:0,at:''};
+   appointments (light columns) finds the sitings booked as an appointment.    */
+const mem={pats:null,stomas:null,people:null,sitings:[],came:null,newIds:null,history:null,years:new Map(),first:0,at:''};
+const forget=()=>{mem.came=null;mem.newIds=null;};   // a patient, a siting or an appointment changed
 const state={by:'month',month:null,year:null,filter:{sex:'',age:'',type:'',reason:''},charts:{}};
 let loads=0,shows=0,cells=new Map(),current=[],note='';
 const period=()=>state[state.by];
 const yearsOf=p=>{const out=[];for(let y=+p.from.slice(0,4);y<=+p.to.slice(0,4);y++)out.push(y);return out;};
+// A missing read must stop the report: a partly loaded year would show numbers that look right but are short.
 async function readYear(y){
-  const between=(q,col)=>q.gte(col,`${y}-01-01`).lte(col,`${y}-12-31`);
-  const [a,s]=await Promise.all([
-    fetchAllRows(()=>between(SB.from('appointments').select('*'),'appt_date')),
-    fetchAllRows(()=>between(SB.from('siting_sessions').select(SITING_COLS),'session_date'))]);
-  // A missing read must stop the report: a partly loaded year would show numbers that look right but are short.
-  return {appts:reportRequiredRows(a,'appointments'),sitings:reportRequiredRows(s,'siting sessions')};
+  return {appts:reportRequiredRows(await fetchAllRows(()=>SB.from('appointments').select('*').gte('appt_date',`${y}-01-01`).lte('appt_date',`${y}-12-31`)),'appointments')};
 }
+const readSitings=async()=>reportRequiredRows(await fetchAllRows(()=>SB.from('siting_sessions').select(SITING_COLS)),'siting sessions');
 const readPatients=async()=>reportRequiredRows(await fetchPatientsSelect(cols=>fetchAllRows(()=>SB.from('patients').select(cols))),'patients');
 // The first year with anything on record, so the lists offer no empty years before it.
-async function firstYear(stomas){
-  const seen=[];
-  const first=async(table,col)=>{try{
-    const{data,error}=await SB.from(table).select(col).not(col,'is',null).order(col,{ascending:true}).limit(1);
-    if(!error&&data&&data[0])seen.push(realDay(data[0][col]));}catch(e){}};
-  await Promise.all([first('appointments','appt_date'),first('siting_sessions','session_date')]);
-  stomas.dated.forEach(r=>seen.push(r.d));
+async function firstYear(stomas,sitings){
+  const seen=stomas.dated.map(r=>r.d).concat(sitings.map(x=>(sitingDay(x)||{d:''}).d));
+  try{
+    const{data,error}=await SB.from('appointments').select('appt_date').not('appt_date','is',null).order('appt_date',{ascending:true}).limit(1);
+    if(!error&&data&&data[0])seen.push(realDay(data[0].appt_date));
+  }catch(e){}
   return seen.filter(Boolean).reduce((y,d)=>Math.min(y,+d.slice(0,4)),thisYear());
 }
 /* ── THE OTHER RECORDS OF AN OPERATION ───────────────────────────────────────
@@ -444,19 +472,20 @@ async function lookUp(){
   if(found.size)mem.stomas=null;
   return found.size>0;
 }
-// The app's own rule for a new case, from the whole history; the years on the page are the freshest.
+// The sitings booked as an appointment, from the whole history; the years on the page are the freshest.
 function newCases(){
   const rows=(mem.history||[]).filter(a=>!mem.years.has(+String(a.appt_date||'').slice(0,4)));
   mem.years.forEach(d=>{for(const a of d.appts)rows.push(a);});
-  return newCaseAppointmentIds(rows,Object.fromEntries(idMap(mem.pats)));
+  return newCaseAppointmentIds(rows,Object.fromEntries(idMap(mem.pats)),sitedDays(mem.came));
 }
 function recount(){
-  const p=period(),byId=idMap(mem.pats),byCard=cardMap(mem.pats);
+  const p=period(),byId=idMap(mem.pats);
+  if(!mem.came)mem.came=sitingRecords(mem.sitings,byId,cardMap(mem.pats));
   if(!mem.newIds)mem.newIds=newCases();
   if(!mem.stomas){mem.stomas=stomaRecords(mem.pats);mem.people=null;}
   if(!mem.people)mem.people=peopleOf(mem.pats,mem.stomas);
-  const records=mem.stomas.dated.slice();
-  yearsOf(p).forEach(y=>{const d=mem.years.get(y);if(d)records.push(...reviewRecords(d.appts,byId,mem.newIds),...sitingRecords(d.sitings,byId,byCard));});
+  const records=mem.stomas.dated.concat(mem.came),onDay=sitedOn(mem.came);
+  yearsOf(p).forEach(y=>{const d=mem.years.get(y);if(d)records.push(...reviewRecords(d.appts,byId,mem.newIds,onDay));});
   current=records.filter(r=>matches(r,state.filter,mem.people));
   cells=groupRecords(current,p);
   annualReportData={year:p.to.slice(0,4),period:{...p}};
@@ -557,17 +586,17 @@ async function loadAnnualReport(opts){
   }else body.innerHTML='<div class="report-note">Loading annual report…</div>';
   try{
     const years=yearsOf(period()),got=[];
-    const [pats,history,...first]=await Promise.all([readPatients(),reportAllAppointmentsLite(),...years.slice(0,4).map(readYear)]);
+    const [pats,sitings,history,...first]=await Promise.all([readPatients(),readSitings(),reportAllAppointmentsLite(),...years.slice(0,4).map(readYear)]);
     if(mine!==loads)return;
     got.push(...first);
     for(let i=4;i<years.length;i+=4){got.push(...await Promise.all(years.slice(i,i+4).map(readYear)));if(mine!==loads)return;}
     const stomas=stomaRecords(pats);
     if(!mem.first){
-      const y=await firstYear(stomas);if(mine!==loads)return;
+      const y=await firstYear(stomas,sitings);if(mine!==loads)return;
       mem.first=y;if(state.year.auto){state.year=null;startPeriods();}
     }
     asked.clear();elsewhere.clear();
-    Object.assign(mem,{pats,history,stomas:null,people:null,newIds:null,years:new Map(years.map((y,i)=>[y,got[i]]))});
+    Object.assign(mem,{pats,sitings,history,stomas:null,people:null,years:new Map(years.map((y,i)=>[y,got[i]]))});forget();
     mem.at=new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
   }catch(e){if(mine===loads){busy(false);failed(e);}return;}
   drawControls();
@@ -602,15 +631,15 @@ function model(id){
     m.cats=[{k:'newCase',label:'New cases (N/C)',group:'Seen'},{k:'followUp',label:'Follow-ups (F/U)',group:'Seen'},{k:'seen',label:'Total',group:'Seen',sum:true},{k:'dntu',label:'Did not turn up'},{k:'cancelledPatient',label:'By patient',group:'Cancelled'},{k:'cancelledClinic',label:'By clinic',group:'Cancelled'}]
       .concat(un?[{k:'cancelledUnrecorded',label:'Not recorded',group:'Cancelled'}]:[],[{k:'cancelled',label:'Total',group:'Cancelled',sum:true},{k:'booked',label:'Still booked'},{k:'total',label:'All reviews',sum:true}]);
     const twice=at('reviews','seen','total').filter(r=>r.twice).length;
-    m.note=['Clinic appointments by the month they were booked for, without telephone follow-ups. A new case is the first visit seen after a new stoma; every later visit is a follow-up.'
-      +(twice?` ${plural(twice,'patient')} marked Seen twice on the same day ${twice===1?'is':'are'} counted once.`:'')
+    m.note=['New cases (N/C) are the patients who came for a siting; follow-ups (F/U) are all the other patients seen. Telephone follow-ups are not counted.'
+      +sitingGap(p)+(twice?` ${plural(twice,'patient')} marked Seen twice on the same day ${twice===1?'is':'are'} counted once.`:'')
       +(un?' "Not recorded" cancellations were saved before the patient / clinic choice existed.':'')];
   }else if(id==='siting'){
     m.title='Stoma sitings';
     m.cats=[{k:'planned',label:'Planned'},{k:'done',label:'Done'},{k:'formed',label:'Stoma formed',group:'Of the sitings done'},
       {k:'notFormed',label:'No stoma formed',group:'Of the sitings done'},{k:'outcomePending',label:'Awaiting operation',group:'Of the sitings done'}];
     const off=n('siting','cancelled');
-    m.note=[`Sitings by the month of the siting appointment. Planned is every siting that was not cancelled${off?` (${off} cancelled in ${periodWords(p)})`:''}. Of the sitings done: stoma formed + no stoma formed + awaiting operation = done.`];
+    m.note=[`Sitings by the month they were for; the ones done are the new cases (N/C) of the outpatient reviews. Planned is every siting that was not cancelled${off?` (${off} cancelled in ${periodWords(p)})`:''}. Of the sitings done: stoma formed + no stoma formed + awaiting operation = done.`];
   }else{
     m.across=true;m.total.label='Total';
     const formed=at('stomas','total','total'),people=new Set(formed.map(r=>personKey(r.p))).size;
@@ -633,6 +662,8 @@ function model(id){
   if((state.filter.type||state.filter.reason)&&(id==='reviews'||id==='siting'))m.note.push('With the filters chosen: only the patients who have such a stoma.');
   return m;
 }
+// A period that begins before the first siting in the app: the N/C of the months before it are only on paper.
+function sitingGap(p){const f=mem.came.reduce((a,r)=>r.visit&&(!a||r.d<a)?r.d:a,'').slice(0,7);return f&&f>p.from&&f<=p.to?` The app has siting sessions from ${monthWords(f)}; before that, only a siting booked as a normal appointment is counted.`:'';}
 const share=(a,b)=>b?Math.round(a/b*100)+'%':'0%';
 function tableHTML(m,o={}){
   const off=new Set(o.off||[]),cats=m.cats.filter(c=>!off.has(c.k));
@@ -640,8 +671,8 @@ function tableHTML(m,o={}){
   const cell=(c,t,strong)=>{
     const v=n(m.id,c.k,t.k),txt=strong?`<strong>${v}</strong>`:String(v);
     if(o.print)return `<td>${txt}</td>`;
-    const spot=`data-col="${esc(c.k)}" data-month="${t.mark}"`;
-    return v?`<td ${spot}><button type="button" class="ar-num" data-ar="${esc(`${m.id}|${c.k}|${t.k}`)}" title="Show the patients" aria-label="${esc(`${v}: ${listTitle(m.id,c.k)}, ${t.words}`)}">${txt}</button></td>`
+    const spot=`data-col="${esc(c.k)}" data-month="${t.mark}"`,add=!v&&canAdd({table:m.id,col:c.k})&&c.k==='newCase'&&(t.k==='total'?m.times[0].k:t.k)<=thisMonth();
+    return v||add?`<td ${spot}><button type="button" class="ar-num${v?'':' ar-zero'}" data-ar="${esc(`${m.id}|${c.k}|${t.k}`)}" title="${v?'Show the patients':'Add a siting'}" aria-label="${esc(`${v}: ${listTitle(m.id,c.k)}, ${t.words}`)}">${txt}</button></td>`
       :`<td ${spot} class="ar-zero">${txt}</td>`;
   };
   let head,rows;
@@ -707,7 +738,7 @@ function render(){
         <div class="ar-title"><h3 class="annual-h3" id="ar-h-${id}">${esc(m.title)}</h3><div class="ar-tools">${KINDS(id).map(([k,t,ic])=>`<button type="button" class="ar-btn" data-kind="${id}|${k}" aria-pressed="false" aria-label="${esc(`${t}: ${m.title}`)}">${ic} ${t}</button>`).join('')}<button type="button" class="ar-btn ar-print" data-print="${id}" aria-label="${esc('Print: '+m.title)}">🖨 Print</button><button type="button" class="ar-btn" data-save="${id}" aria-label="${esc('Save: '+m.title)}">💾 Save</button></div></div>
         ${id==='reason'?needLine():''}<div class="ar-chart" data-of="${id}"></div>
         <div class="annual-scroll" data-of="${id}">${tableHTML(m)}</div>
-        ${m.note.map(t=>`<div class="report-note">${esc(t)}</div>`).join('')}${id==='stomas'?extra:''}</section>`;}).join('')}
+        ${m.note.map(t=>`<div class="report-note">${esc(t)}</div>`).join('')}${id==='stomas'?extra:''}${id==='reviews'&&canAdd({table:id,col:'newCase'})&&sitingGap(period())?'<div class="report-note">To add a siting that is only on paper, click the number under New cases (N/C).</div>':''}</section>`;}).join('')}
     </div>`;
   TABLES.forEach(drawChart);
   body.querySelectorAll('.annual-scroll').forEach(s=>{if(slid[s.dataset.of])s.scrollLeft=slid[s.dataset.of];});
@@ -888,8 +919,8 @@ function powerBiRows(){
       const x=facts(r,mem.people),who=r.p?personKey(r.p):r.kind==='siting'?'c'+(cardKey(r.s.id_card)||r.id):'x'+(r.pid||r.id);
       if(!people.has(who))people.set(who,people.size+1);
       const own=r.kind==='stoma'||r.kind==='reversal',why=own?x.stomas[0].reason:'';
-      return [kinds[r.kind],r.d.slice(0,7)+'-01',r.d.slice(0,4),people.get(who),x.sex,x.age,own?typeName(r.col):'',own?known_(r.type):'',
-        own&&why?(REASONS.includes(why)?why:'Other reason'):'',r.kind==='review'?REVIEW[r.col]:r.kind==='siting'?SITING[r.col]:'',VISIT[r.visit]||''];
+      return [kinds[r.after?'siting':r.kind],r.d.slice(0,7)+'-01',r.d.slice(0,4),people.get(who),x.sex,x.age,own?typeName(r.col):'',own?known_(r.type):'',
+        own&&why?(REASONS.includes(why)?why:'Other reason'):'',r.after||r.kind==='siting'?SITING[r.after||r.col]:r.kind==='review'?REVIEW[r.col]:'',VISIT[r.visit]||''];
     });
 }
 const powerBiFile=()=>[BI_COLS,...powerBiRows()].map(l=>l.map(v=>/[",\n]/.test(v)?`"${String(v).replace(/"/g,'""')}"`:v).join(',')).join('\r\n')+'\r\n';
@@ -908,7 +939,7 @@ function openPowerBi(){
 /* ── THE PATIENTS BEHIND A NUMBER ─────────────────────────────────────────── */
 const COLUMN={stomas:{total:'Stomas formed',Ileostomy:'Ileostomies formed',Colostomy:'Colostomies formed',Urostomy:'Urostomies formed',Other:'Other stomas formed, or type not recorded',
     revTotal:'Reversals',revIleo:'Ileostomies reversed',revColo:'Colostomies reversed',revOther:'Other reversals, or type not recorded'},
-  reviews:{total:'Outpatient reviews',seen:'Reviews seen',newCase:'New cases seen',followUp:'Follow-ups seen',dntu:'Did not turn up',cancelled:'Cancelled reviews',booked:'Reviews still booked',
+  reviews:{total:'Outpatient reviews',seen:'Reviews seen',newCase:'New cases (N/C)',followUp:'Follow-ups (F/U)',dntu:'Did not turn up',cancelled:'Cancelled reviews',booked:'Reviews still booked',
     cancelledPatient:'Reviews cancelled by the patient',cancelledClinic:'Reviews cancelled by the clinic',cancelledUnrecorded:'Cancelled reviews, by whom not recorded'},
   siting:{planned:'Sitings planned',done:'Sitings done',formed:'Stoma formed after siting',notFormed:'No stoma formed after siting',outcomePending:'Sited, awaiting operation'},
   outside:'Stomas formed outside MDH',undated:'In no month: check the dates'};
@@ -919,6 +950,10 @@ function listTitle(t,c){
   if(c==='total')return t==='reason'?'Reason for stoma formation':'Stomas formed';
   return t==='sex'?`Stomas formed, sex: ${c}`:t==='age'?`Stomas formed, age: ${c}`:c==='need'?'Choose the reason':`Reason: ${c}`;
 }
+const UNIT={stoma:['stoma'],reversal:['reversal'],review:['review'],siting:['siting'],newCase:['new case'],followUp:['follow-up'],seen:['visit']};
+const thisMonth=()=>String(TODAY).slice(0,7);
+const monthWords=m=>`${MONTHS[+m.slice(5)-1]} ${m.slice(0,4)}`;
+const dayWords=r=>!r.d?'No date':r.month?monthWords(r.d.slice(0,7)):fmtShortDate(r.d);
 const STEP=300;
 let session=null,shown=[];   // the list a nurse is in: {table,col,key,limit,top,row}; it stays while Edit opens another window
 function listRecords(s){
@@ -937,8 +972,8 @@ function detail(r,s){
   }else if(r.kind==='reversal'){
     bits.push(r.type||'Type not recorded');
     const formed=realDay(r.x.formed_date);if(formed&&!r.note)bits.push(`formed ${fmtShortDate(formed)}`);
-  }else if(r.kind==='review'){bits.push(REVIEW[r.col]);if(r.twice)bits.push('marked Seen twice that day');}
-  else bits.push(SITING[r.col]);
+  }else if(r.kind==='review'&&s.table!=='siting'){bits.push(REVIEW[r.col]);if(r.twice)bits.push('marked Seen twice that day');}
+  else{bits.push(SITING[r.after||r.col]);if(r.after)bits.push('booked as an appointment');if(r.twice)bits.push('entered twice for that day');}
   if(r.note)bits.push(r.note);
   if(r.p&&r.p.archived===true)bits.push('archived record');
   if(!r.p)bits.push(r.kind==='siting'?'not in the registry':'patient record not found');
@@ -946,37 +981,41 @@ function detail(r,s){
 }
 function drawList(){
   const s=session,mb=$('mb');if(!s||!mb)return;
-  const all=listRecords(s),what=all[0]?all[0].kind:s.table==='reviews'?'review':s.table==='siting'?'siting':'stoma';
+  const all=listRecords(s),what=s.table==='siting'?'siting':s.table==='reviews'?(UNIT[s.col]?s.col:'review'):all[0]?all[0].kind:'stoma',more=canAdd(s);
   const mixed=s.table==='undated';
   shown=all.slice(0,s.limit||STEP);
-  const people=new Set(all.map(r=>r.p?personKey(r.p):r.kind==='siting'?'c'+(cardKey(r.s.id_card)||r.id):'x'+(r.pid||r.id))).size;
+  const people=new Set(all.map(r=>r.p||r.s?personKey(r.p||r.s):'x'+(r.pid||r.id))).size;
   const p=period(),when=s.table==='undated'?'':s.key==='total'?periodWords(p):(periodRows(p).find(t=>t.k===s.key)||{words:''}).words;
   const why=s.table==='reason',need=why&&s.col==='need',visits=s.table==='reviews';
   const reasonCell=(r,i,name)=>`<td data-l="Recorded"><span class="ar-words">${esc(r.why.text||'Nothing recorded')}</span></td>
         <td data-l="Reason"><select data-reason="${i}" aria-label="${esc('Reason for '+name)}">${need?reasonOptions('','Choose the reason'):reasonOptions(r.why.chosen?r.why.label:'',readWords(r.why))}</select><span class="ar-saved" role="status"></span>${need&&r.why.maybe?`<div class="ar-sug"><button type="button" class="ar-btn" data-take="${i}">✓ ${esc(r.why.maybe)}</button><small>${r.why.because==='?'?'Written with a question mark.':`Usual for “${esc(r.why.because)}”.`}${r.why.label?` Counted now as: ${esc(r.why.label)}.`:''}</small></div>`:''}</td>`;
   const visitCell=(r,i,name)=>`<td data-l="Locality">${esc((r.p&&r.p.locality)||'')}</td>
-        <td data-l="Visit">${r.visit&&r.p?`<select data-visit="${i}" aria-label="${esc('Visit of '+name)}">${Object.entries(VISIT).map(([k,t])=>`<option value="${k}"${k===r.visit?' selected':''}>${t}</option>`).join('')}</select><span class="ar-saved" role="status">${r.twice?'Marked Seen twice that day':''}</span>`:esc(detail(r,s))}</td>`;
+        <td data-l="Visit">${r.kind==='siting'?`New case: siting<small>${esc([SITING[r.col],r.p?'':'not in the registry'].filter(Boolean).join(' · '))}</small>`:r.visit&&r.p?`<select data-visit="${i}" aria-label="${esc('Visit of '+name)}">${Object.entries(VISIT).map(([k,t])=>`<option value="${k}"${k===r.visit?' selected':''}>${t}</option>`).join('')}</select><span class="ar-saved" role="status">${r.twice?'Marked Seen twice that day':r.after&&!r.fixed?'Seen before the stoma was formed':''}</span>`:esc(detail(r,s))}</td>`;
   const line=(r,i)=>{
     const name=who(r)||'Name not recorded',card=(r.p||r.s||{}).id_card||'';
     const open=r.p?`<button type="button" class="ar-name" data-open="${i}">${esc(name)}</button>`:`<strong>${esc(name)}</strong>`;
     const last=why?reasonCell(r,i,name):visits?visitCell(r,i,name):`<td data-l="Details">${esc(detail(r,s))}</td>`;
     return `<tr data-row="${esc(r.id)}"${r.p?` data-go="${i}"`:''}><td data-l="Patient">${open}<small>${esc(card||'No ID card')}</small></td>
-      <td data-l="Date">${r.d?esc(fmtShortDate(r.d)):'No date'}</td>${last}
-      <td class="ar-do">${r.p||r.kind==='siting'?`<button type="button" class="ar-btn" data-edit="${i}" aria-label="${esc('Edit '+name)}">Edit</button>`:''}</td></tr>`;
+      <td data-l="Date">${esc(dayWords(r))}</td>${last}
+      <td class="ar-do">${r.p||r.kind==='siting'&&!added(r.s)?`<button type="button" class="ar-btn" data-edit="${i}" aria-label="${esc('Edit '+name)}">Edit</button>`:''}${r.kind==='siting'&&added(r.s)?`<button type="button" class="ar-btn" data-drop="${i}" aria-label="${esc('Remove the siting of '+name)}">Remove</button>`:''}</td></tr>`;
   };
-  const unit=mixed?['stoma or reversal','stomas or reversals']:{stoma:['stoma'],reversal:['reversal'],review:['review'],siting:['siting']}[what];
+  const unit=mixed?['stoma or reversal','stomas or reversals']:UNIT[what];
+  const form=s.adding&&$('ar-add'),typing=form&&form.contains(document.activeElement)?document.activeElement:null,caret=typing&&typing.selectionStart!=null?[typing.selectionStart,typing.selectionEnd]:null;
   mb.className='mb mb-wide ar-mb';
   mb.innerHTML=`<div id="annual-list" data-no-loss><h2 id="annual-list-title" tabindex="-1">${esc(listTitle(s.table,s.col))}${when?` · ${esc(when)}`:''}</h2>${filtering(state.filter)?`<p class="ar-only">Only: ${esc(filterWords())}</p>`:''}
     <p class="msub"><span id="annual-list-count">${plural(all.length,...unit)} · ${plural(people,'patient')}</span> <span id="annual-list-status" role="status"></span></p>${need&&all.length?`
     <p class="msub">Read each operation, then choose the reason, or press the suggestion when it is right.</p>`:''}
+    <div id="ar-add-here"></div>
     ${all.length?`<div class="ar-people-box"><table class="ar-people${why?' ar-why':visits?' ar-visits':''}"><thead><tr><th scope="col">Patient</th><th scope="col">Date</th>${why?'<th scope="col">Recorded operation and findings</th><th scope="col">Reason</th>':visits?'<th scope="col">Locality</th><th scope="col">Visit</th>':'<th scope="col">Details</th>'}<th scope="col"><span class="ar-sr">Edit</span></th></tr></thead>
       <tbody>${shown.map(line).join('')}</tbody></table>
       ${all.length>shown.length?`<button type="button" class="btn-cancel ar-more" data-more="1">Show ${Math.min(STEP,all.length-shown.length)} more</button>`:''}</div>`
-      :`<div class="report-note">${need?'Every stoma has its reason.':'Nobody is left in this list.'}</div>`}
+      :`<div class="report-note">${need?'Every stoma has its reason.':more?`No siting of ${esc(when)} is in the app.`:'Nobody is left in this list.'}</div>`}
     <div class="pf-step-err" id="ar-list-error" role="alert" hidden></div>
-    <div class="mact"><button type="button" class="btn-cancel" onclick="closeModalGuarded()">Close</button>${visits&&all.length?'<button type="button" class="btn-cancel" id="ar-list-print">🖨 Print this list</button>':''}${need&&all.length?'<button type="button" class="btn-save" id="ar-need-save">Save these reasons</button>':''}</div></div>`;
+    <div class="mact"><button type="button" class="btn-cancel" onclick="closeModalGuarded()">Close</button>${more&&!s.adding?'<button type="button" class="btn-cancel" id="ar-add-open">＋ Add a siting</button>':''}${visits&&all.length?'<button type="button" class="btn-cancel" id="ar-list-print">🖨 Print this list</button>':''}${need&&all.length?'<button type="button" class="btn-save" id="ar-need-save">Save these reasons</button>':''}</div></div>`;
   // Reasons a nurse chose here and did not save yet are not lost by a wrong press.
   modalCloseGuard=need?()=>![...document.querySelectorAll('#annual-list select[data-touched]')].length||confirm('Close without saving the reasons you chose?'):null;
+  // The siting being written stays as it is while the list around it changes.
+  if(s.adding){$('ar-add-here').replaceWith(form||addForm(s));if(typing){typing.focus({preventScroll:true});if(caret)typing.setSelectionRange(...caret);}}
   if(s.top)setTop(s.top);
 }
 const listTop=()=>{const box=$('mb').querySelector('.ar-people-box');return [box?box.scrollTop:0,$('mb').scrollTop];};
@@ -985,10 +1024,10 @@ const listOpen=()=>!!session&&!!$('annual-list')&&$('mo').classList.contains('op
 // The numbers changed while the list is open: the list follows, unless a choice is being made in it.
 function redrawList(){
   if(!listOpen()||$('annual-list').contains(document.activeElement)&&document.activeElement.matches('select')||document.querySelector('#annual-list select[data-touched]'))return;
-  const f=document.activeElement,row=f&&f.closest&&f.closest('#annual-list tr')?f.closest('tr').dataset.row:'';
+  const f=document.activeElement,row=f&&f.closest&&f.closest('#annual-list tr')?f.closest('tr').dataset.row:'',writing=!!(f&&f.closest&&f.closest('#ar-add'));
   session.top=listTop();
   drawList();
-  focusList(row);
+  if(!writing)focusList(row);
 }
 function focusList(row){
   const tr=row&&[...document.querySelectorAll('#annual-list tr[data-row]')].find(t=>t.dataset.row===row);
@@ -997,7 +1036,8 @@ function focusList(row){
 }
 function openList(s){
   session={table:s.table,col:s.col,key:s.key,limit:s.limit||STEP,top:s.top||null};
-  watch();drawList();openMo();focusList(s.row||'');
+  session.adding=canAdd(session)&&!listRecords(session).length;
+  watch();drawList();openMo();if(session.adding)$('ar-add-card').focus({preventScroll:true});else focusList(s.row||'');
 }
 /* Edit opens one of the app's own windows in the same place. When that window
    closes, the list comes back with what was changed. */
@@ -1028,15 +1068,13 @@ async function reread(what){
     const r=await fetchPatientById(what.pid);if(r.error)throw r.error;
     const i=mem.pats.findIndex(p=>String(p.id)===what.pid);
     if(r.data){if(i>=0)mem.pats[i]=r.data;else mem.pats.push(r.data);}else if(i>=0)mem.pats.splice(i,1);
-    mem.stomas=null;mem.newIds=null;
+    mem.stomas=null;
   }
   if(what.siting){
     const{data,error}=await SB.from('siting_sessions').select(SITING_COLS).eq('id',what.siting).maybeSingle();if(error)throw error;
-    mem.years.forEach((d,y)=>{
-      d.sitings=d.sitings.filter(s=>String(s.id)!==what.siting);
-      if(data&&String(data.session_date||'').slice(0,4)===String(y))d.sitings.push(data);
-    });
+    mem.sitings=mem.sitings.filter(s=>String(s.id)!==what.siting).concat(data||[]);
   }
+  forget();
 }
 function editRow(i){
   const r=shown[i],s=session;if(!r||!s)return;
@@ -1070,7 +1108,7 @@ async function writeChoice(pid,make){
   }
   const i=mem.pats.findIndex(x=>String(x.id)===pid),now={...p,...patch};
   if(i>=0)mem.pats[i]=now;else mem.pats.push(now);
-  mem.stomas=null;mem.newIds=null;
+  mem.stomas=null;forget();
   return now;
 }
 const reasonFor=(r,reason)=>p=>{if(!stomaBySlot(p,r.slot))throw Error('that stoma is no longer on the record.');return reasonPatch(p,r.slot,reason);};
@@ -1091,10 +1129,102 @@ function chooseReason(sel){
   }
   chooseOne(sel,r,r.why.chosen?r.why.label:'',reasonFor(r,sel.value),now=>{r.why=reasonOf(now,stomaBySlot(now,r.slot)||r.x);});
 }
+const visitFor=(a,kind)=>p=>{const links=linksOf(p);
+  return {stoma_care_links:{...links,visit_kinds:{...(links.visit_kinds||{}),[a.id]:{kind:kind==='newCase'?'new_case':'follow_up',updated_at:new Date().toISOString(),updated_by:shelf.email||null}}}};};
 function chooseVisit(sel){
   const r=shown[+sel.dataset.visit],kind=sel.value;if(!r)return;
-  chooseOne(sel,r,r.visit,p=>{const links=linksOf(p);
-    return {stoma_care_links:{...links,visit_kinds:{...(links.visit_kinds||{}),[r.a.id]:{kind:kind==='newCase'?'new_case':'follow_up',updated_at:new Date().toISOString(),updated_by:shelf.email||null}}}};},()=>{r.visit=kind;});
+  chooseOne(sel,r,r.visit,visitFor(r.a,kind),()=>{r.visit=kind;});
+}
+/* ── A SITING THAT IS NOT IN THE APP ─────────────────────────────────────────
+   The new cases of the months before the app kept the sitings are only in the
+   paper appointments record, which has the ID card and the month but not the day.
+   A nurse writes the ID card; the registry gives the name and whether a stoma was
+   formed. It is saved as a siting like any other (siting_sessions), without
+   created_by: the profile would name whoever copies the paper as the assessor. */
+const canAdd=s=>!filtering(state.filter)&&(s.table==='reviews'?s.col==='newCase'||s.col==='seen':s.table==='siting'&&s.col==='done');
+const AFTER={formed:['A stoma was formed',{status:'done',surgery_performed:true,stoma_formed:true}],notFormed:['Operated, no stoma formed',{status:'done',surgery_performed:true,stoma_formed:false}],
+  none:['Not operated',{status:'done',surgery_performed:false}],waiting:['Waiting for the operation',{status:'seen'}]};
+const numbersOf=v=>cardKey(v).replace(/\D/g,''),hasLetter=v=>/[A-Z]/.test(cardKey(v));
+const sameCard=(a,b)=>hasLetter(a)&&hasLetter(b)?cardKey(a)===cardKey(b):numbersOf(a)===numbersOf(b);   // two patients can have one number with another letter
+// The patient with this ID card (the letter may be left out); else the ones it could be: another letter, or one number different.
+function findCard(v){
+  const key=cardKey(v),live=/\d{3}/.test(key)?mem.pats.filter(p=>p.archived!==true&&p.id_card):[];
+  const same=live.filter(p=>hasLetter(key)?cardKey(p.id_card)===key:numbersOf(p.id_card)===key);
+  const p=new Set(same.map(x=>cardKey(x.id_card))).size===1?same.find(x=>metricFormationDates(x).length)||same[0]:null;
+  return {key:/\d{3}/.test(key)?key:'',p,several:!p&&same.length>1,near:p?[]:(same.length?same:live.filter(x=>sitingNearId(x.id_card,key))).slice(0,3)};
+}
+function addForm(s){
+  const p=period(),months=[];
+  for(let y=+p.from.slice(0,4),m=+p.from.slice(5);;){const k=ym(y,m);if(k>p.to||k>thisMonth())break;if(s.key==='total'||k.startsWith(s.key))months.push(k);if(++m>12){m=1;y++;}}
+  const f=document.createElement('form');f.id='ar-add';f.className='ar-add';f.noValidate=true;f.autocomplete='off';
+  f.innerHTML=`<h3>Add a siting${months.length===1?` of ${esc(monthWords(months[0]))}`:''}</h3>
+    <div class="ar-add-row"><div class="fg"><label for="ar-add-card">ID card *</label><input type="text" id="ar-add-card" placeholder="e.g. 404261M"></div>
+      <div class="fg"${months.length===1?' hidden':''}><label for="ar-add-month">Month *</label><select id="ar-add-month">${months.length===1?'':'<option value="">Choose the month</option>'}${months.map(m=>`<option value="${m}">${esc(monthWords(m))}</option>`).join('')}</select></div>
+      <div class="fg ar-add-day"><label for="ar-add-day">Day, if known</label><input type="text" id="ar-add-day" inputmode="numeric" maxlength="2"></div></div>
+    <div id="ar-add-who" role="status"></div>
+    <div class="ar-add-row" id="ar-add-names" hidden><div class="fg"><label for="ar-add-first">First name *</label><input type="text" id="ar-add-first"></div><div class="fg"><label for="ar-add-last">Surname *</label><input type="text" id="ar-add-last"></div></div>
+    <div class="ar-add-row" id="ar-add-after" hidden><div class="fg"><label for="ar-add-out">After the siting *</label><select id="ar-add-out"><option value="">Choose</option>${Object.entries(AFTER).map(([k,v])=>`<option value="${k}">${v[0]}</option>`).join('')}</select></div></div>
+    <div class="pf-step-err" id="ar-add-error" role="alert" hidden></div>
+    <button type="submit" class="btn-save" id="ar-add-go">Add</button>`;
+  return f;
+}
+// What was written so far: the patient, the month, the day, and the stoma formed after it.
+function writing(){
+  const m=$('ar-add-month').value,t=$('ar-add-day').value.trim(),day=t&&m?`${m}-${pad(t)}`:'',got=findCard($('ar-add-card').value);
+  const wrong=!!t&&(!/^\d{1,2}$/.test(t)||!!m&&(!realDay(day)||day>String(TODAY).slice(0,10)));
+  return {...got,m,day:wrong?'':day,wrong,formed:got.p&&m?formedAfter(got.p,day&&!wrong?day:m+'-01'):''};
+}
+const visitsOf=(w,kind)=>w.m?current.filter(r=>r.visit===kind&&r.d.slice(0,7)===w.m&&(r.p||r.s)&&sameCard((r.p||r.s).id_card,w.p?w.p.id_card:w.key)):[];
+function drawWho(checked){
+  const w=writing(),x=w.p,whole=!!w.key&&(checked||document.activeElement!==$('ar-add-card')||/^\d{3,}[A-Z]$/.test(w.key)),fresh=!x&&whole&&!w.several,box=$('ar-add-who');
+  const other=x?visitsOf(w,'followUp'):[];
+  const html=x?`<p>✓ <b>${esc(who({p:x}))}</b> · ${esc(x.id_card)}${w.formed?` · stoma formed ${esc(fmtShortDate(w.formed))}`:w.m?' · no stoma recorded after this siting':''}</p>${other.map(r=>
+      `<p>Seen on ${esc(fmtShortDate(r.d))} as a follow-up. <button type="button" class="ar-btn" data-was="${esc(r.a.id)}">That visit was the siting</button></p>`).join('')}`
+    :!whole?'':`<p>${w.several?'Which patient?':'Not in the registry: write the name.'}</p>${w.near.map(p=>`<p>${w.several?'':'Or is it '}<button type="button" class="ar-btn" data-near="${esc(p.id_card)}">${esc(who({p}))} · ${esc(p.id_card)}</button></p>`).join('')}`;
+  if(box.said!==html){box.said=html;box.innerHTML=html;}   // a button in it is not replaced while it is being pressed
+  $('ar-add-names').hidden=!fresh;$('ar-add-after').hidden=!(x?w.m&&!w.formed:fresh);
+}
+const nowInList=t=>{recount();render();if(session&&listOpen()){session.top=listTop();drawList();const e=$('annual-list-status');if(e)e.textContent=t;}};
+function clearAdd(){['ar-add-card','ar-add-day','ar-add-first','ar-add-last','ar-add-out'].forEach(i=>{$(i).value='';});drawWho();$('ar-add-card').focus({preventScroll:true});}
+async function addSiting(){
+  const s=session,go=$('ar-add-go'),err=$('ar-add-error'),no=(t,id)=>{complain('ar-add-error',t);if(id)$(id).focus({preventScroll:true});};
+  if(!s||go.disabled)return;
+  err.hidden=true;drawWho(true);
+  const w=writing(),p=w.p,out=w.formed?'formed':$('ar-add-out').value,name=[p?p.first_name:normalisePatientName($('ar-add-first').value.trim()),p?p.surname:normalisePatientName($('ar-add-last').value.trim())];
+  if(!w.key)return no('Write the ID card.','ar-add-card');
+  if(w.several)return no('Choose the patient.','ar-add-card');
+  if(!w.m)return no('Choose the month.','ar-add-month');
+  if(w.wrong)return no('That day is not right.','ar-add-day');
+  if(!p&&!(name[0]&&name[1]))return no('Write the name and surname.','ar-add-first');
+  const twin=visitsOf(w,'newCase').find(r=>!w.day||r.month||r.d===w.day);
+  if(twin)return no(`This patient is already a new case in ${monthWords(w.m)}.`,'ar-add-card');
+  if(!out)return no('Choose what happened after the siting.','ar-add-out');
+  if(out==='waiting'&&!w.day)return no('Write the day of the siting too: this patient is still waiting for the operation.','ar-add-day');
+  const row={id_card:p?normaliseIdCard(p.id_card):normaliseIdCard($('ar-add-card').value),first_name:name[0]||null,surname:name[1]||null,consultant:(p&&p.consultant)||null,session_date:w.day||null,patient_id:p?p.id:null,
+    ...AFTER[out][1],...(w.formed?{surgery_date:w.formed}:{}),notes:w.day?RECORD+'.':`${RECORD}: siting in ${monthWords(w.m)}, day not written.`};
+  go.disabled=true;go.textContent='Adding…';
+  try{
+    const{data,error}=await SB.from('siting_sessions').insert(row).select(SITING_COLS).single();
+    if(error||!data)throw Error((error&&error.message)||'try again.');
+    mem.sitings=mem.sitings.filter(x=>String(x.id)!==String(data.id)).concat(data);forget();
+    if($('ar-add'))clearAdd();
+    nowInList(`Added: ${name.filter(Boolean).join(' ')}.`);
+  }catch(e){if($('ar-add'))no('Not added: '+(e.message||'try again.'));}
+  finally{go.disabled=false;go.textContent='Add';}
+}
+// A visit booked as a normal appointment that was the siting: it becomes the new case.
+async function wasSiting(b){
+  const w=writing(),r=visitsOf(w,'followUp').find(x=>String(x.a.id)===b.dataset.was);if(!r)return;
+  b.disabled=true;
+  try{await writeChoice(r.pid,visitFor(r.a,'newCase'));if($('ar-add'))clearAdd();nowInList(`${who(r)} is now a new case.`);}
+  catch(e){b.disabled=false;complain('ar-add-error','Not saved: '+(e.message||'try again.'));}
+}
+async function dropSiting(i){
+  const r=shown[i];if(!r||!r.s||!confirm(`Remove the siting of ${who(r)||'this patient'} (${dayWords(r)})? Nothing else is changed.`))return;
+  const{data,error}=await SB.from('siting_sessions').delete().eq('id',r.s.id).select('id');
+  if(error||!(data||[]).length){complain('ar-list-error','Not removed: '+((error&&error.message)||'try again.'));return;}
+  mem.sitings=mem.sitings.filter(x=>String(x.id)!==String(r.s.id));forget();
+  nowInList('Removed.');
 }
 // A reason that was chosen and not saved yet stays chosen when the list is drawn again.
 function drawAgain(){
@@ -1131,7 +1261,7 @@ function printList(){
   paper(`Appointments record ${when}`,`<p class="clinic">MDH Stoma Care Clinic</p><h1>Appointments record: ${esc(listTitle(s.table,s.col))}</h1>
     <p class="when">${esc(when)}${filtering(state.filter)?` · Only: ${esc(filterWords())}`:''} · printed ${esc(fmtLabel(TODAY))}</p>
     <table class="people"><thead><tr><th>No.</th><th>Patient's name and surname</th><th>Locality</th><th>ID card</th><th>Date</th><th>F/U or N/C</th></tr></thead><tbody>${all.map((r,i)=>
-      `<tr><td>${i+1}</td><td>${esc(who(r)||'Name not recorded')}</td><td>${esc((r.p&&r.p.locality)||'')}</td><td>${esc((r.p&&r.p.id_card)||'')}</td><td>${esc(fmtShortDate(r.d))}</td><td>${r.visit?r.visit==='newCase'?'N/C':'F/U':esc(REVIEW[r.col])}</td></tr>`).join('')}</tbody></table>
+      `<tr><td>${i+1}</td><td>${esc(who(r)||'Name not recorded')}</td><td>${esc((r.p&&r.p.locality)||'')}</td><td>${esc((r.p||r.s||{}).id_card||'')}</td><td>${esc(dayWords(r))}</td><td>${r.visit?r.visit==='newCase'?'N/C':'F/U':esc(REVIEW[r.col])}</td></tr>`).join('')}</tbody></table>
     <p class="sum">New cases: ${c('newCase')} · Follow-ups: ${c('followUp')}${other?` · Not seen: ${other}`:''} · Total: ${all.length}</p>`,{paper:'portrait',size:'normal'});
 }
 
@@ -1240,6 +1370,10 @@ document.addEventListener('click',e=>{
   if(!el.closest('#annual-list')||!session)return;
   if(el.closest('#ar-list-print')){printList();return;}
   if(el.closest('#ar-need-save')){saveReasons();return;}
+  if(el.closest('#ar-add-open')){session.adding=true;session.top=listTop();drawList();$('mb').scrollTop=0;$('ar-add-card').focus();return;}
+  {const b=el.closest('[data-was],[data-near],[data-drop]');if(b){
+    if(b.dataset.was)wasSiting(b);else if(b.dataset.drop)dropSiting(+b.dataset.drop);else{$('ar-add-card').value=b.dataset.near;drawWho(true);$('ar-add-day').focus();}
+    return;}}
   {const take=el.closest('[data-take]');if(take){const sel=take.closest('td').querySelector('select');sel.value=shown[+take.dataset.take].why.maybe;chooseReason(sel);sel.focus();return;}}
   const edit=el.closest('[data-edit]'),open=el.closest('[data-open]'),row=el.closest('tr[data-go]');
   if(edit)editRow(+edit.dataset.edit);
@@ -1251,8 +1385,16 @@ document.addEventListener('keydown',e=>{
   const g=(e.key==='Enter'||e.key===' ')&&e.target&&e.target.closest?e.target.closest('#annual-body .ar-chart g[data-ar]'):null;
   if(g){e.preventDefault();const [table,col,key]=g.dataset.ar.split('|');openList({table,col,key});}
 });
+document.addEventListener('submit',e=>{if(e.target&&e.target.id==='ar-add'){e.preventDefault();addSiting();}});
+document.addEventListener('input',e=>{
+  const el=e.target;if(!session||!el||!el.closest||!el.closest('#ar-add')||e.isComposing)return;
+  $('ar-add-error').hidden=true;
+  if(/^ar-add-(card|first|last)$/.test(el.id))formatPatientIdentityInput(el,el.id==='ar-add-card'?'id':'name');
+  if(/^ar-add-(card|day)$/.test(el.id))drawWho();
+});
 document.addEventListener('change',e=>{
   const el=e.target;if(!el||!el.closest)return;
+  if(session&&el.closest('#ar-add')){$('ar-add-error').hidden=true;if(/^ar-add-(card|month|day)$/.test(el.id))drawWho(true);return;}
   if(el.closest('#annual-actions,#annual-filters')&&el.dataset.when)changed(el.dataset.when);
   else if(el.dataset&&session&&el.closest('#annual-list')){if(el.dataset.reason)chooseReason(el);else if(el.dataset.visit)chooseVisit(el);}
 });
