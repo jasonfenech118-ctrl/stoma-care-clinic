@@ -12,7 +12,7 @@
    =========================================================================== */
 /* What changed last. For a change of the 2027 look only, the current version keeps the last change its nurses have:
    updated:document.documentElement.classList.contains('ws-embed')?'…':'…' */
-const MANUAL_META={updated:'27 December 2026 — The wording of the Daily Clinic is larger, on the patient cards and at the top of the page. On a phone or a tablet, swipe the list sideways to see the next nurse.'};
+const MANUAL_META={updated:'28 December 2026 — The Annual Report shows any months or years, with age, sex and reason, and a click on a number opens its patients. In New Patients, two stomas of the same operation are no longer marked later stoma.'};
 
 /* ---- small picture helpers (crisp, printable, in-HTML) ------------------- */
 const MAN_TABS=[
@@ -385,7 +385,7 @@ const MANUAL_SECTIONS=[
       `Open the individual stoma form. Its golden heading shows the stoma type; tabs above it let you switch between this patient's stomas.`,
       `Choose <b>Closed / reversed</b> to reveal the closure date; <b>Refashioned</b> → <b>Yes</b> to review the confirmation and open a new stoma ID with the same, fixed type; or <b>Add new stoma</b> to choose a new type.`,
       `For a new stoma or refashioning, enter the surgery date, discharge date if known, and operation and findings, then review and save. A reversal needs the selected stoma and its closure date only.`,
-      `If the hospital’s operation note or performed procedure for that date is in <b>Hospital records</b>, it is shown above <b>Operation and findings</b> in the clinic’s one-sentence wording (it follows the date you enter); press <b>Use this note</b> to copy it in. Opened from Hospital records, the whole form is already filled in. The <b>discharge date</b> is filled from the case summary of that admission when one is saved.`
+      `If the hospital’s operation note or performed procedure for that date is in <b>Hospital records</b>, it is shown above <b>Operation and findings</b> in the clinic’s one-sentence wording (it follows the date you enter); press <b>Use this note</b> to copy it in. For a new stoma, <b>Reason for stoma formation</b> below it follows the wording; choose one only when it is missing or wrong. Opened from Hospital records, the whole form is already filled in. The <b>discharge date</b> is filled from the case summary of that admission when one is saved.`
     ])}
     <p class="man-lede">The individual stoma form has no separate <b>Comments</b> field or same-site replacement question. Previously saved notes and replacement links remain in the record.</p>
     <p>After <b>Save patient details</b> or <b>Save this stoma</b>, a patient already marked <b>Deceased</b> or <b>Reversed</b> with no outcome date automatically opens the appropriate date entry. Enter and save the date; for reversal, choose the affected stoma. Existing dates are retained.</p>
@@ -465,7 +465,7 @@ const MANUAL_SECTIONS=[
     <p>Quick Look has its own <b>Quick Look</b> phone icon, separate from <b>Surgical Rotation</b>. Quick Look is no longer a Registry sub-tab: open it on your phone from its own link (…/stoma-care-clinic/quick-look/) and tap <b>Add to phone</b>. The browser is detected automatically. An available native installation prompt opens directly; confirm <b>Add</b> or <b>Install</b>. If the browser requires its own home-screen menu, only the detected browser’s steps appear. There is no browser selector. Installing one shortcut does not replace or hide the other. Quick Look continues to use its secure sign-in gateway.</p>
     ${manSteps([
       `<b>📱 Quick Look</b> — a fast phone-friendly lookup to check a patient at the bedside; opened from its phone link or home-screen icon (not a Registry sub-tab).`,
-      `${manBtn('🆕 New Patients','#e7f7ef','#1c8f5f')} — the register of stomas formed <b>at MDH</b>, grouped by month (newest first). <b>Locality</b> appears beside <b>Address</b>, using the saved patient locality. Every <i>new</i> stoma is a line of its own, in the month it was formed.`
+      `${manBtn('🆕 New Patients','#e7f7ef','#1c8f5f')} — the register of stomas formed <b>at MDH</b>, grouped by month (newest first). <b>Locality</b> appears beside <b>Address</b>, using the saved patient locality. Every <i>new</i> stoma is a line of its own, in the month it was formed. Two stomas made at the same operation share one line; <b>later stoma</b> marks only a stoma formed on a later day.`
     ])}
     ${manNote('auto','⚙️','A <b>refashioning is not a new stoma</b>, so it is never a line of its own. Each stoma keeps a <b>single register row</b>, in the month it was <i>first</i> formed, and any refashioning is <b>folded into that same row</b>: the refashioning’s operation, date and type stack <b>above</b> the first-performed ones (latest at the very top, the original “first stoma” at the foot). When <b>one operation remade more than one stoma</b> (e.g. an ileostomy and its mucus fistula together) it shows as a <b>single line</b>, naming the stoma types it produced — not a duplicate. A patient whose only recent operation was a refashioning of an older stoma therefore does <b>not</b> appear as a fresh entry — the refashioning shows on the one row of their first formation.')}
     ${manH2('🌍','Stomas formed outside MDH')}
@@ -911,16 +911,19 @@ ${MAN_WARD_REMINDERS}
 ]},
 
 {id:'audit',title:'Audit & Reports',icon:'📊',color:'#dc2626',blurb:'The numbers: charts, annual report, map, audits, DNTU policy.',pages:[
-  {id:'reports',title:'Annual Report & Data Analysis',keywords:'reports charts annual report year reversals reversed ileostomy colostomy urostomy outpatient reviews seen did not turn up cancelled by patient by clinic sitings planned done stoma formed not formed metrics numbers statistics compare formation reversals month closure dates report year cohort deaths gozo sitings admissions totals',html:`
+  {id:'reports',title:'Annual Report & Data Analysis',keywords:'reports charts annual report from to month period age sex reason cancer list of patients print table settings year reversals reversed ileostomy colostomy urostomy outpatient reviews seen did not turn up cancelled by patient by clinic sitings planned done stoma formed not formed metrics numbers statistics compare formation reversals month closure dates report year cohort deaths gozo sitings admissions totals',html:`
     ${manMap('audit')}
     <ul class="man-ul">
-      <li>${manBtn('📄 Annual Report','#e2eefb','#155e9c')} — in 2027 it is under <b>Audit &amp; Reports › Annual Report</b> (use <b>Refresh data</b> beside Back to reload it). It opens on the <b>current year</b>; the <b>Year</b> list goes back to the first year with any record. The year's totals sit in one row of boxes (including <b>Reversals</b>), then three month-by-month tables, each with a <b>Year</b> total row:
+      <li>${manBtn('📄 Annual Report','#e2eefb','#155e9c')} — under <b>Audit &amp; Reports › Annual Report</b>. Choose <b>Show by</b> Month or Year, then <b>From</b> and <b>To</b>: every number follows at once. It opens on January to December of this year; a period longer than 24 months is shown by year.
         <ul class="man-ul">
-          <li><b>Stomas formed by type and reversals</b> — ileostomy, colostomy and urostomy, counted in the month formed; a refashioning is not a new stoma. <b>Reversals</b> (ileostomy, colostomy) are counted in the month the stoma was closed, whatever year it was formed. A blank or unreadable type shows under <b>Other / not recorded</b> so the total is never short.</li>
-          <li><b>Outpatient reviews</b> — seen, did not turn up, cancelled <b>by patient</b> and <b>by clinic</b> (and their total), and still booked. Telephone follow-ups are not counted. Older cancellations saved before the patient / clinic choice show as <b>Not recorded</b>.</li>
-          <li><b>Stoma sitings</b> — planned, done, did not turn up and still booked (cancelled sitings are not planned). Of the sitings done: <b>stoma formed</b>, <b>no stoma formed</b> and <b>awaiting operation</b>.</li>
-        </ul>
-        Use <b>🖨 Print / PDF</b> for a printable copy.</li>
+          <li><b>See the patients</b> — click any number or box. In the list, click a name to open the profile (<b>Back</b> returns to the same list), or <b>Edit</b> to correct the record; the numbers update by themselves.</li>
+          <li><b>Stomas formed by type and reversals</b> — each stoma in the month it was formed (a refashioning is not a new stoma) and each reversal in the month it was closed. A mucus fistula, a jejunostomy or a blank type is under <b>Other / not recorded</b>.</li>
+          <li><b>Sex</b>, <b>Age at the operation</b> and <b>Reason for stoma formation</b> — the stomas formed, month by month or year by year, with the total and the percentage.</li>
+          <li><b>Reason</b> — read from <b>Operation and findings</b>. When the wording is not clear, click the number and choose the reason in the list; it is saved at once and never changes the wording. It can also be chosen in the stoma form and the new patient form.</li>
+          <li><b>Outpatient reviews</b> — seen, did not turn up, cancelled by patient and by clinic, and still booked; telephone follow-ups are not counted.</li>
+          <li><b>Stoma sitings</b> — planned (not cancelled) and done; of those done: stoma formed, no stoma formed, awaiting operation.</li>
+          <li><b>🖨 Print</b> beside a table prints that table alone: choose the paper, the size of the wording, the columns or lines and whether to leave out empty months. The choices are remembered on that computer. <b>🖨 Print / PDF</b> at the top prints the whole report.</li>
+        </ul></li>
       <li>${manBtn('📈 Data Analysis','#efe7fb','#5b3aa8')} — the Registry view of the whole register.</li>
     </ul>
     ${manNote('tip','ℹ️','<b>Data Analysis</b> includes dated outcomes from all operation years. It counts every recorded reversal date across the patient’s stomas, once per patient per date, and counts deaths only when a death outcome is recorded. Refashioning itself is not a formation or reversal; a later recorded closure of that stoma is a reversal. Events without dates cannot be placed in a year. <b>New Cases</b> counts patients by their first stoma formation (any stoma on record); <b>Stomas Formed</b> counts individual new stomas, so these totals may differ.')}
@@ -1062,6 +1065,8 @@ ${manIn2027()?manNote('auto','📅','<b>On Saturdays only</b>, from 06:30, a lin
         ['↻','Refashioning supersedes the old stoma','Recording a refashioning closes the stoma it replaced ("Superseded") and makes the new one current.','Registry › Stomas'],
         ['🧷','Refashioned stoma needs an appliance','A refashioning has a new stoma ID. Select the appliance for that ID in handover; the old appliance stays with the old stoma history.','Registry / Handover'],
         ['↻','Refashioning folds into its stoma’s row','In New Patients a refashioning is not a new register line. Each stoma keeps one row in the month it was first formed, with any refashioning folded into that same row — stacked above the first operation, latest on top — so a patient whose only recent op was a refashioning does not appear as a fresh entry.','Registry › New Patients'],
+        ['📄','Reason for stoma formation','The Annual Report reads the reason from Operation and findings, until a nurse chooses one. The wording itself is never changed.','Audit & Reports › Annual Report'],
+        ['👥','A patient in the registry twice','In the Annual Report the same operation recorded on two records of one patient is counted once.','Audit & Reports › Annual Report'],
         ['🌍','Stomas formed outside MDH kept out of the count','A patient marked “operated outside MDH” appears in Registry’s Operated Outside MDH tab, beside Fistulas & Bagging, and stays out of New Patients and the MDH operative count. Each register has its own search and filters.','Registry › Operated Outside MDH'],
         ['🔄','Latest handover appliance','All nurses see the saved appliance per present stoma. Other open handovers update automatically, with a check every 30 minutes and on returning to the page. Refreshes wait while you edit. Closed stomas and earlier selections remain in history.','Handover'],
         ['🆕','Unassigned appliance is kept','An appliance set before the stoma is on the registry still shows on the handover, and attaches to the stoma once it is recorded.','Handover'],

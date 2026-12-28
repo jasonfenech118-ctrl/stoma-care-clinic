@@ -224,12 +224,13 @@
 
   /* Typed and not saved: a window, or a form that starts empty again when it is opened again.
      Searches and filters are left out, and so are fields that save by themselves (the Handover,
-     Daily Attendance) or keep a draft (ESRF, Printing Press), and the nurse's name on Change of
+     Daily Attendance) or keep a draft (ESRF, Printing Press), windows marked data-no-loss (what is
+     chosen there is saved at once, or is only a print setting), and the nurse's name on Change of
      Duty (it stays there after recording). The Encounter and the weekly order know it themselves. */
   const FORMS=['add-patient','siting-book','patient-record','care-episode'];
   const STAYS=['cod'];   // stays filled in while the app is open: asked only when this whole page goes
   const FIELD='input,textarea,select,[contenteditable="true"],[contenteditable=""]',ASIDE=/search|filter|\bfind\b|sort|^cod-\w-staff/i;
-  const isField=e=>e.matches(FIELD)&&!/^(search|hidden|button|submit|reset)$/.test(e.type||'')&&!ASIDE.test([e.id,e.name,e.placeholder,e.getAttribute('aria-label')].join(' '));
+  const isField=e=>e.matches(FIELD)&&!e.closest('[data-no-loss]')&&!/^(search|hidden|button|submit|reset)$/.test(e.type||'')&&!ASIDE.test([e.id,e.name,e.placeholder,e.getAttribute('aria-label')].join(' '));
   const reads=box=>[...box.querySelectorAll(FIELD)].filter(isField).map(e=>/^(checkbox|radio)$/.test(e.type)?String(e.checked):e.value===undefined?e.textContent:e.value).join('\u0001');
   // The form of a stoma formed at a sited patient's operation is drawn on the Siting page, which is otherwise a list.
   const stomaForm=()=>{try{return sitingStomaCtx&&document.querySelector('#page-siting.active .pf-newop');}catch(e){return null;}};

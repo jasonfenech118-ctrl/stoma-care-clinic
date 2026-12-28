@@ -56,7 +56,7 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <script src="assets/account.js?v=2026.12.24-1123"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.12.23-1104"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.27-1126"></script>
+<script src="assets/manual.js?v=2026.12.28-1127"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.12.23-1109"/>
 <script src="assets/audit-restore.js?v=2026.12.23-1109"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -2896,9 +2896,11 @@ html:not(.ws-embed) #page-handover.hv-manual #hv-table .hv-wb .hv-inp{font-size:
 <link rel="stylesheet" href="assets/visit-review-editor.css?v=2026.11.01-699"/>
 <script defer src="assets/discharge-archive.js?v=2026.11.30-944"></script>
 <link rel="stylesheet" href="assets/christmas.css?v=2026.11.18-817"/><script src="assets/christmas.js?v=2026.12.10-1007"></script>
+<link rel="stylesheet" href="assets/annual-report.css?v=2026.12.28-1127"/>
+<script defer src="assets/annual-report.js?v=2026.12.28-1127"></script>
 <link rel="stylesheet" href="assets/ws-embed.css?v=2026.12.24-1124" media="screen">
 <script src="assets/pages-2027.js?v=2026.12.23-1108" defer></script>
-<script src="assets/ws-embed.js?v=2026.12.24-1124" defer></script>
+<script src="assets/ws-embed.js?v=2026.12.28-1127" defer></script>
 </head>
 <body>
 
@@ -3446,14 +3448,16 @@ html:not(.ws-embed) #page-handover.hv-manual #hv-table .hv-wb .hv-inp{font-size:
     <!-- ANNUAL REPORT -->
     <div class="page" id="page-annual-report">
       <div class="phdr">
-        <div><h2><span class="page-heading-icon" aria-hidden="true">📄</span><span>Annual Report</span></h2><p>Stomas formed, outpatient reviews and stoma sitings, month by month</p></div>
-        <div class="page-actions" id="annual-actions" style="display:none;gap:8px;align-items:center;">
-          <label style="font-size:12px;font-weight:700;color:var(--navy);">Year:</label>
-          <select id="annual-year" onchange="loadAnnualReport()" style="padding:7px 12px;border:1.5px solid var(--border);border-radius:8px;font-size:13px;font-weight:700;"></select>
+        <div><h2><span class="page-heading-icon" aria-hidden="true">📄</span><span>Annual Report</span></h2><p>Stomas formed, outpatient reviews and stoma sitings, by month or by year</p></div>
+        <div class="page-actions" id="annual-actions" style="display:none;">
+          <span class="ar-pick"><label for="annual-by">Show by</label><select id="annual-by" data-when="by"><option value="month">Month</option><option value="year">Year</option></select></span>
+          <span class="ar-pick"><label for="annual-from-month">From</label><select id="annual-from-month" data-when="from-month"></select><select id="annual-year" data-when="from-year" aria-label="From year"></select></span>
+          <span class="ar-pick"><label for="annual-to-month">To</label><select id="annual-to-month" data-when="to-month"></select><select id="annual-to-year" data-when="to-year" aria-label="To year"></select></span>
           <button class="btn-add annual-refresh" onclick="loadAnnualReport()">Refresh</button>
           <button class="btn-add" onclick="printAnnualReport()" style="background:var(--navy);">🖨 Print / PDF</button>
         </div>
       </div>
+      <div id="annual-status" role="status"></div>
       <div id="annual-body"><div class="report-note">Loading annual report…</div></div>
     </div>
 
@@ -4371,7 +4375,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.27-1126';
+const APP_BUILD='2026.12.28-1127';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -4704,7 +4708,10 @@ function currentView(){
   // An Encounter has just been closed and nothing is on screen: the page it was
   // opened from (this used to say Monthly Roster).
   if(!document.querySelector('.page.active'))return navLastPage;
-  return {type:'tab',name:currentTabName()};
+  const view={type:'tab',name:currentTabName()};
+  // A profile opened from a list of the Annual Report: Back opens that list again.
+  if(view.name==='annual-report'&&window.AnnualReport?.leaving)view.list=AnnualReport.leaving;
+  return view;
 }
 function sameView(a,b){return !!a&&!!b&&a.type===b.type&&(a.type==='patient'?a.id===b.id:a.name===b.name);}
 function pushNavHistory(view,to){
@@ -4726,7 +4733,7 @@ function navBack(){
   renderNavBack();
   if(!view)return;
   if(view.type==='patient')openPatientRecord(view.id,{fromBack:true});
-  else switchTab(view.name,{fromBack:true});
+  else switchTab(view.name,{fromBack:true,list:view.list});
 }
 // The patient record's own Back button: step back to wherever you opened the
 // record from (the clinic list, the handover, a search…), exactly like the
@@ -4784,7 +4791,7 @@ function switchTab(name,opts){
   if(name==='dntu-policy')loadDntuPolicy();
   if(name==='audit-trail')loadAuditTrail();
   if(name==='reports')loadReports();
-  if(name==='annual-report')loadAnnualReport();
+  if(name==='annual-report'&&window.AnnualReport)AnnualReport.load({list:opts&&opts.list});
   if(name==='patients')loadPatientDirectory();
   if(name==='new-patients')loadNewPatients();
   if(name==='operated-outside-mdh')loadNewPatients(true);
@@ -4913,7 +4920,7 @@ function flushClinicRealtime(){
     fistulas:new Set(['patients','clinical_records']),
     reports:new Set(['patients','appointments','clinical_records']),
     'data-analysis':new Set(['patients','appointments','clinical_records']),
-    'annual-report':new Set(['patients','appointments','clinical_records']),
+    'annual-report':new Set(['patients','appointments','siting_sessions']),
     'registry-map':new Set(['patients','localities']),
     'audit-trail':new Set(['audit_log','patients']),
     'dntu-policy':new Set(['appointments','patients'])
@@ -6378,7 +6385,7 @@ async function refreshAppointmentViews(){
   if(document.getElementById('page-reports')?.classList.contains('active'))loadReports();
   // Keep the bar charts in step with the change, from their own data sources —
   // the Annual Report's month-by-month outcome bars and the Data Analysis charts.
-  if(document.getElementById('page-annual-report')?.classList.contains('active'))loadAnnualReport();
+  if(document.getElementById('page-annual-report')?.classList.contains('active')&&window.AnnualReport)AnnualReport.load();
   if(document.getElementById('page-data-analysis')?.classList.contains('active'))loadDataAnalysis();
 }
 function outcomeLabel(status){return {attended:'Seen / Attended',did_not_attend:'DNTU',cancelled:'Cancelled',booked:'Booked'}[status]||status;}
@@ -13725,6 +13732,7 @@ const PATIENT_AUDIT_LABELS={first_name:'First name',surname:'Surname',id_card:'I
   reversal_date:'Reversal date',reversal_notes:'Reversal notes',stoma_superseded_date:'Superseded date',discharge_date:'Discharge date',
   deceased_date:'Deceased date',proposed_reversal_date:'Proposed reversal',discharged_gozo_date:'Discharged to Gozo',relocated_overseas_date:'Relocated overseas',
   initial_stomas:'Stomas',extra_stomas:'Stomas',extra_refashionings:'Refashionings',stoma_operation_history:'Stoma history',extra_statuses:'Statuses',
+  stoma_care_links:'Reason for stoma / record links',
   complications:'Complications',rod_removal_date:'Rod removal date',rod_removed_date:'Rod removed date',rod_stoma_uid:'Rod stoma',
   is_inpatient:'On the ward',inpatient_ward:'Ward',inpatient_bed:'Bed',inpatient_notes:'Ward note',inpatient_nurse_notes:'Nurse note',inpatient_since:'Admitted',flange_due:'Flange due',
   discharge_letter:'Discharge letter',schedule_five_permit:'Schedule 5 permit',operated_abroad:'Operated outside MDH',operated_abroad_hospital:'Outside hospital',operated_abroad_country:'Outside country',
@@ -14582,171 +14590,9 @@ async function renderMetricCompare(){
   }
 }
 
-/* ── ANNUAL REPORT ────────────────────────────────────────────────────────
-   One year on one page: headline figures, a month-by-month table, the split
-   by outcome and by nurse, and the follow-up backlog. Built to print cleanly
-   to a single A4 sheet. Colours are the validated status/categorical set. */
-const ANNUAL_OUTCOME_COLORS={booked:'#2a78d6',attended:'#1baf7a',did_not_attend:'#eda100',cancelled:'#d1442f'};
+/* ── ANNUAL REPORT ──
+   The report itself is assets/annual-report.js. */
 let annualReportData=null;
-let annualReportRequest=0;
-const ANNUAL_MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
-const ANNUAL_STOMA_TYPES=['Ileostomy','Colostomy','Urostomy'];
-/* The month (0–11) of a YYYY-MM-DD date in the given year, or -1 when the date
-   is blank, malformed or in another year. Dates are compared as text, so no
-   time zone can move a record into the next or previous month. */
-function annualMonthIndex(dateVal,year){
-  const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(dateVal||''));
-  if(!m||m[1]!==String(year))return -1;
-  const mi=Number(m[2])-1;
-  return mi>=0&&mi<12?mi:-1;
-}
-/* Every figure on the Annual Report, worked out from the raw rows with no
-   database access (so it can be checked against hand-counted test data).
-   Each section has twelve month rows and a year row that is the sum of them.
-   - Stomas formed: every stoma in the registry counted in the month it was
-     formed, by type. A refashioning remakes an existing stoma, so it is not a
-     new formation. A type the app cannot read goes under "Other / not recorded"
-     so the total is never short. Reversals are counted in the month the stoma
-     was closed (colostomy or ileostomy), whatever year it was formed.
-   - Outpatient reviews: clinic appointments in the month (telephone follow-ups
-     are not outpatient reviews). Seen + did not turn up + cancelled + still
-     booked = all appointments. Cancelled = by patient + by clinic + not recorded.
-   - Sitings: siting appointments in the month, cancelled ones left out.
-     Planned = done + did not turn up + still booked.
-   - Siting outcomes: of the sitings done in the month, stoma formed + no stoma
-     formed + awaiting the operation = sitings done. */
-function computeAnnualReport(year,{appts=[],sitings=[],pats=[]}={}){
-  const Y=String(year);
-  const blankStoma=()=>({Ileostomy:0,Colostomy:0,Urostomy:0,Other:0,total:0,revIleo:0,revColo:0,revTotal:0});
-  const blankReview=()=>({total:0,seen:0,dntu:0,cancelled:0,cancelledPatient:0,cancelledClinic:0,cancelledUnrecorded:0,booked:0});
-  const blankSiting=()=>({planned:0,done:0,dntu:0,awaiting:0,cancelled:0,formed:0,notFormed:0,outcomePending:0});
-  const stomas=ANNUAL_MONTHS.map(blankStoma);
-  const reviews=ANNUAL_MONTHS.map(blankReview);
-  const siting=ANNUAL_MONTHS.map(blankSiting);
-  (pats||[]).forEach(p=>{
-    if(!p||p.archived===true||(typeof isFistulaPatient==='function'&&isFistulaPatient(p)))return;
-    let list=[];
-    try{list=patientStomaList(p);}catch(e){list=[];}
-    list.forEach(st=>{
-      if(st.kind==='refashion')return;
-      const mi=annualMonthIndex(st.formed_date,Y);
-      if(mi<0)return;
-      const g=daStomaGroup(st.type);
-      const key=ANNUAL_STOMA_TYPES.includes(g)?g:'Other';
-      stomas[mi][key]++;stomas[mi].total++;
-    });
-    // Reversals in the month the stoma was closed, whatever year it was formed.
-    // A urostomy is permanent, so only colostomies and ileostomies reverse.
-    let revs=[];
-    try{revs=stomaReversalEntries(p);}catch(e){revs=[];}
-    revs.forEach(r=>{
-      const mi=annualMonthIndex(r.date,Y);
-      if(mi<0)return;
-      if(r.group==='Colostomy')stomas[mi].revColo++;
-      else if(r.group==='Ileostomy')stomas[mi].revIleo++;
-      else return;
-      stomas[mi].revTotal++;
-    });
-  });
-  (appts||[]).forEach(a=>{
-    if(!a||isTeleAppointment(a))return;
-    const mi=annualMonthIndex(a.appt_date,Y);
-    if(mi<0)return;
-    const r=reviews[mi];
-    const status=String(a.status||'').trim().toLowerCase();
-    if(status==='attended')r.seen++;
-    else if(status==='did_not_attend')r.dntu++;
-    else if(status==='cancelled'){
-      r.cancelled++;
-      const src=String(a.cancellation_source||'').trim().toLowerCase();
-      if(src==='patient')r.cancelledPatient++;
-      else if(src==='clinic')r.cancelledClinic++;
-      else r.cancelledUnrecorded++;
-    }
-    else if(status==='booked'||!status)r.booked++;
-    else return;   // an unknown status is not an outpatient review outcome
-    r.total++;
-  });
-  (sitings||[]).forEach(s=>{
-    if(!s)return;
-    const mi=annualMonthIndex(s.session_date,Y);
-    if(mi<0)return;
-    const r=siting[mi];
-    const status=String(s.status||'').trim().toLowerCase();
-    if(status==='cancelled'){r.cancelled++;return;}
-    r.planned++;
-    // An operation (or a stoma) recorded against the siting means the patient
-    // was sited, even if the session itself was never marked seen.
-    const operated=s.surgery_performed===true||s.stoma_formed===true;
-    if(status==='seen'||status==='done'||operated){
-      r.done++;
-      if(s.stoma_formed===true)r.formed++;
-      else if(operated||s.surgery_performed===false)r.notFormed++;
-      else r.outcomePending++;
-    }
-    else if(status==='did_not_attend')r.dntu++;
-    else r.awaiting++;
-  });
-  const sum=rows=>rows.reduce((t,m)=>{Object.keys(m).forEach(k=>{t[k]=(t[k]||0)+m[k];});return t;},{});
-  return {year:Y,stomas,reviews,siting,
-    totals:{stomas:sum(stomas),reviews:sum(reviews),siting:sum(siting)}};
-}
-/* The years to offer: this year first, then every earlier year back to the
-   first year with any appointment, siting or stoma on record. */
-function annualYearList(currentYear,earliestDates){
-  const cur=Number(currentYear);
-  let first=cur;
-  (earliestDates||[]).forEach(d=>{const y=Number(String(d||'').slice(0,4));if(y>=1990&&y<first)first=y;});
-  const out=[];for(let y=cur;y>=first;y--)out.push(y);
-  return out;
-}
-let annualEarliestDates=null;
-async function annualEarliestRecordDates(pats){
-  const out=[];
-  const firstOf=async(table,col)=>{
-    try{const{data,error}=await SB.from(table).select(col).not(col,'is',null).order(col,{ascending:true}).limit(1);
-      if(!error&&data&&data[0])out.push(data[0][col]);}catch(e){}
-  };
-  await firstOf('appointments','appt_date');
-  await firstOf('siting_sessions','session_date');
-  (pats||[]).forEach(p=>{try{patientStomaList(p).forEach(st=>{if(st.formed_date)out.push(st.formed_date);});}catch(e){}});
-  return out;
-}
-function fillAnnualYearOptions(years,selected){
-  const sel=document.getElementById('annual-year');
-  if(!sel)return;
-  sel.innerHTML=years.map(y=>`<option value="${y}" ${String(y)===String(selected)?'selected':''}>${y}</option>`).join('');
-}
-async function loadAnnualReport(){
-  const request=++annualReportRequest;
-  {const acts=document.getElementById('annual-actions');if(acts)acts.style.display='flex';}
-  const body=document.getElementById('annual-body');
-  const sel=document.getElementById('annual-year');
-  const curYear=Number(String(TODAY).slice(0,4))||new Date().getFullYear();
-  const year=Number(sel&&sel.value)||curYear;
-  if(sel&&!sel.options.length)fillAnnualYearOptions([curYear],curYear);
-  if(body)body.innerHTML='<div class="report-note">Loading annual report…</div>';
-  const fail=msg=>{if(request===annualReportRequest&&body)body.innerHTML='<div class="report-note" style="color:#b91c1c;">Could not load the annual report: '+htmlSafe(msg)+' Refresh and try again.</div>';};
-  let appts,sitings,pats;
-  try{
-    // A missing read must stop the report: a partly loaded year would show
-    // numbers that look right but are short.
-    appts=reportRequiredRows(await fetchAllRows(()=>SB.from('appointments').select('*')
-      .gte('appt_date',`${year}-01-01`).lte('appt_date',`${year}-12-31`)),'appointments');
-    if(request!==annualReportRequest)return;
-    sitings=reportRequiredRows(await fetchAllRows(()=>SB.from('siting_sessions')
-      .select('id,session_date,status,surgery_performed,stoma_formed')
-      .gte('session_date',`${year}-01-01`).lte('session_date',`${year}-12-31`)),'siting sessions');
-    if(request!==annualReportRequest)return;
-    pats=reportRequiredRows(await fetchAllStomaPatients(),'patients');
-    if(request!==annualReportRequest)return;
-  }catch(e){fail(e.message||'read failed.');return;}
-  if(!annualEarliestDates)annualEarliestDates=await annualEarliestRecordDates(pats);
-  if(request!==annualReportRequest)return;
-  fillAnnualYearOptions(annualYearList(curYear,annualEarliestDates.concat([`${year}-01-01`])),year);
-  annualReportData=computeAnnualReport(year,{appts,sitings,pats});
-  renderAnnualReport();
-}
 function annualKpi(label,value,sub,accent,metricKey){
   // When a metric key is passed the tile becomes clickable and opens the same
   // multi-year / multi-month comparison as the activity totals.
@@ -14756,61 +14602,6 @@ function annualKpi(label,value,sub,accent,metricKey){
   return `<div class="annual-kpi${clk}"${accent?` style="border-top:3px solid ${accent};--acc:${accent};"`:''}>
     <div class="ak-label">${htmlSafe(label)}</div><div class="ak-value">${htmlSafe(String(value))}</div>
     <div class="ak-sub">${htmlSafe(sub||'')}</div></div>`;
-}
-/* One month-by-month table: cols is [[key,heading],…]; the Year row adds up the
-   months. data-annual / data-col / data-month let tests read any cell. */
-function annualTable(section,rows,total,cols,group){
-  const head=group?`<tr><th rowspan="2">Month</th>${group.map(([label,span])=>span>1?`<th colspan="${span}" style="text-align:center;">${htmlSafe(label)}</th>`:`<th rowspan="2">${htmlSafe(label)}</th>`).join('')}</tr>
-      <tr>${cols.filter(c=>c[2]).map(([,h])=>`<th>${htmlSafe(h)}</th>`).join('')}</tr>`
-    :`<tr><th>Month</th>${cols.map(([,h])=>`<th>${htmlSafe(h)}</th>`).join('')}</tr>`;
-  const cell=(m,k,mi)=>`<td data-col="${k}" data-month="${mi}">${m[k]||0}</td>`;
-  return `<div class="annual-scroll"><table class="dt annual-table" data-annual="${section}"><thead>${head}</thead><tbody>
-    ${rows.map((m,i)=>`<tr><td><strong>${ANNUAL_MONTHS[i]}</strong></td>${cols.map(([k])=>cell(m,k,String(i+1).padStart(2,'0'))).join('')}</tr>`).join('')}
-    <tr class="annual-total-row"><td><strong>Year</strong></td>${cols.map(([k])=>`<td data-col="${k}" data-month="year"><strong>${total[k]||0}</strong></td>`).join('')}</tr>
-  </tbody></table></div>`;
-}
-function renderAnnualReport(){
-  const body=document.getElementById('annual-body');
-  if(!body||!annualReportData)return;
-  const d=annualReportData,T=d.totals,st=T.stomas,rv=T.reviews,si=T.siting;
-  const showOther=st.Other>0, showUnrecorded=rv.cancelledUnrecorded>0;
-  const stomaCols=[['Ileostomy','Ileostomy',1],['Colostomy','Colostomy',1],['Urostomy','Urostomy',1]]
-    .concat(showOther?[['Other','Other / not recorded',1]]:[]).concat([['total','Total',1],
-      ['revIleo','Ileostomy',1],['revColo','Colostomy',1],['revTotal','Total',1]]);
-  const stomaGroup=[['Stomas formed',showOther?5:4],['Reversals',3]];
-  const reviewCols=[['seen','Seen',0],['dntu','Did not turn up',0],
-    ['cancelledPatient','By patient',1],['cancelledClinic','By clinic',1]]
-    .concat(showUnrecorded?[['cancelledUnrecorded','Not recorded',1]]:[])
-    .concat([['cancelled','Total',1],['booked','Still booked',0],['total','All reviews',0]]);
-  const reviewGroup=[['Seen',1],['Did not turn up',1],['Cancelled',showUnrecorded?4:3],['Still booked',1],['All reviews',1]];
-  const sitingCols=[['planned','Planned',0],['done','Done',0],['dntu','Did not turn up',0],['awaiting','Still booked',0],
-    ['formed','Stoma formed',1],['notFormed','No stoma formed',1],['outcomePending','Awaiting operation',1]];
-  const sitingGroup=[['Planned',1],['Done',1],['Did not turn up',1],['Still booked',1],['Of the sitings done',3]];
-  body.innerHTML=`
-    <div class="annual-report" id="annual-report-print">
-      <div class="annual-head">
-        <div><h1>MDH Stoma Care Clinic — Annual Report ${htmlSafe(d.year)}</h1>
-          <p>Generated ${htmlSafe(fmtLabel(TODAY))} · January to December ${htmlSafe(d.year)}</p></div>
-      </div>
-      <div class="annual-kpis annual-top">
-        ${annualKpi('Stomas formed',st.total,`${st.Ileostomy} ileostomy · ${st.Colostomy} colostomy · ${st.Urostomy} urostomy`,'#db2777')}
-        ${annualKpi('Reversals',st.revTotal,`${st.revIleo} ileostomy · ${st.revColo} colostomy`,'#7c3aed')}
-        ${annualKpi('Reviews seen',rv.seen,`of ${rv.total} outpatient review${rv.total!==1?'s':''}`,ANNUAL_OUTCOME_COLORS.attended)}
-        ${annualKpi('Did not turn up',rv.dntu,`${pct(rv.dntu,rv.total)}% of reviews`,ANNUAL_OUTCOME_COLORS.did_not_attend)}
-        ${annualKpi('Cancelled',rv.cancelled,`${rv.cancelledPatient} by patient · ${rv.cancelledClinic} by clinic${showUnrecorded?` · ${rv.cancelledUnrecorded} not recorded`:''}`,ANNUAL_OUTCOME_COLORS.cancelled)}
-        ${annualKpi('Sitings done',si.done,`of ${si.planned} planned`,'#2a78d6')}
-        ${annualKpi('Stoma formed after siting',si.formed,`${si.notFormed} no stoma formed${si.outcomePending?` · ${si.outcomePending} awaiting operation`:''}`,'#475569')}
-      </div>
-      <h3 class="annual-h3">Stomas formed by type and reversals</h3>
-      ${annualTable('stomas',d.stomas,st,stomaCols,stomaGroup)}
-      <div class="report-note">Each stoma is counted in the month it was formed; a refashioning is not a new stoma. Reversals are counted in the month the stoma was closed, whatever year it was formed (a urostomy is never reversed).${showOther?' "Other / not recorded" is a stoma whose type is blank or not one of the three — fix the type on the patient record.':''}</div>
-      <h3 class="annual-h3">Outpatient reviews</h3>
-      ${annualTable('reviews',d.reviews,rv,reviewCols,reviewGroup)}
-      <div class="report-note">Clinic appointments by the month they were booked for; telephone follow-ups are not included. Seen + did not turn up + cancelled + still booked = all reviews.${showUnrecorded?' "Not recorded" cancellations were saved before the patient / clinic choice existed.':''}</div>
-      <h3 class="annual-h3">Stoma sitings</h3>
-      ${annualTable('siting',d.siting,si,sitingCols,sitingGroup)}
-      <div class="report-note">Sitings by the month of the siting appointment; cancelled sitings are not counted as planned${si.cancelled?` (${si.cancelled} cancelled in ${htmlSafe(d.year)})`:''}. Planned = done + did not turn up + still booked. Of the sitings done: stoma formed + no stoma formed + awaiting operation = done.</div>
-    </div>`;
 }
 /* Every stoma FORMED in the year, month by month and split by type. Each stoma
    is counted on the date it was formed; a refashioning remakes an existing
@@ -14888,52 +14679,6 @@ async function renderStomaFormationTable(elId,year,pats){
     </tbody></table>
     <div class="report-note">Stomas are counted in the month they were formed, under their type — colostomy, ileostomy or urostomy. Reversals are counted in the month the stoma was closed, under the type reversed; a urostomy is permanent and never reversed. A refashioning is not a new formation or reversal; a later recorded closure of that stoma counts as a reversal. <strong>Click any number to see and edit those patients.</strong></div>`;
 }
-function printAnnualReport(){
-  if(!annualReportData){alert('The annual report is still loading.');return;}
-  const el=document.getElementById('annual-report-print');
-  if(!el)return;
-  const w=window.open('','_blank');
-  if(!w){alert('Please allow pop-ups to print the annual report.');return;}
-  w.document.write(`<html><head><title>Annual Report ${htmlSafe(annualReportData.year)}</title><style>
-    body{font-family:Arial,sans-serif;color:#1a2e2d;margin:16px;font-size:11px;}
-    h1{font-size:19px;color:#1a2e4a;margin:0 0 3px;} h3{font-size:13px;color:#0d7377;margin:16px 0 6px;}
-    .annual-head p{color:#7a8fa6;font-size:11px;margin:0 0 10px;}
-    .annual-kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-bottom:10px;}
-    .annual-kpis.annual-top{grid-template-columns:repeat(7,1fr);gap:4px;} .annual-top .annual-kpi{padding:5px 6px;} .annual-top .ak-value{font-size:15px;}
-    .annual-kpi{border:1px solid #dde3ea;border-radius:7px;padding:7px 9px;}
-    .ak-label{font-size:8px;text-transform:uppercase;letter-spacing:.5px;color:#7a8fa6;font-weight:bold;}
-    .ak-value{font-size:19px;font-weight:900;color:#1a2e4a;line-height:1.1;} .ak-sub{font-size:8.5px;color:#7a8fa6;}
-    .totals-group{margin-bottom:6px;} .totals-group-h{font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:#0d7377;font-weight:bold;margin:8px 0 4px;}
-    .totals-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin-bottom:4px;}
-    .totals-grid[data-cols="3"]{grid-template-columns:repeat(3,1fr);}
-    .totals-grid[data-cols="5"]{grid-template-columns:repeat(5,1fr);}
-    .kpi{border:1px solid #dde3ea;border-radius:7px;padding:6px 8px;}
-    .k-label{font-size:8px;text-transform:uppercase;letter-spacing:.4px;color:#7a8fa6;font-weight:bold;}
-    .k-value{font-size:17px;font-weight:900;color:#1a2e4a;line-height:1.1;} .k-sub{font-size:8px;color:#7a8fa6;}
-    table{width:100%;border-collapse:collapse;margin-bottom:8px;} th,td{border:1px solid #cfd8e3;padding:4px 6px;text-align:left;} th{background:#eef2f7;color:#1a2e4a;font-size:8.5px;text-transform:uppercase;}
-    .annual-total-row td{background:#f5f7f9;font-weight:bold;}
-    .annual-barwrap{display:inline-flex;width:120px;height:10px;border-radius:3px;overflow:hidden;border:1px solid #dde3ea;} .annual-seg{display:inline-block;height:100%;}
-    .annual-dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:middle;}
-    .annual-legend{margin:6px 0 4px;font-size:9px;} .annual-leg{margin-right:12px;} .annual-foot{font-size:8.5px;color:#7a8fa6;margin-top:8px;}
-    details.annual-collapse>summary{font-size:13px;color:#0d7377;font-weight:bold;margin:16px 0 6px;list-style:none;}
-    details.annual-collapse>summary::-webkit-details-marker{display:none;}
-    .kpi{cursor:default;}
-    @page{size:A4 portrait;margin:12mm;}*{-webkit-print-color-adjust:exact;print-color-adjust:exact;}
-  </style></head><body>${el.innerHTML
-      .replace(/<details/g,'<details open')
-      // The printed report is a static snapshot with none of the app's scripts,
-      // so the clickable boxes and table cells cannot open anything here. Strip
-      // the click affordance so the PDF does not invite a click that does nothing.
-      .replace(/ title="Click to compare[^"]*"/g,'')
-      .replace(/ title="Show the patients"/g,'')
-      .replace(/ onclick="open(?:MetricCompare|StomaCell)[^"]*"/g,'')
-      .replace(/ onkeydown="[^"]*open(?:MetricCompare|StomaCell)[^"]*"/g,'')
-      .replace(/ class="sf-cell"/g,'')
-      .replace(/ role="button" tabindex="0"/g,'')}</body></html>`);
-  w.document.close();
-  setTimeout(()=>{w.focus();w.print();},350);
-}
-
 /* ── PATIENT DIRECTORY ────────────────────────────────────────────────────
    The whole registry in one searchable list, so a patient can be found and
    acted on without going through a booking first. Reuses the existing history,
@@ -15246,6 +14991,10 @@ function patientFormationRows(p){
   parseStomas(p).forEach((s,i)=>add(s.uid||('new:'+(s.formed_date||('#'+i))),
     rowOf(s,{kind:'later',date:s.formed_date||null,
       stoma_type:s.type||null,operation:s.row_operation||s.findings||null,comments:s.row_comments||null})));
+  // Later means formed after another one: stomas made at the patient's first operation are all
+  // first stomas, wherever they were saved. An undated stoma may be the earlier one.
+  const earliest=rows.some(r=>!r.date)?'':rows.map(r=>r.date).sort()[0];
+  rows.forEach(r=>{if(r.kind==='later'&&r.date===earliest)r.kind='first';});
 
   /* Hang each refashioning off the formation it descends from. Follow its
      "which stoma was refashioned" link back through any earlier refashionings
@@ -17269,6 +17018,7 @@ function patientFormHTML(p,prefix){
       <div class="fg"><label>Stoma location</label><select id="${prefix}-stomaloc" onchange="stomaLocAdd(this)">${stomaLocOptions(p?.stoma_location)}</select></div>
       <div class="fg"><label>Date of discharge</label><input type="date" id="${prefix}-discharge" value="${v('discharge_date')}"/></div>
       <div class="fg" style="grid-column:1 / -1;"><label>Operation performed and findings * <span style="font-weight:400;color:var(--muted);">(as the register / CPAS records it)</span></label><input type="text" id="${prefix}-procedure" value="${htmlSafe(patientOperationText(p))}" placeholder="e.g. Formation of transverse loop colostomy — CA rectum"/></div>
+      ${['ap','sop'].includes(prefix)&&window.AnnualReport?`<div class="fg" style="grid-column:1 / -1;">${AnnualReport.reasonField(prefix+'-reason',prefix+'-procedure')}</div>`:''}
       <div class="fg pf-afterop" id="${prefix}-reversalwrap"><label>Date this stoma was reversed <span style="font-weight:400;color:var(--muted);">(leave blank if still present)</span></label>
         <input type="date" id="${prefix}-reversal" value="${v('reversal_date')}" onchange="onPatientFormDate('${prefix}','reversed')"/></div>
       <div class="fg pf-afterop" style="grid-column:1 / -1;"><label>Reversal notes <span style="font-weight:400;color:var(--muted);">(what was done at the reversal)</span></label>
@@ -17626,7 +17376,7 @@ function pfRenderReview(prefix){
     .concat((p.extra_refashionings||[]).map(r=>({label:'Refashioning',type:r.type,formed:r.formed_date,
       loc:r.location,disch:r.discharge_date,ended:r.closure_date,find:r.findings,
       note:r.reversal_notes,endLabel:'Closed on'})))
-    .concat((p.extra_stomas||[]).map(s=>({label:'Later stoma',type:s.type,formed:s.formed_date,
+    .concat((p.extra_stomas||[]).map(s=>({label:s.formed_date&&s.formed_date===p.surgery_date?'Also formed at the first operation':'Later stoma',type:s.type,formed:s.formed_date,
       loc:s.location,disch:s.discharge_date,ended:s.reversal_date,find:s.findings,note:s.reversal_notes})));
   const[outText,outCls]=patientOutcome(p);
   host.innerHTML=`
@@ -17911,6 +17661,9 @@ function readPatientForm(prefix){
     out.operated_abroad_hospital=on?(document.getElementById(`${prefix}-outside-hospital`)?.value.trim()||null):null;
     out.operated_abroad_country=on?(document.getElementById(`${prefix}-outside-country`)?.value.trim()||null):null;
   }
+  // Only the two new-patient forms ask why the stoma was formed.
+  const why=['ap','sop'].includes(prefix)?stomaReasonPick(`${prefix}-reason`,null,'base'):null;
+  if(why)Object.assign(out,AnnualReport.reasonPatch(null,'base',why.value));
   return out;
 }
 // Turn a save failure into something a nurse can act on.
@@ -18413,6 +18166,8 @@ function patientStomaList(p){
     const same=(sameDay.get(k)||0)+1;sameDay.set(k,same);
     x.code=stomaIdCode(p,x.formed_date,x.type,x.mucus_fistula,same);
     x.present=!x.reversal_date&&!x.superseded_date;
+    // Added afterwards but formed on the day of the first operation: not a later stoma.
+    x.same_operation=x.kind==='later'&&!!x.formed_date&&x.formed_date===p.surgery_date;
   });
   // A refashioning replaces the stoma it remade, so that earlier stoma is
   // SUPERSEDED — kept on the record as history but no longer counted as present.
@@ -18459,7 +18214,7 @@ function stomaBySlot(p,slot){return patientStomaList(p).find(x=>x.slot===slot)||
 function stomaTitle(x){
   const k=STOMA_KINDS[x.kind];
   return x.kind==='refashion'?`Stoma ${x.number} · refashioned`
-       : x.kind==='initial' ?`Stoma ${x.number} · same operation`
+       : x.kind==='initial'||x.same_operation?`Stoma ${x.number} · same operation`
        : `Stoma ${x.number}`;
 }
 
@@ -18472,7 +18227,7 @@ let stomaModalCtx=null;
 function stomaUseEarlierWording(){
   const c=stomaModalCtx,t=document.getElementById('sm-operation');if(!c||!t)return;
   const x=stomaBySlot(c.pat,c.slot);const w=String(x&&x.comments||'').trim();if(!w)return;
-  t.value=w;t.focus();const h=document.getElementById('sm-earlier');if(h)h.textContent='Earlier wording put back — press Save this stoma to keep it.';
+  t.value=w;t.dispatchEvent(new Event('input',{bubbles:true}));t.focus();const h=document.getElementById('sm-earlier');if(h)h.textContent='Earlier wording put back — press Save this stoma to keep it.';
 }
 async function openStomaModal(patientId,slot){
   const{data:pat,error}=await fetchPatientById(patientId);
@@ -18488,7 +18243,7 @@ async function openStomaModal(patientId,slot){
   stomaModalCtx={patientId,slot,pat,opFromComments};
   const nm=`${pat.first_name||''} ${pat.surname||''}`.trim()||'Patient';
   const v=k=>htmlSafe(x[k]||'');
-  const kind=STOMA_KINDS[x.kind];
+  const kind=STOMA_KINDS[x.kind],kindLabel=STOMA_KINDS[x.same_operation?'initial':x.kind].label;
   const isRef=x.kind==='refashion';
   /* Whether the stoma is still there is a question with the record's own answer
      already in it, rather than something to be read off an empty box. Making it
@@ -18503,8 +18258,8 @@ async function openStomaModal(patientId,slot){
   const mb=document.getElementById('mb');
   mb.className='mb mb-wide'+sexModalClass(pat);
   const patientIdentity=typeof patientNameAvatarHTML==='function'
-    ? patientNameAvatarHTML(pat,nm,`<span>${htmlSafe(pat.id_card||'No ID')} · ${htmlSafe(kind.label)}${x.code?` · ${htmlSafe(x.code)}`:''}</span>`,'md')
-    : `<strong>${htmlSafe(nm)}</strong> <span class="pf-sc-id">${htmlSafe(pat.id_card||'No ID')}</span> · ${htmlSafe(kind.label)}${x.code?` · <span class="clr-code">${htmlSafe(x.code)}</span>`:''}`;
+    ? patientNameAvatarHTML(pat,nm,`<span>${htmlSafe(pat.id_card||'No ID')} · ${htmlSafe(kindLabel)}${x.code?` · ${htmlSafe(x.code)}`:''}</span>`,'md')
+    : `<strong>${htmlSafe(nm)}</strong> <span class="pf-sc-id">${htmlSafe(pat.id_card||'No ID')}</span> · ${htmlSafe(kindLabel)}${x.code?` · <span class="clr-code">${htmlSafe(x.code)}</span>`:''}`;
   mb.innerHTML=`<div class="sm-tabs" role="navigation" aria-label="Patient stomas">${tabs}</div>
     <h2 class="sm-gold-title">${htmlSafe(stomaTypeName(x)||'Stoma')} · ${htmlSafe(stomaTitle(x))}</h2>
     <div class="patient-modal-identity">${patientIdentity}</div>
@@ -18541,6 +18296,7 @@ async function openStomaModal(patientId,slot){
         <div class="fg" style="grid-column:1 / -1;"><label>Operation and findings</label>
           <textarea id="sm-operation" rows="3" placeholder="Operation and findings">${opFromComments?v('comments'):v('operation')}</textarea>
           ${(!opFromComments&&String(x.comments||'').trim()&&hospNorm(x.comments)!==hospNorm(x.operation))?`<div class="ap-hint" id="sm-earlier">Wording first entered for this stoma: “${v('comments')}” <button type="button" class="btn-sm" onclick="stomaUseEarlierWording()">Put this wording back</button></div>`:''}</div>
+        ${isRef||!window.AnnualReport?'':`<div class="fg" style="grid-column:1 / -1;">${AnnualReport.reasonField('sm-reason','sm-operation',pat,x)}</div>`}
       </div>
 
       <div class="sm-actions" aria-label="Stoma actions">
@@ -18851,10 +18607,15 @@ async function saveStomaModal(opts){
   if(btn){btn.dataset.busy='1';btn.disabled=true;btn.textContent='Saving…';}
   let res;
   try{
+    const reason=stomaReasonPick('sm-reason',ctx.pat,ctx.slot);
     if(payload.stoma_operation_history){
-      await persistStomaOperation({patientId:ctx.patientId,pat:ctx.pat,patch:payload});
+      await persistStomaOperation({patientId:ctx.patientId,pat:ctx.pat,patch:payload,reason});
       res={error:null,dropped:[]};
-    }else res=await updatePatientTolerant(ctx.patientId,payload);
+    }else{
+      // The other links on the record may have changed since the form was opened.
+      if(reason)Object.assign(payload,AnnualReport.reasonPatch((await fetchPatientById(ctx.patientId)).data||ctx.pat,reason.slot,reason.value));
+      res=await updatePatientTolerant(ctx.patientId,payload);
+    }
   }
   catch(e){restore();say(patientSaveError(e));return;}
   const{error,dropped}=res;
@@ -18870,6 +18631,11 @@ async function saveStomaModal(opts){
     return;
   }
   await afterStomaSaved(ctx.patientId,{promptOutcome:true});
+}
+// The reason chosen in a stoma form, when it is not the one already on the record.
+function stomaReasonPick(id,pat,slot){
+  const el=document.getElementById(id);if(!el||!window.AnnualReport)return null;
+  return Object.keys(AnnualReport.reasonPatch(pat,slot,el.value)).length?{slot,value:el.value}:null;
 }
 // Write edited "Operation and findings" text back into the field it was read
 // from (the patient's findings for Stoma 1, else the stoma entry's own
@@ -19071,6 +18837,7 @@ async function openStomaOperation(patientId,kind='new',slot=''){
     <div class="fg" id="so-care-list" ${kind!=='new'||!open.length?'hidden':''}><label>Care list for this new stoma *</label><select id="so-care-choice"><option value="">Choose how to organise the care history</option><option value="fresh">Start a fresh care list</option>${open.map(x=>`<option value="${htmlSafe(x.uid)}">Continue Stoma ${x.number} · ${htmlSafe(x.code)} care list</option>`).join('')}</select><p class="report-note">If all previous stomas are closed, a fresh list starts automatically. A refashioning always continues the same care list with its new ID.</p></div>
     <div id="so-outcomes">${open.map(x=>`<div class="fg"><label>What happened to ${htmlSafe(operationTargetLabel(x))}?</label><select data-so-outcome="${htmlSafe(x.uid)}"><option value="present">Remains present</option><option value="reversed">Reversed / closed during this operation</option><option value="replaced">Taken down and replaced by the new stoma</option></select></div>`).join('')}</div>
       <div class="fg" id="so-findingswrap" ${kind==='reversal'?'hidden':''}><label>Operation and findings *</label><div id="so-hosp"></div><textarea id="so-findings" rows="3"></textarea></div>
+    ${window.AnnualReport?`<div class="fg" id="so-reasonwrap" ${kind==='new'?'':'hidden'}>${AnnualReport.reasonField('so-reason','so-findings')}</div>`:''}
     <div class="fg" id="so-admissionwrap"><label>Same admission as the previous operation? *</label><select id="so-admission" onchange="markRefashionAdmissionManual()"><option value="">Choose</option><option value="yes">Yes — same admission</option><option value="no">No — separate admission</option><option value="unknown">Not known</option></select><p class="report-note" id="so-admission-auto" hidden>Set to a separate admission automatically because this date is far from the previous operation — change it if it was the same admission.</p></div>
     <div class="fg" id="so-dischargewrap"><label>Date of discharge (optional)</label><input type="date" id="so-discharge" max="${TODAY}"/></div></div>
     <div id="so-review" hidden></div><div id="so-error" class="pf-step-err" hidden role="alert"></div>
@@ -19106,7 +18873,7 @@ function renderSoHospitalNote(){
 function useSoHospitalNote(){
   const ctx=stomaOperationCtx,f=document.getElementById('so-findings');if(!ctx||!f||!ctx.hospText)return;
   if(f.value.trim()&&f.value.trim()!==ctx.hospText&&!confirm('Replace what is typed in Operation and findings with the hospital note?'))return;
-  f.value=ctx.hospText;
+  f.value=ctx.hospText;f.dispatchEvent(new Event('input',{bubbles:true}));
 }
 function onStomaOperationType(){
   const type=document.getElementById('so-type').value;
@@ -19162,6 +18929,7 @@ function changeStomaOperationKind(){
   document.getElementById('so-admissionwrap').hidden=ctx.kind!=='refashion';
   document.getElementById('so-dischargewrap').hidden=ctx.kind==='reversal';
   const findings=document.getElementById('so-findingswrap');if(findings)findings.hidden=ctx.kind==='reversal';
+  const why=document.getElementById('so-reasonwrap');if(why)why.hidden=ctx.kind!=='new';
   document.getElementById('so-targetlabel').textContent=ctx.kind==='refashion'?'Which stoma was refashioned?':'Which stoma was reversed / closed?';
   document.getElementById('so-datelabel').textContent=ctx.kind==='reversal'?'Date of reversal / closure':'Surgery date';
   changeStomaOperationTarget();
@@ -19230,6 +18998,7 @@ function stomaOperationError(message){const e=document.getElementById('so-error'
 function reviewStomaOperation(){
   const ctx=stomaOperationCtx;document.getElementById('so-error').hidden=true;
   try{ctx.draft=readStomaOperation();ctx.patch=buildStomaOperationPatch(ctx.pat,ctx.draft);}catch(e){stomaOperationError(e.message);return;}
+  ctx.reason=ctx.draft.kind==='new'?stomaReasonPick('so-reason',ctx.pat,'later:'+ctx.uid):null;
   const next=patientStomaList({...ctx.pat,...ctx.patch});
   const label={new:'New stoma formation',reversal:'Reversal / closure',refashion:'Refashioning'}[ctx.draft.kind];
   document.getElementById('so-review').innerHTML=`<h3>Review ${htmlSafe(label.toLowerCase())}</h3><div class="registry-lookup-note">${htmlSafe(ctx.draft.date?fmtShortDate(ctx.draft.date):'Date not known')}${ctx.draft.operation?' · '+htmlSafe(ctx.draft.operation):''}</div>${next.map(x=>`<div class="fg"><strong>${htmlSafe(operationTargetLabel(x))}</strong><div>${stomaBadgesHTML(x)}</div></div>`).join('')}<div class="pf-outcome">${next.filter(x=>x.present).length} stoma(s) present · ${htmlSafe(ctx.patch.followup_status.replace(/_/g,' '))}</div>${ctx.draft.kind==='refashion'?'<p>Refashioning receives a new stoma ID and continues the same care list. The chart marks the change from the previous ID.</p>':ctx.draft.kind==='new'?'<p>Care list: '+(ctx.patch.extra_stomas?.slice(-1)[0]?.care_parent_uid?'Continue the selected existing list.':'Start a fresh list; previous history stays separate.')+'</p>':''}`;
@@ -19270,6 +19039,8 @@ async function saveStomaOperation(){
 async function persistStomaOperation(ctx){
   const{data:fresh,error}=await fetchPatientById(ctx.patientId);if(error||!fresh)throw Error('Could not check the latest patient record.');
   if(stomaOperationFingerprint(fresh)!==stomaOperationFingerprint(ctx.pat))throw Error('This patient’s record has changed. Cancel and reopen this form to review the latest record.');
+  // This save is all or nothing, so the reason goes with it only when the database has its place.
+  if(ctx.reason&&'stoma_care_links' in fresh)Object.assign(ctx.patch,AnnualReport.reasonPatch(fresh,ctx.reason.slot,ctx.reason.value));
   const statusCheck=typeof confirmStatusAppointmentCancellations==='function'
     ?await confirmStatusAppointmentCancellations(ctx.patientId,ctx.patch,fresh):null;
   if(statusCheck?.error)throw Error(statusCheck.error.message);
@@ -19461,7 +19232,7 @@ async function hospStomaNext(){
     const care=document.getElementById('so-care-choice');
     if(care&&!care.closest('[hidden]')&&!care.value)care.value='fresh';
   }
-  const f=document.getElementById('so-findings');if(f&&step.findings)f.value=step.findings;
+  const f=document.getElementById('so-findings');if(f&&step.findings){f.value=step.findings;f.dispatchEvent(new Event('input',{bubbles:true}));}
   try{maybeAutoMarkRefashionAdmission();}catch(e){}
   try{renderSoHospitalNote();}catch(e){}
   const title=document.getElementById('so-title');
@@ -19503,7 +19274,7 @@ function patientStomaSummaryHTML(pat){
   // With a single stoma there is nothing to filter, so it always shows.
   const shown=(list.length>1)?(stomaListFilter==='closed'?list.filter(x=>!x.present):list.filter(x=>x.present)):list;
   const rows=shown.map(x=>{
-    const k=STOMA_KINDS[x.kind];
+    const k=STOMA_KINDS[x.same_operation?'initial':x.kind];
     return `<div class="sm-stoma-card" data-stoma-uid="${htmlSafe(x.uid||'')}"><button type="button" class="sm-row${x.superseded?' sm-superseded':''}${x.kind==='refashion'?' sm-refash':''}" onclick="openStomaModal('${pid}','${jsSafe(x.slot)}')"
       title="Open this stoma">
       <span class="sm-row-n">${x.kind==='refashion'?'↻':x.number}</span>
@@ -28738,6 +28509,8 @@ async function saveSitingStomaPatient(){
     if((payload.extra_refashionings||[]).length)
       patch.extra_refashionings=parseRefashionings(existingPat).concat(payload.extra_refashionings);
     patch.followup_status=derivedFollowupStatus({...existingPat,extra_stomas:mergedExtra});
+    const why=stomaReasonPick('sop-reason',null,'base');
+    if(why)Object.assign(patch,AnnualReport.reasonPatch(existingPat,'later:'+baseStoma.uid,why.value));
     const{error:uErr,dropped:uDrop}=await updatePatientTolerant(existing.id,patch);
     if(uErr){say(`<div class="registry-lookup-note error">${htmlSafe(patientSaveError(uErr))}</div>`);return;}
     if(uDrop&&uDrop.length)alert(`Saved, except for: ${uDrop.join(', ')}.\n\nThose columns are not in the database yet — run the matching file in sql/ once in Supabase.`);

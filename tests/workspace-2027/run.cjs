@@ -1767,7 +1767,7 @@ function startServer(){
     const want=[];for(let y=Number(curYear);y>=2024;y--)want.push(String(y));
     eq(years,want,'this year first, back to the first record (2024)');
     eq(await page.inputValue('#annual-year'),curYear,'opens on the current year');
-    eq(await page.isVisible('#annual-month'),false,'no period selector');
+    eq(await page.evaluate(()=>['annual-by','annual-from-month','annual-to-month','annual-to-year'].map(i=>document.getElementById(i).value)),['month','01','12',curYear],'opens on January to December');
     await page.selectOption('#annual-year','2025');
     await until(()=>page.evaluate(()=>/Annual Report 2025/.test(document.querySelector('#annual-report-print h1')?.textContent||'')),8000,'2025 loaded');
     const grid=await page.evaluate(()=>{const out={};document.querySelectorAll('[data-annual]').forEach(t=>{const s=out[t.dataset.annual]={};
@@ -1793,10 +1793,11 @@ function startServer(){
     eq(z(RK,grid.reviews['04']),z(RK,{cancelledPatient:2,cancelledClinic:1,cancelledUnrecorded:1,cancelled:4,booked:1,total:5}),'April reviews (telephone left out)');
     eq(z(RK,grid.reviews['12']),z(RK,{}),'December: other years left out');
     eq(z(RK,grid.reviews.year),z(RK,{seen:2,dntu:1,cancelledPatient:2,cancelledClinic:1,cancelledUnrecorded:1,cancelled:4,booked:1,total:8}),'year reviews');
-    const TK=['planned','done','dntu','awaiting','formed','notFormed','outcomePending'];
+    const TK=['planned','done','formed','notFormed','outcomePending'];
+    eq(Object.keys(grid.siting.year),TK,'Did not turn up and Still booked are not in the sitings table');
     eq(z(TK,grid.siting['02']),z(TK,{planned:3,done:3,formed:1,notFormed:1,outcomePending:1}),'February sitings');
-    eq(z(TK,grid.siting['03']),z(TK,{planned:3,done:1,dntu:1,awaiting:1,notFormed:1}),'March sitings (cancelled left out)');
-    eq(z(TK,grid.siting.year),z(TK,{planned:6,done:4,dntu:1,awaiting:1,formed:1,notFormed:2,outcomePending:1}),'year sitings');
+    eq(z(TK,grid.siting['03']),z(TK,{planned:3,done:1,notFormed:1}),'March sitings (cancelled left out)');
+    eq(z(TK,grid.siting.year),z(TK,{planned:6,done:4,formed:1,notFormed:2,outcomePending:1}),'year sitings');
     // A stoma recorded against a siting never marked seen still counts as done + formed.
     const edge=await page.evaluate(()=>{const r=computeAnnualReport(2025,{sitings:[{session_date:'2025-05-02',status:'booked',stoma_formed:true},{session_date:'2025-05-09',status:'booked'}]}).siting[4];return [r.planned,r.done,r.formed,r.awaiting];});
     eq(edge,[2,1,1,1],'a booked siting with a stoma formed counts as done and formed');
@@ -1817,6 +1818,264 @@ function startServer(){
     eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'no page errors');
     if(SHOTS){await page.selectOption('#annual-year','2025');await page.waitForTimeout(800);await page.screenshot({path:path.join(SHOTS,'annual-report.png'),fullPage:true});}
     await ctx.close();
+  });
+
+  /* Annual Report: shared helpers. Synthetic people only. */
+  const arOpen=async(seed,o={})=>{
+    const x=await newPage({user:OTHER,...o});await x.ctx.addInitScript(seed);
+    await x.page.goto(CURRENT+'?stay=1#tab=annual-report');await x.page.waitForSelector('#annual-report-print',{timeout:15000});
+    await until(()=>x.page.evaluate(()=>!document.getElementById('annual-status').textContent),8000,'report settled');return x;
+  };
+  const arPick=async(page,o)=>{for(const [id,v] of Object.entries(o))await page.selectOption('#annual-'+id,v);
+    await until(()=>page.evaluate(()=>!document.getElementById('annual-body').classList.contains('ar-busy')),8000,'period shown');};
+  const arCell=(page,t,c,m='year')=>page.textContent(`[data-annual="${t}"] td[data-month="${m}"][data-col="${c}"]`).then(v=>Number(v));
+  const arClick=async(page,t,c,m='year')=>{await page.click(`[data-annual="${t}"] td[data-month="${m}"][data-col="${c}"] button`);await page.waitForSelector('#annual-list');};
+  const arNames=page=>page.$$eval('#annual-list tr[data-row] .ar-name,#annual-list tr[data-row] strong',b=>b.map(x=>x.textContent));
+  const arErrors=errors=>errors.filter(e=>!/supabase|realtime|channel/i.test(e));
+  const arSeed=()=>{
+    const P=(id,o)=>Object.assign({id,first_name:'Test',surname:'Report'+id,id_card:'70'+id.replace(/\D/g,'')+'M',sex:'Male',date_of_birth:'1950-06-15',followup_status:'active',stoma_care_links:{}},o);
+    window.__DB.patients=[
+      P('r1',{stoma_type:'Loop Ileostomy',surgery_date:'2025-01-31',procedure_performed:'Formation of loop ileostomy due to rectal cancer'}),
+      P('r2',{sex:'Female',date_of_birth:'1990-03-02',stoma_type:'End colostomy',surgery_date:'2025-03-01',reversal_date:'2025-10-09',procedure_performed:'Hartmanns procedure for perforated diverticulitis'}),
+      P('r3',{sex:'Female',date_of_birth:'1960-12-20',stoma_type:'Ileal conduit',surgery_date:'2025-12-19',procedure_performed:'Cystectomy and ileal conduit'}),
+      P('r4',{sex:'',date_of_birth:null,stoma_type:'End Ileostomy',surgery_date:'2024-11-05',procedure_performed:'Subtotal colectomy, ulcerative colitis',
+        extra_stomas:[{uid:'m1',type:'Mucus Fistula',formed_date:'2024-11-05'}]}),
+      P('r5',{stoma_type:'Loop colostomy',surgery_date:'2026-02-10',procedure_performed:'',operated_abroad:true}),
+      // The same person in the registry twice: one stoma, with what either record says.
+      P('r6',{id_card:'00555A',sex:'',date_of_birth:null,stoma_type:'End colostomy',surgery_date:'2025-05-05'}),
+      P('r7',{id_card:'555M',sex:'Female',date_of_birth:'1970-05-06',stoma_type:'End colostomy',surgery_date:'2025-05-05',procedure_performed:'Formation of end colostomy due to anal cancer'}),
+      P('r8',{stoma_type:'Loop Ileostomy',surgery_date:null}),
+      P('r9',{stoma_type:'Ileostomy',surgery_date:'2025-05-05',patient_kind:'fistula'})];
+    const A=(id,pid,d,status,o)=>Object.assign({id,patient_id:pid,appt_date:d,appt_slot:'09:00',status},o);
+    window.__DB.appointments=[A('a1','r1','2025-02-04','attended'),A('a2','r2','2025-06-10','did_not_attend'),A('a3','r9','2025-02-05','attended'),
+      A('a4','r1','2024-12-31','attended'),A('a5','r1','2026-01-02','booked')];
+    window.__DB.siting_sessions=[{id:'t1',patient_id:'r1',first_name:'Test',surname:'Reportr1',id_card:'701M',session_date:'2025-01-20',session_slot:'09:00',status:'seen',surgery_performed:true,stoma_formed:true},
+      {id:'t2',patient_id:null,first_name:'Test',surname:'Onlysited',id_card:'99991M',session_date:'2025-01-21',session_slot:'10:00',status:'seen'}];
+  };
+
+  await test('annual report months: From and To in months or years, every number follows, ends never cross, only a new year is read',async()=>{
+    const {page,errors,ctx}=await arOpen(arSeed);
+    await arPick(page,{year:'2025'});
+    eq(await arCell(page,'stomas','total'),4,'2025: four stomas, a person entered twice counts once');
+    await arPick(page,{'from-month':'03','to-month':'06'});
+    eq(await page.textContent('#annual-report-print h1'),'MDH Stoma Care Clinic — Annual Report: March to June 2025');
+    eq([await arCell(page,'stomas','total'),await arCell(page,'reviews','total'),await arCell(page,'siting','planned'),await arCell(page,'sex','Female')],[2,1,0,2],'March to June');
+    eq(await page.$$eval('[data-annual="stomas"] tbody tr',r=>r.length),5,'four months and the total');
+    assert(/Stomas formed\s*2/.test(await page.textContent('.annual-top')),'the boxes follow too');
+    // From after To: To follows.
+    await arPick(page,{'from-month':'09'});
+    eq(await page.evaluate(()=>['from-month','to-month'].map(i=>document.getElementById('annual-'+i).value)),['09','09'],'To moves with From');
+    // Across two years, one more year is read and nothing else.
+    await page.evaluate(()=>{window.__q0=window.__queries.length;});
+    await arPick(page,{'to-year':'2026','to-month':'03'});
+    eq(await arCell(page,'stomas','total'),2,'September 2025 to March 2026');
+    const read=await page.evaluate(()=>JSON.stringify(window.__queries.slice(window.__q0)));
+    assert(!/"patients"/.test(read),'the patients are not read again');
+    // A long period turns to years; the first year is partly covered and says so.
+    await arPick(page,{year:'2024'});
+    eq(await page.inputValue('#annual-by'),'month','19 months stay in months');
+    await arPick(page,{'to-month':'12'});await until(()=>page.evaluate(()=>document.getElementById('annual-by').value==='year'),4000,'by year');
+    assert(/shown by year/.test(await page.textContent('#annual-status')),'said why');
+    eq(await page.$$eval('[data-annual="stomas"] tbody tr td:first-child',t=>t.map(x=>x.textContent)),['2024 (September to December)','2025','2026','Total']);
+    eq([await arCell(page,'stomas','total','2024'),await arCell(page,'stomas','total','2025'),await arCell(page,'stomas','total','2026'),await arCell(page,'stomas','total')],[2,4,1,7],'per year');
+    eq(await arCell(page,'stomas','Other','2024'),1,'a mucus fistula is under Other');
+    await arPick(page,{by:'month'});eq(await page.$$eval('[data-annual="stomas"] tbody tr',r=>r.length)>13,true,'back in months as they were left');
+    eq(arErrors(errors),[],'no page errors');await ctx.close();
+  });
+
+  await test('annual report: a slow first reading is not lost when the period is changed meanwhile; a failed reading says so',async()=>{
+    const x=await newPage({user:OTHER});await x.ctx.addInitScript(arSeed);await x.ctx.addInitScript(()=>{window.__DELAY=700;});
+    await x.page.goto(CURRENT+'?stay=1#tab=annual-report');await x.page.waitForSelector('#annual-by option',{state:'attached'});
+    await until(()=>x.page.evaluate(()=>/Loading/.test(document.getElementById('annual-body').textContent)),15000,'first reading under way');
+    await x.page.selectOption('#annual-from-month','02');
+    await until(()=>x.page.evaluate(()=>!!document.getElementById('annual-report-print')),15000,'the report still arrives');
+    assert(/February to December/.test(await x.page.textContent('#annual-report-print h1')),'with the period chosen meanwhile');
+    await x.page.evaluate(()=>{window.__DELAY=0;window.__FAIL={appointments:9};loadAnnualReport();});
+    await until(()=>x.page.evaluate(()=>/Could not refresh/.test(document.getElementById('annual-status').textContent)),9000,'the failure is said');
+    assert(await x.page.isVisible('#annual-report-print'),'the earlier numbers stay');await x.ctx.close();
+  });
+
+  await test('annual report: a number opens its patients, their profile, Back to the same list, Edit and the list again',async()=>{
+    const {page,errors,ctx}=await arOpen(arSeed);await arPick(page,{year:'2025'});
+    await arClick(page,'stomas','total');
+    eq(await page.textContent('#annual-list-title'),'Stomas formed · 2025');eq(await page.textContent('#annual-list-count'),'4 stomas · 4 patients');
+    eq((await arNames(page)).length,4,'four lines');
+    await page.click('#annual-list .ar-name >> text="Test Reportr2"');
+    await until(()=>page.evaluate(()=>document.getElementById('page-patient-record').classList.contains('active')&&/Reportr2/.test(document.getElementById('page-patient-record').textContent)),9000,'the profile opens');
+    eq(await page.evaluate(()=>document.getElementById('mo').classList.contains('open')),false,'the list is out of the way');
+    await page.evaluate(()=>navBack());
+    await until(()=>page.evaluate(()=>!!document.getElementById('annual-list')&&document.getElementById('mo').classList.contains('open')),9000,'Back opens the list again');
+    eq(await page.textContent('#annual-list-title'),'Stomas formed · 2025','the same list');
+    // Edit the stoma, save, and the list and the numbers follow.
+    await page.click('#annual-list button[aria-label="Edit Test Reportr2"]');await page.waitForSelector('#sm-operation');
+    await page.evaluate(()=>closeModal());
+    await until(()=>page.evaluate(()=>!!document.getElementById('annual-list')&&document.getElementById('mo').classList.contains('open')),6000,'closing Edit returns to the list');
+    await page.click('#annual-list button[aria-label="Edit Test Reportr2"]');await page.waitForSelector('#sm-operation');
+    await page.evaluate(()=>{const p=window.__DB.patients.find(x=>x.id==='r2');p.surgery_date='2025-04-01';closeModal();});
+    await until(()=>arCell(page,'stomas','total','04').then(v=>v===1),6000,'the number moved to April');eq(await arCell(page,'stomas','total','03'),0);
+    await page.click('#annual-list .btn-cancel >> text="Close"');await page.waitForTimeout(700);
+    eq(await page.evaluate(()=>document.getElementById('mo').classList.contains('open')),false,'Close really closes');
+    // Sitings of somebody who is not in the registry; a zero is not a button.
+    await arClick(page,'siting','outcomePending');assert(/Onlysited/.test((await arNames(page)).join()),'sited, not in the registry');
+    assert(/not in the registry/.test(await page.textContent('#annual-list')),'said so');await page.evaluate(()=>closeModal());
+    eq(await page.$$eval('#annual-body td.ar-zero button',b=>b.length),0,'nothing to open behind a zero');
+    // No date: listed, in no month.
+    await page.click('#annual-body [data-ar^="undated"]');eq(await arNames(page),['Test Reportr8']);
+    eq(arErrors(errors),[],'no page errors');await ctx.close();
+  });
+
+  await test('annual report: sex, age at the operation and reason; the reason can be chosen and goes back to the wording',async()=>{
+    const {page,errors,ctx}=await arOpen(arSeed);await arPick(page,{year:'2025'});
+    eq([await arCell(page,'sex','Female'),await arCell(page,'sex','Male'),await arCell(page,'sex','Not recorded')],[3,1,0],'sex, filled from the second record');
+    // 74, 34, 64 (birthday the next day), 54 (birthday the next day).
+    eq(await page.$$eval('[data-annual="age"] td[data-month="year"]',t=>t.map(x=>Number(x.textContent))),[1,1,1,1,0,0,0,4],'age bands');
+    assert(/Median age 59 \(youngest 34, oldest 74\)/.test(await page.textContent('#annual-body')),'median');
+    eq([await arCell(page,'reason','Cancer'),await arCell(page,'reason','Complicated diverticulitis'),await arCell(page,'reason','Not clear from the wording')],[2,1,1],'reasons');
+    await arClick(page,'reason','Not clear from the wording');
+    assert(/Cystectomy and ileal conduit/.test(await page.textContent('#annual-list')),'the recorded words are shown');
+    await page.selectOption('#annual-list select','Bladder problem (not cancer)');
+    await until(()=>page.evaluate(()=>/Saved/.test(document.querySelector('#annual-list .ar-saved').textContent)),6000,'saved');
+    const row=await page.evaluate(()=>{const p=window.__DB.patients.find(x=>x.id==='r3');return {words:p.procedure_performed,reason:p.stoma_care_links.formation_reasons.base.reason};});
+    eq(row,{words:'Cystectomy and ileal conduit',reason:'Bladder problem (not cancer)'},'kept on the record, wording untouched');
+    eq([await arCell(page,'reason','Bladder problem (not cancer)'),await arCell(page,'reason','Not clear from the wording')],[1,0],'the table follows');
+    await page.selectOption('#annual-list select','');
+    await until(()=>arCell(page,'reason','Not clear from the wording').then(v=>v===1),6000,'back to the wording');
+    // A save that fails says so and puts the choice back.
+    await page.evaluate(()=>{window.updatePatientTolerant=async()=>({error:{message:'no connection'},dropped:[]});});
+    await page.selectOption('#annual-list select','Injury');
+    await until(()=>page.evaluate(()=>/Not saved: no connection/.test(document.querySelector('#annual-list .ar-saved').textContent)),6000,'failure said');
+    eq(await page.inputValue('#annual-list select'),'','choice put back');
+    eq(arErrors(errors),[],'no page errors');await ctx.close();
+  });
+
+  await test('annual report: the reason beside Operation and findings in the stoma form, saved without touching other links',async()=>{
+    const {page,errors,ctx}=await arOpen(arSeed);
+    await page.evaluate(()=>{window.__DB.patients.find(x=>x.id==='r3').stoma_care_links={hosp_ops:{a:1}};return openStomaModal('r3','base');});await page.waitForSelector('#sm-reason');
+    eq(await page.$eval('#sm-reason option',o=>o.textContent),'Choose the reason');
+    await page.fill('#sm-operation','Cystectomy and ileal conduit due to bladder cancer');
+    eq(await page.$eval('#sm-reason option',o=>o.textContent),'From the wording: Cancer','follows the typing');
+    await page.selectOption('#sm-reason','Injury');await page.evaluate(()=>saveStomaModal());
+    await until(()=>page.evaluate(()=>!!(window.__DB.patients.find(x=>x.id==='r3').stoma_care_links.formation_reasons||{}).base),6000,'saved with the stoma');
+    const p=await page.evaluate(()=>window.__DB.patients.find(x=>x.id==='r3'));
+    eq([p.stoma_care_links.formation_reasons.base.reason,p.stoma_care_links.hosp_ops,p.procedure_performed],['Injury',{a:1},'Cystectomy and ileal conduit due to bladder cancer']);
+    eq(arErrors(errors),[],'no page errors');await ctx.close();
+  });
+
+  await test('annual report: the reason in the new patient form and the new stoma form; what the wording says',async()=>{
+    const {page,errors,ctx}=await arOpen(arSeed);
+    await page.evaluate(()=>switchTab('add-patient'));await page.waitForSelector('#ap-reason',{state:'attached'});
+    eq(await page.evaluate(()=>{const t=document.getElementById('ap-procedure');t.value='Loop ileostomy due to rectal cancer';t.dispatchEvent(new Event('input',{bubbles:true}));return document.querySelector('#ap-reason option').textContent;}),'From the wording: Cancer');
+    eq(await page.evaluate(()=>'stoma_care_links' in readPatientForm('ap')),false,'nothing extra is saved when the wording says it');
+    eq(await page.evaluate(()=>{document.getElementById('ap-reason').value='Injury';return readPatientForm('ap').stoma_care_links.formation_reasons.base.reason;}),'Injury');
+    await page.evaluate(()=>{const p=window.__DB.patients.find(x=>x.id==='r1');p.stoma_operation_history=[];p.extra_stomas=[];p.stoma_care_links={hosp_ops:{k:2}};return openStomaOperation('r1','new');});
+    await page.waitForSelector('#so-reason',{state:'attached'});
+    await page.evaluate(()=>{const set=(i,v)=>{const e=document.getElementById(i);e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));};
+      set('so-date','2026-10-10');{const t=document.getElementById('so-type');set('so-type',[...t.options].find(o=>/colostomy/i.test(o.value)).value);}set('so-findings','Formation of loop colostomy');const c=document.getElementById('so-care-choice');if(c)c.value='fresh';set('so-reason','Adhesions');reviewStomaOperation();});
+    eq(await page.evaluate(()=>{const e=document.getElementById('so-error');return e.hidden?'':e.textContent;}),'','the form is accepted');
+    await page.evaluate(()=>saveStomaOperation());
+    await until(()=>page.evaluate(()=>(window.__DB.patients.find(x=>x.id==='r1').extra_stomas||[]).length===1),8000,'saved');
+    eq(await page.evaluate(()=>{const p=window.__DB.patients.find(x=>x.id==='r1'),x=patientStomaList(p).find(y=>y.kind==='later');return [AnnualReport.reasonOf(p,x).label,p.stoma_care_links.hosp_ops,x.operation||x.comments];}),['Adhesions',{k:2},'Formation of loop colostomy'],'kept beside that stoma');
+    const read={'Laparotomy due to large bowel obstruction secondary to rectal cancer':'Cancer','Hartmanns for perforated diverticulitis':'Complicated diverticulitis','Loop ileostomy, no evidence of malignancy, due to obstruction':'Bowel emergencies',
+      'Re-laparotomy due to anastomotic leak':'Anastomotic leak / postoperative complication','Subtotal colectomy, UC':'Inflammatory bowel disease','Loop ileostomy, UC in situ':'Not clear from the wording','Hartmanns procedure':'Not clear from the wording','':'Not recorded',
+      'End ileostomy and mucous fistula due to caecal volvulus':'Bowel emergencies','Defunctioning ileostomy to protect anastomosis, rectal tumour':'Tumour / mass (malignancy not stated)','Colectomy for ischaemic colitis':'Bowel emergencies','? malignancy, large bowel obstruction':'Bowel emergencies'};
+    eq(await page.evaluate(t=>t.map(x=>AnnualReport.readReason(x)),Object.keys(read)),Object.values(read),'read from the wording');
+    eq(arErrors(errors),[],'no page errors');await ctx.close();
+  });
+
+  await test('annual report: every number equals a separate recount of 400 random people, over many periods',async()=>{
+    const {page,ctx}=await arOpen(()=>{
+      let seed=20261228;const R=n=>{seed=(seed*48271)%2147483647;return Math.floor(seed/2147483647*n);};
+      const pad=n=>String(n).padStart(2,'0'),day=()=>`${2022+R(5)}-${pad(1+R(12))}-${pad(1+R(28))}`;
+      const T=['Loop Ileostomy','End Ileostomy','End colostomy','Loop colostomy','Ileal conduit','Mucus Fistula',''];
+      window.__DB.patients=Array.from({length:400},(_,i)=>{const s=day()>'2026-12-20'?'2026-01-01':day();
+        return {id:'q'+i,first_name:'Rnd',surname:'Person'+i,id_card:(100000+i)+'M',sex:['Male','Female',''][R(3)],date_of_birth:R(9)?`${1930+R(75)}-${pad(1+R(12))}-${pad(1+R(28))}`:null,
+          stoma_type:T[R(6)],surgery_date:s>'2026-12-20'?'2026-11-11':s,reversal_date:R(4)?null:'2026-12-1'+R(9),archived:!R(20),followup_status:'active'};});
+      window.__DB.appointments=Array.from({length:2500},(_,i)=>({id:'b'+i,patient_id:'q'+R(400),appt_date:day(),appt_slot:'09:00',status:['attended','did_not_attend','cancelled','booked'][R(4)],cancellation_source:['patient','clinic',null][R(3)],community_followup:!R(9)}));
+      window.__DB.siting_sessions=Array.from({length:300},(_,i)=>({id:'c'+i,patient_id:'q'+R(400),first_name:'Rnd',surname:'S',id_card:'x'+i,session_date:day(),status:['seen','cancelled','booked','did_not_attend'][R(4)],surgery_performed:R(2)?true:null,stoma_formed:null}));
+    });
+    let seen=0;
+    for(const [f,t,by] of [['2026-01','2026-12','month'],['2025-07','2026-02','month'],['2024-02','2024-02','month'],['2022-01','2026-12','year'],['2023-05','2025-04','year']]){
+      const r=await page.evaluate(async([f,t,by])=>{
+        const AR=AnnualReport.test;AR.state.by=by;AR.state[by]={by,from:f,to:t};await loadAnnualReport();
+        const DB=window.__DB,inside=d=>d&&d.slice(0,7)>=f&&d.slice(0,7)<=t,want={},add=(k,d)=>{const m=by==='year'?d.slice(0,4):d.slice(0,7);want[k+'|'+m]=(want[k+'|'+m]||0)+1;want[k+'|total']=(want[k+'|total']||0)+1;};
+        const age=(b,d)=>{let a=+d.slice(0,4)-+b.slice(0,4);if(+d.slice(5,7)*100+ +d.slice(8,10)<+b.slice(5,7)*100+ +b.slice(8,10))a--;return a;};
+        DB.patients.filter(p=>!p.archived).forEach(p=>{
+          const c=/ileostomy/i.test(p.stoma_type)?'Ileostomy':/colostomy/i.test(p.stoma_type)?'Colostomy':/conduit/i.test(p.stoma_type)?'Urostomy':'Other';
+          if(inside(p.surgery_date)){add('stomas|total',p.surgery_date);add('stomas|'+c,p.surgery_date);add('sex|'+(p.sex||'Not recorded'),p.surgery_date);
+            const a=p.date_of_birth&&p.date_of_birth<=p.surgery_date?age(p.date_of_birth,p.surgery_date):null;
+            add('age|'+(a==null?'Not recorded':a<40?'Under 40':a<55?'40–54':a<65?'55–64':a<75?'65–74':a<85?'75–84':'85 and over'),p.surgery_date);}
+          if(inside(p.reversal_date)&&(c==='Ileostomy'||c==='Colostomy')){add('stomas|revTotal',p.reversal_date);add('stomas|'+(c==='Ileostomy'?'revIleo':'revColo'),p.reversal_date);}
+        });
+        DB.appointments.filter(a=>!a.community_followup&&inside(a.appt_date)).forEach(a=>{add('reviews|total',a.appt_date);
+          const c={attended:'seen',did_not_attend:'dntu',booked:'booked',cancelled:'cancelled'}[a.status];add('reviews|'+c,a.appt_date);
+          if(c==='cancelled')add('reviews|'+({patient:'cancelledPatient',clinic:'cancelledClinic'}[a.cancellation_source]||'cancelledUnrecorded'),a.appt_date);});
+        DB.siting_sessions.filter(s=>s.status!=='cancelled'&&inside(s.session_date)).forEach(s=>{add('siting|planned',s.session_date);
+          if(s.status==='seen'||s.surgery_performed){add('siting|done',s.session_date);add('siting|'+(s.surgery_performed?'notFormed':'outcomePending'),s.session_date);}});
+        const bad=[];let count=0;const totals=AR.periodRows({by,from:f,to:t}).map(x=>[x.mark,x.k]).concat([['year','total']]);
+        document.querySelectorAll('#annual-body [data-annual]').forEach(tb=>{if(tb.dataset.annual==='reason')return;tb.querySelectorAll('td[data-col]').forEach(td=>{
+          const id=(tb.dataset.annual!=='reviews'&&tb.dataset.annual!=='siting'&&td.dataset.col==='total'?'stomas':tb.dataset.annual)+'|'+td.dataset.col+'|'+totals.find(x=>x[0]===td.dataset.month)[1];
+          count++;if(Number(td.textContent)!==(want[id]||0))bad.push([id,td.textContent,want[id]||0]);});});
+        return {bad:bad.slice(0,5),count,all:want['stomas|total|total']};
+      },[f,t,by]);
+      eq(r.bad,[],`${f} to ${t} by ${by}`);seen+=r.count;assert(r.all>0||f===t,'something to count');
+    }
+    assert(seen>900,'cells compared: '+seen);
+    // Over a thousand appointments are all read, and a long list opens in parts.
+    await arPick(page,{year:'2022','to-year':'2026'});const all=await arCell(page,'reviews','total');assert(all>1000,'more than one page of rows: '+all);
+    await arClick(page,'reviews','total');eq((await page.$$eval('#annual-list tr[data-row]',r=>r.length)),300);
+    await page.click('#annual-list [data-more]');eq((await page.$$eval('#annual-list tr[data-row]',r=>r.length)),600,'Show more');await ctx.close();
+  });
+
+  await test('annual report print: one table with its own settings, remembered, and the whole report',async()=>{
+    const {page,errors,ctx}=await arOpen(arSeed);await ctx.addInitScript(()=>{window.print=()=>{window.__printed=true;};});
+    await arPick(page,{year:'2025'});
+    eq(await page.$$eval('#annual-body .ar-print',b=>b.map(x=>x.dataset.print)),['stomas','sex','age','reason','reviews','siting'],'each table has its own');
+    await page.click('.ar-print[data-print="stomas"]');await page.waitForSelector('#annual-print');
+    await page.check('input[name="ar-paper"][value="landscape"]');await page.check('input[name="ar-size"][value="large"]');
+    await page.uncheck('input[name="ar-cat"][value="Urostomy"]');await page.check('#ar-skip');await page.uncheck('#ar-note');
+    let [pop]=await Promise.all([ctx.waitForEvent('page'),page.click('#ar-print-go')]);await pop.waitForLoadState('load');
+    eq(await pop.$$eval('table',t=>t.length),1,'that table alone');const txt=await pop.textContent('body');
+    assert(!/Urostomy/.test(txt)&&!/refashioning/.test(txt)&&!/February/.test(txt)&&/January/.test(txt),'column, explanation and empty months left out');
+    assert(/A4 landscape/.test(await pop.content()),'landscape');await pop.close();
+    await page.click('.ar-print[data-print="stomas"]');
+    eq(await page.evaluate(()=>[document.querySelector('input[name="ar-size"]:checked').value,document.getElementById('ar-skip').checked,document.querySelector('input[name="ar-cat"][value="Urostomy"]').checked]),['large',true,false],'remembered');
+    await page.$$eval('input[name="ar-cat"]',b=>b.forEach(x=>{x.checked=false;}));await page.click('#ar-print-go');
+    assert(/at least one column/.test(await page.textContent('#ar-print-error')),'nothing ticked is said');await page.evaluate(()=>closeModal());
+    await page.click('.ar-print[data-print="sex"]');eq(await page.inputValue('input[name="ar-size"]:checked'),'normal','another table has its own settings');await page.evaluate(()=>closeModal());
+    [pop]=await Promise.all([ctx.waitForEvent('page'),page.click('#annual-actions button:has-text("Print / PDF")')]);await pop.waitForLoadState('load');
+    eq(await pop.$$eval('table',t=>t.length),6,'the whole report');assert(/Urostomy/.test(await pop.textContent('body')),'table settings do not change it');
+    eq(await pop.$$eval('button',b=>b.length),0,'numbers only');await pop.close();
+    eq(arErrors(errors),[],'no page errors');await ctx.close();
+  });
+
+  await test('annual report on a phone and in 2027: the page never slides sideways, the list is cards, Back asks nothing',async()=>{
+    const {page,ctx}=await arOpen(arSeed,{viewport:{width:390,height:844}});await arPick(page,{year:'2025'});
+    eq(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true,'no sideways page on a phone');
+    await arClick(page,'reason','total');eq(await page.evaluate(()=>{const m=document.getElementById('mb');return m.scrollWidth<=m.clientWidth+1;}),true,'the list fits');
+    if(SHOTS)await page.screenshot({path:path.join(SHOTS,'ar-phone-list.png')});await ctx.close();
+    const x=await newPage();await x.ctx.addInitScript(arSeed);await x.page.goto(PAGE+'#page=annual-report');
+    const f=x.page.frameLocator('iframe.v2-embed-frame');await f.locator('#annual-report-print').waitFor({timeout:15000});
+    await f.locator('#annual-year').selectOption('2025');await f.locator('[data-annual="reason"] td[data-month="year"][data-col="total"] button').click();
+    await f.locator('#annual-list .ar-name').first().click();
+    await until(()=>f.locator('#page-patient-record.active').count().then(n=>n===1),9000,'the profile in 2027');
+    await x.page.waitForTimeout(600);await x.page.locator('.v2-back').first().click();
+    await until(()=>f.locator('#mo.open #annual-list').count().then(n=>n===1),9000,'Back shows the list again, with no question');
+    eq(await f.locator('#annual-year').inputValue(),'2025','and the same period');
+    // Leaving with the list open asks nothing: nothing in it is unsaved.
+    await x.page.evaluate(()=>{location.hash='#page=today';});
+    await until(()=>x.page.evaluate(()=>!document.querySelector('#ws-frame-host.is-shown')),9000,'left without a question');
+    eq(arErrors(x.errors),[],'no page errors');await x.ctx.close();
+  });
+
+  await test('New Patients: two stomas of the same operation are not a later stoma; a stoma of another day is',async()=>{
+    const {page,ctx}=await newPage({user:OTHER});
+    await ctx.addInitScript(()=>{const P=(id,o)=>Object.assign({id,first_name:'Test',surname:'Two'+id,id_card:'60'+id+'M',sex:'Male',stoma_type:'End Ileostomy',surgery_date:'2026-12-03',followup_status:'active'},o);
+      window.__DB.patients=[P('1',{extra_stomas:[{uid:'a',type:'Mucus Fistula',formed_date:'2026-12-03'}]}),P('2',{extra_stomas:[{uid:'b',type:'Loop colostomy',formed_date:'2026-12-20'}]})];});
+    await page.goto(CURRENT+'?stay=1#tab=new-patients');await page.waitForSelector('#np-body table.np');
+    eq(await page.$$eval('#np-body tbody tr',r=>r.map(x=>[x.querySelector('.np-date').textContent.trim(),/later stoma/i.test(x.textContent)])),[['20 Dec 2026',true],['03 Dec 2026',false],['03 Dec 2026',false]]);
+    await page.selectOption('#np-kind','first');eq(await page.$$eval('#np-body tbody tr',r=>r.length),2,'both in the plain new-patient list');
+    await page.evaluate(()=>openPatientRecord('1'));await until(()=>page.evaluate(()=>/Same operation/.test(document.getElementById('page-patient-record').textContent)),9000,'the profile says Same operation');
+    assert(!/Later stoma/.test(await page.textContent('#page-patient-record')),'not Later stoma');await ctx.close();
   });
 
   await test('annual report in 2027: opens from Audit & Reports in the 2027 frame, one Refresh data button, boxes on one line',async()=>{

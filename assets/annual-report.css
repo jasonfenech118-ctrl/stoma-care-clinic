@@ -1,0 +1,112 @@
+/* Annual Report (assets/annual-report.js). Shared by the current version and the
+   2027 page: the brand colours come from the version it is shown in. */
+
+/* Show by, From and To */
+#app #annual-actions{gap:8px 14px;}
+.ar-pick{display:inline-flex;align-items:center;gap:6px;}
+.ar-pick label{font-size:13px;font-weight:700;color:var(--navy);white-space:nowrap;}
+.ar-pick select{min-height:38px;padding:7px 10px;border:1.5px solid var(--border);border-radius:8px;background:#fff;color:#17263d;
+  font-family:inherit;font-size:14px;font-weight:700;}
+#annual-status{font-size:13px;font-weight:600;color:#475569;}
+#annual-status:not(:empty){margin:0 0 10px;}
+.ar-bad,#annual-status.ar-bad{color:#b91c1c;}
+#annual-body.ar-busy{opacity:.45;pointer-events:none;}
+
+/* Heading, boxes and what is said under a table */
+#annual-body .annual-head{display:flex;justify-content:space-between;align-items:flex-start;gap:6px 20px;flex-wrap:wrap;}
+#annual-body .annual-head p{font-size:13px;color:#55697f;}
+#annual-body .annual-head .ar-hint{font-weight:700;color:var(--teal);margin-top:4px;}
+#annual-body .annual-kpi span{display:block;}
+#annual-body .annual-kpi .ak-label{font-size:11px;letter-spacing:.3px;}
+#annual-body .annual-kpi .ak-value{font-size:25px;}
+#annual-body .annual-kpi .ak-sub{font-size:12px;line-height:1.35;color:#55697f;}
+.annual-kpi.ar-box{display:flex;flex-direction:column;justify-content:flex-start;width:100%;text-align:left;font-family:inherit;cursor:pointer;transition:box-shadow .15s;}
+.annual-kpi.ar-box:hover{box-shadow:0 4px 14px rgba(20,36,61,.16);}
+#annual-body .report-note{font-size:12.5px;line-height:1.5;margin:8px 0 0;}
+#annual-body .ar-links{margin-top:4px;}
+.ar-link{border:0;background:none;padding:2px 0;font:inherit;font-weight:700;color:var(--teal);text-decoration:underline;text-underline-offset:3px;cursor:pointer;}
+.ar-title{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:24px 0 8px;}
+#annual-body .annual-h3{margin:0;font-size:16px;}
+.ar-btn{display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:6px 14px;border:1.5px solid var(--border);border-radius:9px;background:#fff;
+  color:var(--navy);font-family:inherit;font-size:13px;font-weight:700;white-space:nowrap;cursor:pointer;}
+.ar-btn:hover{border-color:var(--teal);background:#f4f9f9;}
+
+/* The tables: a number fills its cell, so the whole cell can be pressed */
+#app #annual-body .annual-table :is(td,th){text-align:center;font-size:14px;padding:2px 3px;}
+#app #annual-body .annual-table thead th{font-size:12px;letter-spacing:.2px;text-transform:none;padding:8px 6px;vertical-align:bottom;}
+#app #annual-body .annual-table thead .ar-group{border-left:1px solid #c5d6e0;border-right:1px solid #c5d6e0;}
+#app #annual-body .annual-table :is(thead tr:first-child,tbody tr) > :first-child{position:sticky;left:0;z-index:1;text-align:left;padding:9px 12px;white-space:nowrap;}
+#app #annual-body .annual-table tbody tr > :first-child{background:#fff;}
+#app #annual-body .annual-table tbody th{border-bottom:1px solid #e3ebf1;color:var(--navy);font-weight:700;letter-spacing:0;text-transform:none;}
+#app #annual-body .annual-table tbody tr:hover > *{background:#f5f8fa;}
+#app #annual-body .annual-table tbody .annual-total-row > :is(*,:first-child){background:#f0f4f7;border-top:2px solid var(--border);font-weight:800;}
+#app #annual-body .annual-table .ar-zero{color:#64748b;}
+#app #annual-body .annual-table .ar-share{color:#475569;font-weight:600;}
+#annual-body .ar-num{display:block;width:100%;min-width:30px;min-height:36px;margin:0;padding:6px 4px;border:0;border-radius:8px;background:none;
+  color:var(--navy);font:inherit;font-weight:700;font-variant-numeric:tabular-nums;cursor:pointer;}
+#annual-body .ar-num:hover{background:#d9eeec;text-decoration:underline;text-underline-offset:3px;}
+#app #annual-body .ar-num:focus-visible{outline-offset:-2px;}
+#app #annual-body .ar-across :is(thead tr:first-child,tbody tr) > :first-child{white-space:normal;min-width:150px;}
+
+/* The patients behind a number, and the print settings of a table */
+.mb.ar-mb{width:900px;}
+#annual-list h2:focus,#annual-print h2:focus{outline:none;}
+#annual-list .msub,#annual-print .msub{font-size:14px;margin-bottom:12px;}
+.ar-people-box{max-height:56vh;overflow:auto;margin:0 0 14px;border:1px solid var(--border);border-radius:12px;overscroll-behavior:contain;}
+.ar-people{width:100%;border-collapse:collapse;font-size:14px;}
+.ar-people th{position:sticky;top:0;z-index:1;padding:10px 12px;background:#deebef;color:#284b60;text-align:left;font-size:12.5px;font-weight:700;}
+.ar-people td{padding:8px 12px;border-top:1px solid var(--border);vertical-align:middle;line-height:1.4;}
+.ar-people tbody tr:first-child td{border-top:0;}
+.ar-people tr[data-go]{cursor:pointer;}
+.ar-people tbody tr:hover td{background:#f4f9f9;}
+.ar-people td:nth-child(2){white-space:nowrap;}
+.ar-people small{display:block;font-size:12.5px;color:#55697f;}
+.ar-name{display:block;min-height:28px;padding:2px 0;border:0;background:none;color:var(--navy);font:inherit;font-weight:700;text-align:left;
+  text-decoration:underline;text-decoration-color:#9fb6c4;text-underline-offset:3px;cursor:pointer;}
+.ar-people tr[data-go]:hover .ar-name{text-decoration-color:currentColor;}
+.ar-people .ar-do{text-align:right;}
+.ar-words{display:block;max-height:7em;overflow:auto;white-space:pre-line;overflow-wrap:anywhere;}
+.ar-people select{width:100%;min-width:210px;min-height:40px;padding:6px 8px;border:1.5px solid var(--border);border-radius:8px;background:#fff;font-family:inherit;font-size:13.5px;}
+.ar-why td:nth-child(3){width:36%;}
+.ar-saved{display:block;font-size:12.5px;font-weight:700;color:#0b6b46;}
+.ar-saved.ar-bad{color:#b91c1c;}
+.ar-more{display:block;margin:12px auto;}
+.ar-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;}
+.ar-set{margin:0 0 12px;padding:0;border:0;min-width:0;}
+.ar-set legend{padding:0;font-size:14px;font-weight:800;color:var(--navy);}
+.ar-set .da-pick{margin:6px 0 0;}
+.ar-set .da-pick-row{min-height:42px;font-size:14px;}
+.ar-set .da-pick-row input{width:18px;height:18px;flex:0 0 auto;}
+
+/* 2027 look */
+html.ws-embed #app #annual-body .annual-table thead .ar-group{border-color:#dfe4ee;}
+html.ws-embed #annual-body .ar-num:hover{background:#EAE4F7;}
+html.ws-embed .ar-btn{border-radius:10px;}
+html.ws-embed .ar-btn:hover{background:#F7F5FC;}
+html.ws-embed .ar-people th{background:#F0F3F8;color:#4a5870;}
+html.ws-embed .ar-people tbody tr:hover td{background:#F7F5FC;}
+html.ws-embed .ar-name{text-decoration-color:#b9aee3;}
+
+@media (max-width:720px){
+  .annual-report{padding:16px 14px;}
+  .ar-title{align-items:flex-start;}
+  #app #annual-body .annual-table :is(thead tr:first-child,tbody tr) > :first-child{padding:9px 8px;}
+  #app #annual-body .ar-across :is(thead tr:first-child,tbody tr) > :first-child{min-width:112px;max-width:132px;}
+}
+/* On a phone each patient is a card */
+@media (max-width:640px){
+  .mb.ar-mb{padding:20px 14px 24px;}
+  .ar-people-box{max-height:none;overflow:visible;border:0;}
+  .ar-people,.ar-people tbody{display:block;}
+  .ar-people thead{display:none;}
+  .ar-people tr{display:grid;grid-template-columns:1fr auto;gap:4px 10px;margin:0 0 10px;padding:12px;border:1px solid var(--border);border-radius:12px;}
+  .ar-people td{display:block;padding:0;border:0;}
+  .ar-people tbody tr:hover td{background:none;}
+  .ar-people td:nth-child(2){text-align:right;color:#475569;font-size:13.5px;}
+  .ar-people td:nth-child(3){grid-column:1;align-self:center;}
+  .ar-people .ar-do{grid-column:2;}
+  .ar-why td:nth-child(3),.ar-why td:nth-child(4){grid-column:1 / -1;}
+  .ar-why .ar-do{grid-column:1 / -1;}
+  .ar-name{font-size:15.5px;}
+  .ar-people .ar-btn{min-height:44px;}
+}
