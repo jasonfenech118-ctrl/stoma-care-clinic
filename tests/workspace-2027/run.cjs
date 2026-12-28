@@ -42,7 +42,7 @@ async function until(fn,ms,msg){const end=Date.now()+(ms||5000);let last;while(D
 
 async function newPage(opt={}){
   const ctx=await (opt.browser||browser).newContext({viewport:opt.viewport||{width:1280,height:800},reducedMotion:opt.motion||'reduce',hasTouch:!!opt.touch,isMobile:!!opt.mobile,
-    timezoneId:opt.timezone||'Europe/Malta',locale:opt.locale||'en-GB',acceptDownloads:false});
+    timezoneId:opt.timezone||'Europe/Malta',locale:opt.locale||'en-GB',acceptDownloads:!!opt.downloads});
   await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/,r=>{const u=r.request().url();if(/supabase-js/.test(u))return r.fulfill({path:STUB,contentType:'text/javascript'});return r.abort();});
   const db=fixtures(TODAY);
   if(opt.tweak)opt.tweak(db);   // extra synthetic records for one test
@@ -2046,6 +2046,66 @@ function startServer(){
     [pop]=await Promise.all([ctx.waitForEvent('page'),page.click('#annual-actions button:has-text("Print / PDF")')]);await pop.waitForLoadState('load');
     eq(await pop.$$eval('table',t=>t.length),6,'the whole report');assert(/Urostomy/.test(await pop.textContent('body')),'table settings do not change it');
     eq(await pop.$$eval('button',b=>b.length),0,'numbers only');await pop.close();
+    eq(arErrors(errors),[],'no page errors');await ctx.close();
+  });
+
+  await test('annual report filters: sex, age, stoma type and reason narrow every table, box, list and print; Clear shows all',async()=>{
+    const {page,errors,ctx}=await arOpen(arSeed);await arPick(page,{year:'2025'});
+    await arPick(page,{sex:'Female'});
+    eq([await arCell(page,'stomas','total'),await arCell(page,'stomas','revTotal'),await arCell(page,'reviews','total'),await arCell(page,'siting','planned'),await arCell(page,'sex','Male')],[3,1,1,0,0],'women');
+    assert(/Only: Female/.test(await page.textContent('.annual-head')),'said in the heading');assert(/Stomas formed\s*3/.test(await page.textContent('.annual-top')),'boxes');
+    await arClick(page,'stomas','total');eq((await arNames(page)).length,3,'the list');assert(/Only: Female/.test(await page.textContent('#annual-list')));await page.evaluate(()=>closeModal());
+    await arPick(page,{age:'Under 40'});eq([await arCell(page,'stomas','total'),await arCell(page,'reviews','total')],[1,1],'and under 40');
+    await arPick(page,{sex:'',age:'',type:'Ileostomy',reason:'Cancer'});
+    eq([await arCell(page,'stomas','total'),await arCell(page,'reviews','total'),await arCell(page,'siting','planned')],[1,1,1],'an ileostomy for cancer, with the reviews and sitings of those patients');
+    assert(/only the patients who have such a stoma/.test(await page.textContent('#annual-body')),'explained');
+    await page.click('#annual-clear');await until(()=>arCell(page,'stomas','total').then(v=>v===4),4000,'everybody again');eq(await page.isVisible('#annual-clear'),false);
+    // The parts always add up to the whole.
+    for(const [k,vals] of [['sex',['Female','Male','Not recorded']],['age',['Under 40','40–54','55–64','65–74','75–84','85 and over','Not recorded']]]){
+      const all=await arCell(page,'reviews','total'),sit=await arCell(page,'siting','planned'),st=await arCell(page,'stomas','total');let a=0,b=0,c=0;
+      for(const v of vals){await arPick(page,{[k]:v});a+=await arCell(page,'reviews','total');b+=await arCell(page,'siting','planned');c+=await arCell(page,'stomas','total');}
+      eq([a,b,c],[all,sit,st],k+' parts add up');await arPick(page,{[k]:''});}
+    eq(arErrors(errors),[],'no page errors');await ctx.close();
+  });
+
+  await test('annual report charts: a Chart button beside each table, the same numbers, a click opens the patients, a picture is saved and it prints',async()=>{
+    const {page,errors,ctx}=await arOpen(arSeed,{downloads:true});await ctx.addInitScript(()=>{window.print=()=>{};});await arPick(page,{year:'2025'});
+    eq(await page.$$eval('#annual-body [data-chart]',b=>b.map(x=>x.dataset.chart)),['stomas','sex','age','reason','reviews','siting']);
+    eq(await page.$$eval('.ar-chart svg',b=>b.length),0,'closed until asked');
+    const parts=id=>page.$$eval(`.ar-chart[data-of="${id}"] [data-tip]`,g=>g.map(x=>x.dataset.tip));
+    await page.click('[data-chart="stomas"]');
+    eq(await parts('stomas'),['January 2025: 1 Ileostomy','March 2025: 1 Colostomy','May 2025: 1 Colostomy','December 2025: 1 Urostomy','October 2025: 1 Colostomy'],'columns: stomas, then reversals');
+    await page.click('[data-kind="stomas|lines"]');eq((await parts('stomas')).length,5,'the same numbers as lines');
+    await page.hover('.ar-chart[data-of="stomas"] [data-tip^="March"]');eq(await page.textContent('#ar-tip'),'March 2025: 1 Colostomy','the words beside the pointer');
+    await page.click('.ar-chart[data-of="stomas"] [data-tip^="March"]');await page.waitForSelector('#annual-list');eq(await arNames(page),['Test Reportr2']);await page.evaluate(()=>closeModal());await page.waitForTimeout(500);
+    for(const id of ['sex','age','reason','reviews','siting']){await page.click(`[data-chart="${id}"]`);assert((await parts(id)).length>0,id+' drawn');}
+    eq((await parts('sex')),['Female: 3 (75%)','Male: 1 (25%)']);await page.click('[data-kind="sex|pie"]');eq(await parts('sex'),['Female: 3 (75%)','Male: 1 (25%)'],'the same as a pie');
+    // The chart follows the period and the filters, and stays open.
+    await arPick(page,{sex:'Female'});eq(await parts('sex'),['Female: 3 (100%)']);await arPick(page,{sex:''});
+    const [d]=await Promise.all([page.waitForEvent('download'),page.click('[data-picture="reason"]')]);
+    eq(d.suggestedFilename(),'reason-for-stoma-formation-january-to-december-2025.png');const png=fs.readFileSync(await d.path());assert(png.length>5000&&png.slice(1,4).toString()==='PNG','a real picture');
+    if(SHOTS)fs.writeFileSync(path.join(SHOTS,'ar-picture.png'),png);
+    await page.click('.ar-print[data-print="sex"]');eq(await page.isChecked('#ar-with-chart'),true,'an open chart is printed');
+    let [pop]=await Promise.all([ctx.waitForEvent('page'),page.click('#ar-print-go')]);await pop.waitForLoadState('load');eq(await pop.$$eval('svg',x=>x.length),1);await pop.close();
+    await page.focus('.ar-chart[data-of="sex"] g[data-ar]');await page.keyboard.press('Enter');await page.waitForSelector('#annual-list');eq((await arNames(page)).length,3,'with the keyboard too');
+    eq(arErrors(errors),[],'no page errors');await ctx.close();
+  });
+
+  await test('annual report Power BI: one file with the numbers of the page and no name, ID card, exact date or typed words',async()=>{
+    const {page,errors,ctx}=await arOpen(arSeed,{downloads:true});await arPick(page,{year:'2025'});
+    await page.evaluate(()=>{window.__DB.patients[0].stoma_type='Zz secret note';return loadAnnualReport();});
+    const get=async()=>{await page.click('#annual-powerbi');await page.waitForSelector('#annual-bi');const [d]=await Promise.all([page.waitForEvent('download'),page.click('#ar-bi-go')]);
+      return {name:d.suggestedFilename(),raw:fs.readFileSync(await d.path(),'utf8')};};
+    const f=await get();eq(f.name,'stoma-care-january-to-december-2025.csv');eq(f.raw.charCodeAt(0),0xfeff,'letters such as Ħ open correctly');
+    const rows=f.raw.slice(1).trim().split('\r\n').map(l=>l.split(','));
+    eq(rows[0],['Record','Month','Year','Patient number','Sex','Age group','Stoma type','Stoma type in detail','Reason','Result']);
+    const count=(...w)=>rows.filter(r=>w.every(([i,v])=>r[i]===v)).length;
+    eq([count([0,'Stoma formed']),count([0,'Reversal']),count([0,'Outpatient review']),count([0,'Stoma siting']),count([0,'Stoma formed'],[4,'Female']),count([0,'Outpatient review'],[9,'Seen'])],
+      [await arCell(page,'stomas','total'),await arCell(page,'stomas','revTotal'),await arCell(page,'reviews','total'),await arCell(page,'siting','planned'),await arCell(page,'sex','Female'),await arCell(page,'reviews','seen')],'the numbers of the page');
+    assert(!/Test|Report|70\dM|555|secret|carcinoma|Hartmann|Formation/i.test(f.raw.replace(/^.*\r\n/,'')),'nothing that names a patient, nothing typed');
+    assert(rows.slice(1).every(r=>/^2025-\d\d-01$/.test(r[1])),'the month only');
+    const one=rows.filter(r=>r[4]==='Female'&&r[5]==='Under 40').map(r=>r[3]);eq([one.length,new Set(one).size],[3,1],'one patient keeps one number');
+    await arPick(page,{sex:'Male'});assert((await get()).raw.trim().split('\r\n').slice(1).every(l=>l.split(',')[4]==='Male'),'the file follows the filters');
     eq(arErrors(errors),[],'no page errors');await ctx.close();
   });
 

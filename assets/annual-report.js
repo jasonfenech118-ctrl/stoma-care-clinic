@@ -269,7 +269,7 @@ function stomaRecords(pats){
       if(x.kind!=='refashion'){
         const d=pastDay(x.formed_date);
         if(d)formed.push({...r,kind:'stoma',id:`s:${r.pid}:${x.slot}`,d,sex:daSexLabel(p.sex),age:ageOn(p.date_of_birth,d),why:reasonOf(p,x),outside:!!p.operated_abroad});
-        else undated.push({...r,kind:'stoma',id:`s:${r.pid}:${x.slot}`,d:'',note:x.formed_date?`The date of surgery cannot be right (${x.formed_date})`:'No date of surgery'});
+        else undated.push({...r,kind:'stoma',why:reasonOf(p,x),id:`s:${r.pid}:${x.slot}`,d:'',note:x.formed_date?`The date of surgery cannot be right (${x.formed_date})`:'No date of surgery'});
       }
       if(mucus||!(x.reversal_date||x.reversal_unknown))return;
       const d=pastDay(x.reversal_date);
@@ -285,6 +285,38 @@ function stomaRecords(pats){
   reversals.forEach(r=>{r.at={stomas:[REV[r.col],'revTotal']};});
   return {dated:stomas.concat(reversals),undated};
 }
+/* ── THE FILTERS ─────────────────────────────────────────────────────────────
+   Sex and age (on the day of the stoma, reversal, review or siting) fit every
+   table. Stoma type and reason are those of the stoma; for reviews and sitings
+   they keep the patients who have such a stoma. A person in the registry twice
+   is one person here too.                                                     */
+function peopleOf(pats,stomas){
+  const people=new Map();
+  (pats||[]).slice().sort((a,b)=>(a.archived===true)-(b.archived===true)).forEach(p=>{
+    const k=personKey(p),one=people.get(k)||{sex:NOT_RECORDED,dob:'',stomas:[]};people.set(k,one);
+    if(!known(one.sex))one.sex=daSexLabel(p.sex);
+    if(!one.dob)one.dob=realDay(p.date_of_birth,1880);
+  });
+  [...stomas.dated,...stomas.undated].forEach(r=>{if(r.kind==='stoma')(people.get(personKey(r.p))||{stomas:[]}).stomas.push({col:r.col,reason:r.why.label});});
+  return people;
+}
+// Sex, age, type and reason of any record, as shown in the filters and the Power BI file.
+function facts(r,people){
+  const one=people.get(personKey(r.p))||{sex:NOT_RECORDED,dob:'',stomas:[]};
+  if(r.kind==='stoma')return {sex:r.sex,age:ageBand(r.age),stomas:[{col:r.col,reason:r.why.label}]};
+  const f={sex:one.sex,age:ageBand(ageOn(one.dob,r.d)),stomas:one.stomas};
+  if(r.kind==='reversal'){const x=r.x.kind==='refashion'&&r.x.fromStoma?r.x.fromStoma:r.x;f.stomas=[{col:r.col,reason:reasonOf(r.p,x).label}];}
+  return f;
+}
+const filtering=f=>!!(f.sex||f.age||f.type||f.reason);
+function matches(r,f,people){
+  if(!filtering(f))return true;
+  const x=facts(r,people);
+  return (!f.sex||x.sex===f.sex)&&(!f.age||x.age===f.age)&&(!(f.type||f.reason)||x.stomas.some(s=>(!f.type||s.col===f.type)&&(!f.reason||s.reason===f.reason)));
+}
+const typeName=c=>c==='Other'?'Other / not recorded':c;
+const filterWords=()=>{const f=state.filter;return [f.sex==='Not recorded'?'Sex not recorded':f.sex,f.age&&(f.age===NOT_RECORDED?'Age not recorded':/^\d+–/.test(f.age)?`Age ${f.age}`:f.age),
+  f.type&&(f.type==='Other'?'Other stoma types':f.type),f.reason&&`Reason: ${f.reason}`].filter(Boolean).join(' · ');};
 /* Outpatient reviews: clinic appointments on the day they were booked for.
    Telephone follow-ups, patients followed for a fistula or bagging advice, and
    the lines the app once made only to keep an appliance are not reviews.      */
@@ -350,9 +382,9 @@ function computeAnnualReport(year,{appts=[],sitings=[],pats=[]}={}){
 /* ── WHAT IS READ ────────────────────────────────────────────────────────────
    The patients once, and the appointments and sitings of each calendar year the
    period touches. Changing the months needs no new reading.                  */
-const mem={pats:null,stomas:null,years:new Map(),first:0,at:''};
-const state={by:'month',month:null,year:null};
-let loads=0,shows=0,cells=new Map(),note='';
+const mem={pats:null,stomas:null,people:null,years:new Map(),first:0,at:''};
+const state={by:'month',month:null,year:null,filter:{sex:'',age:'',type:'',reason:''},charts:{}};
+let loads=0,shows=0,cells=new Map(),current=[],note='';
 const period=()=>state[state.by];
 const yearsOf=p=>{const out=[];for(let y=+p.from.slice(0,4);y<=+p.to.slice(0,4);y++)out.push(y);return out;};
 async function readYear(y){
@@ -376,10 +408,12 @@ async function firstYear(stomas){
 }
 function recount(){
   const p=period(),byId=idMap(mem.pats),byCard=cardMap(mem.pats);
-  if(!mem.stomas)mem.stomas=stomaRecords(mem.pats);
+  if(!mem.stomas){mem.stomas=stomaRecords(mem.pats);mem.people=null;}
+  if(!mem.people)mem.people=peopleOf(mem.pats,mem.stomas);
   const records=mem.stomas.dated.slice();
   yearsOf(p).forEach(y=>{const d=mem.years.get(y);if(d)records.push(...reviewRecords(d.appts,byId),...sitingRecords(d.sitings,byId,byCard));});
-  cells=groupRecords(records,p);
+  current=records.filter(r=>matches(r,state.filter,mem.people));
+  cells=groupRecords(current,p);
   annualReportData={year:p.to.slice(0,4),period:{...p}};
 }
 const at=(t,c,k)=>cells.get(`${t}|${c}|${k}`)||[];
@@ -400,6 +434,13 @@ function drawControls(){
   if($('annual-by'))$('annual-by').value=state.by;
   fill('annual-from-month',months,p.from.slice(5));fill('annual-year',ys,p.from.slice(0,4));
   fill('annual-to-month',months,p.to.slice(5));fill('annual-to-year',ys,p.to.slice(0,4));
+  const same=a=>a.map(v=>[esc(v),esc(v)]),f=state.filter;
+  fill('annual-sex',[['','All'],...same(['Female','Male',NOT_RECORDED])],f.sex);
+  fill('annual-age',[['','All'],...same(AGE_BANDS.map(b=>b[0]).concat(NOT_RECORDED))],f.age);
+  fill('annual-type',[['','All'],...TYPES.concat('Other').map(t=>[t,typeName(t)])],f.type);
+  fill('annual-reason',[['','All'],...same(REASONS.concat(UNCLEAR,NOT_RECORDED))],f.reason);
+  if($('annual-clear'))$('annual-clear').hidden=!filtering(f);
+  if($('annual-filters'))$('annual-filters').hidden=false;
 }
 function startPeriods(){
   const y=thisYear();
@@ -408,6 +449,10 @@ function startPeriods(){
 }
 function changed(which){
   note='';
+  if(which==='filter'||which==='clear'){
+    ['sex','age','type','reason'].forEach(k=>{state.filter[k]=which==='clear'?'':$('annual-'+k).value;});
+    drawControls();show();return;
+  }
   if(which==='by')state.by=$('annual-by').value==='year'?'year':'month';
   else{
     const next=nextPeriod(period(),which,{fromMonth:$('annual-from-month').value,fromYear:$('annual-year').value,toMonth:$('annual-to-month').value,toYear:$('annual-to-year').value});
@@ -467,7 +512,7 @@ async function loadAnnualReport(opts){
       const y=await firstYear(stomas);if(mine!==loads)return;
       mem.first=y;if(state.year.auto){state.year=null;startPeriods();}
     }
-    mem.pats=pats;mem.stomas=stomas;mem.years=new Map(years.map((y,i)=>[y,got[i]]));
+    mem.pats=pats;mem.stomas=stomas;mem.people=null;mem.years=new Map(years.map((y,i)=>[y,got[i]]));
     mem.at=new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
   }catch(e){if(mine===loads){busy(false);failed(e);}return;}
   drawControls();
@@ -526,6 +571,7 @@ function model(id){
       m.note=[count+' One main reason for each stoma: the one a nurse chose, otherwise read from the recorded operation and findings. Bowel emergencies are obstruction, perforation, ischaemia and volvulus with no other illness recorded.'];
     }
   }
+  if((state.filter.type||state.filter.reason)&&(id==='reviews'||id==='siting'))m.note.push('With the filters chosen: only the patients who have such a stoma.');
   return m;
 }
 const share=(a,b)=>b?Math.round(a/b*100)+'%':'0%';
@@ -579,27 +625,113 @@ function boxes(print){
 const outsideMDH=()=>at('outside','total','total');
 function heading(){
   const p=period();
-  return `<h1>MDH Stoma Care Clinic — ${esc(reportName(p))}</h1><p>Generated ${esc(fmtLabel(TODAY))} · ${esc(periodWords(p,true))}</p>`;
+  return `<h1>MDH Stoma Care Clinic — ${esc(reportName(p))}</h1><p>Generated ${esc(fmtLabel(TODAY))} · ${esc(periodWords(p,true))}</p>${filtering(state.filter)?`<p class="ar-only">Only: ${esc(filterWords())}</p>`:''}`;
 }
 function render(){
   const body=$('annual-body');if(!body)return;
   const slid={};body.querySelectorAll('.annual-scroll').forEach(s=>{slid[s.dataset.of]=s.scrollLeft;});
   const held=document.activeElement&&body.contains(document.activeElement)?document.activeElement.dataset.ar||'':'';
-  const out=outsideMDH().length,loose=mem.stomas.undated.length;
+  const out=outsideMDH().length,loose=filtering(state.filter)?0:mem.stomas.undated.length;
   const extra=out||loose?`<div class="report-note ar-links">${out?`<button type="button" class="ar-link" data-ar="outside|total|total">${plural(out,'stoma')} formed outside MDH</button> ${out===1?'is':'are'} not counted here.`:''}
     ${loose?`<button type="button" class="ar-link" data-ar="undated||total">${plural(loose,'stoma or reversal','stomas or reversals')}</button> ${loose===1?'is':'are'} in no month: check ${loose===1?'its date':'their dates'}.`:''}</div>`:'';
   body.innerHTML=`<div class="annual-report" id="annual-report-print">
       <div class="annual-head"><div>${heading()}</div><p class="ar-hint">Click a number to see the patients.</p></div>
       ${boxes(false)}
       ${TABLES.map(id=>{const m=model(id);return `<section class="ar-section" aria-labelledby="ar-h-${id}">
-        <div class="ar-title"><h3 class="annual-h3" id="ar-h-${id}">${esc(m.title)}</h3><button type="button" class="ar-btn ar-print" data-print="${id}" aria-label="${esc('Print: '+m.title)}">🖨 Print</button></div>
+        <div class="ar-title"><h3 class="annual-h3" id="ar-h-${id}">${esc(m.title)}</h3><div class="ar-tools"><button type="button" class="ar-btn ar-chart-btn" data-chart="${id}" aria-expanded="${!!(state.charts[id]||{}).open}" aria-label="${esc('Chart: '+m.title)}">📊 Chart</button><button type="button" class="ar-btn ar-print" data-print="${id}" aria-label="${esc('Print: '+m.title)}">🖨 Print</button></div></div>
+        <div class="ar-chart" data-of="${id}"></div>
         <div class="annual-scroll" data-of="${id}">${tableHTML(m)}</div>
         ${m.note.map(t=>`<div class="report-note">${esc(t)}</div>`).join('')}${id==='stomas'?extra:''}</section>`;}).join('')}
     </div>`;
+  TABLES.forEach(drawChart);
   body.querySelectorAll('.annual-scroll').forEach(s=>{if(slid[s.dataset.of])s.scrollLeft=slid[s.dataset.of];});
   if(held)focusOn(held);
 }
 const focusOn=key=>{const b=[...document.querySelectorAll('#annual-body [data-ar]')].find(x=>x.dataset.ar===key);if(b)b.focus({preventScroll:true});};
+
+/* ── THE CHART OF A TABLE (assets/annual-charts.js) ──────────────────────────
+   The Chart button beside a table opens it above the table. */
+const KINDS=id=>['sex','age','reason'].includes(id)?[['bars','Bars'],['pie','Pie']]:[['columns','Columns'],['lines','Lines']];
+const kindOf=id=>(state.charts[id]||{}).kind||KINDS(id)[0][0];
+const whenWords=()=>periodWords(period(),true)+(filtering(state.filter)?` · Only: ${filterWords()}`:'');
+function chartSpec(id){
+  const m=model(id),C=AnnualCharts.COLORS,spec={title:m.title,when:'MDH Stoma Care Clinic · '+whenWords()};
+  if(m.across){
+    const all=n(id,'total');let items=m.cats.map(c=>({label:c.label,value:n(id,c.k),key:`${id}|${c.k}|total`}));
+    if(kindOf(id)==='pie'){
+      // Nine or more slices cannot be told apart: the smallest go together.
+      const live=items.filter(i=>i.value);
+      if(live.length>C.length){const keep=live.slice(0,C.length-1),rest=live.slice(C.length-1);items=[...keep,{label:'All others',value:rest.reduce((a,b)=>a+b.value,0),key:'',rest:true}];}
+      items.forEach((i,j)=>{i.color=i.rest?AnnualCharts.REST:C[j];});
+    }
+    items.forEach(i=>{i.share=share(i.value,all);i.tip=`${i.label}: ${i.value} (${i.share})`;});
+    return {...spec,items};
+  }
+  const s=(k,label,color)=>({label,color,values:m.times.map(t=>n(id,k,t.k)),keys:m.times.map(t=>`${id}|${k}|${t.k}`)});
+  const other=(k,label)=>n(id,k)?[s(k,label,C[3])]:[];
+  const parts=id==='stomas'?[{title:'Stomas formed',series:[s('Ileostomy','Ileostomy',C[0]),s('Colostomy','Colostomy',C[1]),s('Urostomy','Urostomy',C[2]),...other('Other','Other / not recorded')]},
+      {title:'Reversals',series:[s('revIleo','Ileostomy',C[0]),s('revColo','Colostomy',C[1]),...other('revOther','Other / not recorded')]}]
+    :id==='reviews'?[{series:[s('seen','Seen','#008a17'),s('dntu','Did not turn up',C[3]),s('cancelled','Cancelled',C[7]),s('booked','Still booked',C[0])]}]
+    :[{title:'Sitings done',series:[s('formed','Stoma formed',C[0]),s('notFormed','No stoma formed',C[1]),s('outcomePending','Awaiting operation',C[2])]}];
+  return {...spec,times:m.times,parts};
+}
+function drawChart(id){
+  const box=document.querySelector(`#annual-body .ar-chart[data-of="${id}"]`),open=!!(state.charts[id]||{}).open;if(!box)return;
+  const b=document.querySelector(`#annual-body [data-chart="${id}"]`);if(b)b.setAttribute('aria-expanded',String(open));
+  box.hidden=!open;if(!open||!window.AnnualCharts){box.innerHTML='';return;}
+  const W=Math.max(260,Math.min(900,box.clientWidth-30));
+  box.innerHTML=`<div class="ar-chart-tools" role="group" aria-label="Chart type">${KINDS(id).map(([k,t])=>`<button type="button" class="ar-btn" data-kind="${id}|${k}" aria-pressed="${k===kindOf(id)}">${t}</button>`).join('')}
+    <button type="button" class="ar-btn ar-pic" data-picture="${id}">Save picture</button><span class="ar-saved" role="status"></span></div>${AnnualCharts.draw(chartSpec(id),kindOf(id),W,false)}`;
+}
+function save(blob,name){
+  const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),20000);
+}
+const fileName=(what,ext)=>`${what} ${periodWords(period(),true)}${filtering(state.filter)?' '+filterWords():''}`.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')+'.'+ext;
+async function savePicture(id,say){
+  try{save(await AnnualCharts.picture(AnnualCharts.draw(chartSpec(id),kindOf(id),760,true)),fileName(model(id).title,'png'));if(say)say.textContent='Saved in Downloads ✓';}
+  catch(e){if(say){say.classList.add('ar-bad');say.textContent='Not saved: '+(e.message||'try again.');}}
+}
+let sized=0;
+window.addEventListener('resize',()=>{clearTimeout(sized);sized=setTimeout(()=>{if(mem.pats)TABLES.forEach(id=>{if((state.charts[id]||{}).open)drawChart(id);});},200);});
+// The words of a mark beside the pointer.
+document.addEventListener('pointermove',e=>{
+  const g=e.target&&e.target.closest?e.target.closest('#annual-body .ar-chart [data-tip]'):null;let t=$('ar-tip');
+  if(!g){if(t)t.hidden=true;return;}
+  if(!t){t=document.createElement('div');t.id='ar-tip';t.setAttribute('aria-hidden','true');document.body.appendChild(t);}
+  t.textContent=g.dataset.tip;t.hidden=false;
+  t.style.left=Math.max(6,Math.min(e.clientX+14,window.innerWidth-t.offsetWidth-6))+'px';t.style.top=Math.max(6,e.clientY-t.offsetHeight-12)+'px';
+});
+
+/* ── POWER BI ────────────────────────────────────────────────────────────────
+   One line for each stoma formed, reversal, review and siting on this page. No
+   name, no ID card, no typed words and no exact date: only the month.        */
+const BI_COLS=['Record','Month','Year','Patient number','Sex','Age group','Stoma type','Stoma type in detail','Reason','Result'];
+function powerBiRows(){
+  const p=period(),people=new Map(),kinds={stoma:'Stoma formed',reversal:'Reversal',review:'Outpatient review',siting:'Stoma siting'};
+  const known_=t=>{const o=STOMA_TYPE_OPTIONS.find(x=>stomaTypeKey(x)===stomaTypeKey(t));return o||(t?'Other':NOT_RECORDED);};
+  return current.filter(r=>{const m=r.d.slice(0,7);return m>=p.from&&m<=p.to&&!r.at.outside;})
+    .sort((a,b)=>a.d.slice(0,7).localeCompare(b.d.slice(0,7))||Object.keys(kinds).indexOf(a.kind)-Object.keys(kinds).indexOf(b.kind))
+    .map(r=>{
+      const x=facts(r,mem.people),who=r.p?personKey(r.p):r.kind==='siting'?'c'+(cardKey(r.s.id_card)||r.id):'x'+(r.pid||r.id);
+      if(!people.has(who))people.set(who,people.size+1);
+      const own=r.kind==='stoma'||r.kind==='reversal',why=own?x.stomas[0].reason:'';
+      return [kinds[r.kind],r.d.slice(0,7)+'-01',r.d.slice(0,4),people.get(who),x.sex,x.age,own?typeName(r.col):'',own?known_(r.type):'',
+        own?(REASONS.includes(why)||why===UNCLEAR||why===NOT_RECORDED?why:'Other reason'):'',r.kind==='review'?REVIEW[r.col]:r.kind==='siting'?SITING[r.col]:''];
+    });
+}
+const powerBiFile=()=>[BI_COLS,...powerBiRows()].map(l=>l.map(v=>/[",\n]/.test(v)?`"${String(v).replace(/"/g,'""')}"`:v).join(',')).join('\r\n')+'\r\n';
+function openPowerBi(){
+  if(!mem.pats||!annualReportData){alert('The annual report is still loading.');return;}
+  const count=powerBiRows().length,mb=$('mb');
+  mb.className='mb mb-wide ar-mb';
+  mb.innerHTML=`<div id="annual-bi" data-no-loss><h2 id="annual-bi-title" tabindex="-1">Power BI</h2>
+    <p class="msub">${esc(whenWords())} · ${plural(count,'line')}</p>
+    <ol class="ar-steps"><li>Press <b>Download file</b>.</li><li>In Power BI Desktop choose <b>Get data</b>, then <b>Text/CSV</b>, and open the file.</li><li>Press <b>Load</b>, then drag the columns into your charts.</li></ol>
+    <p class="report-note">The file has no names, ID cards or exact dates, only the month, the sex and the age group. It is still clinic information: keep it on the hospital's computers.</p>
+    <div class="mact"><button type="button" class="btn-cancel" onclick="closeModal()">Cancel</button><button type="button" class="btn-save" id="ar-bi-go"${count?'':' disabled'}>Download file</button></div></div>`;
+  openMo();$('annual-bi-title').focus({preventScroll:true});
+}
 
 /* ── THE PATIENTS BEHIND A NUMBER ─────────────────────────────────────────── */
 const COLUMN={stomas:{total:'Stomas formed',Ileostomy:'Ileostomies formed',Colostomy:'Colostomies formed',Urostomy:'Urostomies formed',Other:'Other stomas formed, or type not recorded',
@@ -659,7 +791,7 @@ function drawList(){
   };
   const unit=mixed?['stoma or reversal','stomas or reversals']:{stoma:['stoma'],reversal:['reversal'],review:['review'],siting:['siting']}[what];
   mb.className='mb mb-wide ar-mb';
-  mb.innerHTML=`<div id="annual-list" data-no-loss><h2 id="annual-list-title" tabindex="-1">${esc(listTitle(s.table,s.col))}${when?` · ${esc(when)}`:''}</h2>
+  mb.innerHTML=`<div id="annual-list" data-no-loss><h2 id="annual-list-title" tabindex="-1">${esc(listTitle(s.table,s.col))}${when?` · ${esc(when)}`:''}</h2>${filtering(state.filter)?`<p class="ar-only">Only: ${esc(filterWords())}</p>`:''}
     <p class="msub"><span id="annual-list-count">${plural(all.length,...unit)} · ${plural(people,'patient')}</span> <span id="annual-list-status" role="status"></span></p>
     ${all.length?`<div class="ar-people-box"><table class="ar-people${why?' ar-why':''}"><thead><tr><th scope="col">Patient</th><th scope="col">Date</th>${why?'<th scope="col">Recorded operation and findings</th><th scope="col">Reason</th>':'<th scope="col">Details</th>'}<th scope="col"><span class="ar-sr">Edit</span></th></tr></thead>
       <tbody>${shown.map(line).join('')}</tbody></table>
@@ -771,7 +903,7 @@ async function chooseReason(sel){
    prints that table alone, with its own settings, remembered on this computer. */
 const settingsKey=id=>'annual-print-'+id;
 function printSettings(m){
-  const start={paper:m.across&&m.times.length>8?'landscape':'portrait',size:'normal',skipEmpty:false,note:true,off:[]};
+  const start={paper:m.across&&m.times.length>8?'landscape':'portrait',size:'normal',skipEmpty:false,note:true,chart:!!(state.charts[m.id]||{}).open,off:[]};
   let kept={};try{kept=JSON.parse(localStorage.getItem(settingsKey(m.id))||'{}')||{};}catch(e){}
   return {...start,...kept,off:Array.isArray(kept.off)?kept.off:[]};
 }
@@ -786,7 +918,7 @@ function openPrint(id){
     <fieldset class="ar-set"><legend>Wording</legend><div class="da-pick">${radio('ar-size','normal','Normal',s.size!=='large')}${radio('ar-size','large','Large',s.size==='large')}</div></fieldset>
     <fieldset class="ar-set"><legend>${m.across?'Lines to print':'Columns to print'}</legend><div class="da-pick">${m.cats.map(c=>
       `<label class="da-pick-row"><input type="checkbox" name="ar-cat" value="${esc(c.k)}"${s.off.includes(c.k)?'':' checked'}/> ${esc(c.group&&c.group!=='Of the sitings done'?`${c.group}: ${c.label}`:c.label)}</label>`).join('')}</div></fieldset>
-    <fieldset class="ar-set"><legend>Also</legend><div class="da-pick">${tick('ar-skip',`Leave out ${period().by==='year'?'years':'months'} with nothing in them`,s.skipEmpty)}${tick('ar-note','Print the explanation under the table',s.note)}</div></fieldset>
+    <fieldset class="ar-set"><legend>Also</legend><div class="da-pick">${tick('ar-skip',`Leave out ${period().by==='year'?'years':'months'} with nothing in them`,s.skipEmpty)}${tick('ar-note','Print the explanation under the table',s.note)}${tick('ar-with-chart','Print the chart above the table',s.chart)}</div></fieldset>
     <div class="pf-step-err" id="ar-print-error" role="alert" hidden></div>
     <div class="mact"><button type="button" class="btn-cancel" onclick="closeModal()">Cancel</button><button type="button" class="btn-save" id="ar-print-go">Print</button></div></div>`;
   openMo();$('annual-print-title').focus({preventScroll:true});
@@ -796,17 +928,18 @@ function printOne(){
   const id=box.dataset.table,m=model(id),picked=name=>(box.querySelector(`input[name="${name}"]:checked`)||{}).value;
   const boxesOf=[...box.querySelectorAll('input[name="ar-cat"]')],off=boxesOf.filter(b=>!b.checked).map(b=>b.value);
   if(off.length===boxesOf.length){const e=$('ar-print-error');e.hidden=false;e.textContent=`Tick at least one ${m.across?'line':'column'} to print.`;return;}
-  const s={paper:picked('ar-paper')||'portrait',size:picked('ar-size')||'normal',skipEmpty:$('ar-skip').checked,note:$('ar-note').checked,off};
+  const s={paper:picked('ar-paper')||'portrait',size:picked('ar-size')||'normal',skipEmpty:$('ar-skip').checked,note:$('ar-note').checked,chart:$('ar-with-chart').checked,off};
   try{localStorage.setItem(settingsKey(id),JSON.stringify(s));}catch(e){}
   const done=paper(`${m.title}, ${periodWords(period())}`,`<p class="clinic">MDH Stoma Care Clinic</p><h1>${esc(m.title)}</h1>
-    <p class="when">${esc(periodWords(period(),true))} · printed ${esc(fmtLabel(TODAY))}</p>
+    <p class="when">${esc(whenWords())} · printed ${esc(fmtLabel(TODAY))}</p>
+    ${s.chart&&window.AnnualCharts?AnnualCharts.draw(chartSpec(id),kindOf(id),s.paper==='landscape'?900:660,false):''}
     ${tableHTML(m,{print:true,skipEmpty:s.skipEmpty,off:s.off})}${s.note?m.note.map(t=>`<p class="note">${esc(t)}</p>`).join(''):''}`,s);
   if(done)closeModal();
 }
 function printAnnualReport(){
   if(!mem.pats||!annualReportData){alert('The annual report is still loading.');return;}
   paper(reportName(period()),`<div class="annual-head">${heading()}</div>${boxes(true)}${TABLES.map(id=>{const m=model(id);
-    return `<section><h3>${esc(m.title)}</h3>${tableHTML(m,{print:true})}${m.note.map(t=>`<p class="note">${esc(t)}</p>`).join('')}</section>`;}).join('')}`,
+    return `<section><h3>${esc(m.title)}</h3>${(state.charts[id]||{}).open&&window.AnnualCharts?AnnualCharts.draw(chartSpec(id),kindOf(id),660,false):''}${tableHTML(m,{print:true})}${m.note.map(t=>`<p class="note">${esc(t)}</p>`).join('')}</section>`;}).join('')}`,
     {paper:period().by==='month'&&periodRows(period()).length>12?'landscape':'portrait',size:'normal'});
 }
 function paper(title,html,s){
@@ -821,6 +954,7 @@ function paper(title,html,s){
     .annual-kpi{border:1px solid #dde3ea;border-radius:7px;padding:5px 6px;} .annual-kpi span{display:block;}
     .ak-label{font-size:8px;text-transform:uppercase;letter-spacing:.4px;color:#55697f;font-weight:bold;}
     .ak-value{font-size:15px;font-weight:900;color:#1a2e4a;line-height:1.15;} .ak-sub{font-size:8.5px;color:#55697f;}
+    svg{display:block;max-width:100%;height:auto;margin:0 0 10px;break-inside:avoid;}
     section{break-inside:avoid;page-break-inside:avoid;}
     table{width:100%;border-collapse:collapse;margin-bottom:6px;} thead{display:table-header-group;} tr{break-inside:avoid;page-break-inside:avoid;}
     th,td{border:1px solid #cfd8e3;padding:${big?'6px 6px':'4px 5px'};text-align:center;} th{background:#eef2f7;color:#1a2e4a;font-size:${big?12:9.5}px;}
@@ -839,12 +973,18 @@ function paper(title,html,s){
 document.addEventListener('click',e=>{
   const el=e.target&&e.target.closest?e.target:null;if(!el)return;
   if(el.closest('#annual-body')){
-    const num=el.closest('[data-ar]'),pr=el.closest('[data-print]');
+    const num=el.closest('[data-ar]'),pr=el.closest('[data-print]'),ch=el.closest('[data-chart]'),kd=el.closest('[data-kind]'),pic=el.closest('[data-picture]');
+    if(ch){const id=ch.dataset.chart,c=state.charts[id]||(state.charts[id]={});c.open=!c.open;drawChart(id);return;}
+    if(kd){const [id,k]=kd.dataset.kind.split('|');state.charts[id].kind=k;drawChart(id);const b=[...document.querySelectorAll('#annual-body [data-kind]')].find(x=>x.dataset.kind===`${id}|${k}`);if(b)b.focus({preventScroll:true});return;}
+    if(pic){savePicture(pic.dataset.picture,pic.parentElement.querySelector('.ar-saved'));return;}
     if(num){const [table,col,key]=num.dataset.ar.split('|');openList({table,col,key});}
     else if(pr)openPrint(pr.dataset.print);
     return;
   }
   if(el.closest('#ar-print-go')){printOne();return;}
+  if(el.closest('#annual-clear')){changed('clear');$('annual-sex').focus();return;}
+  if(el.closest('#annual-powerbi')){openPowerBi();return;}
+  if(el.closest('#ar-bi-go')){save(new Blob(['\ufeff'+powerBiFile()],{type:'text/csv;charset=utf-8'}),fileName('stoma care',"csv"));closeModal();status('The Power BI file is in Downloads.');return;}
   if(!el.closest('#annual-list')||!session)return;
   const edit=el.closest('[data-edit]'),open=el.closest('[data-open]'),row=el.closest('tr[data-go]');
   if(edit)editRow(+edit.dataset.edit);
@@ -852,16 +992,20 @@ document.addEventListener('click',e=>{
   else if(open)openPerson(+open.dataset.open);
   else if(row&&!el.closest('select,button,a')&&!String(window.getSelection&&getSelection()||''))openPerson(+row.dataset.go);
 });
+document.addEventListener('keydown',e=>{
+  const g=(e.key==='Enter'||e.key===' ')&&e.target&&e.target.closest?e.target.closest('#annual-body .ar-chart g[data-ar]'):null;
+  if(g){e.preventDefault();const [table,col,key]=g.dataset.ar.split('|');openList({table,col,key});}
+});
 document.addEventListener('change',e=>{
   const el=e.target;if(!el||!el.closest)return;
-  if(el.closest('#annual-actions')&&el.dataset.when)changed(el.dataset.when);
+  if(el.closest('#annual-actions,#annual-filters')&&el.dataset.when)changed(el.dataset.when);
   else if(el.dataset&&el.dataset.reason&&el.closest('#annual-list'))chooseReason(el);
 });
 
 window.AnnualReport={load:loadAnnualReport,reasonField,reasonPatch,reasonOf,readReason,REASONS,
   // Going to a patient from a list: Back needs to know which list (index.html, currentView).
   get leaving(){return leaving;},
-  test:{periodRows,periodWords,reportName,nextPeriod,ageOn,ageBand,stomaRecords,reviewRecords,sitingRecords,groupRecords,idMap,cardMap,state,mem,records:(t,c,k)=>at(t,c,k||'total')}};
+  test:{periodRows,periodWords,reportName,nextPeriod,ageOn,ageBand,stomaRecords,reviewRecords,sitingRecords,groupRecords,idMap,cardMap,state,mem,records:(t,c,k)=>at(t,c,k||'total'),powerBiFile,chartSpec,facts:r=>facts(r,mem.people)}};
 Object.assign(window,{loadAnnualReport,printAnnualReport,computeAnnualReport});
 // The page may already be open when this file arrives.
 if($('page-annual-report')&&$('page-annual-report').classList.contains('active'))loadAnnualReport();

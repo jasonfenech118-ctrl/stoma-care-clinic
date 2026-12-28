@@ -12,7 +12,7 @@
    =========================================================================== */
 /* What changed last. For a change of the 2027 look only, the current version keeps the last change its nurses have:
    updated:document.documentElement.classList.contains('ws-embed')?'…':'…' */
-const MANUAL_META={updated:'28 December 2026 — The Annual Report no longer counts stomas formed outside MDH. Patients operated outside MDH, and patients with a newly formed stoma, are new cases in follow-up until their next visit is Seen.'};
+const MANUAL_META={updated:'28 December 2026 — The Annual Report has filters (sex, age, stoma type, reason), a Chart button beside each table and a Power BI file without names. Patients operated outside MDH, and those with a newly formed stoma, are new cases in follow-up until their next visit is Seen.'};
 
 /* ---- small picture helpers (crisp, printable, in-HTML) ------------------- */
 const MAN_TABS=[
@@ -911,18 +911,21 @@ ${MAN_WARD_REMINDERS}
 ]},
 
 {id:'audit',title:'Audit & Reports',icon:'📊',color:'#dc2626',blurb:'The numbers: charts, annual report, map, audits, DNTU policy.',pages:[
-  {id:'reports',title:'Annual Report & Data Analysis',keywords:'reports charts annual report from to month period age sex reason cancer list of patients print table settings year reversals reversed ileostomy colostomy urostomy outpatient reviews seen did not turn up cancelled by patient by clinic sitings planned done stoma formed not formed metrics numbers statistics compare formation reversals month closure dates report year cohort deaths gozo sitings admissions totals',html:`
+  {id:'reports',title:'Annual Report & Data Analysis',keywords:'reports charts annual report from to month period age sex reason cancer list of patients print table settings filters gender power bi powerbi chart graph pie picture export download year reversals reversed ileostomy colostomy urostomy outpatient reviews seen did not turn up cancelled by patient by clinic sitings planned done stoma formed not formed metrics numbers statistics compare formation reversals month closure dates report year cohort deaths gozo sitings admissions totals',html:`
     ${manMap('audit')}
     <ul class="man-ul">
       <li>${manBtn('📄 Annual Report','#e2eefb','#155e9c')} — under <b>Audit &amp; Reports › Annual Report</b>. Choose <b>Show by</b> Month or Year, then <b>From</b> and <b>To</b>: every number follows at once. It opens on January to December of this year; a period longer than 24 months is shown by year.
         <ul class="man-ul">
+          <li><b>Filters</b> — Sex, Age, Stoma type and Reason narrow the whole report (boxes, tables, charts, prints). For reviews and sitings, type and reason keep the patients who have such a stoma. <b>Clear filters</b> shows everybody again.</li>
+          <li><b>📊 Chart</b> beside a table shows it as a chart: columns or lines, bars or a pie. Click a part of it to see the patients. <b>Save picture</b> puts the chart in Downloads, ready for Word or PowerPoint.</li>
+          <li><b>⬇ Power BI</b> downloads what is on the page as one file: in Power BI Desktop choose <b>Get data › Text/CSV</b>. It has no names, ID cards or exact dates; keep it on the hospital’s computers.</li>
           <li><b>See the patients</b> — click any number or box. In the list, click a name to open the profile (<b>Back</b> returns to the same list), or <b>Edit</b> to correct the record; the numbers update by themselves.</li>
           <li><b>Stomas formed by type and reversals</b> — each stoma <b>formed at MDH</b> in the month it was formed (a refashioning is not a new stoma). Stomas formed outside MDH are not counted; the line under the table lists them. Then each reversal in the month it was closed. A mucus fistula, a jejunostomy or a blank type is under <b>Other / not recorded</b>.</li>
           <li><b>Sex</b>, <b>Age at the operation</b> and <b>Reason for stoma formation</b> — the stomas formed, month by month or year by year, with the total and the percentage.</li>
           <li><b>Reason</b> — read from <b>Operation and findings</b>. When the wording is not clear, click the number and choose the reason in the list; it is saved at once and never changes the wording. It can also be chosen in the stoma form and the new patient form.</li>
           <li><b>Outpatient reviews</b> — seen, did not turn up, cancelled by patient and by clinic, and still booked; telephone follow-ups are not counted.</li>
           <li><b>Stoma sitings</b> — planned (not cancelled) and done; of those done: stoma formed, no stoma formed, awaiting operation.</li>
-          <li><b>🖨 Print</b> beside a table prints that table alone: choose the paper, the size of the wording, the columns or lines and whether to leave out empty months. The choices are remembered on that computer. <b>🖨 Print / PDF</b> at the top prints the whole report.</li>
+          <li><b>🖨 Print</b> beside a table prints that table alone: choose the paper, the size of the wording, the columns or lines, whether to leave out empty months, and whether to print the chart too. The choices are remembered on that computer. <b>🖨 Print / PDF</b> at the top prints the whole report.</li>
         </ul></li>
       <li>${manBtn('📈 Data Analysis','#efe7fb','#5b3aa8')} — the Registry view of the whole register.</li>
     </ul>
