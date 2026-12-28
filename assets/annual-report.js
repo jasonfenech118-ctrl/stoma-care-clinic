@@ -936,32 +936,39 @@ async function powerBiData(){
       reason:own?x.stomas[0].reason||NOT_RECORDED:'',result:r.after||r.kind==='siting'?SITING[r.after||r.col]:r.kind==='review'?REVIEW[r.col]:'',visit:VISIT[r.visit]||''};
   });
   return {pats,came,appts,records,encounters,contacts,noStoma,unseen,staff:new Map(staff.concat(bank).map(n=>[String(n.id),n.full_name])),counted,
-    rules:{realDay,pastDay,firstDay,ageOn,ageBand,idMap,personKey,isFistula,typeOf,typeName,reasonOf,stomaWords,REVIEW,SITING}};
+    rules:{reasons:REASONS,realDay,pastDay,firstDay,ageOn,ageBand,idMap,personKey,isFistula,typeOf,typeName,reasonOf,stomaWords,REVIEW,SITING}};
 }
 function openPowerBi(){
   if(!mem.pats||!annualReportData){alert('The annual report is still loading.');return;}
   const mb=$('mb');mb.className='mb mb-wide ar-mb';
   mb.innerHTML=`<div id="annual-bi" data-no-loss><h2 id="annual-bi-title" tabindex="-1">Power BI</h2>
     <p class="msub">Every stoma patient, all years: surgery, appointments, appliances and their changes, sitings with the survey, admissions, stoma reviews, complications, treatment, referrals and correspondence.</p>
+    <h3>Option A · Patient groups</h3>
+    <p>All years, with coded patient references and event dates. Names, ID cards, birth dates, notes and unstructured fields are excluded. This is confidential clinical data. Keep it on hospital computers.</p>
+    <p>In Power BI Desktop select Get data → Excel workbook, select Surgery and load. Filter What was done to New stoma. Use Stoma type, Age group at formation and Year formed. Count distinct non-blank Patient codes.</p>
+    <button type="button" class="btn-save" id="ar-bi-analysis">Download Option A</button>
+    <h3>Original workbook</h3>
     <ol class="ar-steps"><li>Press <b>Download file</b>.</li><li>In Power BI Desktop choose <b>Get data</b>, then <b>Excel workbook</b>, and open the file.</li><li>Tick every table and press <b>Load</b>.</li><li>To update it later, save a new file over the old one and press <b>Refresh</b> in Power BI.</li></ol>
     <label class="da-pick-row"><input type="checkbox" id="ar-bi-names"/> Add names, ID cards and dates of birth</label>
-    <p class="report-note">Without the tick each patient is only a number. It is still patient information: keep the file and your Power BI report on the hospital's computers.</p>
+    <p class="report-note">The original workbook can include free text even without names. It is still patient information: keep the file and your Power BI report on the hospital's computers.</p>
     <p class="ar-bi-wait" id="ar-bi-wait" role="status" hidden></p><div class="pf-step-err" id="ar-bi-error" role="alert" hidden></div>
     <div class="mact"><button type="button" class="btn-cancel" onclick="closeModal()">Cancel</button><button type="button" class="btn-save" id="ar-bi-go">Download file</button></div></div>`;
   openMo();$('annual-bi-title').focus({preventScroll:true});
 }
-async function getPowerBi(){
-  const box=$('annual-bi'),go=$('ar-bi-go'),tick=$('ar-bi-names'),wait=$('ar-bi-wait'),names=tick.checked,closed=()=>$('annual-bi')!==box||!$('mo').classList.contains('open');
-  go.disabled=tick.disabled=true;$('ar-bi-error').hidden=true;wait.hidden=false;wait.textContent='Reading the records. This can take a minute…';
+async function getPowerBi(analysis=false){
+  const box=$('annual-bi'),go=$('ar-bi-go'),tick=$('ar-bi-names'),wait=$('ar-bi-wait'),names=!analysis&&tick.checked,option=$('ar-bi-analysis'),closed=()=>$('annual-bi')!==box||!$('mo').classList.contains('open');
+  option.disabled=go.disabled=tick.disabled=true;$('ar-bi-error').hidden=true;wait.hidden=false;wait.textContent='Reading the records. This can take a minute…';
   try{
-    const made=AnnualPowerBi.sheets(await powerBiData(),names),file=await AnnualPowerBi.workbook(made.sheets);
+    const data=await powerBiData();
+    const made=analysis?await AnnualPowerBi.analysis(data):AnnualPowerBi.sheets(data,names);
+    const file=await AnnualPowerBi.workbook(made.sheets);
     if(closed())return;
-    save(file,'stoma-care-power-bi.xlsx');
-    logAudit({action:'export',patient_name:'All patients',summary:`Downloaded the Power BI file ${names?'with':'without'} names and ID cards`});
+    save(file,analysis?'stoma-care-groups.xlsx':'stoma-care-power-bi.xlsx');
+    logAudit({action:'export',patient_name:'All patients',summary:analysis?'Downloaded Option A patient groups':`Downloaded the Power BI file ${names?'with':'without'} names and ID cards`});
     closeModal();tell('The Power BI file is in Downloads.'+(made.unread?` The records of ${plural(made.unread,'patient')} could not be read in full.`:''));
   }catch(e){
     if(closed())return;
-    wait.hidden=true;go.disabled=tick.disabled=false;go.focus();
+    wait.hidden=true;option.disabled=go.disabled=tick.disabled=false;go.focus();
     complain('ar-bi-error',`Nothing was downloaded. ${String((e&&e.message)||'The connection did not answer').replace(/[.\s]+$/,'')}. Try again.`);
   }
 }
@@ -1396,6 +1403,7 @@ document.addEventListener('click',e=>{
     const s=section();if(!s)return;
     wordFile([s],s.title.toLowerCase(),fileName(s.title,'docx')).then(()=>{closeModal();tell('The Word file is in Downloads.');},e=>complain('ar-save-error','Not saved: '+(e.message||'try again.')));return;
   }
+  if(el.closest('#ar-bi-analysis')){getPowerBi(true);return;}
   if(el.closest('#ar-bi-go')){getPowerBi();return;}
   if(!el.closest('#annual-list')||!session)return;
   if(el.closest('#ar-list-print')){printList();return;}
