@@ -17,6 +17,9 @@
 .ar-only{font-weight:700;color:var(--navy);}
 #annual-body .annual-head .ar-only,#annual-list .ar-only{margin:2px 0 8px;font-size:13.5px;color:var(--navy);}
 
+/* Stomas without a reason: the nurse is asked, on the screen only */
+.ar-need{display:flex;align-items:center;justify-content:space-between;gap:8px 16px;flex-wrap:wrap;margin:0 0 12px;padding:10px 14px;border:1px solid #f0cf8a;border-left:5px solid #d98a00;border-radius:12px;background:#fffaf0;font-size:14px;color:#17263d;}
+
 /* The chart of a table */
 .ar-tools{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;}
 .ar-btn[aria-pressed=true]{border-color:var(--teal);box-shadow:inset 0 0 0 1px var(--teal);}
@@ -93,6 +96,9 @@
 .ar-words{display:block;max-height:7em;overflow:auto;white-space:pre-line;overflow-wrap:anywhere;}
 .ar-people select{width:100%;min-width:210px;min-height:40px;padding:6px 8px;border:1.5px solid var(--border);border-radius:8px;background:#fff;font-family:inherit;font-size:13.5px;}
 .ar-why td:nth-child(3){width:36%;}
+.ar-visits select{min-width:130px;}
+.ar-people select~small{margin-top:4px;}
+#ar-list-error{margin:0 0 12px;}
 .ar-saved{display:block;font-size:12.5px;font-weight:700;color:#0b6b46;}
 .ar-saved.ar-bad{color:#b91c1c;}
 .ar-more{display:block;margin:12px auto;}
@@ -132,8 +138,7 @@ html.ws-embed .ar-name{text-decoration-color:#b9aee3;}
   .ar-people td:nth-child(2){text-align:right;color:#475569;font-size:13.5px;}
   .ar-people td:nth-child(3){grid-column:1;align-self:center;}
   .ar-people .ar-do{grid-column:2;}
-  .ar-why td:nth-child(3),.ar-why td:nth-child(4){grid-column:1 / -1;}
-  .ar-why .ar-do{grid-column:1 / -1;}
+  :is(.ar-why,.ar-visits) :is(td:nth-child(3),td:nth-child(4),.ar-do){grid-column:1 / -1;width:auto;}
   .ar-name{font-size:15.5px;}
   .ar-people .ar-btn{min-height:44px;}
 }

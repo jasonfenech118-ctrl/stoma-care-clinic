@@ -1931,16 +1931,25 @@ function startServer(){
     // 74, 34, 64 (birthday the next day), 54 (birthday the next day).
     eq(await page.$$eval('[data-annual="age"] td[data-month="year"]',t=>t.map(x=>Number(x.textContent))),[1,1,1,1,0,0,0,4],'age bands');
     assert(/Median age 59 \(youngest 34, oldest 74\)/.test(await page.textContent('#annual-body')),'median');
-    eq([await arCell(page,'reason','Cancer'),await arCell(page,'reason','Complicated diverticulitis'),await arCell(page,'reason','Not clear from the wording')],[2,1,1],'reasons');
-    await arClick(page,'reason','Not clear from the wording');
+    const reasons=()=>page.$$eval('[data-annual="reason"] tbody tr',r=>r.map(x=>[x.querySelector('th').textContent,Number(x.querySelector('td[data-month="year"]').textContent)]));
+    eq(await reasons(),[['Cancer / tumour',2],['Diverticular disease',1],['Total',3]],'only real reasons are in the table');
+    assert(/The reason is recorded for 3 of 4 stomas/.test(await page.textContent('#annual-body')),'what is missing is said');
+    // An operation that does not say why: the nurse is asked, with a suggestion that is not counted before it is saved.
+    eq((await page.textContent('.ar-need')).trim(),'1 stoma needs its reason from a nurse.Choose now');
+    await page.click('.ar-need button');await page.waitForSelector('#annual-list');
     assert(/Cystectomy and ileal conduit/.test(await page.textContent('#annual-list')),'the recorded words are shown');
+    eq(await page.inputValue('#annual-list select'),'Cancer / tumour');assert(/Suggested from “cystectomy”/.test(await page.textContent('#annual-list')),'and where the suggestion comes from');
     await page.selectOption('#annual-list select','Bladder problem (not cancer)');
-    await until(()=>page.evaluate(()=>/Saved/.test(document.querySelector('#annual-list .ar-saved').textContent)),6000,'saved');
+    eq(await page.evaluate(()=>window.__DB.patients.find(x=>x.id==='r3').stoma_care_links),{},'nothing is saved before the button');
+    await page.click('#ar-need-save');await until(()=>page.evaluate(()=>!document.getElementById('mo').classList.contains('open')),6000,'saved, and the window closes when nothing is left');
+    assert(/1 reason saved. Every stoma has its reason/.test(await page.textContent('#annual-status')),'said');eq(await page.locator('.ar-need').count(),0,'nothing more is asked');
     const row=await page.evaluate(()=>{const p=window.__DB.patients.find(x=>x.id==='r3');return {words:p.procedure_performed,reason:p.stoma_care_links.formation_reasons.base.reason};});
     eq(row,{words:'Cystectomy and ileal conduit',reason:'Bladder problem (not cancer)'},'kept on the record, wording untouched');
-    eq([await arCell(page,'reason','Bladder problem (not cancer)'),await arCell(page,'reason','Not clear from the wording')],[1,0],'the table follows');
-    await page.selectOption('#annual-list select','');
-    await until(()=>arCell(page,'reason','Not clear from the wording').then(v=>v===1),6000,'back to the wording');
+    eq(await reasons(),[['Cancer / tumour',2],['Diverticular disease',1],['Bladder problem (not cancer)',1],['Total',4]],'the table follows');
+    assert(/4 stomas formed in 4 patients/.test(await page.textContent('section[aria-labelledby="ar-h-reason"] .report-note')),'complete');
+    await arClick(page,'reason','Bladder problem (not cancer)');await page.selectOption('#annual-list select','');
+    await until(()=>page.evaluate(()=>/Read from the records again/.test(document.querySelector('#annual-list .ar-saved').textContent)),6000,'back to the wording');
+    eq([await arCell(page,'reason','total'),await page.locator('.ar-need').count()],[3,1],'asked again');
     // A save that fails says so and puts the choice back.
     await page.evaluate(()=>{window.updatePatientTolerant=async()=>({error:{message:'no connection'},dropped:[]});});
     await page.selectOption('#annual-list select','Injury');
@@ -1952,9 +1961,9 @@ function startServer(){
   await test('annual report: the reason beside Operation and findings in the stoma form, saved without touching other links',async()=>{
     const {page,errors,ctx}=await arOpen(arSeed);
     await page.evaluate(()=>{window.__DB.patients.find(x=>x.id==='r3').stoma_care_links={hosp_ops:{a:1}};return openStomaModal('r3','base');});await page.waitForSelector('#sm-reason');
-    eq(await page.$eval('#sm-reason option',o=>o.textContent),'Choose the reason');
+    eq(await page.$eval('#sm-reason option',o=>o.textContent),'Choose the reason (Cancer / tumour?)','usual for that operation: only suggested');
     await page.fill('#sm-operation','Cystectomy and ileal conduit due to bladder cancer');
-    eq(await page.$eval('#sm-reason option',o=>o.textContent),'From the wording: Cancer','follows the typing');
+    eq(await page.$eval('#sm-reason option',o=>o.textContent),'From the wording: Cancer / tumour','follows the typing');
     await page.selectOption('#sm-reason','Injury');await page.evaluate(()=>saveStomaModal());
     await until(()=>page.evaluate(()=>!!(window.__DB.patients.find(x=>x.id==='r3').stoma_care_links.formation_reasons||{}).base),6000,'saved with the stoma');
     const p=await page.evaluate(()=>window.__DB.patients.find(x=>x.id==='r3'));
@@ -1965,21 +1974,82 @@ function startServer(){
   await test('annual report: the reason in the new patient form and the new stoma form; what the wording says',async()=>{
     const {page,errors,ctx}=await arOpen(arSeed);
     await page.evaluate(()=>switchTab('add-patient'));await page.waitForSelector('#ap-reason',{state:'attached'});
-    eq(await page.evaluate(()=>{const t=document.getElementById('ap-procedure');t.value='Loop ileostomy due to rectal cancer';t.dispatchEvent(new Event('input',{bubbles:true}));return document.querySelector('#ap-reason option').textContent;}),'From the wording: Cancer');
+    eq(await page.evaluate(()=>{const t=document.getElementById('ap-procedure');t.value='Loop ileostomy due to rectal cancer';t.dispatchEvent(new Event('input',{bubbles:true}));return document.querySelector('#ap-reason option').textContent;}),'From the wording: Cancer / tumour');
     eq(await page.evaluate(()=>'stoma_care_links' in readPatientForm('ap')),false,'nothing extra is saved when the wording says it');
     eq(await page.evaluate(()=>{document.getElementById('ap-reason').value='Injury';return readPatientForm('ap').stoma_care_links.formation_reasons.base.reason;}),'Injury');
     await page.evaluate(()=>{const p=window.__DB.patients.find(x=>x.id==='r1');p.stoma_operation_history=[];p.extra_stomas=[];p.stoma_care_links={hosp_ops:{k:2}};return openStomaOperation('r1','new');});
     await page.waitForSelector('#so-reason',{state:'attached'});
     await page.evaluate(()=>{const set=(i,v)=>{const e=document.getElementById(i);e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));};
-      set('so-date','2026-10-10');{const t=document.getElementById('so-type');set('so-type',[...t.options].find(o=>/colostomy/i.test(o.value)).value);}set('so-findings','Formation of loop colostomy');const c=document.getElementById('so-care-choice');if(c)c.value='fresh';set('so-reason','Adhesions');reviewStomaOperation();});
-    eq(await page.evaluate(()=>{const e=document.getElementById('so-error');return e.hidden?'':e.textContent;}),'','the form is accepted');
+      set('so-date','2026-10-10');{const t=document.getElementById('so-type');set('so-type',[...t.options].find(o=>/colostomy/i.test(o.value)).value);}set('so-findings','Formation of loop colostomy');const c=document.getElementById('so-care-choice');if(c)c.value='fresh';reviewStomaOperation();});
+    const said=()=>page.evaluate(()=>{const e=document.getElementById('so-error');return e.hidden?'':e.textContent;});
+    assert(/Choose the reason for stoma formation/.test(await said()),'a new stoma is not saved without its reason');
+    await page.evaluate(()=>{const e=document.getElementById('so-reason');e.value='Bowel obstruction / adhesions';e.dispatchEvent(new Event('input',{bubbles:true}));reviewStomaOperation();});
+    eq(await said(),'','the form is accepted');
     await page.evaluate(()=>saveStomaOperation());
     await until(()=>page.evaluate(()=>(window.__DB.patients.find(x=>x.id==='r1').extra_stomas||[]).length===1),8000,'saved');
-    eq(await page.evaluate(()=>{const p=window.__DB.patients.find(x=>x.id==='r1'),x=patientStomaList(p).find(y=>y.kind==='later');return [AnnualReport.reasonOf(p,x).label,p.stoma_care_links.hosp_ops,x.operation||x.comments];}),['Adhesions',{k:2},'Formation of loop colostomy'],'kept beside that stoma');
-    const read={'Laparotomy due to large bowel obstruction secondary to rectal cancer':'Cancer','Hartmanns for perforated diverticulitis':'Complicated diverticulitis','Loop ileostomy, no evidence of malignancy, due to obstruction':'Bowel emergencies',
-      'Re-laparotomy due to anastomotic leak':'Anastomotic leak / postoperative complication','Subtotal colectomy, UC':'Inflammatory bowel disease','Loop ileostomy, UC in situ':'Not clear from the wording','Hartmanns procedure':'Not clear from the wording','':'Not recorded',
-      'End ileostomy and mucous fistula due to caecal volvulus':'Bowel emergencies','Defunctioning ileostomy to protect anastomosis, rectal tumour':'Tumour / mass (malignancy not stated)','Colectomy for ischaemic colitis':'Bowel emergencies','? malignancy, large bowel obstruction':'Bowel emergencies'};
-    eq(await page.evaluate(t=>t.map(x=>AnnualReport.readReason(x)),Object.keys(read)),Object.values(read),'read from the wording');
+    eq(await page.evaluate(()=>{const p=window.__DB.patients.find(x=>x.id==='r1'),x=patientStomaList(p).find(y=>y.kind==='later');return [AnnualReport.reasonOf(p,x).label,p.stoma_care_links.hosp_ops,x.operation||x.comments];}),['Bowel obstruction / adhesions',{k:2},'Formation of loop colostomy'],'kept beside that stoma');
+    // Operated outside MDH: the stoma is not counted here, so nobody is asked why it was formed.
+    await page.evaluate(()=>{closeModal();return openStomaOperation('r5','new');});await page.waitForSelector('#so-reason',{state:'attached'});
+    eq(await page.evaluate(()=>{const set=(i,v)=>{const e=document.getElementById(i);e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));};
+      set('so-date','2026-10-10');set('so-type',[...document.getElementById('so-type').options].find(o=>/ileostomy/i.test(o.value)).value);set('so-findings','Formation of loop ileostomy');const c=document.getElementById('so-care-choice');if(c)c.value='fresh';reviewStomaOperation();
+      const e=document.getElementById('so-error');return [e.hidden?'':e.textContent,document.getElementById('so-review').hidden];}),['',false],'accepted without a reason');
+    const read={'Laparotomy due to large bowel obstruction secondary to rectal cancer':'Cancer / tumour','Hartmanns for perforated diverticulitis':'Diverticular disease','Loop ileostomy, no evidence of malignancy, due to obstruction':'Bowel obstruction / adhesions',
+      'Re-laparotomy due to anastamotic leak':'Anastomotic leak / surgical complication','Subtotal colectomy, UC':'Inflammatory bowel disease','Loop ileostomy, UC in situ':'','Hartmanns procedure':'','':'',
+      'End ileostomy and mucous fistula due to caecal volvulus':'Volvulus','Defunctioning ileostomy to protect anastomosis, rectal tumour':'Cancer / tumour','Colectomy for ischaemic colitis':'Ischaemic bowel','? malignancy, large bowel obstruction':'Bowel obstruction / adhesions'};
+    eq(await page.evaluate(t=>t.map(x=>StomaReasons.read(x).reason),Object.keys(read)),Object.values(read),'read from the wording');
+    eq(arErrors(errors),[],'no page errors');await ctx.close();
+  });
+
+  await test('annual report: a new patient is not saved without the reason; what the siting already says is not asked again',async()=>{
+    const {page,errors,ctx}=await arOpen(arSeed);
+    const fill=(pre,o)=>page.evaluate(([pre,o])=>{for(const [k,v] of Object.entries(o)){const e=document.getElementById(pre+'-'+k);
+      if(e.tagName==='SELECT'&&v===true)e.value=[...e.options].find(x=>x.value&&x.value!=='__add__').value;else if(e.type==='checkbox')e.checked=v;else e.value=v;
+      e.dispatchEvent(new Event('input',{bubbles:true}));if(e.type!=='checkbox')e.dispatchEvent(new Event('change',{bubbles:true}));}},[pre,o]);
+    const who=n=>({first:'Test',surname:'Newcomer'+n,idcard:'76'+n+'M',sex:'Female',locality:true,dob:'1961-04-05',consultant:true});
+    const made=n=>page.evaluate(n=>window.__DB.patients.find(p=>p.id_card==='76'+n+'M')||null,n),said=pre=>page.textContent('#'+pre+'-error');
+    const why=id=>page.evaluate(async id=>{await loadAnnualReport();const p=window.__DB.patients.find(x=>x.id===id),r=AnnualReport.reasonOf(p,patientStomaList(p)[0]);return [r.label,r.say,r.chosen];},id);
+    // The page Add Patient: page 1, Next, page 2, Add Patient.
+    await page.evaluate(()=>{firmList=['Mr Test A'];if(!localityList.length)localityList=['Test town'];switchTab('add-patient');});await page.waitForSelector('#ap-reason',{state:'attached'});
+    await fill('ap',who(1));await page.click('#ap-next');await fill('ap',{stoma:true,surgery:'2025-06-10',procedure:'Formation of loop ileostomy'});
+    await page.click('#ap-savebtn');await page.waitForFunction(()=>document.getElementById('ap-reason').classList.contains('pf-miss'));
+    eq([(await said('ap')).trim(),await made(1)],['Please fill in the required field: Reason for stoma formation.',null],'said, and nothing saved');
+    await page.selectOption('#ap-reason','Volvulus');eq(await page.$eval('#ap-reason',e=>e.classList.contains('pf-miss')),false,'the mark goes once it is chosen');
+    await page.click('#ap-savebtn');await until(async()=>!!await made(1),8000,'saved');
+    eq((await made(1)).stoma_care_links.formation_reasons.base.reason,'Volvulus');
+    // Not asked: the operation says it, or the stoma was formed outside MDH.
+    await page.waitForFunction(()=>!document.getElementById('ap-surname').value);
+    await fill('ap',who(2));await page.click('#ap-next');await fill('ap',{stoma:true,surgery:'2025-06-11',procedure:'Hartmanns due to perforated diverticulitis'});await page.click('#ap-savebtn');
+    await until(async()=>!!await made(2),8000,'saved');eq((await made(2)).stoma_care_links,undefined,'read from the operation, nothing extra kept');
+    await page.waitForFunction(()=>!document.getElementById('ap-surname').value);
+    await fill('ap',{...who(3),abroad:true});await page.click('#ap-next');await fill('ap',{stoma:true,surgery:'2025-06-12',procedure:'Formation of end colostomy'});await page.click('#ap-savebtn');
+    await until(async()=>!!await made(3),8000,'saved');eq((await made(3)).operated_abroad,true);
+    // Stoma formed at the operation of a sited patient: the siting may say why.
+    const sited=async(n,op)=>{await page.evaluate(()=>{closeModal();sitingStomaCtx=null;switchTab('siting');});await page.waitForFunction(()=>!/Loading/.test(document.getElementById('siting-body').textContent)&&!document.querySelector('#siting-body .pf-newop'));
+      await page.evaluate(([n,op])=>{const s={id:'sited'+n,id_card:'76'+n+'M',first_name:'Test',surname:'Newcomer'+n,consultant:'',siting_for:'Loop ileostomy',proposed_operation:op,notes:'',session_date:'2025-06-20',session_slot:'09:00',status:'seen',surgery_date:'2025-06-25'};
+        window.__DB.siting_sessions.push(s);return beginSitingStomaPatient({...s},'2025-06-25');},[n,op]);};
+    await sited(4,'Anterior resection for rectal cancer');await page.waitForSelector('#sop-reason',{state:'attached'});
+    eq(await page.$eval('#sop-reason option',o=>o.textContent),'From the siting: Cancer / tumour');
+    await fill('sop',who(4));await page.click('#sop-next');await fill('sop',{stoma:true,surgery:'2025-06-25',procedure:'Formation of loop ileostomy'});
+    eq(await page.$eval('#sop-reason option',o=>o.textContent),'From the siting: Cancer / tumour','also after the operation is typed');
+    await page.click('#sop-savebtn');await until(async()=>!!await made(4),8000,'saved without asking');
+    await until(()=>page.evaluate(()=>window.__DB.siting_sessions.find(s=>s.id==='sited4').status==='done'),8000,'the siting is linked');
+    const p4=await made(4);eq(p4.stoma_care_links,undefined);
+    // The siting does not say why: asked.
+    await page.waitForSelector('#mo.open');await sited(5,'Defunctioning stoma');await page.waitForFunction(()=>document.getElementById('sop-idcard')?.value==='765M');
+    eq(await page.$eval('#sop-reason option',o=>o.textContent),'Choose the reason');
+    await fill('sop',who(5));await page.click('#sop-next');await fill('sop',{stoma:true,surgery:'2025-06-25',procedure:'Formation of loop ileostomy'});await page.click('#sop-savebtn');
+    await page.waitForFunction(()=>document.getElementById('sop-reason').classList.contains('pf-miss'));
+    eq([/Reason for stoma formation/.test(await said('sop')),await made(5)],[true,null],'asked, and nothing saved');
+    // A patient already in the registry, whose siting says why: the new stoma form does not ask either.
+    await page.evaluate(()=>{const p=window.__DB.patients.find(x=>x.id==='r1');p.reversal_date=null;const s={id:'sited6',id_card:p.id_card,patient_id:'r1',first_name:p.first_name,surname:p.surname,siting_for:'End colostomy',proposed_operation:'Hartmanns for sigmoid volvulus',session_date:'2025-06-20',session_slot:'09:00',status:'seen',surgery_date:'2025-06-25'};
+      window.__DB.siting_sessions.push(s);closeModal();return beginSitingStomaPatient({...s},'2025-06-25');});
+    await page.waitForSelector('[data-sxo-new]');await page.click('[data-sxo-stoma="0"] [data-v="present"]');await page.click('[data-sxo-new] [data-v="yes"]');
+    await page.evaluate(()=>sxoContinue());await page.waitForSelector('#so-reason',{state:'attached'});
+    await page.waitForFunction(()=>/siting/.test(document.querySelector('#so-reason option').textContent));eq(await page.$eval('#so-reason option',o=>o.textContent),'From the siting: Volvulus');
+    // And the report counts what the siting says, as it promised.
+    await page.evaluate(()=>{closeModal();sitingOpCtx=null;});
+    eq(await page.evaluate(async id=>{switchTab('annual-report');AnnualReport.test.state.month={by:'month',from:'2025-01',to:'2025-12'};AnnualReport.test.state.by='month';await loadAnnualReport();return id;},p4.id),p4.id);
+    await until(async()=>(await why(p4.id))[0]==='Cancer / tumour',8000,'counted under cancer');eq(await why(p4.id),['Cancer / tumour','siting',false]);
     eq(arErrors(errors),[],'no page errors');await ctx.close();
   });
 
@@ -1992,9 +2062,10 @@ function startServer(){
         return {id:'q'+i,first_name:'Rnd',surname:'Person'+i,id_card:(100000+i)+'M',sex:['Male','Female',''][R(3)],date_of_birth:R(9)?`${1930+R(75)}-${pad(1+R(12))}-${pad(1+R(28))}`:null,
           stoma_type:T[R(6)],surgery_date:s>'2026-12-20'?'2026-11-11':s,reversal_date:R(4)?null:'2026-12-1'+R(9),archived:!R(20),followup_status:'active'};});
       window.__DB.appointments=Array.from({length:2500},(_,i)=>({id:'b'+i,patient_id:'q'+R(400),appt_date:day(),appt_slot:'09:00',status:['attended','did_not_attend','cancelled','booked'][R(4)],cancellation_source:['patient','clinic',null][R(3)],community_followup:!R(9)}));
+      window.__DB.appointments.push(...window.__DB.appointments.filter(a=>a.status==='attended').slice(0,40).map(a=>({...a,id:'again'+a.id,appt_slot:'11:00'})));
       window.__DB.siting_sessions=Array.from({length:300},(_,i)=>({id:'c'+i,patient_id:'q'+R(400),first_name:'Rnd',surname:'S',id_card:'x'+i,session_date:day(),status:['seen','cancelled','booked','did_not_attend'][R(4)],surgery_performed:R(2)?true:null,stoma_formed:null}));
     });
-    let seen=0;
+    let seen=0,twice=0;
     for(const [f,t,by] of [['2026-01','2026-12','month'],['2025-07','2026-02','month'],['2024-02','2024-02','month'],['2022-01','2026-12','year'],['2023-05','2025-04','year']]){
       const r=await page.evaluate(async([f,t,by])=>{
         const AR=AnnualReport.test;AR.state.by=by;AR.state[by]={by,from:f,to:t};await loadAnnualReport();
@@ -2007,7 +2078,14 @@ function startServer(){
             add('age|'+(a==null?'Not recorded':a<40?'Under 40':a<55?'40–54':a<65?'55–64':a<75?'65–74':a<85?'75–84':'85 and over'),p.surgery_date);}
           if(inside(p.reversal_date)&&(c==='Ileostomy'||c==='Colostomy')){add('stomas|revTotal',p.reversal_date);add('stomas|'+(c==='Ileostomy'?'revIleo':'revColo'),p.reversal_date);}
         });
-        DB.appointments.filter(a=>!a.community_followup&&inside(a.appt_date)).forEach(a=>{add('reviews|total',a.appt_date);
+        const visits=DB.appointments.filter(a=>!a.community_followup&&a.status!=='cancelled').sort((a,b)=>a.appt_date<b.appt_date?-1:a.appt_date>b.appt_date?1:a.id<b.id?-1:1),busy={},fresh=new Set(),before=new Set();
+        visits.filter(a=>a.status==='attended').forEach(a=>{const m=a.appt_date.slice(0,7);busy[m]=(busy[m]||0)+1;});const began=Object.keys(busy).filter(m=>busy[m]>=10).sort()[0]+'-01';
+        DB.patients.forEach(p=>{for(const a of visits){if(a.patient_id!==p.id||!p.surgery_date||a.appt_date<p.surgery_date)continue;
+          if(p.surgery_date<began&&(new Date(a.appt_date)-new Date(p.surgery_date))/864e5>60)break;fresh.add(a.id);if(a.status==='attended')break;}});
+        const day=a=>a.patient_id+a.appt_date;DB.appointments.filter(a=>!a.community_followup&&a.status==='attended'&&fresh.has(a.id)).forEach(a=>before.add(day(a)));const once=new Set();let twice=0;
+        DB.appointments.filter(a=>!a.community_followup&&inside(a.appt_date)).forEach(a=>{
+          if(a.status==='attended'){if(once.has(day(a))){twice++;return;}once.add(day(a));add('reviews|'+(before.has(day(a))?'newCase':'followUp'),a.appt_date);}
+          add('reviews|total',a.appt_date);
           const c={attended:'seen',did_not_attend:'dntu',booked:'booked',cancelled:'cancelled'}[a.status];add('reviews|'+c,a.appt_date);
           if(c==='cancelled')add('reviews|'+({patient:'cancelledPatient',clinic:'cancelledClinic'}[a.cancellation_source]||'cancelledUnrecorded'),a.appt_date);});
         DB.siting_sessions.filter(s=>s.status!=='cancelled'&&inside(s.session_date)).forEach(s=>{add('siting|planned',s.session_date);
@@ -2016,15 +2094,116 @@ function startServer(){
         document.querySelectorAll('#annual-body [data-annual]').forEach(tb=>{if(tb.dataset.annual==='reason')return;tb.querySelectorAll('td[data-col]').forEach(td=>{
           const id=(tb.dataset.annual!=='reviews'&&tb.dataset.annual!=='siting'&&td.dataset.col==='total'?'stomas':tb.dataset.annual)+'|'+td.dataset.col+'|'+totals.find(x=>x[0]===td.dataset.month)[1];
           count++;if(Number(td.textContent)!==(want[id]||0))bad.push([id,td.textContent,want[id]||0]);});});
-        return {bad:bad.slice(0,5),count,all:want['stomas|total|total']};
+        return {bad:bad.slice(0,5),count,all:want['stomas|total|total'],fresh:want['reviews|newCase|total']||0,twice};
       },[f,t,by]);
-      eq(r.bad,[],`${f} to ${t} by ${by}`);seen+=r.count;assert(r.all>0||f===t,'something to count');
+      eq(r.bad,[],`${f} to ${t} by ${by}`);seen+=r.count;assert((r.all>0&&r.fresh>0)||f===t,'something to count');twice+=r.twice;
     }
-    assert(seen>900,'cells compared: '+seen);
+    assert(seen>900,'cells compared: '+seen);assert(twice>0,'some were marked Seen twice in a day');
     // Over a thousand appointments are all read, and a long list opens in parts.
     await arPick(page,{year:'2022','to-year':'2026'});const all=await arCell(page,'reviews','total');assert(all>1000,'more than one page of rows: '+all);
     await arClick(page,'reviews','total');eq((await page.$$eval('#annual-list tr[data-row]',r=>r.length)),300);
     await page.click('#annual-list [data-more]');eq((await page.$$eval('#annual-list tr[data-row]',r=>r.length)),600,'Show more');await ctx.close();
+  });
+
+  // Synthetic people whose operation does not say why the stoma was formed.
+  const whySeed=()=>{
+    const P=(id,day,words,o)=>Object.assign({id,first_name:'Test',surname:'Why'+id,id_card:'81'+id.slice(1)+'M',sex:'Female',date_of_birth:'1955-02-03',followup_status:'active',stoma_type:'End colostomy',surgery_date:day,procedure_performed:words,stoma_care_links:{}},o);
+    window.__DB.patients=[P('w1','2025-03-10','Loop ileostomy formation'),P('w2','2025-04-10','Hartmanns procedure'),P('w3','2025-05-10','Hartmanns procedure'),
+      P('w4','2025-06-10','',{extra_stomas:[{uid:'e',type:'Loop Ileostomy',formed_date:'2025-06-10',operation:'Loop ileostomy due to Crohns disease'}]}),
+      P('w5','2025-07-10','Loop colostomy formation'),P('w6','2025-08-10','Hartmanns due to perforated sigmoid'),P('w7','2025-09-10','Subtotal colectomy due to ulcerative colitis'),
+      P('w8','2025-10-10','Abdominoperineal resection and end colostomy'),P('w9','2025-11-10','Hartmanns due to perforated sigmoid ? malignancy')];
+    const S=(id,pid,day,op,o)=>Object.assign({id,patient_id:pid,first_name:'Test',surname:'Why',id_card:'81'+pid.slice(1)+'M',session_date:day,session_slot:'09:00',status:'seen',surgery_performed:true,stoma_formed:true,proposed_operation:op},o);
+    window.__DB.siting_sessions=[S('s1','w1','2025-03-01','Anterior resection for rectal cancer'),S('s6','w6','2025-08-01','Hartmanns for sigmoid tumour'),S('s7','w7','2025-09-01','Anterior resection for rectal cancer'),
+      // After the operation, more than a year before it, or only the ticks of the siting form: they say nothing about it.
+      S('s5','w5','2025-07-20','Reversal, rectal cancer'),S('s4','w5','2024-06-01','Resection for rectal cancer'),S('s3','w5','2025-07-01','',{notes:'[[CHECKLIST]]{"why":"rectal cancer"}'})];
+    const H=(id,pid,cat,day,title,result)=>({id,patient_id:pid,category:cat,entry_date:day,title,result});
+    window.__DB.patient_history_entries=[H('h2','w2','consult','2025-04-10','Hartmanns procedure','§ Indications\nPerforated diverticulitis\n§ Diagnosis\nPerforated diverticulitis\n§ Operation findings\nPus in the pelvis'),
+      H('h3','w3','case','2025-05-08','Sigmoid volvulus','§ Dates\nDischarged 20/05/2025'),H('h5','w5','consult','2023-02-02','Hemicolectomy','§ Indications\nCaecal cancer'),H('h7','w7','case','2025-09-08','Rectal cancer','§ Dates\nDischarged 20/09/2025')];
+  };
+  const whyTable=page=>page.$$eval('[data-annual="reason"] tbody tr',r=>Object.fromEntries(r.map(x=>[x.querySelector('th').textContent,Number(x.querySelector('td[data-month="year"]').textContent)])));
+
+  await test('annual report: a reason the operation does not give is read from the siting, the hospital note, the case summary or the other stoma of that day',async()=>{
+    const {page,errors,ctx}=await arOpen(whySeed);await arPick(page,{year:'2025'});
+    eq(await whyTable(page),{'Inflammatory bowel disease':3,'Cancer / tumour':2,'Diverticular disease':1,'Volvulus':1,'Bowel perforation / abdominal sepsis':1,Total:8},'each illness from the record that says it; the operation itself comes first');
+    assert(!/not clear|not recorded/i.test(await page.textContent('section[aria-labelledby="ar-h-reason"]')),'no unclear line');
+    await arClick(page,'reason','total');
+    const from=await page.$$eval('#annual-list tr[data-row]',r=>r.map(x=>[x.querySelector('.ar-name').textContent.slice(-2),x.querySelector('select option').textContent]));
+    eq(from,[['w1','From the siting: Cancer / tumour'],['w2','From the hospital note: Diverticular disease'],['w3','From the case summary: Volvulus'],['w4','From the other stoma of that day: Inflammatory bowel disease'],['w4','From the wording: Inflammatory bowel disease'],
+      ['w6','From the siting: Cancer / tumour'],['w7','From the wording: Inflammatory bowel disease'],['w9','From the wording: Bowel perforation / abdominal sepsis']],'and the list says which record');
+    // The other stoma of that day: one operation has one reason, also when a nurse chooses it.
+    await page.locator('#annual-list tr[data-row]').nth(4).locator('select').selectOption('Fistula');
+    await until(()=>whyTable(page).then(t=>t.Fistula===2&&!('Injury' in t)),6000,'both stomas of that operation');
+    await page.evaluate(()=>closeModal());
+    // Three stomas are left for a nurse: one with nothing, one usual for cancer, one written with a question mark (counted as the emergency it was).
+    eq((await page.textContent('.ar-need')).trim(),'3 stomas need their reason from a nurse.Choose now');
+    await page.click('.ar-need button');await page.waitForSelector('#ar-need-save');
+    eq(await page.$$eval('#annual-list tr[data-row]',r=>r.map(x=>[x.querySelector('.ar-name').textContent.slice(-2),x.querySelector('select').value,(x.querySelector('td:nth-child(4) small')||{textContent:''}).textContent])),
+      [['w5','',''],['w8','Cancer / tumour','Suggested from “abdominoperineal resection”. Check it.'],['w9','Cancer / tumour','Written with a question mark. Check it.']],'suggested, never decided');
+    // One of them cannot be saved: it stays in the list and is named; the other is saved.
+    await page.evaluate(()=>{const real=window.updatePatientTolerant;window.__real=real;window.updatePatientTolerant=async(id,p)=>id==='w9'?{error:{message:'no connection'},dropped:[]}:real(id,p);});
+    await page.click('#ar-need-save');await until(()=>page.evaluate(()=>!document.getElementById('ar-list-error').hidden),6000,'the failure is said');
+    eq([await page.textContent('#annual-list-status'),await page.textContent('#ar-list-error'),(await arNames(page)).length],['1 reason saved.','Not saved: Test Whyw9: no connection',2]);
+    await page.evaluate(()=>{window.updatePatientTolerant=window.__real;});
+    // A choice that was not saved is not lost by a wrong press.
+    let asks=0;page.on('dialog',d=>{asks++;d.dismiss();});
+    await page.locator('#annual-list tr[data-row]').nth(0).locator('select').selectOption('Volvulus');await page.click('#annual-list .btn-cancel');
+    eq([asks,await page.locator('#annual-list').count()],[1,1],'asked before closing');
+    await page.click('#ar-need-save');await until(()=>page.evaluate(()=>!document.getElementById('mo').classList.contains('open')),6000,'saved and closed');
+    eq([await page.locator('.ar-need').count(),(await whyTable(page)).Total],[0,10],'every stoma has its reason');
+    eq(await page.evaluate(()=>window.__DB.patients.filter(p=>p.procedure_performed&&/Reason|cancer|tumour/i.test(p.procedure_performed)).length),0,'the recorded operations are untouched');
+    eq(arErrors(errors),[],'no page errors');await ctx.close();
+  });
+
+  await test('annual report: when the other records cannot be read the page still opens, and says which stomas need their reason',async()=>{
+    const {page,ctx}=await arOpen(()=>{window.__MISSING={patient_history_entries:true};});
+    await page.evaluate(whySeed);await page.evaluate(()=>loadAnnualReport());await arPick(page,{year:'2025'});
+    let t=await whyTable(page);eq([t.Total,t['Diverticular disease'],t['Cancer / tumour']],[6,undefined,2],'without the hospital notes: what the sitings say');
+    eq((await page.textContent('.ar-need b')).trim(),'5 stomas');
+    // Only the patients who need it are looked up, once, with light columns.
+    await page.evaluate(()=>{window.__MISSING={};return loadAnnualReport();});t=await whyTable(page);eq([t.Total,t['Diverticular disease']],[8,1],'read again with Refresh');
+    const reads=()=>page.evaluate(()=>window.__queries.filter(q=>q.table==='patient_history_entries').length);const before=await reads();
+    await arPick(page,{sex:'Female'});await arPick(page,{sex:''});await arPick(page,{'from-month':'02'});eq(await reads(),before,'not read again for every change');
+    eq((await page.evaluate(()=>window.__refused)).filter(x=>/^(siting_sessions|patient_history)/.test(x)),[]);await ctx.close();
+  });
+
+  await test('annual report reviews: Seen is New cases + Follow-ups as in the paper record, a wrong one is corrected in the list, and the list prints',async()=>{
+    const {page,errors,ctx}=await arOpen(()=>{
+      const P=(id,day,o)=>Object.assign({id,first_name:'Test',surname:'Visit'+id,id_card:'82'+id.slice(1)+'M',locality:'Mosta',sex:'Male',date_of_birth:'1950-01-01',followup_status:'active',followup_type:'follow_up',stoma_type:'End colostomy',surgery_date:day,procedure_performed:'Hartmanns due to sigmoid cancer',stoma_care_links:{hosp_ops:{k:1}}},o);
+      window.__DB.patients=[P('n1','2025-03-10'),P('n2','2025-03-10'),P('n3','2020-01-01'),P('n4','2024-12-20'),P('n5','2019-05-05',{operated_abroad:true}),P('n6','2025-04-01'),P('n7','2010-01-01')];
+      let i=0;const A=(pid,day,status)=>window.__DB.appointments.push({id:'v'+(++i),patient_id:pid,appt_date:day,appt_slot:'09:00',status:status||'attended'});window.__DB.appointments=[];
+      for(let d=10;d<22;d++)A('n7','2025-01-'+d);      // the clinic's records begin in January 2025
+      A('n1','2025-04-01');A('n1','2025-05-01');          // a new case, then a follow-up
+      A('n2','2025-04-02','did_not_attend');A('n2','2025-04-09');   // missed, then seen: still the first visit seen
+      A('n3','2025-02-03');                                 // a stoma of 2020: followed on paper before
+      A('n4','2025-01-15');                                 // operated just before the records began
+      A('n5','2025-04-05');                                 // operated outside MDH: new to this clinic
+      A('n6','2025-04-20');A('n6','2025-04-20');          // marked Seen twice on the same day
+    });
+    await arPick(page,{year:'2025'});
+    const row=async m=>[await arCell(page,'reviews','newCase',m),await arCell(page,'reviews','followUp',m),await arCell(page,'reviews','seen',m)];
+    eq([await row('01'),await row('02'),await row('04'),await row('05'),await row('year')],[[1,12,13],[0,1,1],[4,0,4],[0,1,1],[5,14,19]],'N/C, F/U and total');
+    eq(await page.$$eval('[data-annual="reviews"] thead th',h=>h.slice(0,5).map(x=>x.textContent)),['Month','Seen','Did not turn up','Cancelled','Still booked']);
+    assert(/New cases \(N\/C\)\s*Follow-ups \(F\/U\)\s*Total/.test(await page.textContent('[data-annual="reviews"] thead')),'the same words as the paper record');
+    assert(/1 patient marked Seen twice on the same day is counted once/.test(await page.textContent('section[aria-labelledby="ar-h-reviews"]')),'said under the table');
+    assert(/5 new cases · 14 follow-ups/.test(await page.textContent('.annual-top')),'in the box');
+    // The clinic's own list of the month, and a wrong one put right.
+    await arClick(page,'reviews','seen','04');eq((await page.$$eval('#annual-list tr[data-row]',r=>r.map(x=>[x.querySelector('.ar-name').textContent,x.querySelector('[data-l="Locality"]').textContent,x.querySelector('select').value]))),
+      [['Test Visitn1','Mosta','newCase'],['Test Visitn5','Mosta','newCase'],['Test Visitn2','Mosta','newCase'],['Test Visitn6','Mosta','newCase']]);
+    await page.locator('#annual-list select').nth(1).selectOption('followUp');await until(()=>row('04').then(r=>r[1]===1),6000,'the table follows');
+    eq([await row('04'),await page.textContent('#annual-list tr[data-row]:nth-child(2) .ar-saved')],[[3,1,4],'Saved ✓']);
+    eq(await page.evaluate(()=>{const p=window.__DB.patients.find(x=>x.id==='n5');return [p.stoma_care_links.hosp_ops,Object.values(p.stoma_care_links.visit_kinds).map(v=>v.kind),p.followup_type];}),[{k:1},['follow_up'],'follow_up'],'kept beside that visit, nothing else touched');
+    eq(await page.evaluate(async()=>[...await reportNewCaseIds(window.__DB.patients)].includes(window.__DB.appointments.find(a=>a.patient_id==='n5').id)),false,'the Reports page counts it the same way');
+    const [pop]=await Promise.all([ctx.waitForEvent('page'),page.click('#ar-list-print')]);await pop.waitForLoadState('load');
+    eq(await pop.$$eval('thead th',h=>h.map(x=>x.textContent)),['No.',"Patient's name and surname",'Locality','ID card','Date','F/U or N/C']);
+    eq([await pop.$$eval('tbody tr',r=>r.map(x=>x.lastElementChild.textContent)),await pop.textContent('.sum'),await pop.$$eval('button,select',b=>b.length)],[['N/C','F/U','N/C','N/C'],'New cases: 3 · Follow-ups: 1 · Total: 4',0]);await pop.close();
+    // Not saved: said, and the choice goes back.
+    await page.evaluate(()=>{window.updatePatientTolerant=async()=>({error:{message:'no connection'},dropped:[]});});
+    await page.locator('#annual-list select').nth(0).selectOption('followUp');await until(()=>page.evaluate(()=>/Not saved: no connection/.test(document.querySelector('#annual-list .ar-saved').textContent)),6000,'failure said');
+    eq([await page.locator('#annual-list select').nth(0).inputValue(),await row('04')],['newCase',[3,1,4]],'nothing changed');
+    // The correction is still there after a new reading, and in the list of missed visits there is nothing to correct.
+    await page.evaluate(()=>closeModal());await page.evaluate(()=>loadAnnualReport());eq(await row('04'),[3,1,4],'kept');
+    await arClick(page,'reviews','dntu');eq([await page.locator('#annual-list select').count(),/Did not turn up/.test(await page.textContent('#annual-list tbody'))],[0,true]);
+    eq(arErrors(errors),[],'no page errors');await ctx.close();
   });
 
   await test('annual report print: one table with its own settings, remembered, and the whole report',async()=>{
@@ -2056,7 +2235,7 @@ function startServer(){
     assert(/Only: Female/.test(await page.textContent('.annual-head')),'said in the heading');assert(/Stomas formed\s*3/.test(await page.textContent('.annual-top')),'boxes');
     await arClick(page,'stomas','total');eq((await arNames(page)).length,3,'the list');assert(/Only: Female/.test(await page.textContent('#annual-list')));await page.evaluate(()=>closeModal());
     await arPick(page,{age:'Under 40'});eq([await arCell(page,'stomas','total'),await arCell(page,'reviews','total')],[1,1],'and under 40');
-    await arPick(page,{sex:'',age:'',type:'Ileostomy',reason:'Cancer'});
+    await arPick(page,{sex:'',age:'',type:'Ileostomy',reason:'Cancer / tumour'});
     eq([await arCell(page,'stomas','total'),await arCell(page,'reviews','total'),await arCell(page,'siting','planned')],[1,1,1],'an ileostomy for cancer, with the reviews and sitings of those patients');
     assert(/only the patients who have such a stoma/.test(await page.textContent('#annual-body')),'explained');
     await page.click('#annual-clear');await until(()=>arCell(page,'stomas','total').then(v=>v===4),4000,'everybody again');eq(await page.isVisible('#annual-clear'),false);
@@ -2158,10 +2337,11 @@ function startServer(){
       return {name:d.suggestedFilename(),raw:fs.readFileSync(await d.path(),'utf8')};};
     const f=await get();eq(f.name,'stoma-care-january-to-december-2025.csv');eq(f.raw.charCodeAt(0),0xfeff,'letters such as Ħ open correctly');
     const rows=f.raw.slice(1).trim().split('\r\n').map(l=>l.split(','));
-    eq(rows[0],['Record','Month','Year','Patient number','Sex','Age group','Stoma type','Stoma type in detail','Reason','Result']);
+    eq(rows[0],['Record','Month','Year','Patient number','Sex','Age group','Stoma type','Stoma type in detail','Reason','Result','Visit type']);
     const count=(...w)=>rows.filter(r=>w.every(([i,v])=>r[i]===v)).length;
     eq([count([0,'Stoma formed']),count([0,'Reversal']),count([0,'Outpatient review']),count([0,'Stoma siting']),count([0,'Stoma formed'],[4,'Female']),count([0,'Outpatient review'],[9,'Seen'])],
       [await arCell(page,'stomas','total'),await arCell(page,'stomas','revTotal'),await arCell(page,'reviews','total'),await arCell(page,'siting','planned'),await arCell(page,'sex','Female'),await arCell(page,'reviews','seen')],'the numbers of the page');
+    eq([count([10,'New case'])+count([10,'Follow-up']),rows.slice(1).some(r=>/not (?:clear|recorded)/i.test(r[8]))],[await arCell(page,'reviews','seen'),false],'the visit type of every review seen; no reason is left blank, never "not clear"');
     assert(!/Test|Report|70\dM|555|secret|carcinoma|Hartmann|Formation/i.test(f.raw.replace(/^.*\r\n/,'')),'nothing that names a patient, nothing typed');
     assert(rows.slice(1).every(r=>/^2025-\d\d-01$/.test(r[1])),'the month only');
     const one=rows.filter(r=>r[4]==='Female'&&r[5]==='Under 40').map(r=>r[3]);eq([one.length,new Set(one).size],[3,1],'one patient keeps one number');
@@ -2205,7 +2385,7 @@ function startServer(){
     await mark('n4');eq(await type('n4'),'tele','a tele patient stays Tele');
     const stoma=async(id,date)=>{await page.evaluate(id=>openStomaOperation(id,'new'),id);await page.waitForSelector('#so-type',{state:'attached'});
       const e=await page.evaluate(date=>{const set=(i,v)=>{const x=document.getElementById(i);x.value=v;x.dispatchEvent(new Event('input',{bubbles:true}));x.dispatchEvent(new Event('change',{bubbles:true}));};
-        set('so-date',date);const t=document.getElementById('so-type');set('so-type',[...t.options].find(o=>/colostomy/i.test(o.value)).value);set('so-findings','Formation of loop colostomy');const c=document.getElementById('so-care-choice');if(c)c.value='fresh';reviewStomaOperation();return document.getElementById('so-error').textContent;},date);
+        set('so-date',date);const t=document.getElementById('so-type');set('so-type',[...t.options].find(o=>/colostomy/i.test(o.value)).value);set('so-findings','Formation of loop colostomy due to injury');const c=document.getElementById('so-care-choice');if(c)c.value='fresh';reviewStomaOperation();return document.getElementById('so-error').textContent;},date);
       eq(e,'','accepted');await page.evaluate(()=>saveStomaOperation());await until(()=>page.evaluate(id=>window.__DB.patients.find(p=>p.id===id).extra_stomas.length>0,id),8000,'stoma saved');await page.evaluate(()=>closeModal());};
     await stoma('n2','2026-12-01');eq(await type('n2'),'new_case','a newly formed stoma: New case again');
     await stoma('n3','2026-12-01');eq(await type('n3'),'follow_up','already seen since that operation: stays Follow-up');

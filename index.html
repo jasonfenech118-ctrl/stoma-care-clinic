@@ -56,7 +56,7 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <script src="assets/account.js?v=2026.12.24-1123"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.12.23-1104"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.28-1131"></script>
+<script src="assets/manual.js?v=2026.12.28-1132"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.12.23-1109"/>
 <script src="assets/audit-restore.js?v=2026.12.23-1109"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -2896,10 +2896,11 @@ html:not(.ws-embed) #page-handover.hv-manual #hv-table .hv-wb .hv-inp{font-size:
 <link rel="stylesheet" href="assets/visit-review-editor.css?v=2026.11.01-699"/>
 <script defer src="assets/discharge-archive.js?v=2026.11.30-944"></script>
 <link rel="stylesheet" href="assets/christmas.css?v=2026.11.18-817"/><script src="assets/christmas.js?v=2026.12.10-1007"></script>
-<link rel="stylesheet" href="assets/annual-report.css?v=2026.12.28-1130"/>
+<link rel="stylesheet" href="assets/annual-report.css?v=2026.12.28-1132"/>
 <script defer src="assets/annual-charts.js?v=2026.12.28-1130"></script>
 <script defer src="assets/annual-word.js?v=2026.12.28-1130"></script>
-<script defer src="assets/annual-report.js?v=2026.12.28-1131"></script>
+<script defer src="assets/stoma-reasons.js?v=2026.12.28-1132"></script>
+<script defer src="assets/annual-report.js?v=2026.12.28-1132"></script>
 <link rel="stylesheet" href="assets/ws-embed.css?v=2026.12.24-1124" media="screen">
 <script src="assets/pages-2027.js?v=2026.12.23-1108" defer></script>
 <script src="assets/ws-embed.js?v=2026.12.28-1127" defer></script>
@@ -4386,7 +4387,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.28-1131';
+const APP_BUILD='2026.12.28-1132';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -14230,14 +14231,27 @@ function withoutTeleAppointments(rows){return (rows||[]).filter(a=>!isTeleAppoin
    visit; later visits are follow-ups. A patient with no formation on record who
    is still a new case counts their visits up to the first attended one. A patient
    operated outside MDH is new to this clinic whenever that operation was, so their
-   first visits here are new-case visits even with no date of surgery. */
+   first visits here are new-case visits even with no date of surgery.
+   A stoma formed before the clinic's appointments were kept in this app was usually
+   seen before on paper: its first visit HERE is a new case only when it is within
+   60 days of the operation. A visit a nurse corrected in the Annual Report counts
+   as corrected (stoma_care_links.visit_kinds). */
+const NEW_CASE_DAYS=60;
+function clinicRecordsStart(byPatient){
+  const months=new Map();
+  byPatient.forEach(list=>list.forEach(a=>{if(a.status==='attended'){const m=String(a.appt_date||'').slice(0,7);months.set(m,(months.get(m)||0)+1);}}));
+  // The first month with a real number of visits; a few old ones written in later are not the start.
+  const full=[...months].filter(([m,n])=>/^\d{4}-\d{2}$/.test(m)&&n>=10).map(([m])=>m).sort()[0];
+  return full?full+'-01':'';
+}
 function newCaseAppointmentIds(allAppts,patientsById){
   const byPatient=new Map();
   (allAppts||[]).forEach(a=>{
     if(!a||!a.patient_id||a.status==='cancelled'||isTeleAppointment(a))return;
     const k=String(a.patient_id);if(!byPatient.has(k))byPatient.set(k,[]);byPatient.get(k).push(a);
   });
-  const ids=new Set();
+  const ids=new Set(),began=clinicRecordsStart(byPatient);
+  const daysBetween=(a,b)=>Math.round((Date.parse(b)-Date.parse(a))/86400000);
   byPatient.forEach((list,pid)=>{
     list.sort((x,y)=>String(x.appt_date).localeCompare(String(y.appt_date))||String(x.id).localeCompare(String(y.id)));
     const p=patientsById[pid];
@@ -14249,10 +14263,13 @@ function newCaseAppointmentIds(allAppts,patientsById){
       for(const a of list){
         const d=String(a.appt_date||'').slice(0,10);
         if(d<f||d>=next)continue;
+        if(began&&f<began&&f>'0000-00-00'&&daysBetween(f,d)>NEW_CASE_DAYS)break;
         ids.add(String(a.id));
         if(a.status==='attended')break;
       }
     });
+    const fixed=p?careJSON(p.stoma_care_links,{}).visit_kinds:null;
+    if(fixed)list.forEach(a=>{const k=fixed[a.id]&&fixed[a.id].kind;if(k==='new_case')ids.add(String(a.id));else if(k==='follow_up')ids.delete(String(a.id));});
   });
   return ids;
 }
@@ -17332,6 +17349,15 @@ function pfStepMissing(prefix,n){
   return step.need.filter(([id])=>!String(document.getElementById(`${prefix}-${id}`)?.value||'').trim()
     ||document.getElementById(`${prefix}-${id}`)?.value==='__add__');
 }
+/* A new patient is not saved without the reason their stoma was formed, when the
+   operation does not say it. Not asked for a stoma formed outside MDH, which the
+   Annual Report does not count. Read when Save is pressed. */
+function pfReasonMissing(prefix){
+  const sel=document.getElementById(`${prefix}-reason`);
+  if(!sel||!window.AnnualReport||document.getElementById(`${prefix}-abroad`)?.checked||!AnnualReport.reasonMissing(sel.id))return[];
+  sel.classList.add('pf-miss');sel.focus();
+  return['Reason for stoma formation'];
+}
 function pfShowStep(prefix,n){
   const wiz=pfWiz(prefix); if(!wiz)return;
   n=Math.min(PF_STEPS.length,Math.max(1,n));
@@ -19031,6 +19057,10 @@ function stomaOperationError(message){const e=document.getElementById('so-error'
 function reviewStomaOperation(){
   const ctx=stomaOperationCtx;document.getElementById('so-error').hidden=true;
   try{ctx.draft=readStomaOperation();ctx.patch=buildStomaOperationPatch(ctx.pat,ctx.draft);}catch(e){stomaOperationError(e.message);return;}
+  if(ctx.draft.kind==='new'&&!ctx.pat.operated_abroad&&window.AnnualReport&&AnnualReport.reasonMissing('so-reason')){
+    stomaOperationError('Choose the reason for stoma formation: the operation does not say why the stoma was formed.');
+    const why=document.getElementById('so-reason');why.classList.add('pf-miss');why.focus();return;
+  }
   ctx.reason=ctx.draft.kind==='new'?stomaReasonPick('so-reason',ctx.pat,'later:'+ctx.uid):null;
   const next=patientStomaList({...ctx.pat,...ctx.patch});
   const label={new:'New stoma formation',reversal:'Reversal / closure',refashion:'Refashioning'}[ctx.draft.kind];
@@ -24620,7 +24650,7 @@ async function saveNewPatient(){
   payload.followup_owner='Common';
   payload.followup_type=normaliseFollowupType('new_case');
   if(!payload.id_card){say('<div class="registry-lookup-note error">An ID card is needed — it is how the patient is matched everywhere else.</div>');return;}
-  const miss=patientMissingFields(payload);
+  const miss=patientMissingFields(payload).concat(pfReasonMissing('ap'));
   if(miss.length){say(`<div class="registry-lookup-note error">Please fill in the required field${miss.length>1?'s':''}: ${htmlSafe(miss.join(', '))}.</div>`);return;}
   const refErr=refashioningError(payload);
   if(refErr){say(`<div class="registry-lookup-note error">${htmlSafe(refErr)}</div>`);return;}
@@ -28385,7 +28415,7 @@ async function beginSitingStomaPatient(session,surgeryDate){
 }
 function openSitingExistingOutcome(session,pat,open,surgeryDate){
   const nm=[pat.first_name,pat.surname].filter(Boolean).join(' ')||'this patient';
-  sitingOpCtx={sessionId:session.id,patientId:pat.id,siting_for:session.siting_for||'',date:String(surgeryDate||session.surgery_date||TODAY).slice(0,10),open,steps:[],formedNew:false,expectUid:null};
+  sitingOpCtx={sessionId:session.id,session,patientId:pat.id,siting_for:session.siting_for||'',date:String(surgeryDate||session.surgery_date||TODAY).slice(0,10),open,steps:[],formedNew:false,expectUid:null};
   const sitedFor=sitingTypesFromFor(session.siting_for)[0]||session.siting_for||'';
   const mb=document.getElementById('mb');mb.className='mb mb-wide'+sexModalClass(pat);
   mb.innerHTML=`<h2>Operation done — ${htmlSafe(nm)}</h2>
@@ -28444,6 +28474,7 @@ async function sxoNextStep(){
   const d=document.getElementById('so-date');if(d){d.value=ctx.date;}
   if(step.kind==='new'){
     (step.reversed||[]).forEach(uid=>{const el=document.querySelector(`[data-so-outcome="${CSS.escape(uid)}"]`);if(el)el.value='reversed';});
+    window.AnnualReport?.reasonFromSiting('so-reason',ctx.session);
     const want=String(sitingTypesFromFor(ctx.siting_for)[0]||'').toLowerCase();
     const type=document.getElementById('so-type');
     if(type&&want){const o=[...type.options].find(o=>o.value.toLowerCase()===want);if(o){type.value=o.value;try{onStomaOperationType();}catch(e){}}}
@@ -28460,7 +28491,7 @@ async function sxoFinish(){
   await openInpatientVisitFor(ctx.patientId,fresh||null,ctx.date);
 }
 function beginSitingStomaPatientForm(session,surgeryDate){
-  sitingStomaCtx={sessionId:session.id,surgery_date:surgeryDate||null,
+  sitingStomaCtx={sessionId:session.id,session,surgery_date:surgeryDate||null,
     prefill:{id_card:session.id_card,first_name:session.first_name,surname:session.surname,
       consultant:session.consultant,surgery_date:surgeryDate||null,
       // Carry the "being sited for" choice into the post-op stoma type. A
@@ -28489,6 +28520,7 @@ function renderSitingStomaForm(){
       <button class="btn-save" id="sop-savebtn" onclick="saveSitingStomaPatient()" hidden>Add patient &amp; put on Handover</button>
     </div></div>`;
   renumberStomaRows('sop');
+  window.AnnualReport?.reasonFromSiting('sop-reason',sitingStomaCtx.session);
   onPatientFormOutcome('sop');
   pfShowStep('sop',1);
 }
@@ -28503,7 +28535,7 @@ async function saveSitingStomaPatient(){
   payload.followup_owner='Common';
   payload.followup_type=normaliseFollowupType('new_case');
   if(!payload.id_card){say('<div class="registry-lookup-note error">An ID card is needed — it is how the patient is matched everywhere else.</div>');return;}
-  const miss=patientMissingFields(payload);
+  const miss=patientMissingFields(payload).concat(pfReasonMissing('sop'));
   if(miss.length){say(`<div class="registry-lookup-note error">Please fill in the required field${miss.length>1?'s':''}: ${htmlSafe(miss.join(', '))}.</div>`);return;}
   const refErr=refashioningError(payload);
   if(refErr){say(`<div class="registry-lookup-note error">${htmlSafe(refErr)}</div>`);return;}

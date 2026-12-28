@@ -8,7 +8,8 @@
    list, so a number and its patients can never disagree.
 
    Reads only, except two things a nurse does on purpose from a list: choosing
-   the reason a stoma was formed, and Edit, which opens the app's own windows.
+   the reason a stoma was formed (or New case / Follow-up of a review), and Edit,
+   which opens the app's own windows.
    Shared by the current version and the 2027 page (which shows this same page). */
 (()=>{
 'use strict';
@@ -19,7 +20,7 @@ const TYPES=['Ileostomy','Colostomy','Urostomy'];
 // Rarer stomas with a name of their own: each has its column when there is one.
 const RARE=[['Caecostomy',/ca?ecostom/i,'Caecostomies'],['Jejunostomy',/jejunostom/i,'Jejunostomies'],['Mucus fistula',/muco?us\s*fistula/i,'Mucus fistulas']];
 const COLORS={attended:'#1baf7a',did_not_attend:'#eda100',cancelled:'#d1442f'};
-const NOT_RECORDED='Not recorded',UNCLEAR='Not clear from the wording';
+const NOT_RECORDED='Not recorded';
 const MAX_MONTHS=24;   // a longer period is shown by year
 const SITING_COLS='id,patient_id,id_card,first_name,surname,session_date,session_slot,status,surgery_performed,surgery_date,stoma_formed';
 const pad=n=>String(n).padStart(2,'0');
@@ -95,69 +96,15 @@ function nextPeriod(prev,which,pick){
 }
 
 /* ── THE REASON A STOMA WAS FORMED ───────────────────────────────────────────
-   A reason a nurse chose is kept on the patient's own record, beside the stoma
-   it belongs to (stoma_care_links.formation_reasons), so it never prints in a
-   letter. Until one is chosen the reason is read from the recorded operation and
-   findings: the illness comes before the emergency it caused, and an operation's
-   name alone (a Hartmann's, an anterior resection) is not a reason.            */
-const REASONS=['Cancer','Tumour / mass (malignancy not stated)','Inflammatory bowel disease','Complicated diverticulitis','Diverticular disease',
-  'Colitis (other / unspecified)','Bowel emergencies','Adhesions','Anastomotic leak / postoperative complication','Protecting a bowel anastomosis',
-  'Perineal infection / wound diversion','Fistula','Faecal incontinence','Bladder problem (not cancer)','Congenital conditions','Injury','Other reason'];
-// In this order: the first that fits is the main reason. The last four count only when nothing stronger is written anywhere.
-const RULES=[
-  ['Anastomotic leak / postoperative complication',/\banastomo(?:tic|sis)\s+(?:leak\w*|dehiscence|breakdown|failure)\b|\bleak\w*\s+(?:at|from|of|in)?\s*(?:the\s+)?anastomos\w*|\bpost\s?-?op(?:erative)?\s+(?:leak\w*|complication\w*|collection)\b/],
-  ['Cancer',/\b(?:cancer\w*|carcinom\w*|adeno\s?-?ca\w*|malignan\w*|crc|scc|tcc|lymphoma|sarcoma|melanoma|metasta\w*|mets|gist)\b|\burothelial\b|\bca\b(?!\.?\s*\d)/],
-  ['Inflammatory bowel disease',/\b(?:crohns?|ulcerative\s+colitis|ibd|inflammatory\s+bowel)\b|\buc\b(?!\s+(?:in|insert\w*|remov\w*|drain\w*|cath\w*))/],
-  ['Complicated diverticulitis',t=>/\bdiverticul\w*/.test(t)&&/\b(?:complicated|perforat\w*|abscess\w*|fistul\w*|peritonitis|hinchey|obstruct\w*)\b/.test(t)],
-  ['Diverticular disease',/\bdiverticul\w*/],
-  ['Congenital conditions',/\b(?:hirschsprungs?|imperforate|anorectal\s+malformation|congenital|atresia|meconium|spina\s+bifida|exstrophy|malrotation|gastroschisis|exomphalos)\b/],
-  ['Injury',/\b(?:trauma\w*|injur\w*|stab(?:bed|bing)?|gun\s?shot|rta|rtc)\b/],
-  ['Perineal infection / wound diversion',/\bfourniers?\b|\bnecroti[sz]\w*\s+fasci?itis\b|\bperi(?:anal|rectal)\s+(?:abscess\w*|sepsis|infect\w*|wound\w*)\b|\bperin(?:eal|eum)\b.{0,80}\b(?:wound\w*|infect\w*|sepsis|abscess\w*)\b|\b(?:wound\w*|infect\w*|abscess\w*)\b.{0,80}\bperin(?:eal|eum)\b|\b(?:sacral|pressure|decubitus|ischial)\s+(?:sore\w*|ulcer\w*|wound\w*)\b/],
-  ['Colitis (other / unspecified)',/\bcolitis\b|\btoxic\s+megacolon\b/],
-  ['Faecal incontinence',/\bf(?:a)?ecal\s+incontinence\b|\bbowel\s+incontinence\b|\bincontinen\w*\s+(?:of|to)\s+(?:f(?:a)?eces|stools?)\b/],
-  ['Bladder problem (not cancer)',/\bneurogenic\s+bladder\b|\bneuropathic\s+bladder\b|\b(?:interstitial|radiation|ha?emorrhagic)\s+cystitis\b|\burinary\s+incontinence\b|\b(?:contracted|overactive)\s+bladder\b/],
-  ['Adhesions',/\badhesions?\b/],
-  ['Fistula',/\bfistul\w*/],
-  ['Tumour / mass (malignancy not stated)',/\b(?:tumou?r\w*|neoplas\w*|polyps?)\b|\bmass\b(?!\s+closure)|\b(?:rectal|colonic|colon|sigmoid|caecal|cecal|bladder|anal|pelvic|obstructing)\s+(?:lesion|growth)\b/],
-  ['Bowel emergencies',/\b(?:obstruct\w*|sbo|lbo|io|perforat\w*|volvulus|ischa?emi\w*|infarct\w*|necro\w*|gangren\w*|peritonitis|strangulat\w*|incarcerat\w*|intussusception|megacolon|nec)\b|\b(?:gi|pr|rectal|colonic|massive)\s+(?:bleed\w*|ha?emorrhag\w*)\b/],
-  ['Other reason',/\b(?:radiation|constipation|slow\s+transit|megarectum|polyposis|fap|endometriosis|dysmotility|neurogenic\s+bowel)\b/],
-  ['Protecting a bowel anastomosis',/\b(?:protect\w*|defunction\w*|divert\w*)\b.{0,60}\banastomos\w*\b|\banastomos\w*\b.{0,60}\b(?:protect\w*|heal\w*)\b|\bcovering\b.{0,50}\b(?:ileo|colo)stomy\b/]];
-const WEAK=RULES.slice(-4).map(r=>r[0]);
-// Words that say why only when they stand in the "due to …" part ("incisional hernia repaired" is not a reason).
-const ONLY_AFTER_FOR=/\b(?:hernia\w*|prolaps\w*|strictur\w*|stenos\w*|retract\w*)\b/;
-const fits=(rule,t)=>typeof rule==='function'?rule(t):rule.test(t);
-const firstRule=t=>(RULES.find(r=>fits(r[1],t))||[''])[0];
-function readReason(text){
-  const all=String(text||'').toLowerCase().replace(/[’'`]/g,'').replace(/\s+/g,' ').trim();
-  if(!all)return NOT_RECORDED;
-  // "Reason: Cancer", written with one of the app's own names.
-  const said=[...all.matchAll(/\breason\s*:\s*([^.;]+)/g)].map(m=>m[1].trim()).reverse()
-    .map(t=>REASONS.find(r=>t===r.toLowerCase())).find(Boolean);
-  if(said)return said;
-  const clean=t=>t
-    // A mucus fistula is a stoma, radiation damage is no accident, and a colitis without blood supply is an emergency.
-    .replace(/\bmuco?us\s+fistul\w*/g,' ').replace(/\bradiation\s+injur\w*/g,'radiation damage').replace(/\b(ischa?emic|necrotic)\s+colitis\b/g,'$1 bowel')
-    // Only the affected words are left out; another clear reason still counts.
-    .replace(/\b(?:no|not|without|denies|excluded?|suspected|possible|query|history of|hx of|previous|ruled out)\s+[^,;—.]*?(?=\b(?:but|due to|for)\b|[,;—.]|$)/g,' ')
-    .replace(/\?\s*(?=[a-z])[^,;—.]*/g,' ');
-  const background=/\b(?:known(?: case of)?|k\/c\/o|background of|h\/o|pmh\w*)\b[^,;—.]*/g;
-  const look=t=>{
-    const phrases=[...t.matchAll(/\b(?:reasons?|indications?|due to|secondary to|because of|caused by|for)\b\s*:?\s*([^.;—]*)/g)].map(m=>m[1]);
-    let weak='';
-    for(const part of [...phrases,t]){
-      const r=firstRule(part);
-      if(r&&!WEAK.includes(r))return r;
-      if(r&&(!weak||WEAK.indexOf(r)<WEAK.indexOf(weak)))weak=r;
-    }
-    return weak||(phrases.some(x=>ONLY_AFTER_FOR.test(x))?'Other reason':'');
-  };
-  const words=clean(all),now=look(words.replace(background,' '));
-  if(now&&!WEAK.includes(now))return now;
-  const known=look(words);
-  // A known bowel illness behind today's emergency is the reason; another known illness is only background.
-  if(!now||/bowel disease|divertic/i.test(known))return known||now||UNCLEAR;
-  return now;
-}
+   The list of reasons and the reading of the words are in assets/stoma-reasons.js.
+   A reason a nurse chose is kept on the patient's own record, beside the stoma it
+   belongs to (stoma_care_links.formation_reasons), so it never prints in a letter.
+   Until one is chosen the reason is read from the recorded operation and findings.
+   Where those do not name an illness, the other records of the same operation are
+   read: another stoma of that day, the hospital's operation note, the siting before
+   it, the case summary of that admission. What is only usual for an operation, or is
+   written with a question mark, is never counted: the nurse is asked.            */
+const REASONS=StomaReasons.LIST;
 const linksOf=p=>{let v=p&&p.stoma_care_links;if(typeof v==='string'){try{v=JSON.parse(v);}catch(e){v=null;}}return v&&typeof v==='object'&&!Array.isArray(v)?v:{};};
 const chosenReason=(p,slot)=>{const c=linksOf(p).formation_reasons;const r=c&&c[slot];return r&&r.reason?String(r.reason):'';};
 // The words recorded for one stoma. A second stoma of the same operation with none of its own uses the operation's.
@@ -165,48 +112,75 @@ function stomaWords(p,x){
   const own=[...new Set([x.operation,x.comments].map(t=>String(t||'').trim()).filter(Boolean))].join(' — ');
   return own||(x.kind==='initial'?patientOperationText(p):'');
 }
+const pickedReason=(p,x)=>StomaReasons.nameOf(chosenReason(p,x.slot),stomaWords(p,x));
+const elsewhere=new Map();   // patient → what the other records say of an operation: [{from,to,text,asReason,say}] (lookUp)
+/* {label, chosen, sure, read, say, maybe, because, text}
+     label    the reason counted, '' when no record says it
+     read     the reason the records give, and say: which record
+     maybe    what a nurse is asked to confirm, and because: '?' or the words behind it */
 function reasonOf(p,x){
-  const text=stomaWords(p,x);
-  const chosen=chosenReason(p,x.slot)||(x.kind==='initial'?chosenReason(p,'base'):'');
-  let read=readReason(text);
-  if(x.kind==='initial'&&(read===UNCLEAR||read===NOT_RECORDED)){const op=readReason(patientOperationText(p));if(op!==NOT_RECORDED)read=op;}
-  return {label:chosen||read,read,chosen:!!chosen,text};
+  const text=stomaWords(p,x),own=StomaReasons.read(text),chosen=pickedReason(p,x),day=pastDay(x.formed_date);
+  let best=own.reason?{reason:own.reason,sure:own.sure,say:'words'}:null,ask=own.maybe?own:null;
+  const hear=(r,say)=>{
+    if(r.reason&&(!best||r.sure&&!best.sure))best={reason:r.reason,sure:r.sure,say};
+    if(r.maybe&&(!ask||r.because==='?'&&ask.because!=='?'))ask=r;
+  };
+  const beside=patientStomaList(p).filter(y=>y.slot!==x.slot&&y.kind!=='refashion'&&(x.kind==='initial'&&y.slot==='base'||!!x.formed_date&&y.formed_date===x.formed_date));
+  const picked=beside.map(y=>pickedReason(p,y)).find(Boolean);
+  if(picked)best={reason:picked,sure:true,say:'beside'};   // one operation, one reason: a nurse chose it at the other stoma
+  if(!(best&&best.sure)){
+    beside.forEach(y=>hear(StomaReasons.read(stomaWords(p,y)),'beside'));
+    if(day)(elsewhere.get(String(p.id))||[]).filter(n=>day>=n.from&&day<=n.to).forEach(n=>hear(StomaReasons.read(n.text,n.asReason),n.say));
+  }
+  const read=best?best.reason:'',open=!chosen&&!(best&&best.sure)&&ask&&ask.maybe!==read&&(!read||ask.because==='?');
+  return {label:chosen||read,chosen:!!chosen,sure:!!chosen||!!(best&&best.sure),read,say:best?best.say:'',maybe:open?ask.maybe:'',because:open?ask.because:'',text};
 }
 // What to save so that this stoma has this reason ('' = go back to the wording). {} when nothing changes.
 function reasonPatch(p,slot,reason){
-  if(chosenReason(p,slot)===String(reason||''))return {};
+  const x=p&&stomaBySlot(p,slot);
+  if((x?pickedReason(p,x):'')===String(reason||''))return {};
   const links=linksOf(p),all={...(links.formation_reasons||{})};
   if(reason)all[slot]={reason,updated_at:new Date().toISOString(),updated_by:shelf.email||null};
   else delete all[slot];
   return {stoma_care_links:{...links,formation_reasons:all}};
 }
-const readWords=read=>read===UNCLEAR||read===NOT_RECORDED?'Choose the reason':'From the wording: '+read;
-function reasonOptions(chosen,read){
-  return `<option value="">${esc(readWords(read))}</option>`
-    +(chosen&&!REASONS.includes(chosen)?`<option selected>${esc(chosen)}</option>`:'')
-    +REASONS.map(r=>`<option${r===chosen?' selected':''}>${esc(r)}</option>`).join('');
-}
+const FROM={words:'From the wording',beside:'From the other stoma of that day',note:'From the hospital note',siting:'From the siting',summary:'From the case summary'};
+const readWords=why=>why.read?`${FROM[why.say]||FROM.words}: ${why.read}`:`Choose the reason${why.maybe?` (${why.maybe}?)`:''}`;
+const reasonOptions=(chosen,first)=>`<option value="">${esc(first)}</option>`
+  +(chosen&&!REASONS.includes(chosen)?`<option selected>${esc(chosen)}</option>`:'')
+  +REASONS.map(r=>`<option${r===chosen?' selected':''}>${esc(r)}</option>`).join('');
 /* The reason beside "Operation and findings" in the stoma and patient forms. It
    follows the words as they are typed; a reason is chosen only when they do not
-   say it, or say it wrongly. */
+   say it, or say it wrongly. A new stoma cannot be saved without one.        */
 function reasonField(id,textId,p,x){
-  const why=x?reasonOf(p,x):{read:readReason('')},chosen=x?chosenReason(p,x.slot):'';
-  return `<label for="${id}">Reason for stoma formation</label>
-    <select id="${id}" class="ar-reason" data-words="${textId}" data-else="${esc(x&&x.kind==='initial'?why.label:'')}">${reasonOptions(chosen,x&&x.kind==='initial'&&!chosen?why.label:why.read)}</select>`;
+  const why=x?reasonOf(p,x):{read:'',maybe:''},chosen=x?pickedReason(p,x):'';
+  return `<label for="${id}">Reason for stoma formation${x?'':' *'}</label>
+    <select id="${id}" class="ar-reason" data-words="${textId}" data-else="${esc(why.read&&why.say!=='words'?readWords(why):'')}">${reasonOptions(chosen,readWords(why))}</select>`;
 }
+const typedReason=sel=>{const t=$(sel.dataset.words),r=StomaReasons.read(t?t.value:'');return {read:r.reason,say:'words',maybe:r.reason?'':r.maybe};};
 document.addEventListener('input',e=>{
   const id=e.target&&e.target.id;if(!id)return;
+  if(e.target.matches('select.ar-reason'))e.target.classList.remove('pf-miss');
   document.querySelectorAll(`select.ar-reason[data-words="${CSS.escape(id)}"]`).forEach(sel=>{
-    const read=readReason(e.target.value);
-    sel.options[0].textContent=readWords((read===UNCLEAR||read===NOT_RECORDED)&&sel.dataset.else?sel.dataset.else:read);
+    const why=typedReason(sel);sel.classList.remove('pf-miss');
+    sel.options[0].textContent=!why.read&&sel.dataset.else||readWords(why);
   });
 });
+// The siting of this operation often says why already: then nobody is asked again.
+const sitingWords=t=>[t.proposed_operation,/^\s*\[\[/.test(t.notes||'')?'':t.notes].filter(Boolean).join('. ');
+function reasonFromSiting(id,siting){
+  const sel=$(id),r=siting?StomaReasons.read(sitingWords(siting)):null;if(!sel||!r||!r.sure)return;
+  sel.dataset.else=readWords({read:r.reason,say:'siting'});
+  if(!typedReason(sel).read)sel.options[0].textContent=sel.dataset.else;
+}
+// True when neither the nurse nor the words say why the new stoma was formed.
+const reasonMissing=id=>{const sel=$(id);return !!sel&&!sel.value&&!sel.dataset.else&&!typedReason(sel).read;};
 
 /* ── THE RECORDS ─────────────────────────────────────────────────────────────
    Stomas: every stoma in the registry on the day it was formed; a refashioning
    remakes a stoma, so it is not a new one. The type is what the app calls the
-   stoma: a mucus fistula, a jejunostomy or a blank type goes under "Other / not
-   recorded". Reversals: the day a stoma was closed, whatever year it was formed.
+   stoma; a caecostomy, a jejunostomy and a mucus fistula have a column of their
+   own when there is one. Reversals: the day a stoma was closed, whatever year it was formed.
    A person who is in the registry twice, with the same operation in both, is
    counted once. Stomas formed outside MDH are listed apart, as in New Patients. */
 // The app's own rule: the digits of the ID card, else the name; the record itself when it has neither.
@@ -216,7 +190,7 @@ const personDay=(p,d)=>{
 };
 const personKey=p=>p?personDay(p,''):'';
 const push=(map,k,v)=>{const a=map.get(k);if(a)a.push(v);else map.set(k,[v]);};
-const known=v=>v&&v!==NOT_RECORDED&&v!==UNCLEAR;
+const known=v=>v&&v!==NOT_RECORDED;
 function mergeTwice(formed){
   const days=new Map(),out=[];
   formed.forEach(r=>push(days,personDay(r.p,r.d),r));
@@ -235,7 +209,7 @@ function mergeTwice(formed){
     const blank=sets.map(set=>set.filter(r=>!r.key)).sort((a,b)=>b.length-a.length)[0];
     keep.push(...blank.slice(0,Math.max(0,sets[0].length-keep.length)));
     // What one record does not say, the other may.
-    const rank=w=>w.chosen?3:known(w.label)?2:w.label===UNCLEAR?1:0;
+    const rank=w=>w.chosen?4:w.sure?3:w.label?2:w.maybe?1:0;
     keep.forEach(r=>{
       r.twice=true;r.outside=all.some(o=>o.outside);
       all.filter(o=>o.pid!==r.pid).forEach(o=>{
@@ -282,7 +256,7 @@ function stomaRecords(pats){
   });
   const REV={Ileostomy:'revIleo',Colostomy:'revColo',Other:'revOther'};RARE.forEach(([k])=>{REV[k]='rev'+k;});
   const stomas=mergeTwice(formed);
-  stomas.forEach(r=>{r.at=r.outside?{outside:['total']}:{stomas:[r.col,'total'],sex:[r.sex,'total'],age:[ageBand(r.age),'total'],reason:[r.why.label,'total']};});
+  stomas.forEach(r=>{r.at=r.outside?{outside:['total']}:{stomas:[r.col,'total'],sex:[r.sex,'total'],age:[ageBand(r.age),'total'],reason:[...(r.why.label?[r.why.label,'total']:[]),...(!r.why.label||r.why.maybe?['need']:[])]};});
   const reversals=mergeReversals(reversed);
   reversals.forEach(r=>{r.at={stomas:[REV[r.col],'revTotal']};});
   return {dated:stomas.concat(reversals),undated};
@@ -321,11 +295,15 @@ const filterWords=()=>{const f=state.filter;return [f.sex==='Not recorded'?'Sex 
   f.type&&(f.type==='Other'?'Other stoma types':f.type),f.reason&&`Reason: ${f.reason}`].filter(Boolean).join(' · ');};
 /* Outpatient reviews: clinic appointments on the day they were booked for.
    Telephone follow-ups, patients followed for a fistula or bagging advice, and
-   the lines the app once made only to keep an appliance are not reviews.      */
+   the lines the app once made only to keep an appliance are not reviews. A review
+   that was seen is a new case (N/C) or a follow-up (F/U), by the app's own rule
+   (newCaseAppointmentIds in index.html) or as a nurse corrected it. A patient
+   marked Seen twice on the same day was reviewed once.                        */
+const VISIT={newCase:'New case',followUp:'Follow-up'};
 const REVIEW={seen:'Seen',dntu:'Did not turn up',cancelledPatient:'Cancelled by the patient',cancelledClinic:'Cancelled by the clinic',
   cancelledUnrecorded:'Cancelled, by whom not recorded',booked:'Still booked'};
-function reviewRecords(appts,byId){
-  const out=[];
+function reviewRecords(appts,byId,newIds){
+  const out=[],seenOn=new Map();
   (appts||[]).forEach(a=>{
     if(!a||isTeleAppointment(a)||(typeof isLegacyAdminAppliancePlaceholder==='function'&&isLegacyAdminAppliancePlaceholder(a)))return;
     const d=realDay(a.appt_date),pid=String(a.patient_id??''),p=byId.get(pid)||null;
@@ -334,8 +312,17 @@ function reviewRecords(appts,byId){
     const col=st==='attended'?'seen':st==='did_not_attend'?'dntu':st==='booked'||!st?'booked'
       :st==='cancelled'?(by==='patient'?'cancelledPatient':by==='clinic'?'cancelledClinic':'cancelledUnrecorded'):'';
     if(!col)return;   // an unknown status is not the outcome of a review
-    out.push({kind:'review',id:'a:'+a.id,d,pid,p,a,col,at:{reviews:st==='cancelled'?[col,'cancelled','total']:[col,'total']}});
+    const r={kind:'review',id:'a:'+a.id,d,pid,p,a,col};
+    if(col==='seen'){
+      r.visit=newIds&&newIds.has(String(a.id))?'newCase':'followUp';
+      r.fixed=!!(linksOf(p).visit_kinds||{})[a.id];
+      const k=p?personDay(p,d):r.id,same=seenOn.get(k);
+      if(same){same.twice=true;if(!same.fixed&&(r.fixed||r.visit==='newCase')){same.visit=r.visit;same.fixed=r.fixed;}return;}
+      seenOn.set(k,r);
+    }
+    out.push(r);
   });
+  out.forEach(r=>{r.at={reviews:r.visit?[r.visit,'seen','total']:r.col.startsWith('cancelled')?[r.col,'cancelled','total']:[r.col,'total']};});
   return out;
 }
 /* Sitings on the day of the siting. A cancelled one is not planned any more. An
@@ -369,12 +356,12 @@ function groupRecords(records,p){
 const idMap=pats=>new Map((pats||[]).map(p=>[String(p.id),p]));
 const cardMap=pats=>{const m=new Map();(pats||[]).forEach(p=>{const k=cardKey(p.id_card);if(k&&(!m.has(k)||m.get(k).archived===true))m.set(k,p);});return m;};
 const STOMA_COLS=['Ileostomy','Colostomy','Urostomy',...RARE.map(k=>k[0]),'Other','total','revIleo','revColo',...RARE.map(k=>'rev'+k[0]),'revOther','revTotal'];
-const REVIEW_COLS=['total','seen','dntu','cancelled','cancelledPatient','cancelledClinic','cancelledUnrecorded','booked'];
+const REVIEW_COLS=['total','newCase','followUp','seen','dntu','cancelled','cancelledPatient','cancelledClinic','cancelledUnrecorded','booked'];
 const SITING_KEYS=['planned','done','dntu','awaiting','cancelled','formed','notFormed','outcomePending'];
 // Every figure of one calendar year, from the raw rows, with no database access.
 function computeAnnualReport(year,{appts=[],sitings=[],pats=[]}={}){
   const p={by:'month',from:ym(year,1),to:ym(year,12)},byId=idMap(pats);
-  const cells=groupRecords([...stomaRecords(pats).dated,...reviewRecords(appts,byId),...sitingRecords(sitings,byId,cardMap(pats))],p);
+  const cells=groupRecords([...stomaRecords(pats).dated,...reviewRecords(appts,byId,newCaseAppointmentIds(appts,Object.fromEntries(byId))),...sitingRecords(sitings,byId,cardMap(pats))],p);
   const row=(t,cols,k)=>Object.fromEntries(cols.map(c=>[c,(cells.get(`${t}|${c}|${k}`)||[]).length]));
   const table=(t,cols)=>periodRows(p).map(m=>row(t,cols,m.k));
   return {year:String(year),stomas:table('stomas',STOMA_COLS),reviews:table('reviews',REVIEW_COLS),siting:table('siting',SITING_KEYS),
@@ -383,8 +370,9 @@ function computeAnnualReport(year,{appts=[],sitings=[],pats=[]}={}){
 
 /* ── WHAT IS READ ────────────────────────────────────────────────────────────
    The patients once, and the appointments and sitings of each calendar year the
-   period touches. Changing the months needs no new reading.                  */
-const mem={pats:null,stomas:null,people:null,years:new Map(),first:0,at:''};
+   period touches. Changing the months needs no new reading. The whole history of
+   appointments (light columns) tells a new case from a follow-up.            */
+const mem={pats:null,stomas:null,people:null,newIds:null,history:null,years:new Map(),first:0,at:''};
 const state={by:'month',month:null,year:null,filter:{sex:'',age:'',type:'',reason:''},charts:{}};
 let loads=0,shows=0,cells=new Map(),current=[],note='';
 const period=()=>state[state.by];
@@ -408,12 +396,67 @@ async function firstYear(stomas){
   stomas.dated.forEach(r=>seen.push(r.d));
   return seen.filter(Boolean).reduce((y,d)=>Math.min(y,+d.slice(0,4)),thisYear());
 }
+/* ── THE OTHER RECORDS OF AN OPERATION ───────────────────────────────────────
+   Read once, and only for the stomas on the page whose own words do not name an
+   illness. What cannot be read changes nothing.                              */
+const asked=new Set();
+const daysFrom=(d,n)=>{const t=new Date(d+'T12:00:00Z');t.setUTCDate(t.getUTCDate()+n);return t.toISOString().slice(0,10);};
+const quietly=build=>fetchAllRows(build).then(r=>r.rows||[]).catch(()=>[]);
+async function lookUp(){
+  const p=period(),pats=new Map();let first='9999-12-31',last='';
+  mem.stomas.dated.forEach(r=>{
+    const m=r.d.slice(0,7);
+    if(r.kind!=='stoma'||r.outside||r.why.sure||asked.has(r.pid)||!state.filter.reason&&(m<p.from||m>p.to))return;
+    pats.set(r.pid,r.p);if(r.d<first)first=r.d;if(r.d>last)last=r.d;
+  });
+  if(!pats.size)return false;
+  busy(true);status('Reading the reasons…');
+  const ids=[...pats.keys()],groups=[];for(let i=0;i<ids.length;i+=80)groups.push(ids.slice(i,i+80));
+  const notes=async()=>{   // six groups of patients at a time
+    const out=[];
+    for(let i=0;i<groups.length;i+=6)out.push(...await Promise.all(groups.slice(i,i+6).map(g=>quietly(()=>SB.from('patient_history_entries').select('id,patient_id,category,entry_date,title,result').in('patient_id',g)
+      .in('category',['consult','surgery','case']).gte('entry_date',daysFrom(first,-120)).lte('entry_date',daysFrom(last,1))))));
+    return out.flat();
+  };
+  const [sitings,hospital]=await Promise.all([
+    quietly(()=>SB.from('siting_sessions').select('id,patient_id,id_card,session_date,proposed_operation,notes').gte('session_date',daysFrom(first,-366)).lte('session_date',last)),notes()]);
+  const found=new Map(),say=(pid,n)=>{if(String(n.text||'').trim())push(found,String(pid),n);};
+  const rows=hospital.filter(e=>realDay(e.entry_date)),of=c=>rows.filter(e=>e.category===c),day=e=>String(e.entry_date).slice(0,10);
+  const part=(e,label)=>String(e.result||'').split(/^§ /m).filter(t=>label.test(t.split('\n')[0].trim())).map(t=>t.split('\n').slice(1).join('\n').trim()).filter(Boolean).join('. ');
+  const near=e=>({from:daysFrom(day(e),-1),to:daysFrom(day(e),1),say:'note'});
+  of('consult').forEach(e=>{
+    say(e.patient_id,{...near(e),text:part(e,/^(?:indications?|diagnosis)$/i),asReason:true});
+    say(e.patient_id,{...near(e),text:[e.title,part(e,/^operation findings$/i)].filter(Boolean).join('. ')});
+  });
+  // A siting belongs to the first stoma formed after it.
+  const byCard=cardMap([...pats.values()]);
+  sitings.forEach(t=>{
+    const p=pats.get(String(t.patient_id??''))||byCard.get(cardKey(t.id_card)),sat=realDay(t.session_date),next=p&&sat&&metricFormationDates(p).find(d=>d>=sat);
+    if(!next||next>daysFrom(sat,366))return;
+    say(p.id,{from:next,to:next,say:'siting',text:sitingWords(t)});
+  });
+  of('case').forEach(e=>{
+    const out=/Discharged\s+(\d{2})\/(\d{2})\/(\d{4})/.exec(String(e.result||''));
+    say(e.patient_id,{from:daysFrom(day(e),-1),to:out?`${out[3]}-${out[2]}-${out[1]}`:daysFrom(day(e),60),say:'summary',text:e.title,asReason:true});
+  });
+  of('surgery').forEach(e=>say(e.patient_id,{...near(e),text:e.title}));
+  ids.forEach(id=>{asked.add(id);if(found.has(id))elsewhere.set(id,found.get(id));else elsewhere.delete(id);});
+  if(found.size)mem.stomas=null;
+  return found.size>0;
+}
+// The app's own rule for a new case, from the whole history; the years on the page are the freshest.
+function newCases(){
+  const rows=(mem.history||[]).filter(a=>!mem.years.has(+String(a.appt_date||'').slice(0,4)));
+  mem.years.forEach(d=>{for(const a of d.appts)rows.push(a);});
+  return newCaseAppointmentIds(rows,Object.fromEntries(idMap(mem.pats)));
+}
 function recount(){
   const p=period(),byId=idMap(mem.pats),byCard=cardMap(mem.pats);
+  if(!mem.newIds)mem.newIds=newCases();
   if(!mem.stomas){mem.stomas=stomaRecords(mem.pats);mem.people=null;}
   if(!mem.people)mem.people=peopleOf(mem.pats,mem.stomas);
   const records=mem.stomas.dated.slice();
-  yearsOf(p).forEach(y=>{const d=mem.years.get(y);if(d)records.push(...reviewRecords(d.appts,byId),...sitingRecords(d.sitings,byId,byCard));});
+  yearsOf(p).forEach(y=>{const d=mem.years.get(y);if(d)records.push(...reviewRecords(d.appts,byId,mem.newIds),...sitingRecords(d.sitings,byId,byCard));});
   current=records.filter(r=>matches(r,state.filter,mem.people));
   cells=groupRecords(current,p);
   annualReportData={year:p.to.slice(0,4),period:{...p}};
@@ -440,7 +483,7 @@ function drawControls(){
   fill('annual-sex',[['','All'],...same(['Female','Male',NOT_RECORDED])],f.sex);
   fill('annual-age',[['','All'],...same(AGE_BANDS.map(b=>b[0]).concat(NOT_RECORDED))],f.age);
   fill('annual-type',[['','All'],...TYPES.concat(RARE.map(k=>k[0]),'Other').map(t=>[t,typeName(t)])],f.type);
-  fill('annual-reason',[['','All'],...same(REASONS.concat(UNCLEAR,NOT_RECORDED))],f.reason);
+  fill('annual-reason',[['','All'],...same(REASONS)],f.reason);
   if($('annual-clear'))$('annual-clear').hidden=!filtering(f);
   if($('annual-filters'))$('annual-filters').hidden=false;
   drawSaved();
@@ -481,14 +524,19 @@ async function show(){
     try{
       for(let i=0;i<missing.length;i+=4){
         const part=missing.slice(i,i+4),got=await Promise.all(part.map(readYear));
-        part.forEach((y,j)=>{if(!mem.years.has(y))mem.years.set(y,got[j]);});
+        part.forEach((y,j)=>{if(!mem.years.has(y)){mem.years.set(y,got[j]);mem.newIds=null;}});
         if(mine!==shows)return;
       }
     }catch(e){if(mine===shows){busy(false);status('');failed(e,true);}return;}
   }
   if(mine!==shows)return;
+  // Why a stoma was formed, where its own words do not say it. The page never waits long for this.
+  let drawn=false;recount();
+  const looked=lookUp().then(found=>{if(found&&drawn&&mine===shows){recount();render();redrawList();}}).catch(()=>{});
+  await Promise.race([looked,new Promise(r=>setTimeout(r,8000))]);
+  if(mine!==shows)return;
   busy(false);status(note);
-  recount();render();redrawList();
+  recount();render();redrawList();drawn=true;
 }
 /* Opened, Refresh, or something changed elsewhere. The numbers on screen stay
    until the new ones are there. */
@@ -507,7 +555,7 @@ async function loadAnnualReport(opts){
   }else body.innerHTML='<div class="report-note">Loading annual report…</div>';
   try{
     const years=yearsOf(period()),got=[];
-    const [pats,...first]=await Promise.all([readPatients(),...years.slice(0,4).map(readYear)]);
+    const [pats,history,...first]=await Promise.all([readPatients(),reportAllAppointmentsLite(),...years.slice(0,4).map(readYear)]);
     if(mine!==loads)return;
     got.push(...first);
     for(let i=4;i<years.length;i+=4){got.push(...await Promise.all(years.slice(i,i+4).map(readYear)));if(mine!==loads)return;}
@@ -516,7 +564,8 @@ async function loadAnnualReport(opts){
       const y=await firstYear(stomas);if(mine!==loads)return;
       mem.first=y;if(state.year.auto){state.year=null;startPeriods();}
     }
-    mem.pats=pats;mem.stomas=stomas;mem.people=null;mem.years=new Map(years.map((y,i)=>[y,got[i]]));
+    asked.clear();elsewhere.clear();
+    Object.assign(mem,{pats,history,stomas:null,people:null,newIds:null,years:new Map(years.map((y,i)=>[y,got[i]]))});
     mem.at=new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
   }catch(e){if(mine===loads){busy(false);failed(e);}return;}
   drawControls();
@@ -548,9 +597,11 @@ function model(id){
   }else if(id==='reviews'){
     m.title='Outpatient reviews';
     const un=n('reviews','cancelledUnrecorded')>0;
-    m.cats=[{k:'seen',label:'Seen'},{k:'dntu',label:'Did not turn up'},{k:'cancelledPatient',label:'By patient',group:'Cancelled'},{k:'cancelledClinic',label:'By clinic',group:'Cancelled'}]
+    m.cats=[{k:'newCase',label:'New cases (N/C)',group:'Seen'},{k:'followUp',label:'Follow-ups (F/U)',group:'Seen'},{k:'seen',label:'Total',group:'Seen',sum:true},{k:'dntu',label:'Did not turn up'},{k:'cancelledPatient',label:'By patient',group:'Cancelled'},{k:'cancelledClinic',label:'By clinic',group:'Cancelled'}]
       .concat(un?[{k:'cancelledUnrecorded',label:'Not recorded',group:'Cancelled'}]:[],[{k:'cancelled',label:'Total',group:'Cancelled',sum:true},{k:'booked',label:'Still booked'},{k:'total',label:'All reviews',sum:true}]);
-    m.note=['Clinic appointments by the month they were booked for; telephone follow-ups are not included. Seen + did not turn up + cancelled + still booked = all reviews.'
+    const twice=at('reviews','seen','total').filter(r=>r.twice).length;
+    m.note=['Clinic appointments by the month they were booked for, without telephone follow-ups. A new case is the first visit seen after a new stoma; every later visit is a follow-up.'
+      +(twice?` ${plural(twice,'patient')} marked Seen twice on the same day ${twice===1?'is':'are'} counted once.`:'')
       +(un?' "Not recorded" cancellations were saved before the patient / clinic choice existed.':'')];
   }else if(id==='siting'){
     m.title='Stoma sitings';
@@ -570,10 +621,11 @@ function model(id){
       m.note=[count+(ages.length?` Median age ${ages.length%2?ages[mid]:Math.round((ages[mid-1]+ages[mid])/2)} (youngest ${ages[0]}, oldest ${ages[ages.length-1]}).`:'')];
     }else{
       m.title='Reason for stoma formation';m.side='Reason';
-      const found=[...new Set(formed.map(r=>r.why.label))].filter(known);
-      const order=r=>{const i=REASONS.indexOf(r);return i<0?99:i;};
-      m.cats=found.sort((a,b)=>n('reason',b)-n('reason',a)||order(a)-order(b)).concat(UNCLEAR,NOT_RECORDED).map(k=>({k,label:k}));
-      m.note=[count+' One main reason for each stoma: the one a nurse chose, otherwise read from the recorded operation and findings. Bowel emergencies are obstruction, perforation, ischaemia and volvulus with no other illness recorded.'];
+      const given=at('reason','total','total'),order=r=>{const i=REASONS.indexOf(r);return i<0?99:i;};
+      m.cats=[...new Set(given.map(r=>r.why.label))].sort((a,b)=>n('reason',b)-n('reason',a)||order(a)-order(b)).map(k=>({k,label:k}));
+      m.sum='Total';
+      m.note=[(given.length===formed.length?count:`The reason is recorded for ${given.length} of ${plural(formed.length,'stoma')}.`)
+        +' One main reason for each stoma: the illness counts before the emergency it caused.'];
     }
   }
   if((state.filter.type||state.filter.reason)&&(id==='reviews'||id==='siting'))m.note.push('With the filters chosen: only the patients who have such a stoma.');
@@ -599,7 +651,7 @@ function tableHTML(m,o={}){
       +(two?`<tr>${times.map(t=>`<th scope="col">${t.short}</th>`).join('')}</tr>`:'');
     const all=n(m.id,'total');
     rows=cats.map(c=>`<tr><th scope="row">${esc(c.label)}</th>${times.map(t=>cell(c,t)).join('')}${cell(c,m.total,true)}<td class="ar-share">${share(n(m.id,c.k),all)}</td></tr>`).join('')
-      +`<tr class="annual-total-row"><th scope="row">Stomas formed</th>${times.map(t=>cell({k:'total'},t,true)).join('')}${cell({k:'total'},m.total,true)}<td class="ar-share"></td></tr>`;
+      +`<tr class="annual-total-row"><th scope="row">${m.sum||'Stomas formed'}</th>${times.map(t=>cell({k:'total'},t,true)).join('')}${cell({k:'total'},m.total,true)}<td class="ar-share"></td></tr>`;
   }else{
     const groups=[];cats.forEach(c=>{const g=groups[groups.length-1];if(c.group&&g&&g.name===c.group)g.n++;else groups.push({name:c.group||'',label:c.label,n:1});});
     head=`<tr><th rowspan="2" scope="col">${m.side}</th>${groups.map(g=>g.name?`<th colspan="${g.n}" class="ar-group" scope="colgroup">${esc(g.name)}</th>`:`<th rowspan="2" scope="col">${esc(g.label)}</th>`).join('')}</tr>
@@ -621,7 +673,7 @@ function boxes(print){
   return `<div class="annual-kpis annual-top">
     ${box('Stomas formed',s('total'),`${s('Ileostomy')} ileostomy · ${s('Colostomy')} colostomy · ${s('Urostomy')} urostomy${rare('')}${s('Other')?` · ${s('Other')} other`:''}`,'#db2777','stomas|total')}
     ${box('Reversals',s('revTotal'),`${s('revIleo')} ileostomy · ${s('revColo')} colostomy${rare('rev')}${s('revOther')?` · ${s('revOther')} other`:''}`,'#7c3aed','stomas|revTotal')}
-    ${box('Reviews seen',r('seen'),`of ${plural(r('total'),'outpatient review')}`,COLORS.attended,'reviews|seen')}
+    ${box('Reviews seen',r('seen'),`${plural(r('newCase'),'new case')} · ${plural(r('followUp'),'follow-up')}`,COLORS.attended,'reviews|seen')}
     ${box('Did not turn up',r('dntu'),`${pct(r('dntu'),r('total'))}% of reviews`,COLORS.did_not_attend,'reviews|dntu')}
     ${box('Cancelled',r('cancelled'),`${r('cancelledPatient')} by patient · ${r('cancelledClinic')} by clinic${r('cancelledUnrecorded')?` · ${r('cancelledUnrecorded')} not recorded`:''}`,COLORS.cancelled,'reviews|cancelled')}
     ${box('Sitings done',t('done'),`of ${t('planned')} planned`,'#2a78d6','siting|done')}
@@ -629,6 +681,11 @@ function boxes(print){
   </div>`;
 }
 const outsideMDH=()=>at('outside','total','total');
+// The stomas that no record gives a reason for, or only with a question mark. On screen only.
+function needLine(){
+  const c=n('reason','need');if(!c)return '';
+  return `<div class="ar-need"><span><b>${plural(c,'stoma')}</b> ${c===1?'needs its':'need their'} reason from a nurse.</span><button type="button" class="ar-btn" data-ar="reason|need|total">Choose now</button></div>`;
+}
 function heading(){
   const p=period();
   return `<h1>MDH Stoma Care Clinic — ${esc(reportName(p))}</h1><p>Generated ${esc(fmtLabel(TODAY))} · ${esc(periodWords(p,true))}</p>${filtering(state.filter)?`<p class="ar-only">Only: ${esc(filterWords())}</p>`:''}`;
@@ -645,7 +702,7 @@ function render(){
       ${boxes(false)}
       ${TABLES.map(id=>{const m=model(id);return `<section class="ar-section" aria-labelledby="ar-h-${id}">
         <div class="ar-title"><h3 class="annual-h3" id="ar-h-${id}">${esc(m.title)}</h3><div class="ar-tools">${KINDS(id).map(([k,t,ic])=>`<button type="button" class="ar-btn" data-kind="${id}|${k}" aria-pressed="false" aria-label="${esc(`${t}: ${m.title}`)}">${ic} ${t}</button>`).join('')}<button type="button" class="ar-btn ar-print" data-print="${id}" aria-label="${esc('Print: '+m.title)}">🖨 Print</button><button type="button" class="ar-btn" data-save="${id}" aria-label="${esc('Save: '+m.title)}">💾 Save</button></div></div>
-        <div class="ar-chart" data-of="${id}"></div>
+        ${id==='reason'?needLine():''}<div class="ar-chart" data-of="${id}"></div>
         <div class="annual-scroll" data-of="${id}">${tableHTML(m)}</div>
         ${m.note.map(t=>`<div class="report-note">${esc(t)}</div>`).join('')}${id==='stomas'?extra:''}</section>`;}).join('')}
     </div>`;
@@ -678,7 +735,7 @@ function chartSpec(id,kind=kindOf(id)){
   const rare=pre=>RARE.flatMap((k,i)=>n(id,pre+k[0])?[s(pre+k[0],k[0],[C[6],C[4],C[5]][i])]:[]);
   const parts=id==='stomas'?[{title:'Stomas formed',series:[s('Ileostomy','Ileostomy',C[0]),s('Colostomy','Colostomy',C[1]),s('Urostomy','Urostomy',C[2]),...rare(''),...other('Other','Other / not recorded')]},
       {title:'Reversals',series:[s('revIleo','Ileostomy',C[0]),s('revColo','Colostomy',C[1]),...rare('rev'),...other('revOther','Other / not recorded')]}]
-    :id==='reviews'?[{series:[s('seen','Seen','#008a17'),s('dntu','Did not turn up',C[3]),s('cancelled','Cancelled',C[7]),s('booked','Still booked',C[0])]}]
+    :id==='reviews'?[{series:[s('newCase','New cases',C[6]),s('followUp','Follow-ups','#008a17'),s('dntu','Did not turn up',C[3]),s('cancelled','Cancelled',C[7]),s('booked','Still booked',C[0])]}]
     :[{title:'Sitings done',series:[s('formed','Stoma formed',C[0]),s('notFormed','No stoma formed',C[1]),s('outcomePending','Awaiting operation',C[2])]}];
   return {...spec,times:m.times,parts};
 }
@@ -818,7 +875,7 @@ document.addEventListener('pointermove',e=>{
 /* ── POWER BI ────────────────────────────────────────────────────────────────
    One line for each stoma formed, reversal, review and siting on this page. No
    name, no ID card, no typed words and no exact date: only the month.        */
-const BI_COLS=['Record','Month','Year','Patient number','Sex','Age group','Stoma type','Stoma type in detail','Reason','Result'];
+const BI_COLS=['Record','Month','Year','Patient number','Sex','Age group','Stoma type','Stoma type in detail','Reason','Result','Visit type'];
 function powerBiRows(){
   const p=period(),people=new Map(),kinds={stoma:'Stoma formed',reversal:'Reversal',review:'Outpatient review',siting:'Stoma siting'};
   const known_=t=>{const o=STOMA_TYPE_OPTIONS.find(x=>stomaTypeKey(x)===stomaTypeKey(t));return o||(t?'Other':NOT_RECORDED);};
@@ -829,7 +886,7 @@ function powerBiRows(){
       if(!people.has(who))people.set(who,people.size+1);
       const own=r.kind==='stoma'||r.kind==='reversal',why=own?x.stomas[0].reason:'';
       return [kinds[r.kind],r.d.slice(0,7)+'-01',r.d.slice(0,4),people.get(who),x.sex,x.age,own?typeName(r.col):'',own?known_(r.type):'',
-        own?(REASONS.includes(why)||why===UNCLEAR||why===NOT_RECORDED?why:'Other reason'):'',r.kind==='review'?REVIEW[r.col]:r.kind==='siting'?SITING[r.col]:''];
+        own&&why?(REASONS.includes(why)?why:'Other reason'):'',r.kind==='review'?REVIEW[r.col]:r.kind==='siting'?SITING[r.col]:'',VISIT[r.visit]||''];
     });
 }
 const powerBiFile=()=>[BI_COLS,...powerBiRows()].map(l=>l.map(v=>/[",\n]/.test(v)?`"${String(v).replace(/"/g,'""')}"`:v).join(',')).join('\r\n')+'\r\n';
@@ -848,7 +905,7 @@ function openPowerBi(){
 /* ── THE PATIENTS BEHIND A NUMBER ─────────────────────────────────────────── */
 const COLUMN={stomas:{total:'Stomas formed',Ileostomy:'Ileostomies formed',Colostomy:'Colostomies formed',Urostomy:'Urostomies formed',Other:'Other stomas formed, or type not recorded',
     revTotal:'Reversals',revIleo:'Ileostomies reversed',revColo:'Colostomies reversed',revOther:'Other reversals, or type not recorded'},
-  reviews:{total:'Outpatient reviews',seen:'Reviews seen',dntu:'Did not turn up',cancelled:'Cancelled reviews',booked:'Reviews still booked',
+  reviews:{total:'Outpatient reviews',seen:'Reviews seen',newCase:'New cases seen',followUp:'Follow-ups seen',dntu:'Did not turn up',cancelled:'Cancelled reviews',booked:'Reviews still booked',
     cancelledPatient:'Reviews cancelled by the patient',cancelledClinic:'Reviews cancelled by the clinic',cancelledUnrecorded:'Cancelled reviews, by whom not recorded'},
   siting:{planned:'Sitings planned',done:'Sitings done',formed:'Stoma formed after siting',notFormed:'No stoma formed after siting',outcomePending:'Sited, awaiting operation'},
   outside:'Stomas formed outside MDH',undated:'In no month: check the dates'};
@@ -856,8 +913,8 @@ RARE.forEach(([k,,many])=>{COLUMN.stomas[k]=many+' formed';COLUMN.stomas['rev'+k
 function listTitle(t,c){
   if(typeof COLUMN[t]==='string')return COLUMN[t];
   if(COLUMN[t])return COLUMN[t][c]||'';
-  if(c==='total')return 'Stomas formed';
-  return t==='sex'?`Stomas formed, sex: ${c}`:t==='age'?`Stomas formed, age: ${c}`:`Reason: ${c}`;
+  if(c==='total')return t==='reason'?'Reason for stoma formation':'Stomas formed';
+  return t==='sex'?`Stomas formed, sex: ${c}`:t==='age'?`Stomas formed, age: ${c}`:c==='need'?'Choose the reason':`Reason: ${c}`;
 }
 const STEP=300;
 let session=null,shown=[];   // the list a nurse is in: {table,col,key,limit,top,row}; it stays while Edit opens another window
@@ -877,7 +934,7 @@ function detail(r,s){
   }else if(r.kind==='reversal'){
     bits.push(r.type||'Type not recorded');
     const formed=realDay(r.x.formed_date);if(formed&&!r.note)bits.push(`formed ${fmtShortDate(formed)}`);
-  }else if(r.kind==='review')bits.push(REVIEW[r.col]);
+  }else if(r.kind==='review'){bits.push(REVIEW[r.col]);if(r.twice)bits.push('marked Seen twice that day');}
   else bits.push(SITING[r.col]);
   if(r.note)bits.push(r.note);
   if(r.p&&r.p.archived===true)bits.push('archived record');
@@ -891,13 +948,15 @@ function drawList(){
   shown=all.slice(0,s.limit||STEP);
   const people=new Set(all.map(r=>r.p?personKey(r.p):r.kind==='siting'?'c'+(cardKey(r.s.id_card)||r.id):'x'+(r.pid||r.id))).size;
   const p=period(),when=s.table==='undated'?'':s.key==='total'?periodWords(p):(periodRows(p).find(t=>t.k===s.key)||{words:''}).words;
-  const why=s.table==='reason';
+  const why=s.table==='reason',need=why&&s.col==='need',visits=s.table==='reviews';
+  const reasonCell=(r,i,name)=>`<td data-l="Recorded"><span class="ar-words">${esc(r.why.text||'Nothing recorded')}</span></td>
+        <td data-l="Reason"><select data-reason="${i}" aria-label="${esc('Reason for '+name)}">${need?reasonOptions('','Choose the reason').replace(`<option>${esc(r.why.maybe)}<`,`<option selected>${esc(r.why.maybe)}<`):reasonOptions(r.why.chosen?r.why.label:'',readWords(r.why))}</select><span class="ar-saved" role="status"></span>${need&&r.why.maybe?`<small>${r.why.because==='?'?'Written with a question mark':`Suggested from “${esc(r.why.because)}”`}. Check it.</small>`:''}</td>`;
+  const visitCell=(r,i,name)=>`<td data-l="Locality">${esc((r.p&&r.p.locality)||'')}</td>
+        <td data-l="Visit">${r.visit&&r.p?`<select data-visit="${i}" aria-label="${esc('Visit of '+name)}">${Object.entries(VISIT).map(([k,t])=>`<option value="${k}"${k===r.visit?' selected':''}>${t}</option>`).join('')}</select><span class="ar-saved" role="status">${r.twice?'Marked Seen twice that day':''}</span>`:esc(detail(r,s))}</td>`;
   const line=(r,i)=>{
     const name=who(r)||'Name not recorded',card=(r.p||r.s||{}).id_card||'';
     const open=r.p?`<button type="button" class="ar-name" data-open="${i}">${esc(name)}</button>`:`<strong>${esc(name)}</strong>`;
-    const last=why?`<td data-l="Recorded"><span class="ar-words">${esc(r.why.text||'Nothing recorded')}</span></td>
-        <td data-l="Reason"><select data-reason="${i}" aria-label="${esc('Reason for '+name)}">${reasonOptions(r.why.chosen?r.why.label:'',r.why.read)}</select><span class="ar-saved" role="status"></span></td>`
-      :`<td data-l="Details">${esc(detail(r,s))}</td>`;
+    const last=why?reasonCell(r,i,name):visits?visitCell(r,i,name):`<td data-l="Details">${esc(detail(r,s))}</td>`;
     return `<tr data-row="${esc(r.id)}"${r.p?` data-go="${i}"`:''}><td data-l="Patient">${open}<small>${esc(card||'No ID card')}</small></td>
       <td data-l="Date">${r.d?esc(fmtShortDate(r.d)):'No date'}</td>${last}
       <td class="ar-do">${r.p||r.kind==='siting'?`<button type="button" class="ar-btn" data-edit="${i}" aria-label="${esc('Edit '+name)}">Edit</button>`:''}</td></tr>`;
@@ -906,11 +965,14 @@ function drawList(){
   mb.className='mb mb-wide ar-mb';
   mb.innerHTML=`<div id="annual-list" data-no-loss><h2 id="annual-list-title" tabindex="-1">${esc(listTitle(s.table,s.col))}${when?` · ${esc(when)}`:''}</h2>${filtering(state.filter)?`<p class="ar-only">Only: ${esc(filterWords())}</p>`:''}
     <p class="msub"><span id="annual-list-count">${plural(all.length,...unit)} · ${plural(people,'patient')}</span> <span id="annual-list-status" role="status"></span></p>
-    ${all.length?`<div class="ar-people-box"><table class="ar-people${why?' ar-why':''}"><thead><tr><th scope="col">Patient</th><th scope="col">Date</th>${why?'<th scope="col">Recorded operation and findings</th><th scope="col">Reason</th>':'<th scope="col">Details</th>'}<th scope="col"><span class="ar-sr">Edit</span></th></tr></thead>
+    ${all.length?`<div class="ar-people-box"><table class="ar-people${why?' ar-why':visits?' ar-visits':''}"><thead><tr><th scope="col">Patient</th><th scope="col">Date</th>${why?'<th scope="col">Recorded operation and findings</th><th scope="col">Reason</th>':visits?'<th scope="col">Locality</th><th scope="col">Visit</th>':'<th scope="col">Details</th>'}<th scope="col"><span class="ar-sr">Edit</span></th></tr></thead>
       <tbody>${shown.map(line).join('')}</tbody></table>
       ${all.length>shown.length?`<button type="button" class="btn-cancel ar-more" data-more="1">Show ${Math.min(STEP,all.length-shown.length)} more</button>`:''}</div>`
-      :'<div class="report-note">Nobody is left in this list.</div>'}
-    <div class="mact"><button type="button" class="btn-cancel" onclick="closeModal()">Close</button></div></div>`;
+      :`<div class="report-note">${need?'Every stoma has its reason.':'Nobody is left in this list.'}</div>`}
+    <div class="pf-step-err" id="ar-list-error" role="alert" hidden></div>
+    <div class="mact"><button type="button" class="btn-cancel" onclick="closeModalGuarded()">Close</button>${visits&&all.length?'<button type="button" class="btn-cancel" id="ar-list-print">🖨 Print this list</button>':''}${need&&all.length?'<button type="button" class="btn-save" id="ar-need-save">Save these reasons</button>':''}</div></div>`;
+  // Reasons a nurse chose here and did not save yet are not lost by a wrong press.
+  modalCloseGuard=need?()=>![...document.querySelectorAll('#annual-list select[data-touched]')].length||confirm('Close without saving the reasons you chose?'):null;
   if(s.top)setTop(s.top);
 }
 const listTop=()=>{const box=$('mb').querySelector('.ar-people-box');return [box?box.scrollTop:0,$('mb').scrollTop];};
@@ -918,7 +980,7 @@ const setTop=t=>{const box=$('mb').querySelector('.ar-people-box');if(box)box.sc
 const listOpen=()=>!!session&&!!$('annual-list')&&$('mo').classList.contains('open');
 // The numbers changed while the list is open: the list follows, unless a choice is being made in it.
 function redrawList(){
-  if(!listOpen()||$('annual-list').contains(document.activeElement)&&document.activeElement.matches('select'))return;
+  if(!listOpen()||$('annual-list').contains(document.activeElement)&&document.activeElement.matches('select')||document.querySelector('#annual-list select[data-touched]'))return;
   const f=document.activeElement,row=f&&f.closest&&f.closest('#annual-list tr')?f.closest('tr').dataset.row:'';
   session.top=listTop();
   drawList();
@@ -962,7 +1024,7 @@ async function reread(what){
     const r=await fetchPatientById(what.pid);if(r.error)throw r.error;
     const i=mem.pats.findIndex(p=>String(p.id)===what.pid);
     if(r.data){if(i>=0)mem.pats[i]=r.data;else mem.pats.push(r.data);}else if(i>=0)mem.pats.splice(i,1);
-    mem.stomas=null;
+    mem.stomas=null;mem.newIds=null;
   }
   if(what.siting){
     const{data,error}=await SB.from('siting_sessions').select(SITING_COLS).eq('id',what.siting).maybeSingle();if(error)throw error;
@@ -974,7 +1036,8 @@ async function reread(what){
 }
 function editRow(i){
   const r=shown[i],s=session;if(!r||!s)return;
-  s.top=listTop();s.row=r.id;
+  if(modalCloseGuard&&!modalCloseGuard())return;
+  modalCloseGuard=null;s.top=listTop();s.row=r.id;
   s.edited=r.p?{pid:r.pid}:{siting:String(r.s.id)};
   if(!r.p){openSitingEdit(r.s.id);return;}
   // The window that holds what this list is about: the stoma, or the patient's details.
@@ -987,28 +1050,75 @@ function openPerson(i){
   const r=shown[i],s=session;if(!r||!r.p||!s)return;
   if(window.StaffAccess&&StaffAccess.refused('patient-record'))return;
   const back={table:s.table,col:s.col,key:s.key,limit:s.limit,top:listTop(),row:r.id,period:{...period()}};
-  leaving=back;session=null;closeModal();
+  if(modalCloseGuard&&!modalCloseGuard())return;
+  modalCloseGuard=null;leaving=back;session=null;closeModal();
   Promise.resolve(openPatientRecord(r.pid)).finally(()=>{if(leaving===back)leaving=null;});
 }
-async function chooseReason(sel){
-  const r=shown[+sel.dataset.reason],say=sel.parentElement.querySelector('.ar-saved');if(!r)return;
-  const before=r.why.chosen?r.why.label:'';
+// What a nurse chooses in a list is written on the patient's own record: make(patient) gives what to save.
+async function writeChoice(pid,make){
+  const{data:p,error}=await fetchPatientById(pid);
+  if(error||!p)throw Error('the patient could not be read.');
+  const patch=make(p);
+  if(Object.keys(patch).length){
+    const res=await updatePatientTolerant(pid,patch);
+    if(res.error)throw Error(res.error.message||'the record could not be saved.');
+    if(res.dropped.length)throw Error('the database has no place for it yet.');
+  }
+  const i=mem.pats.findIndex(x=>String(x.id)===pid),now={...p,...patch};
+  if(i>=0)mem.pats[i]=now;else mem.pats.push(now);
+  mem.stomas=null;mem.newIds=null;
+  return now;
+}
+const reasonFor=(r,reason)=>p=>{if(!stomaBySlot(p,r.slot))throw Error('that stoma is no longer on the record.');return reasonPatch(p,r.slot,reason);};
+// Saved as soon as it is chosen: the reason of one stoma, New case or Follow-up of one review.
+async function chooseOne(sel,r,before,make,done){
+  const say=sel.parentElement.querySelector('.ar-saved');
   sel.disabled=true;say.classList.remove('ar-bad');say.textContent='Saving…';
-  try{
-    const{data:p,error}=await fetchPatientById(r.pid);
-    if(error||!p)throw Error('the patient could not be read.');
-    if(!stomaBySlot(p,r.slot))throw Error('that stoma is no longer on the record.');
-    const patch=reasonPatch(p,r.slot,sel.value);
-    if(Object.keys(patch).length){
-      const res=await updatePatientTolerant(r.pid,patch);
-      if(res.error)throw Error(res.error.message||'the record could not be saved.');
-      if(res.dropped.length)throw Error('the database has no place for it yet.');
-    }
-    await reread({pid:r.pid});recount();render();
-    const now=mem.pats.find(x=>String(x.id)===r.pid)||p;r.why=reasonOf(now,stomaBySlot(now,r.slot)||r.x);
-    say.textContent=sel.value?'Saved ✓':'Read from the wording again ✓';
-  }catch(e){sel.value=before;say.classList.add('ar-bad');say.textContent='Not saved: '+(e.message||'try again.');}
+  try{const now=await writeChoice(r.pid,make);recount();render();done(now);say.textContent=sel.value?'Saved ✓':'Read from the records again ✓';}
+  catch(e){sel.value=before;say.classList.add('ar-bad');say.textContent='Not saved: '+(e.message||'try again.');}
   finally{sel.disabled=false;}
+}
+function chooseReason(sel){
+  const r=shown[+sel.dataset.reason];if(!r)return;
+  if(session.col==='need'){sel.dataset.touched='1';return;}   // saved together, with the button
+  chooseOne(sel,r,r.why.chosen?r.why.label:'',reasonFor(r,sel.value),now=>{r.why=reasonOf(now,stomaBySlot(now,r.slot)||r.x);});
+}
+function chooseVisit(sel){
+  const r=shown[+sel.dataset.visit],kind=sel.value;if(!r)return;
+  chooseOne(sel,r,r.visit,p=>{const links=linksOf(p);
+    return {stoma_care_links:{...links,visit_kinds:{...(links.visit_kinds||{}),[r.a.id]:{kind:kind==='newCase'?'new_case':'follow_up',updated_at:new Date().toISOString(),updated_by:shelf.email||null}}}};},()=>{r.visit=kind;});
+}
+// The list of stomas that need their reason: everything chosen in it is saved with one button.
+async function saveReasons(){
+  const s=session,picked=[...document.querySelectorAll('#annual-list select[data-reason]')].map(sel=>({sel,r:shown[+sel.dataset.reason],reason:sel.value})).filter(x=>x.r&&x.reason);
+  if(!picked.length){complain('ar-list-error','Choose a reason first.');return;}
+  const byPat=new Map(),say=t=>{const el=$('annual-list-status');if(el)el.textContent=t;};picked.forEach(x=>push(byPat,x.r.pid,x));
+  document.querySelectorAll('#annual-list select,#ar-need-save').forEach(x=>{x.disabled=true;});
+  const work=[...byPat],bad=[];let saved=0;
+  for(let i=0;i<work.length;i+=4){
+    say(`Saving ${Math.min(i+4,work.length)} of ${work.length}…`);
+    await Promise.all(work.slice(i,i+4).map(async([pid,list])=>{
+      try{await writeChoice(pid,p=>list.reduce((patch,x)=>({...patch,...reasonFor(x.r,x.reason)({...p,...patch})}),{}));saved+=list.length;}
+      catch(e){bad.push(`${who(list[0].r)}: ${e.message||'try again.'}`);}
+    }));
+  }
+  recount();render();
+  const left=n('reason','need',s.key),done=`${plural(saved,'reason')} saved.`;
+  if(session!==s||!listOpen())return;
+  modalCloseGuard=null;
+  if(!left&&!bad.length){closeModal();status(done+' Every stoma has its reason.');return;}
+  s.top=null;drawList();say(done);
+  if(bad.length)complain('ar-list-error','Not saved: '+bad.join(' · '));
+}
+/* The same sheet the clinic writes by hand: name, locality, ID card, N/C or F/U, and the totals. */
+function printList(){
+  const s=session,all=listRecords(s),p=period(),when=s.key==='total'?periodWords(p):(periodRows(p).find(t=>t.k===s.key)||{words:''}).words;
+  const c=k=>all.filter(r=>r.visit===k).length,other=all.length-c('newCase')-c('followUp');
+  paper(`Appointments record ${when}`,`<p class="clinic">MDH Stoma Care Clinic</p><h1>Appointments record: ${esc(listTitle(s.table,s.col))}</h1>
+    <p class="when">${esc(when)}${filtering(state.filter)?` · Only: ${esc(filterWords())}`:''} · printed ${esc(fmtLabel(TODAY))}</p>
+    <table class="people"><thead><tr><th>No.</th><th>Patient's name and surname</th><th>Locality</th><th>ID card</th><th>Date</th><th>F/U or N/C</th></tr></thead><tbody>${all.map((r,i)=>
+      `<tr><td>${i+1}</td><td>${esc(who(r)||'Name not recorded')}</td><td>${esc((r.p&&r.p.locality)||'')}</td><td>${esc((r.p&&r.p.id_card)||'')}</td><td>${esc(fmtShortDate(r.d))}</td><td>${r.visit?r.visit==='newCase'?'N/C':'F/U':esc(REVIEW[r.col])}</td></tr>`).join('')}</tbody></table>
+    <p class="sum">New cases: ${c('newCase')} · Follow-ups: ${c('followUp')}${other?` · Not seen: ${other}`:''} · Total: ${all.length}</p>`,{paper:'portrait',size:'normal'});
 }
 
 /* ── PRINTING ────────────────────────────────────────────────────────────────
@@ -1074,6 +1184,7 @@ function paper(title,html,s){
     thead tr:first-child>*:first-child,tbody tr>*:first-child{text-align:left;} tbody th{font-size:${big?14:11}px;background:#fff;}
     .ar-across :is(th,td){padding-left:${big?4:2}px;padding-right:${big?4:2}px;} .ar-across tr>*:first-child{padding-left:5px;}
     .annual-total-row>*{background:#f5f7f9;font-weight:bold;}
+    .people :is(td,th){text-align:left;} .people td{padding:6px 5px;} .sum{font-size:13px;font-weight:bold;}
     .note{font-size:${big?12:9.5}px;color:#55697f;margin:0 0 4px;line-height:1.4;}
     @page{size:A4 ${s.paper==='landscape'?'landscape':'portrait'};margin:12mm;}*{-webkit-print-color-adjust:exact;print-color-adjust:exact;}
   </style></head><body>${html}</body></html>`);
@@ -1113,6 +1224,8 @@ document.addEventListener('click',e=>{
   }
   if(el.closest('#ar-bi-go')){save(new Blob(['\ufeff'+powerBiFile()],{type:'text/csv;charset=utf-8'}),fileName('stoma care',"csv"));closeModal();status('The Power BI file is in Downloads.');return;}
   if(!el.closest('#annual-list')||!session)return;
+  if(el.closest('#ar-list-print')){printList();return;}
+  if(el.closest('#ar-need-save')){saveReasons();return;}
   const edit=el.closest('[data-edit]'),open=el.closest('[data-open]'),row=el.closest('tr[data-go]');
   if(edit)editRow(+edit.dataset.edit);
   else if(el.closest('[data-more]')){session.top=listTop();session.limit=(session.limit||STEP)+STEP;drawList();}
@@ -1126,10 +1239,10 @@ document.addEventListener('keydown',e=>{
 document.addEventListener('change',e=>{
   const el=e.target;if(!el||!el.closest)return;
   if(el.closest('#annual-actions,#annual-filters')&&el.dataset.when)changed(el.dataset.when);
-  else if(el.dataset&&el.dataset.reason&&el.closest('#annual-list'))chooseReason(el);
+  else if(el.dataset&&session&&el.closest('#annual-list')){if(el.dataset.reason)chooseReason(el);else if(el.dataset.visit)chooseVisit(el);}
 });
 
-window.AnnualReport={load:loadAnnualReport,reasonField,reasonPatch,reasonOf,readReason,REASONS,
+window.AnnualReport={load:loadAnnualReport,reasonField,reasonPatch,reasonOf,reasonMissing,reasonFromSiting,REASONS,
   // Going to a patient from a list: Back needs to know which list (index.html, currentView).
   get leaving(){return leaving;},
   test:{periodRows,periodWords,reportName,nextPeriod,ageOn,ageBand,stomaRecords,reviewRecords,sitingRecords,groupRecords,idMap,cardMap,state,mem,records:(t,c,k)=>at(t,c,k||'total'),powerBiFile,chartSpec,facts:r=>facts(r,mem.people)}};
