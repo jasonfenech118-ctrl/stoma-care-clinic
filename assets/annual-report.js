@@ -441,6 +441,7 @@ function drawControls(){
   fill('annual-reason',[['','All'],...same(REASONS.concat(UNCLEAR,NOT_RECORDED))],f.reason);
   if($('annual-clear'))$('annual-clear').hidden=!filtering(f);
   if($('annual-filters'))$('annual-filters').hidden=false;
+  drawSaved();
 }
 function startPeriods(){
   const y=thisYear();
@@ -638,7 +639,7 @@ function render(){
       <div class="annual-head"><div>${heading()}</div><p class="ar-hint">Click a number to see the patients.</p></div>
       ${boxes(false)}
       ${TABLES.map(id=>{const m=model(id);return `<section class="ar-section" aria-labelledby="ar-h-${id}">
-        <div class="ar-title"><h3 class="annual-h3" id="ar-h-${id}">${esc(m.title)}</h3><div class="ar-tools"><button type="button" class="ar-btn ar-chart-btn" data-chart="${id}" aria-expanded="${!!(state.charts[id]||{}).open}" aria-label="${esc('Chart: '+m.title)}">📊 Chart</button><button type="button" class="ar-btn ar-print" data-print="${id}" aria-label="${esc('Print: '+m.title)}">🖨 Print</button></div></div>
+        <div class="ar-title"><h3 class="annual-h3" id="ar-h-${id}">${esc(m.title)}</h3><div class="ar-tools">${KINDS(id).map(([k,t,ic])=>`<button type="button" class="ar-btn" data-kind="${id}|${k}" aria-pressed="false" aria-label="${esc(`${t}: ${m.title}`)}">${ic} ${t}</button>`).join('')}<button type="button" class="ar-btn ar-print" data-print="${id}" aria-label="${esc('Print: '+m.title)}">🖨 Print</button><button type="button" class="ar-btn" data-save="${id}" aria-label="${esc('Save: '+m.title)}">💾 Save</button></div></div>
         <div class="ar-chart" data-of="${id}"></div>
         <div class="annual-scroll" data-of="${id}">${tableHTML(m)}</div>
         ${m.note.map(t=>`<div class="report-note">${esc(t)}</div>`).join('')}${id==='stomas'?extra:''}</section>`;}).join('')}
@@ -650,15 +651,15 @@ function render(){
 const focusOn=key=>{const b=[...document.querySelectorAll('#annual-body [data-ar]')].find(x=>x.dataset.ar===key);if(b)b.focus({preventScroll:true});};
 
 /* ── THE CHART OF A TABLE (assets/annual-charts.js) ──────────────────────────
-   The Chart button beside a table opens it above the table. */
-const KINDS=id=>['sex','age','reason'].includes(id)?[['bars','Bars'],['pie','Pie']]:[['columns','Columns'],['lines','Lines']];
+   The buttons beside a table open it above the table; the same button closes it. */
+const KINDS=id=>['sex','age','reason'].includes(id)?[['bars','Bars','📊'],['pie','Pie','◔']]:[['columns','Columns','📊'],['lines','Lines','📈']];
 const kindOf=id=>(state.charts[id]||{}).kind||KINDS(id)[0][0];
 const whenWords=()=>periodWords(period(),true)+(filtering(state.filter)?` · Only: ${filterWords()}`:'');
-function chartSpec(id){
+function chartSpec(id,kind=kindOf(id)){
   const m=model(id),C=AnnualCharts.COLORS,spec={title:m.title,when:'MDH Stoma Care Clinic · '+whenWords()};
   if(m.across){
     const all=n(id,'total');let items=m.cats.map(c=>({label:c.label,value:n(id,c.k),key:`${id}|${c.k}|total`}));
-    if(kindOf(id)==='pie'){
+    if(kind==='pie'){
       // Nine or more slices cannot be told apart: the smallest go together.
       const live=items.filter(i=>i.value);
       if(live.length>C.length){const keep=live.slice(0,C.length-1),rest=live.slice(C.length-1);items=[...keep,{label:'All others',value:rest.reduce((a,b)=>a+b.value,0),key:'',rest:true}];}
@@ -677,20 +678,67 @@ function chartSpec(id){
 }
 function drawChart(id){
   const box=document.querySelector(`#annual-body .ar-chart[data-of="${id}"]`),open=!!(state.charts[id]||{}).open;if(!box)return;
-  const b=document.querySelector(`#annual-body [data-chart="${id}"]`);if(b)b.setAttribute('aria-expanded',String(open));
+  document.querySelectorAll('#annual-body [data-kind]').forEach(b=>{const [t,k]=b.dataset.kind.split('|');if(t===id)b.setAttribute('aria-pressed',String(open&&k===kindOf(id)));});
   box.hidden=!open;if(!open||!window.AnnualCharts){box.innerHTML='';return;}
   const W=Math.max(260,Math.min(900,box.clientWidth-30));
-  box.innerHTML=`<div class="ar-chart-tools" role="group" aria-label="Chart type">${KINDS(id).map(([k,t])=>`<button type="button" class="ar-btn" data-kind="${id}|${k}" aria-pressed="${k===kindOf(id)}">${t}</button>`).join('')}
-    <button type="button" class="ar-btn ar-pic" data-picture="${id}">Save picture</button><span class="ar-saved" role="status"></span></div>${AnnualCharts.draw(chartSpec(id),kindOf(id),W,false)}`;
+  box.innerHTML=AnnualCharts.draw(chartSpec(id),kindOf(id),W,false);
 }
 function save(blob,name){
   const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();
   setTimeout(()=>URL.revokeObjectURL(url),20000);
 }
 const fileName=(what,ext)=>`${what} ${periodWords(period(),true)}${filtering(state.filter)?' '+filterWords():''}`.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')+'.'+ext;
-async function savePicture(id,say){
-  try{save(await AnnualCharts.picture(AnnualCharts.draw(chartSpec(id),kindOf(id),760,true)),fileName(model(id).title,'png'));if(say)say.textContent='Saved in Downloads ✓';}
-  catch(e){if(say){say.classList.add('ar-bad');say.textContent='Not saved: '+(e.message||'try again.');}}
+
+/* ── MY ANNUAL REPORT ────────────────────────────────────────────────────────
+   The tables and charts a nurse saves, one by one, to use in the annual report.
+   They are kept on this computer for the nurse who saved them, exactly as they
+   were on that day: numbers only, never a patient.                          */
+const savedKey=()=>'annual-report-saved:'+((typeof currentUser!=='undefined'&&currentUser&&currentUser.id)||'');
+function savedList(){try{const v=JSON.parse(localStorage.getItem(savedKey())||'[]');return Array.isArray(v)?v:[];}catch(e){return [];}}
+function keepList(list){try{localStorage.setItem(savedKey(),JSON.stringify(list));}catch(e){return false;}drawSaved();return true;}
+function drawSaved(){const b=$('annual-saved');if(b){const c=savedList().length;b.textContent=`📁 My annual report${c?` (${c})`:''}`;}}
+function openSave(id){
+  const m=model(id),c=state.charts[id]||{},mb=$('mb'),row=(name,v,t,on)=>`<label class="da-pick-row"><input type="checkbox" name="${name}" value="${v}"${on?' checked':''}/> ${t}</label>`;
+  mb.className='mb mb-wide ar-mb';
+  mb.innerHTML=`<div id="annual-save" data-table="${id}" data-no-loss><h2 id="annual-save-title" tabindex="-1">Save: ${esc(m.title)}</h2>
+    <p class="msub">${esc(whenWords())}</p>
+    <fieldset class="ar-set"><legend>What to save</legend><div class="da-pick">${row('ar-what','table','Table',true)}${KINDS(id).map(([k,t])=>row('ar-what',k,'Chart: '+t,!!c.open&&k===kindOf(id))).join('')}</div></fieldset>
+    <div class="pf-step-err" id="ar-save-error" role="alert" hidden></div>
+    <div class="mact ar-mact"><button type="button" class="btn-cancel" onclick="closeModal()">Cancel</button><button type="button" class="btn-cancel" id="ar-save-word">Download now</button><button type="button" class="btn-save" id="ar-save-go">Save to my annual report</button></div></div>`;
+  openMo();$('annual-save-title').focus({preventScroll:true});
+}
+const complain=(id,t)=>{const e=$(id);if(e){e.hidden=false;e.textContent=t;}};
+// One saved section: the table as it is, and the charts chosen.
+function section(){
+  const box=$('annual-save'),id=box.dataset.table,m=model(id),what=[...box.querySelectorAll('input[name="ar-what"]:checked')].map(b=>b.value);
+  if(!what.length){complain('ar-save-error','Tick the table or a chart.');return null;}
+  return {key:`${id}|${what.join('+')}|${whenWords()}`,title:m.title,when:whenWords(),saved:String(TODAY).slice(0,10),what:what.map(w=>w==='table'?'Table':(KINDS(id).find(k=>k[0]===w)||[])[1]).join(', '),
+    html:what.includes('table')?tableHTML(m,{print:true}):'',svgs:what.filter(w=>w!=='table').map(w=>AnnualCharts.draw(chartSpec(id,w),w,720,false)),notes:m.note};
+}
+async function wordFile(list,title,name){
+  const out=[];
+  for(const s of list){
+    const pics=[];for(const v of s.svgs){const b=await AnnualCharts.picture(v),[,w,h]=/viewBox="0 0 (\S+) (\S+)"/.exec(v).map(Number);pics.push({data:new Uint8Array(await b.arrayBuffer()),w:w+48,h:h+48});}
+    out.push({title:s.title,when:s.when,html:s.html,pngs:pics,notes:s.notes});
+  }
+  save(AnnualWord.build('MDH Stoma Care Clinic: '+title,'Prepared '+fmtLabel(TODAY),out),name);
+}
+function openSaved(){
+  const list=savedList(),mb=$('mb');mb.className='mb mb-wide ar-mb';
+  mb.innerHTML=`<div id="annual-mine" data-no-loss><h2 id="annual-mine-title" tabindex="-1">My annual report</h2>
+    <p class="msub">${list.length?'What you saved, in the order it goes in the report. The numbers are those of the day you saved them.':'Nothing saved yet. Press <b>Save</b> beside a table.'}</p>
+    ${list.length?`<ol class="ar-mine">${list.map((s,i)=>`<li><div><strong>${esc(s.title)}</strong><small>${esc(s.when)} · ${esc(s.what)} · saved ${esc(fmtShortDate(s.saved))}</small></div>
+      <span class="ar-tools">${i?`<button type="button" class="ar-btn" data-mine="up|${i}" aria-label="${esc('Move up: '+s.title)}">Up</button>`:''}<button type="button" class="ar-btn" data-mine="remove|${i}" aria-label="${esc('Remove: '+s.title)}">Remove</button></span></li>`).join('')}</ol>`:''}
+    <div class="pf-step-err" id="ar-mine-error" role="alert" hidden></div>
+    <div class="mact ar-mact"><button type="button" class="btn-cancel" onclick="closeModal()">Close</button>${list.length?`<button type="button" class="btn-cancel" data-mine="print|0">Print / PDF</button><button type="button" class="btn-save" data-mine="word|0">Download Word file</button>`:''}</div></div>`;
+  openMo();$('annual-mine-title').focus({preventScroll:true});
+}
+async function mine(act,i){
+  const list=savedList();
+  if(act==='up'){[list[i-1],list[i]]=[list[i],list[i-1]];if(!keepList(list))complain('ar-mine-error','Not changed: this browser could not save.');else openSaved();}
+  else if(act==='remove'){list.splice(i,1);if(!keepList(list))complain('ar-mine-error','Not removed: this browser could not save.');else openSaved();}
+  else if(act==='print')paper('Annual report',`<h1>MDH Stoma Care Clinic: annual report</h1>${list.map(s=>`<section><h3>${esc(s.title)}</h3><p class="when">${esc(s.when)}</p>${s.svgs.join('')}${s.html}${s.notes.map(t=>`<p class="note">${esc(t)}</p>`).join('')}</section>`).join('')}`,{paper:list.some(s=>/ar-across/.test(s.html)&&/colgroup/.test(s.html))?'landscape':'portrait',size:'normal'});
+  else if(act==='word'){try{await wordFile(list,'annual report','stoma-care-annual-report.docx');status('The Word file is in Downloads.');closeModal();}catch(e){complain('ar-mine-error','Not saved: '+(e.message||'try again.'));}}
 }
 let sized=0;
 window.addEventListener('resize',()=>{clearTimeout(sized);sized=setTimeout(()=>{if(mem.pats)TABLES.forEach(id=>{if((state.charts[id]||{}).open)drawChart(id);});},200);});
@@ -973,10 +1021,9 @@ function paper(title,html,s){
 document.addEventListener('click',e=>{
   const el=e.target&&e.target.closest?e.target:null;if(!el)return;
   if(el.closest('#annual-body')){
-    const num=el.closest('[data-ar]'),pr=el.closest('[data-print]'),ch=el.closest('[data-chart]'),kd=el.closest('[data-kind]'),pic=el.closest('[data-picture]');
-    if(ch){const id=ch.dataset.chart,c=state.charts[id]||(state.charts[id]={});c.open=!c.open;drawChart(id);return;}
-    if(kd){const [id,k]=kd.dataset.kind.split('|');state.charts[id].kind=k;drawChart(id);const b=[...document.querySelectorAll('#annual-body [data-kind]')].find(x=>x.dataset.kind===`${id}|${k}`);if(b)b.focus({preventScroll:true});return;}
-    if(pic){savePicture(pic.dataset.picture,pic.parentElement.querySelector('.ar-saved'));return;}
+    const num=el.closest('[data-ar]'),pr=el.closest('[data-print]'),kd=el.closest('[data-kind]'),sv=el.closest('[data-save]');
+    if(kd){const [id,k]=kd.dataset.kind.split('|'),c=state.charts[id]||(state.charts[id]={});c.open=!(c.open&&kindOf(id)===k);c.kind=k;drawChart(id);return;}
+    if(sv){openSave(sv.dataset.save);return;}
     if(num){const [table,col,key]=num.dataset.ar.split('|');openList({table,col,key});}
     else if(pr)openPrint(pr.dataset.print);
     return;
@@ -984,6 +1031,18 @@ document.addEventListener('click',e=>{
   if(el.closest('#ar-print-go')){printOne();return;}
   if(el.closest('#annual-clear')){changed('clear');$('annual-sex').focus();return;}
   if(el.closest('#annual-powerbi')){openPowerBi();return;}
+  if(el.closest('#annual-saved')){openSaved();return;}
+  {const b=el.closest('#annual-mine [data-mine]');if(b){const [act,i]=b.dataset.mine.split('|');mine(act,+i);return;}}
+  if(el.closest('#ar-save-go')){
+    const s=section();if(!s)return;
+    const list=savedList(),i=list.findIndex(o=>o.key===s.key);if(i>=0)list[i]=s;else list.push(s);   // saved again: the newer numbers take its place
+    if(!keepList(list)){complain('ar-save-error','Not saved: this browser has no room left. Use Download now.');return;}
+    closeModal();status(`Saved: ${s.title}. Open My annual report to use it.`);return;
+  }
+  if(el.closest('#ar-save-word')){
+    const s=section();if(!s)return;
+    wordFile([s],s.title.toLowerCase(),fileName(s.title,'docx')).then(()=>{closeModal();status('The Word file is in Downloads.');},e=>complain('ar-save-error','Not saved: '+(e.message||'try again.')));return;
+  }
   if(el.closest('#ar-bi-go')){save(new Blob(['\ufeff'+powerBiFile()],{type:'text/csv;charset=utf-8'}),fileName('stoma care',"csv"));closeModal();status('The Power BI file is in Downloads.');return;}
   if(!el.closest('#annual-list')||!session)return;
   const edit=el.closest('[data-edit]'),open=el.closest('[data-open]'),row=el.closest('tr[data-go]');

@@ -2068,26 +2068,51 @@ function startServer(){
     eq(arErrors(errors),[],'no page errors');await ctx.close();
   });
 
-  await test('annual report charts: a Chart button beside each table, the same numbers, a click opens the patients, a picture is saved and it prints',async()=>{
+  await test('annual report charts: the graph buttons beside each table, the same numbers, a click opens the patients, and it prints',async()=>{
     const {page,errors,ctx}=await arOpen(arSeed,{downloads:true});await ctx.addInitScript(()=>{window.print=()=>{};});await arPick(page,{year:'2025'});
-    eq(await page.$$eval('#annual-body [data-chart]',b=>b.map(x=>x.dataset.chart)),['stomas','sex','age','reason','reviews','siting']);
+    eq(await page.$$eval('#annual-body [data-kind]',b=>b.map(x=>x.dataset.kind)),['stomas|columns','stomas|lines','sex|bars','sex|pie','age|bars','age|pie','reason|bars','reason|pie','reviews|columns','reviews|lines','siting|columns','siting|lines']);
     eq(await page.$$eval('.ar-chart svg',b=>b.length),0,'closed until asked');
     const parts=id=>page.$$eval(`.ar-chart[data-of="${id}"] [data-tip]`,g=>g.map(x=>x.dataset.tip));
-    await page.click('[data-chart="stomas"]');
+    await page.click('[data-kind="stomas|columns"]');
     eq(await parts('stomas'),['January 2025: 1 Ileostomy','March 2025: 1 Colostomy','May 2025: 1 Colostomy','December 2025: 1 Urostomy','October 2025: 1 Colostomy'],'columns: stomas, then reversals');
     await page.click('[data-kind="stomas|lines"]');eq((await parts('stomas')).length,5,'the same numbers as lines');
     await page.hover('.ar-chart[data-of="stomas"] [data-tip^="March"]');eq(await page.textContent('#ar-tip'),'March 2025: 1 Colostomy','the words beside the pointer');
     await page.click('.ar-chart[data-of="stomas"] [data-tip^="March"]');await page.waitForSelector('#annual-list');eq(await arNames(page),['Test Reportr2']);await page.evaluate(()=>closeModal());await page.waitForTimeout(500);
-    for(const id of ['sex','age','reason','reviews','siting']){await page.click(`[data-chart="${id}"]`);assert((await parts(id)).length>0,id+' drawn');}
+    for(const id of ['sex|bars','age|bars','reason|bars','reviews|columns','siting|columns'].map(k=>k.split('|')[0])){await page.click(`[data-kind^="${id}|"]`);assert((await parts(id)).length>0,id+' drawn');}
     eq((await parts('sex')),['Female: 3 (75%)','Male: 1 (25%)']);await page.click('[data-kind="sex|pie"]');eq(await parts('sex'),['Female: 3 (75%)','Male: 1 (25%)'],'the same as a pie');
     // The chart follows the period and the filters, and stays open.
     await arPick(page,{sex:'Female'});eq(await parts('sex'),['Female: 3 (100%)']);await arPick(page,{sex:''});
-    const [d]=await Promise.all([page.waitForEvent('download'),page.click('[data-picture="reason"]')]);
-    eq(d.suggestedFilename(),'reason-for-stoma-formation-january-to-december-2025.png');const png=fs.readFileSync(await d.path());assert(png.length>5000&&png.slice(1,4).toString()==='PNG','a real picture');
-    if(SHOTS)fs.writeFileSync(path.join(SHOTS,'ar-picture.png'),png);
+    await page.click('[data-kind="age|bars"]');eq(await page.isVisible('.ar-chart[data-of="age"]'),false,'the same button closes it');
     await page.click('.ar-print[data-print="sex"]');eq(await page.isChecked('#ar-with-chart'),true,'an open chart is printed');
     let [pop]=await Promise.all([ctx.waitForEvent('page'),page.click('#ar-print-go')]);await pop.waitForLoadState('load');eq(await pop.$$eval('svg',x=>x.length),1);await pop.close();
     await page.focus('.ar-chart[data-of="sex"] g[data-ar]');await page.keyboard.press('Enter');await page.waitForSelector('#annual-list');eq((await arNames(page)).length,3,'with the keyboard too');
+    eq(arErrors(errors),[],'no page errors');await ctx.close();
+  });
+
+  await test('annual report Save: a table or graph on its own, or kept in My annual report and taken as one Word file or print; numbers only',async()=>{
+    const {page,errors,ctx}=await arOpen(arSeed,{downloads:true});await ctx.addInitScript(()=>{window.print=()=>{};});await arPick(page,{year:'2025'});
+    const unzip=b=>{const out={};let i=0;while(b.readUInt32LE(i)===0x04034b50){const n=b.readUInt32LE(i+18),l=b.readUInt16LE(i+26),name=b.slice(i+30,i+30+l).toString();out[name]=b.slice(i+30+l,i+30+l+n);i+=30+l+n;}return out;};
+    const word=async sel=>{const [d]=await Promise.all([page.waitForEvent('download'),page.click(sel)]);const b=fs.readFileSync(await d.path());if(SHOTS)fs.writeFileSync(path.join(SHOTS,d.suggestedFilename()),b);return {name:d.suggestedFilename(),z:unzip(b)};};
+    const keep=async(id,...what)=>{await page.click(`[data-save="${id}"]`);await page.waitForSelector('#annual-save');for(const w of ['table','columns','lines','bars','pie'])if(await page.$(`#annual-save input[value="${w}"]`))await page.setChecked(`#annual-save input[value="${w}"]`,what.includes(w));};
+    // One section, straight to a file.
+    await keep('reason','bars');let f=await word('#ar-save-word');eq(f.name,'reason-for-stoma-formation-january-to-december-2025.docx');
+    assert(!/<w:tbl>/.test(f.z['word/document.xml'])&&f.z['word/media/chart1.png'].slice(1,4).toString()==='PNG','the graph alone');
+    // Nothing ticked is said, not saved.
+    await page.waitForFunction(()=>!document.getElementById('mo').classList.contains('open'));await keep('sex');await page.click('#ar-save-go');assert(/Tick the table/.test(await page.textContent('#ar-save-error')));await page.evaluate(()=>closeModal());
+    await keep('stomas','table','columns');await page.click('#ar-save-go');await keep('sex','pie');await page.click('#ar-save-go');await keep('sex','pie');await page.click('#ar-save-go');
+    await arPick(page,{sex:'Female'});await keep('reviews','table');await page.click('#ar-save-go');
+    eq((await page.textContent('#annual-saved')).trim(),'📁 My annual report (3)','the same section again takes the place of the old one');
+    await page.reload();await page.waitForFunction(()=>/\(3\)/.test(document.getElementById('annual-saved').textContent));
+    await page.click('#annual-saved');const names=()=>page.$$eval('.ar-mine strong',b=>b.map(x=>x.textContent));eq(await names(),['Stomas formed by type and reversals','Stomas formed by sex','Outpatient reviews']);
+    assert(/Only: Female/.test(await page.textContent('.ar-mine li:nth-child(3)')),'says which filter it had');
+    await page.click('[data-mine="up|1"]');eq((await names())[0],'Stomas formed by sex','put in order');
+    const [pop]=await Promise.all([ctx.waitForEvent('page'),page.click('[data-mine^="print"]')]);await pop.waitForLoadState('load');eq([await pop.$$eval('section',x=>x.length),await pop.$$eval('svg',x=>x.length),await pop.$$eval('table',x=>x.length)],[3,2,2]);await pop.close();
+    f=await word('[data-mine^="word"]');eq(f.name,'stoma-care-annual-report.docx');const doc=f.z['word/document.xml'].toString();
+    eq([(doc.match(/<w:tbl>/g)||[]).length,(doc.match(/<w:drawing>/g)||[]).length,Object.keys(f.z).filter(n=>/media/.test(n)).length],[2,2,2]);
+    eq(await page.evaluate(d=>new DOMParser().parseFromString(d,'application/xml').querySelectorAll('parsererror').length,doc),0,'a well made file');
+    const kept=await page.evaluate(()=>Object.entries(localStorage).filter(e=>/annual-report-saved/.test(e[0])).map(e=>e[1]).join());
+    assert(kept.length>100&&!/Reportr|70\dM|r\d\b.*Reportr/.test(kept+doc),'no patient in what is kept or in the file');
+    await page.waitForFunction(()=>!document.getElementById('mo').classList.contains('open'));await page.click('#annual-saved');await page.click('[data-mine="remove|0"]');eq((await names()).length,2,'removed');
     eq(arErrors(errors),[],'no page errors');await ctx.close();
   });
 

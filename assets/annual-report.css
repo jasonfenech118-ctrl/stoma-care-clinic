@@ -19,12 +19,15 @@
 
 /* The chart of a table */
 .ar-tools{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;}
-.ar-btn[aria-expanded=true],.ar-btn[aria-pressed=true]{border-color:var(--teal);box-shadow:inset 0 0 0 1px var(--teal);}
+.ar-btn[aria-pressed=true]{border-color:var(--teal);box-shadow:inset 0 0 0 1px var(--teal);}
 .ar-chart{margin:0 0 14px;padding:14px;border:1px solid var(--border);border-radius:12px;background:#fff;}
 .ar-chart[hidden]{display:none;}
 .ar-chart svg{display:block;max-width:100%;height:auto;margin:0 auto;}
-.ar-chart-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 12px;}
-.ar-chart-tools .ar-pic{margin-left:auto;}
+.ar-mine{margin:0 0 14px;padding:0;list-style:none;border:1px solid var(--border);border-radius:12px;max-height:50vh;overflow:auto;}
+.ar-mine li{display:flex;justify-content:space-between;align-items:center;gap:8px 14px;flex-wrap:wrap;padding:10px 14px;border-top:1px solid var(--border);font-size:14.5px;}
+.ar-mine li:first-child{border-top:0;}
+.ar-mine small{display:block;font-size:12.5px;color:#55697f;}
+.ar-mine .ar-tools{margin-left:auto;}
 .ar-chart g[data-ar]{cursor:pointer;}
 .ar-chart g[data-ar]:hover{opacity:.82;}
 .ar-chart g[data-ar]:focus{outline:none;}
@@ -111,7 +114,9 @@ html.ws-embed .ar-name{text-decoration-color:#b9aee3;}
 
 @media (max-width:720px){
   .annual-report{padding:16px 14px;}
-  .ar-title{align-items:flex-start;}
+  .ar-title{display:block;}
+  .ar-title .ar-tools{justify-content:flex-start;margin-top:8px;}
+  .ar-mact{flex-direction:column;}
   #app #annual-body .annual-table :is(thead tr:first-child,tbody tr) > :first-child{padding:9px 8px;}
   #app #annual-body .ar-across :is(thead tr:first-child,tbody tr) > :first-child{min-width:112px;max-width:132px;}
 }
