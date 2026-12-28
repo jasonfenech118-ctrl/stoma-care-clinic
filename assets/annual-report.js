@@ -233,14 +233,19 @@ function mergeReversals(list){
   });
   return out;
 }
+// What a stoma is called, and its column.
+function typeOf(p,x){
+  const type=stomaTypeName(x)||(x.kind==='refashion'?stomaTypeName(x.fromStoma)||prettyStomaType(p.stoma_type):'');
+  const mucus=/muco?us\s*fistula/i.test(type),group=type&&!mucus?daStomaGroup(type):'',main=/ileostom|colostom|urostom|conduit/i.test(type),rare=main?null:RARE.find(k=>k[1].test(type));
+  return {type,mucus,col:TYPES.includes(group)?group:rare?rare[0]:'Other'};
+}
 function stomaRecords(pats){
   const formed=[],reversed=[],undated=[];
   (pats||[]).forEach(p=>{
     if(!p||p.archived===true||isFistula(p))return;
     let list=[];try{list=patientStomaList(p);}catch(e){return;}
     list.forEach(x=>{
-      const type=stomaTypeName(x)||(x.kind==='refashion'?stomaTypeName(x.fromStoma)||prettyStomaType(p.stoma_type):'');
-      const mucus=/muco?us\s*fistula/i.test(type),group=type&&!mucus?daStomaGroup(type):'',main=/ileostom|colostom|urostom|conduit/i.test(type),rare=main?null:RARE.find(k=>k[1].test(type)),col=TYPES.includes(group)?group:rare?rare[0]:'Other';
+      const {type,mucus,col}=typeOf(p,x);
       const r={pid:String(p.id),p,x,slot:x.slot,type,col,key:col==='Other'?type.toLowerCase():col};
       if(x.kind!=='refashion'){
         const d=pastDay(x.formed_date);
@@ -426,19 +431,20 @@ async function firstYear(stomas,sitings){
 }
 /* ── THE OTHER RECORDS OF AN OPERATION ───────────────────────────────────────
    Read once, and only for the stomas on the page whose own words do not name an
-   illness. What cannot be read changes nothing.                              */
-const asked=new Set();
+   illness; for the Power BI file, anew and for all of them. What cannot be read
+   changes nothing.                                                            */
+const asked=new Set();   // patient|day of the operation
 const daysFrom=(d,n)=>{const t=new Date(d+'T12:00:00Z');t.setUTCDate(t.getUTCDate()+n);return t.toISOString().slice(0,10);};
 const quietly=build=>fetchAllRows(build).then(r=>r.rows||[]).catch(()=>[]);
-async function lookUp(){
-  const p=period(),pats=new Map();let first='9999-12-31',last='';
-  mem.stomas.dated.forEach(r=>{
-    const m=r.d.slice(0,7);
-    if(r.kind!=='stoma'||r.outside||r.why.sure||asked.has(r.pid)||!state.filter.reason&&(m<p.from||m>p.to))return;
-    pats.set(r.pid,r.p);if(r.d<first)first=r.d;if(r.d>last)last=r.d;
+async function lookUp(records){
+  const p=period(),pats=new Map(),keys=[];let first='9999-12-31',last='';
+  (records||mem.stomas.dated).forEach(r=>{
+    const m=r.d.slice(0,7),k=r.pid+'|'+r.d;
+    if(r.kind!=='stoma'||r.outside||r.why.sure||!records&&(asked.has(k)||!state.filter.reason&&(m<p.from||m>p.to)))return;
+    keys.push(k);pats.set(r.pid,r.p);if(r.d<first)first=r.d;if(r.d>last)last=r.d;
   });
   if(!pats.size)return false;
-  busy(true);status('Reading the reasons…');
+  if(!records){busy(true);status('Reading the reasons…');}
   const ids=[...pats.keys()],groups=[];for(let i=0;i<ids.length;i+=80)groups.push(ids.slice(i,i+80));
   const notes=async()=>{   // six groups of patients at a time
     const out=[];
@@ -468,7 +474,8 @@ async function lookUp(){
     say(e.patient_id,{from:daysFrom(day(e),-1),to:out?`${out[3]}-${out[2]}-${out[1]}`:daysFrom(day(e),60),say:'summary',text:e.title,asReason:true});
   });
   of('surgery').forEach(e=>say(e.patient_id,{...near(e),text:e.title}));
-  ids.forEach(id=>{asked.add(id);if(found.has(id))elsewhere.set(id,found.get(id));else elsewhere.delete(id);});
+  keys.forEach(k=>asked.add(k));
+  ids.forEach(id=>elsewhere.set(id,(records?[]:elsewhere.get(id)||[]).concat(found.get(id)||[])));
   if(found.size)mem.stomas=null;
   return found.size>0;
 }
@@ -907,33 +914,52 @@ document.addEventListener('pointermove',e=>{
 });
 
 /* ── POWER BI ────────────────────────────────────────────────────────────────
-   One line for each stoma formed, reversal, review and siting on this page. No
-   name, no ID card, no typed words and no exact date: only the month.        */
-const BI_COLS=['Record','Month','Year','Patient number','Sex','Age group','Stoma type','Stoma type in detail','Reason','Result','Visit type'];
-function powerBiRows(){
-  const p=period(),people=new Map(),kinds={stoma:'Stoma formed',reversal:'Reversal',review:'Outpatient review',siting:'Stoma siting'};
-  const known_=t=>{const o=STOMA_TYPE_OPTIONS.find(x=>stomaTypeKey(x)===stomaTypeKey(t));return o||(t?'Other':NOT_RECORDED);};
-  return current.filter(r=>{const m=r.d.slice(0,7);return m>=p.from&&m<=p.to&&!r.at.outside;})
-    .sort((a,b)=>a.d.slice(0,7).localeCompare(b.d.slice(0,7))||Object.keys(kinds).indexOf(a.kind)-Object.keys(kinds).indexOf(b.kind))
-    .map(r=>{
-      const x=facts(r,mem.people),who=r.p?personKey(r.p):r.kind==='siting'?'c'+(cardKey(r.s.id_card)||r.id):'x'+(r.pid||r.id);
-      if(!people.has(who))people.set(who,people.size+1);
-      const own=r.kind==='stoma'||r.kind==='reversal',why=own?x.stomas[0].reason:'';
-      return [kinds[r.after?'siting':r.kind],r.d.slice(0,7)+'-01',r.d.slice(0,4),people.get(who),x.sex,x.age,own?typeName(r.col):'',own?known_(r.type):'',
-        own&&why?(REASONS.includes(why)?why:'Other reason'):'',r.after||r.kind==='siting'?SITING[r.after||r.col]:r.kind==='review'?REVIEW[r.col]:'',VISIT[r.visit]||''];
-    });
+   Everything on record about the stoma patients, all years, as one Excel file with
+   a sheet for each kind of record (assets/annual-powerbi.js). It is read anew for
+   each file. A reading that fails gives no file: half of it would look complete. */
+async function powerBiData(){
+  const read=(table,what)=>fetchAllRows(()=>SB.from(table).select('*')).then(r=>reportRequiredRows(r,what));
+  const [pats,sitings,appts,records,encounters,contacts,staff,bank]=await Promise.all([read('patients','patients'),read('siting_sessions','siting sessions'),read('appointments','appointments'),
+    read('clinical_records','admissions and appliances'),read('encounters','reviews on the ward'),read('patient_communications','correspondence'),read('staff','the names of the nurses'),read('bank_staff','the names of the nurses')]);
+  const byId=idMap(pats),came=sitingRecords(sitings,byId,cardMap(pats));
+  let stomas=stomaRecords(pats);
+  if(await lookUp(stomas.dated).catch(()=>false)){stomas=stomaRecords(pats);if(mem.pats)recount();}
+  const people=peopleOf(pats,stomas),newIds=newCaseAppointmentIds(appts,Object.fromEntries(byId),sitedDays(came));
+  const all=stomas.dated.concat(came,reviewRecords(appts,byId,newIds,sitedOn(came))),kinds={stoma:'Stoma formed',reversal:'Reversal',review:'Outpatient review',siting:'Stoma siting'};
+  const counted=all.filter(r=>!r.at.outside).sort((a,b)=>a.d.localeCompare(b.d)||a.id.localeCompare(b.id)).map(r=>{
+    const own=r.kind==='stoma'||r.kind==='reversal',x=facts(r,people),one=people.get(personKey(r.p));
+    return {p:r.p,s:r.s,on:firstDay(r),month:r.month,sex:x.sex,age:r.kind==='stoma'?r.age:ageOn(one&&one.dob,r.d),record:kinds[r.after?'siting':r.kind],type:own?typeName(r.col):'',detail:own?r.type||NOT_RECORDED:'',
+      reason:own?x.stomas[0].reason||NOT_RECORDED:'',result:r.after||r.kind==='siting'?SITING[r.after||r.col]:r.kind==='review'?REVIEW[r.col]:'',visit:VISIT[r.visit]||''};
+  });
+  return {pats,came,appts,records,encounters,contacts,staff:new Map(staff.concat(bank).map(n=>[String(n.id),n.full_name])),counted,
+    rules:{realDay,pastDay,firstDay,ageOn,ageBand,idMap,personKey,isFistula,typeOf,typeName,reasonOf,stomaWords,REVIEW,SITING}};
 }
-const powerBiFile=()=>[BI_COLS,...powerBiRows()].map(l=>l.map(v=>/[",\n]/.test(v)?`"${String(v).replace(/"/g,'""')}"`:v).join(',')).join('\r\n')+'\r\n';
 function openPowerBi(){
   if(!mem.pats||!annualReportData){alert('The annual report is still loading.');return;}
-  const count=powerBiRows().length,mb=$('mb');
-  mb.className='mb mb-wide ar-mb';
+  const mb=$('mb');mb.className='mb mb-wide ar-mb';
   mb.innerHTML=`<div id="annual-bi" data-no-loss><h2 id="annual-bi-title" tabindex="-1">Power BI</h2>
-    <p class="msub">${esc(whenWords())} · ${plural(count,'line')}</p>
-    <ol class="ar-steps"><li>Press <b>Download file</b>.</li><li>In Power BI Desktop choose <b>Get data</b>, then <b>Text/CSV</b>, and open the file.</li><li>Press <b>Load</b>, then drag the columns into your charts.</li></ol>
-    <p class="report-note">The file has no names, ID cards or exact dates, only the month, the sex and the age group. It is still clinic information: keep it on the hospital's computers.</p>
-    <div class="mact"><button type="button" class="btn-cancel" onclick="closeModal()">Cancel</button><button type="button" class="btn-save" id="ar-bi-go"${count?'':' disabled'}>Download file</button></div></div>`;
+    <p class="msub">Every stoma patient, all years: surgery, appointments, appliances and their changes, sitings, admissions, stoma reviews, complications, treatment, referrals and correspondence.</p>
+    <ol class="ar-steps"><li>Press <b>Download file</b>.</li><li>In Power BI Desktop choose <b>Get data</b>, then <b>Excel workbook</b>, and open the file.</li><li>Tick every table and press <b>Load</b>.</li><li>To update it later, save a new file over the old one and press <b>Refresh</b> in Power BI.</li></ol>
+    <label class="da-pick-row"><input type="checkbox" id="ar-bi-names"/> Add names, ID cards and dates of birth</label>
+    <p class="report-note">Without the tick each patient is only a number. It is still patient information: keep the file and your Power BI report on the hospital's computers.</p>
+    <p class="ar-bi-wait" id="ar-bi-wait" role="status" hidden></p><div class="pf-step-err" id="ar-bi-error" role="alert" hidden></div>
+    <div class="mact"><button type="button" class="btn-cancel" onclick="closeModal()">Cancel</button><button type="button" class="btn-save" id="ar-bi-go">Download file</button></div></div>`;
   openMo();$('annual-bi-title').focus({preventScroll:true});
+}
+async function getPowerBi(){
+  const box=$('annual-bi'),go=$('ar-bi-go'),tick=$('ar-bi-names'),wait=$('ar-bi-wait'),names=tick.checked,closed=()=>$('annual-bi')!==box||!$('mo').classList.contains('open');
+  go.disabled=tick.disabled=true;$('ar-bi-error').hidden=true;wait.hidden=false;wait.textContent='Reading the records. This can take a minute…';
+  try{
+    const made=AnnualPowerBi.sheets(await powerBiData(),names),file=await AnnualPowerBi.workbook(made.sheets);
+    if(closed())return;
+    save(file,'stoma-care-power-bi.xlsx');
+    logAudit({action:'export',patient_name:'All patients',summary:`Downloaded the Power BI file ${names?'with':'without'} names and ID cards`});
+    closeModal();tell('The Power BI file is in Downloads.'+(made.unread?` The records of ${plural(made.unread,'patient')} could not be read in full.`:''));
+  }catch(e){
+    if(closed())return;
+    wait.hidden=true;go.disabled=tick.disabled=false;go.focus();
+    complain('ar-bi-error',`Nothing was downloaded. ${String((e&&e.message)||'The connection did not answer').replace(/[.\s]+$/,'')}. Try again.`);
+  }
 }
 
 /* ── THE PATIENTS BEHIND A NUMBER ─────────────────────────────────────────── */
@@ -1366,7 +1392,7 @@ document.addEventListener('click',e=>{
     const s=section();if(!s)return;
     wordFile([s],s.title.toLowerCase(),fileName(s.title,'docx')).then(()=>{closeModal();tell('The Word file is in Downloads.');},e=>complain('ar-save-error','Not saved: '+(e.message||'try again.')));return;
   }
-  if(el.closest('#ar-bi-go')){save(new Blob(['\ufeff'+powerBiFile()],{type:'text/csv;charset=utf-8'}),fileName('stoma care',"csv"));closeModal();tell('The Power BI file is in Downloads.');return;}
+  if(el.closest('#ar-bi-go')){getPowerBi();return;}
   if(!el.closest('#annual-list')||!session)return;
   if(el.closest('#ar-list-print')){printList();return;}
   if(el.closest('#ar-need-save')){saveReasons();return;}
@@ -1402,7 +1428,7 @@ document.addEventListener('change',e=>{
 window.AnnualReport={load:loadAnnualReport,reasonField,reasonPatch,reasonOf,reasonMissing,reasonFromSiting,REASONS,
   // Going to a patient from a list: Back needs to know which list (index.html, currentView).
   get leaving(){return leaving;},
-  test:{periodRows,periodWords,reportName,nextPeriod,ageOn,ageBand,stomaRecords,reviewRecords,sitingRecords,groupRecords,idMap,cardMap,state,mem,records:(t,c,k)=>at(t,c,k||'total'),powerBiFile,chartSpec,facts:r=>facts(r,mem.people)}};
+  test:{periodRows,periodWords,reportName,nextPeriod,ageOn,ageBand,stomaRecords,reviewRecords,sitingRecords,groupRecords,idMap,cardMap,state,mem,records:(t,c,k)=>at(t,c,k||'total'),powerBiData,chartSpec,facts:r=>facts(r,mem.people)}};
 Object.assign(window,{loadAnnualReport,printAnnualReport,computeAnnualReport});
 // The page may already be open when this file arrives.
 if($('page-annual-report')&&$('page-annual-report').classList.contains('active'))loadAnnualReport();

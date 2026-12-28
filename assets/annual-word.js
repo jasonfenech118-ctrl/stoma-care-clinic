@@ -4,22 +4,23 @@
    edited in Word; charts are pictures. */
 (()=>{
 'use strict';
-const x=v=>String(v==null?'':v).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,'');
+const x=v=>String(v==null?'':v).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g,'');
 const bytes=s=>new TextEncoder().encode(s);
-// A Word file is a zip of a few small parts; they are stored without compression.
+// A Word file (and an Excel file, assets/annual-powerbi.js) is a zip of a few small parts: [name, bytes, the same
+// bytes made smaller]. Without the third one a part is stored as it is.
 const CRC=Array.from({length:256},(_,n)=>{for(let k=0;k<8;k++)n=n&1?0xEDB88320^(n>>>1):n>>>1;return n>>>0;});
 const crc=b=>{let c=0xFFFFFFFF;for(const v of b)c=CRC[(c^v)&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0;};
-function zip(files){
+function zip(files,type){
   const out=[],dir=[];let at=0;
   const le=(list)=>{const b=new Uint8Array(list.reduce((n,[,s])=>n+s,0)),d=new DataView(b.buffer);let i=0;list.forEach(([v,s])=>{if(s===2)d.setUint16(i,v,true);else d.setUint32(i,v,true);i+=s;});return b;};
-  files.forEach(([name,data])=>{
-    const n=bytes(name),sum=crc(data),common=[[20,2],[0x800,2],[0,2],[0,2],[0x5A21,2],[sum,4],[data.length,4],[data.length,4],[n.length,2],[0,2]];
+  files.forEach(([name,data,small])=>{
+    const n=bytes(name),sum=crc(data),body=small||data,common=[[20,2],[0x800,2],[small?8:0,2],[0,2],[0x5A21,2],[sum,4],[body.length,4],[data.length,4],[n.length,2],[0,2]];
     const head=le([[0x04034b50,4],...common]);
     dir.push(le([[0x02014b50,4],[20,2],...common,[0,2],[0,2],[0,2],[0,4],[at,4]]),n);
-    out.push(head,n,data);at+=head.length+n.length+data.length;
+    out.push(head,n,body);at+=head.length+n.length+body.length;
   });
   const size=dir.reduce((n,b)=>n+b.length,0);
-  return new Blob([...out,...dir,le([[0x06054b50,4],[0,2],[0,2],[files.length,2],[files.length,2],[size,4],[at,4],[0,2]])],{type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'});
+  return new Blob([...out,...dir,le([[0x06054b50,4],[0,2],[0,2],[files.length,2],[files.length,2],[size,4],[at,4],[0,2]])],{type:'application/vnd.openxmlformats-officedocument.'+(type||'wordprocessingml.document')});
 }
 const run=(t,o={})=>`<w:r><w:rPr>${o.bold?'<w:b/>':''}${o.color?`<w:color w:val="${o.color}"/>`:''}<w:sz w:val="${(o.size||11)*2}"/></w:rPr><w:t xml:space="preserve">${x(t)}</w:t></w:r>`;
 const para=(t,o={})=>`<w:p><w:pPr>${o.style?`<w:pStyle w:val="${o.style}"/>`:''}${o.keep?'<w:keepNext/>':''}<w:spacing w:before="${o.before||0}" w:after="${o.after==null?80:o.after}"/>${o.at?`<w:jc w:val="${o.at}"/>`:''}</w:pPr>${o.style?`<w:r><w:t>${x(t)}</w:t></w:r>`:run(t,o)}</w:p>`;
@@ -65,5 +66,5 @@ function build(title,sub,sections){
     ...pics.map((p,i)=>[`word/media/chart${i+1}.png`,p.data])
   ]);
 }
-window.AnnualWord={build};
+window.AnnualWord={build,zip,bytes,x};
 })();

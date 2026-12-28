@@ -56,7 +56,7 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <script src="assets/account.js?v=2026.12.24-1123"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.12.23-1104"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.28-1134"></script>
+<script src="assets/manual.js?v=2026.12.28-1135"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.12.23-1109"/>
 <script src="assets/audit-restore.js?v=2026.12.23-1109"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -2896,11 +2896,12 @@ html:not(.ws-embed) #page-handover.hv-manual #hv-table .hv-wb .hv-inp{font-size:
 <link rel="stylesheet" href="assets/visit-review-editor.css?v=2026.11.01-699"/>
 <script defer src="assets/discharge-archive.js?v=2026.11.30-944"></script>
 <link rel="stylesheet" href="assets/christmas.css?v=2026.11.18-817"/><script src="assets/christmas.js?v=2026.12.10-1007"></script>
-<link rel="stylesheet" href="assets/annual-report.css?v=2026.12.28-1134"/>
+<link rel="stylesheet" href="assets/annual-report.css?v=2026.12.28-1135"/>
 <script defer src="assets/annual-charts.js?v=2026.12.28-1130"></script>
-<script defer src="assets/annual-word.js?v=2026.12.28-1130"></script>
+<script defer src="assets/annual-word.js?v=2026.12.28-1135"></script>
+<script defer src="assets/annual-powerbi.js?v=2026.12.28-1135"></script>
 <script defer src="assets/stoma-reasons.js?v=2026.12.28-1132"></script>
-<script defer src="assets/annual-report.js?v=2026.12.28-1134"></script>
+<script defer src="assets/annual-report.js?v=2026.12.28-1135"></script>
 <link rel="stylesheet" href="assets/ws-embed.css?v=2026.12.24-1124" media="screen">
 <script src="assets/pages-2027.js?v=2026.12.23-1108" defer></script>
 <script src="assets/ws-embed.js?v=2026.12.28-1127" defer></script>
@@ -4387,7 +4388,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.28-1134';
+const APP_BUILD='2026.12.28-1135';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -13432,7 +13433,8 @@ function auditWhen(at){
 }
 const AUDIT_ACTION={create:{label:'Added',icon:'➕',bg:'#e8f6ef',fg:'#1b7a4b'},
   update:{label:'Edited',icon:'✎',bg:'#fff4e0',fg:'#9a6410'},
-  delete:{label:'Deleted',icon:'🗑',bg:'#fdecea',fg:'#b42318'}};
+  delete:{label:'Deleted',icon:'🗑',bg:'#fdecea',fg:'#b42318'},
+  export:{label:'File',icon:'📄',bg:'#fdf4dc',fg:'#7a5b00'}};
 function auditPatientName(r){
   return String(r.patient_name||'').trim()||auditNamesById[String(r.patient_id)]||'';
 }
@@ -27244,9 +27246,13 @@ async function reconcileSitedInpatients(){
 async function loadSitingSessions(){
   const body=document.getElementById('siting-body');
   if(!body)return;
+  // The form of a stoma formed at a sited patient's operation is drawn in the same place.
+  // A list that was still being read when the form was opened must not take its place.
+  const before=body.querySelector('.pf-newop'),formOpened=()=>!!sitingStomaCtx&&body.querySelector('.pf-newop')!==before;
   await reconcileSitedInpatients();
   const{rows:data,error}=await fetchAllRows(()=>SB.from('siting_sessions').select('*')
     .order('session_date',{ascending:true}).order('session_slot',{ascending:true}));
+  if(formOpened())return;
   if(error){
     const missing=/siting_sessions|relation|does not exist|column/i.test(String(error.message||''));
     body.innerHTML=missing
@@ -27263,6 +27269,7 @@ async function loadSitingSessions(){
   let rows=applySitingPatches(data||[]).filter(r=>
     r.status!=='cancelled'&&r.status!=='done'&&r.stoma_formed!==true&&r.surgery_performed!==true);
   rows=await attachPatientProfilesByIdCard(rows);
+  if(formOpened())return;
   sitingState.rows=rows;
   if(!rows.length){
     body.innerHTML=emptyStateHTML('📍','No siting sessions booked',
