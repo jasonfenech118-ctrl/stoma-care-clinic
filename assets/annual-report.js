@@ -16,6 +16,8 @@ const $=id=>document.getElementById(id);
 const esc=v=>htmlSafe(v==null?'':v);
 const MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
 const TYPES=['Ileostomy','Colostomy','Urostomy'];
+// Rarer stomas with a name of their own: each has its column when there is one.
+const RARE=[['Caecostomy',/ca?ecostom/i,'Caecostomies'],['Jejunostomy',/jejunostom/i,'Jejunostomies'],['Mucous fistula',/muco?us\s*fistula/i,'Mucous fistulas']];
 const COLORS={attended:'#1baf7a',did_not_attend:'#eda100',cancelled:'#d1442f'};
 const NOT_RECORDED='Not recorded',UNCLEAR='Not clear from the wording';
 const MAX_MONTHS=24;   // a longer period is shown by year
@@ -174,7 +176,7 @@ function reasonOf(p,x){
 function reasonPatch(p,slot,reason){
   if(chosenReason(p,slot)===String(reason||''))return {};
   const links=linksOf(p),all={...(links.formation_reasons||{})};
-  if(reason)all[slot]={reason,updated_at:new Date().toISOString(),updated_by:(typeof currentUser!=='undefined'&&currentUser&&currentUser.email)||null};
+  if(reason)all[slot]={reason,updated_at:new Date().toISOString(),updated_by:shelf.email||null};
   else delete all[slot];
   return {stoma_care_links:{...links,formation_reasons:all}};
 }
@@ -264,7 +266,7 @@ function stomaRecords(pats){
     let list=[];try{list=patientStomaList(p);}catch(e){return;}
     list.forEach(x=>{
       const type=stomaTypeName(x)||(x.kind==='refashion'?stomaTypeName(x.fromStoma)||prettyStomaType(p.stoma_type):'');
-      const mucus=/muco?us\s*fistula/i.test(type),group=type&&!mucus?daStomaGroup(type):'',col=TYPES.includes(group)?group:'Other';
+      const mucus=/muco?us\s*fistula/i.test(type),group=type&&!mucus?daStomaGroup(type):'',main=/ileostom|colostom|urostom|conduit/i.test(type),rare=main?null:RARE.find(k=>k[1].test(type)),col=TYPES.includes(group)?group:rare?rare[0]:'Other';
       const r={pid:String(p.id),p,x,slot:x.slot,type,col,key:col==='Other'?type.toLowerCase():col};
       if(x.kind!=='refashion'){
         const d=pastDay(x.formed_date);
@@ -278,7 +280,7 @@ function stomaRecords(pats){
       else undated.push({...r,kind:'reversal',id:`r:${r.pid}:${x.slot}`,d:'',note:x.reversal_date?`The date of reversal cannot be right (${x.reversal_date})`:'Reversed, date not known'});
     });
   });
-  const REV={Ileostomy:'revIleo',Colostomy:'revColo',Other:'revOther'};
+  const REV={Ileostomy:'revIleo',Colostomy:'revColo',Other:'revOther'};RARE.forEach(([k])=>{REV[k]='rev'+k;});
   const stomas=mergeTwice(formed);
   stomas.forEach(r=>{r.at=r.outside?{outside:['total']}:{stomas:[r.col,'total'],sex:[r.sex,'total'],age:[ageBand(r.age),'total'],reason:[r.why.label,'total']};});
   const reversals=mergeReversals(reversed);
@@ -366,7 +368,7 @@ function groupRecords(records,p){
 }
 const idMap=pats=>new Map((pats||[]).map(p=>[String(p.id),p]));
 const cardMap=pats=>{const m=new Map();(pats||[]).forEach(p=>{const k=cardKey(p.id_card);if(k&&(!m.has(k)||m.get(k).archived===true))m.set(k,p);});return m;};
-const STOMA_COLS=['Ileostomy','Colostomy','Urostomy','Other','total','revIleo','revColo','revOther','revTotal'];
+const STOMA_COLS=['Ileostomy','Colostomy','Urostomy',...RARE.map(k=>k[0]),'Other','total','revIleo','revColo',...RARE.map(k=>'rev'+k[0]),'revOther','revTotal'];
 const REVIEW_COLS=['total','seen','dntu','cancelled','cancelledPatient','cancelledClinic','cancelledUnrecorded','booked'];
 const SITING_KEYS=['planned','done','dntu','awaiting','cancelled','formed','notFormed','outcomePending'];
 // Every figure of one calendar year, from the raw rows, with no database access.
@@ -437,7 +439,7 @@ function drawControls(){
   const same=a=>a.map(v=>[esc(v),esc(v)]),f=state.filter;
   fill('annual-sex',[['','All'],...same(['Female','Male',NOT_RECORDED])],f.sex);
   fill('annual-age',[['','All'],...same(AGE_BANDS.map(b=>b[0]).concat(NOT_RECORDED))],f.age);
-  fill('annual-type',[['','All'],...TYPES.concat('Other').map(t=>[t,typeName(t)])],f.type);
+  fill('annual-type',[['','All'],...TYPES.concat(RARE.map(k=>k[0]),'Other').map(t=>[t,typeName(t)])],f.type);
   fill('annual-reason',[['','All'],...same(REASONS.concat(UNCLEAR,NOT_RECORDED))],f.reason);
   if($('annual-clear'))$('annual-clear').hidden=!filtering(f);
   if($('annual-filters'))$('annual-filters').hidden=false;
@@ -494,6 +496,7 @@ async function loadAnnualReport(opts){
   opts=opts&&typeof opts==='object'?opts:{};
   const body=$('annual-body');if(!body)return;
   {const acts=$('annual-actions');if(acts)acts.style.display='flex';}
+  readSaved();
   if(opts.list&&opts.list.period){state.by=opts.list.period.by==='year'?'year':'month';state[state.by]={...opts.list.period};}
   startPeriods();drawControls();
   const mine=++loads;let list=opts.list||null;
@@ -536,9 +539,10 @@ function model(id){
   if(id==='stomas'){
     m.title='Stomas formed by type and reversals';
     const other=n('stomas','Other')>0,rev=n('stomas','revOther')>0;
-    m.cats=TYPES.map(t=>({k:t,label:t,group:'Stomas formed'})).concat(other?[{k:'Other',label:'Other / not recorded',group:'Stomas formed'}]:[],
+    const rare=(pre,group)=>RARE.filter(k=>n('stomas',pre+k[0])>0).map(k=>({k:pre+k[0],label:k[0],group}));
+    m.cats=TYPES.map(t=>({k:t,label:t,group:'Stomas formed'})).concat(rare('','Stomas formed'),other?[{k:'Other',label:'Other / not recorded',group:'Stomas formed'}]:[],
       [{k:'total',label:'Total',group:'Stomas formed',sum:true},{k:'revIleo',label:'Ileostomy',group:'Reversals'},{k:'revColo',label:'Colostomy',group:'Reversals'}],
-      rev?[{k:'revOther',label:'Other / not recorded',group:'Reversals'}]:[],[{k:'revTotal',label:'Total',group:'Reversals',sum:true}]);
+      rare('rev','Reversals'),rev?[{k:'revOther',label:'Other / not recorded',group:'Reversals'}]:[],[{k:'revTotal',label:'Total',group:'Reversals',sum:true}]);
     m.note=['Stomas formed at MDH, each in the month it was formed; a refashioning is not a new stoma. Reversals are counted in the month the stoma was closed; a urostomy is never reversed.'
       +(other?` Other / not recorded: ${otherTypes()}.`:'')];
   }else if(id==='reviews'){
@@ -613,9 +617,10 @@ function boxes(print){
       :`<button type="button" class="annual-kpi ar-box" data-ar="${key}|total" title="Show the patients" ${look}>${inner}</button>`;
   };
   const s=c=>n('stomas',c),r=c=>n('reviews',c),t=c=>n('siting',c);
+  const rare=pre=>RARE.map(([k])=>s(pre+k)?` · ${s(pre+k)} ${k.toLowerCase()}`:'').join('');
   return `<div class="annual-kpis annual-top">
-    ${box('Stomas formed',s('total'),`${s('Ileostomy')} ileostomy · ${s('Colostomy')} colostomy · ${s('Urostomy')} urostomy${s('Other')?` · ${s('Other')} other`:''}`,'#db2777','stomas|total')}
-    ${box('Reversals',s('revTotal'),`${s('revIleo')} ileostomy · ${s('revColo')} colostomy${s('revOther')?` · ${s('revOther')} other`:''}`,'#7c3aed','stomas|revTotal')}
+    ${box('Stomas formed',s('total'),`${s('Ileostomy')} ileostomy · ${s('Colostomy')} colostomy · ${s('Urostomy')} urostomy${rare('')}${s('Other')?` · ${s('Other')} other`:''}`,'#db2777','stomas|total')}
+    ${box('Reversals',s('revTotal'),`${s('revIleo')} ileostomy · ${s('revColo')} colostomy${rare('rev')}${s('revOther')?` · ${s('revOther')} other`:''}`,'#7c3aed','stomas|revTotal')}
     ${box('Reviews seen',r('seen'),`of ${plural(r('total'),'outpatient review')}`,COLORS.attended,'reviews|seen')}
     ${box('Did not turn up',r('dntu'),`${pct(r('dntu'),r('total'))}% of reviews`,COLORS.did_not_attend,'reviews|dntu')}
     ${box('Cancelled',r('cancelled'),`${r('cancelledPatient')} by patient · ${r('cancelledClinic')} by clinic${r('cancelledUnrecorded')?` · ${r('cancelledUnrecorded')} not recorded`:''}`,COLORS.cancelled,'reviews|cancelled')}
@@ -670,8 +675,9 @@ function chartSpec(id,kind=kindOf(id)){
   }
   const s=(k,label,color)=>({label,color,values:m.times.map(t=>n(id,k,t.k)),keys:m.times.map(t=>`${id}|${k}|${t.k}`)});
   const other=(k,label)=>n(id,k)?[s(k,label,C[3])]:[];
-  const parts=id==='stomas'?[{title:'Stomas formed',series:[s('Ileostomy','Ileostomy',C[0]),s('Colostomy','Colostomy',C[1]),s('Urostomy','Urostomy',C[2]),...other('Other','Other / not recorded')]},
-      {title:'Reversals',series:[s('revIleo','Ileostomy',C[0]),s('revColo','Colostomy',C[1]),...other('revOther','Other / not recorded')]}]
+  const rare=pre=>RARE.flatMap((k,i)=>n(id,pre+k[0])?[s(pre+k[0],k[0],[C[6],C[4],C[5]][i])]:[]);
+  const parts=id==='stomas'?[{title:'Stomas formed',series:[s('Ileostomy','Ileostomy',C[0]),s('Colostomy','Colostomy',C[1]),s('Urostomy','Urostomy',C[2]),...rare(''),...other('Other','Other / not recorded')]},
+      {title:'Reversals',series:[s('revIleo','Ileostomy',C[0]),s('revColo','Colostomy',C[1]),...rare('rev'),...other('revOther','Other / not recorded')]}]
     :id==='reviews'?[{series:[s('seen','Seen','#008a17'),s('dntu','Did not turn up',C[3]),s('cancelled','Cancelled',C[7]),s('booked','Still booked',C[0])]}]
     :[{title:'Sitings done',series:[s('formed','Stoma formed',C[0]),s('notFormed','No stoma formed',C[1]),s('outcomePending','Awaiting operation',C[2])]}];
   return {...spec,times:m.times,parts};
@@ -691,12 +697,51 @@ const fileName=(what,ext)=>`${what} ${periodWords(period(),true)}${filtering(sta
 
 /* ── MY ANNUAL REPORT ────────────────────────────────────────────────────────
    The tables and charts a nurse saves, one by one, to use in the annual report.
-   They are kept on this computer for the nurse who saved them, exactly as they
-   were on that day: numbers only, never a patient.                          */
-const savedKey=()=>'annual-report-saved:'+((typeof currentUser!=='undefined'&&currentUser&&currentUser.id)||'');
-function savedList(){try{const v=JSON.parse(localStorage.getItem(savedKey())||'[]');return Array.isArray(v)?v:[];}catch(e){return [];}}
-function keepList(list){try{localStorage.setItem(savedKey(),JSON.stringify(list));}catch(e){return false;}drawSaved();return true;}
-function drawSaved(){const b=$('annual-saved');if(b){const c=savedList().length;b.textContent=`📁 My annual report${c?` (${c})`:''}`;}}
+   They follow the nurse's login to any computer, exactly as they were on the
+   day they were saved: numbers only, never a patient. Until the table of
+   sql/add-annual-report-saved.sql is there they are kept in this browser, and
+   move up by themselves the first time the table answers.                   */
+const SAVED='annual_report_saved';
+const shelf={user:'',email:'',list:[],local:false,failed:false};
+const savedKey=()=>'annual-report-saved:'+shelf.user;
+const noTable=e=>!!e&&(e.code==='42P01'||e.code==='PGRST205'||/annual_report_saved['"]?\s+(?:does not exist|in the schema cache)/i.test(String(e.message||'')));
+const browserList=()=>{try{const v=JSON.parse(localStorage.getItem(savedKey())||'[]');return Array.isArray(v)?v:[];}catch(e){return [];}};
+function browserKeep(list){try{if(list.length)localStorage.setItem(savedKey(),JSON.stringify(list));else localStorage.removeItem(savedKey());return true;}catch(e){return false;}}
+const bare=({id,position,...rest})=>rest;
+let reading=null;
+function readSaved(){return reading||(reading=readSavedNow().catch(()=>{shelf.failed=true;}).finally(()=>{reading=null;drawSaved();}));}
+async function readSavedNow(){
+  const who=await authUserQuick(),user=(who&&who.id)||'';
+  if(shelf.user!==user)Object.assign(shelf,{user,list:[],local:false,failed:false});
+  if(!user){shelf.failed=true;return;}
+  shelf.email=who.email||'';
+  // Build 1130 kept the list in this browser without the login: the nurse who opens it now takes it over.
+  try{const old=localStorage.getItem('annual-report-saved:');if(old){if(!localStorage.getItem(savedKey()))localStorage.setItem(savedKey(),old);localStorage.removeItem('annual-report-saved:');}}catch(e){}
+  const get=()=>SB.from(SAVED).select('id,key,position,section').eq('owner',user).order('position',{ascending:true});
+  let r=await get();
+  if(noTable(r.error)){Object.assign(shelf,{list:browserList(),local:true,failed:false});return;}
+  // What was saved in this browser before goes up; each leaves the browser only once it is there.
+  if(!r.error){
+    const wait=browserList(),left=[];
+    for(const s of wait){if((r.data||[]).some(x=>x.key===s.key))continue;const e=(await SB.from(SAVED).insert({owner:user,key:s.key,position:Date.now()+wait.indexOf(s),section:bare(s)})).error;if(e&&e.code!=='23505')left.push(s);}
+    if(wait.length){browserKeep(left);r=await get();}
+  }
+  if(r.error){shelf.failed=true;return;}
+  Object.assign(shelf,{list:(r.data||[]).map(x=>({...x.section,key:x.key,id:x.id,position:x.position})),local:false,failed:false});
+}
+// Saved again: the newer numbers take the place of the old ones. Returns what went wrong, or ''.
+async function keepSection(s){
+  await readSaved();if(shelf.failed)return 'the connection did not answer. Try again.';
+  if(shelf.local){const list=browserList(),i=list.findIndex(o=>o.key===s.key);if(i>=0)list[i]=s;else list.push(s);if(!browserKeep(list))return 'this browser has no room left. Use Download now.';}
+  else{
+    const old=shelf.list.find(o=>o.key===s.key),at=new Date().toISOString();
+    let r=old?await SB.from(SAVED).update({section:s,saved_at:at}).eq('id',old.id):await SB.from(SAVED).insert({owner:shelf.user,key:s.key,position:Date.now(),section:s});
+    if(r.error&&r.error.code==='23505')r=await SB.from(SAVED).update({section:s,saved_at:at}).eq('owner',shelf.user).eq('key',s.key);
+    if(r.error)return 'the connection did not answer. Try again.';
+  }
+  await readSaved();return '';
+}
+function drawSaved(){const b=$('annual-saved');if(b){const c=shelf.list.length;b.textContent=`📁 My annual report${c?` (${c})`:''}`;}}
 function openSave(id){
   const m=model(id),c=state.charts[id]||{},mb=$('mb'),row=(name,v,t,on)=>`<label class="da-pick-row"><input type="checkbox" name="${name}" value="${v}"${on?' checked':''}/> ${t}</label>`;
   mb.className='mb mb-wide ar-mb';
@@ -723,20 +768,39 @@ async function wordFile(list,title,name){
   }
   save(AnnualWord.build('MDH Stoma Care Clinic: '+title,'Prepared '+fmtLabel(TODAY),out),name);
 }
-function openSaved(){
-  const list=savedList(),mb=$('mb');mb.className='mb mb-wide ar-mb';
+async function openSaved(){
+  const mb=$('mb');mb.className='mb mb-wide ar-mb';
+  mb.innerHTML='<div id="annual-mine" data-no-loss><h2 id="annual-mine-title" tabindex="-1">My annual report</h2><p class="msub" role="status">Reading what you saved…</p><div class="mact"><button type="button" class="btn-cancel" onclick="closeModal()">Close</button></div></div>';
+  openMo();const box=$('annual-mine');await readSaved();
+  if($('annual-mine')===box)drawMine();
+}
+function drawMine(){
+  const list=shelf.list,mb=$('mb');
   mb.innerHTML=`<div id="annual-mine" data-no-loss><h2 id="annual-mine-title" tabindex="-1">My annual report</h2>
-    <p class="msub">${list.length?'What you saved, in the order it goes in the report. The numbers are those of the day you saved them.':'Nothing saved yet. Press <b>Save</b> beside a table.'}</p>
+    <p class="msub">${list.length?'What you saved, in the order it goes in the report. The numbers are those of the day you saved them.'
+      :shelf.failed?'':'Nothing saved yet. Press <b>Save</b> beside a table.'}${shelf.local?' Kept on this computer only.':''}</p>
     ${list.length?`<ol class="ar-mine">${list.map((s,i)=>`<li><div><strong>${esc(s.title)}</strong><small>${esc(s.when)} · ${esc(s.what)} · saved ${esc(fmtShortDate(s.saved))}</small></div>
       <span class="ar-tools">${i?`<button type="button" class="ar-btn" data-mine="up|${i}" aria-label="${esc('Move up: '+s.title)}">Up</button>`:''}<button type="button" class="ar-btn" data-mine="remove|${i}" aria-label="${esc('Remove: '+s.title)}">Remove</button></span></li>`).join('')}</ol>`:''}
-    <div class="pf-step-err" id="ar-mine-error" role="alert" hidden></div>
+    <div class="pf-step-err" id="ar-mine-error" role="alert"${shelf.failed?'':' hidden'}>${shelf.failed?'What you saved could not be read just now. Close this and try again.':''}</div>
     <div class="mact ar-mact"><button type="button" class="btn-cancel" onclick="closeModal()">Close</button>${list.length?`<button type="button" class="btn-cancel" data-mine="print|0">Print / PDF</button><button type="button" class="btn-save" data-mine="word|0">Download Word file</button>`:''}</div></div>`;
-  openMo();$('annual-mine-title').focus({preventScroll:true});
+  $('annual-mine-title').focus({preventScroll:true});
 }
 async function mine(act,i){
-  const list=savedList();
-  if(act==='up'){[list[i-1],list[i]]=[list[i],list[i-1]];if(!keepList(list))complain('ar-mine-error','Not changed: this browser could not save.');else openSaved();}
-  else if(act==='remove'){list.splice(i,1);if(!keepList(list))complain('ar-mine-error','Not removed: this browser could not save.');else openSaved();}
+  const list=shelf.list.slice(),s=list[i],up=list[i-1];
+  if(act==='up'||act==='remove'){
+    if(!s||(act==='up'&&!up))return;
+    document.querySelectorAll('#annual-mine button[data-mine]').forEach(b=>{b.disabled=true;});
+    let bad=false;
+    if(shelf.local){if(act==='up'){list[i-1]=s;list[i]=up;}else list.splice(i,1);bad=!browserKeep(list);}
+    else if(act==='remove')bad=!!(await SB.from(SAVED).delete().eq('id',s.id)).error;
+    else{
+      // Two saved in the same moment could share a place: the one that goes up always ends first.
+      const low=Math.min(up.position,s.position),high=Math.max(up.position,s.position,low+1);
+      bad=!!(await SB.from(SAVED).update({position:low}).eq('id',s.id)).error||!!(await SB.from(SAVED).update({position:high}).eq('id',up.id)).error;
+    }
+    await readSaved();if(!$('annual-mine'))return;
+    drawMine();if(bad)complain('ar-mine-error',(act==='up'?'Not moved':'Not removed')+': the connection did not answer. Try again.');
+  }
   else if(act==='print')paper('Annual report',`<h1>MDH Stoma Care Clinic: annual report</h1>${list.map(s=>`<section><h3>${esc(s.title)}</h3><p class="when">${esc(s.when)}</p>${s.svgs.join('')}${s.html}${s.notes.map(t=>`<p class="note">${esc(t)}</p>`).join('')}</section>`).join('')}`,{paper:list.some(s=>/ar-across/.test(s.html)&&/colgroup/.test(s.html))?'landscape':'portrait',size:'normal'});
   else if(act==='word'){try{await wordFile(list,'annual report','stoma-care-annual-report.docx');status('The Word file is in Downloads.');closeModal();}catch(e){complain('ar-mine-error','Not saved: '+(e.message||'try again.'));}}
 }
@@ -788,6 +852,7 @@ const COLUMN={stomas:{total:'Stomas formed',Ileostomy:'Ileostomies formed',Colos
     cancelledPatient:'Reviews cancelled by the patient',cancelledClinic:'Reviews cancelled by the clinic',cancelledUnrecorded:'Cancelled reviews, by whom not recorded'},
   siting:{planned:'Sitings planned',done:'Sitings done',formed:'Stoma formed after siting',notFormed:'No stoma formed after siting',outcomePending:'Sited, awaiting operation'},
   outside:'Stomas formed outside MDH',undated:'In no month: check the dates'};
+RARE.forEach(([k,,many])=>{COLUMN.stomas[k]=many+' formed';COLUMN.stomas['rev'+k]=many+' reversed';});
 function listTitle(t,c){
   if(typeof COLUMN[t]==='string')return COLUMN[t];
   if(COLUMN[t])return COLUMN[t][c]||'';
@@ -1035,9 +1100,12 @@ document.addEventListener('click',e=>{
   {const b=el.closest('#annual-mine [data-mine]');if(b){const [act,i]=b.dataset.mine.split('|');mine(act,+i);return;}}
   if(el.closest('#ar-save-go')){
     const s=section();if(!s)return;
-    const list=savedList(),i=list.findIndex(o=>o.key===s.key);if(i>=0)list[i]=s;else list.push(s);   // saved again: the newer numbers take its place
-    if(!keepList(list)){complain('ar-save-error','Not saved: this browser has no room left. Use Download now.');return;}
-    closeModal();status(`Saved: ${s.title}. Open My annual report to use it.`);return;
+    const go=el.closest('#ar-save-go'),box=$('annual-save');go.disabled=true;
+    keepSection(s).catch(()=>'the connection did not answer. Try again.').then(bad=>{
+      if(!bad)status(`Saved: ${s.title}. Open My annual report to use it.`);
+      if($('annual-save')!==box){if(bad)status(`Not saved: ${s.title}.`);return;}
+      if(bad){go.disabled=false;complain('ar-save-error','Not saved: '+bad);}else closeModal();
+    });return;
   }
   if(el.closest('#ar-save-word')){
     const s=section();if(!s)return;

@@ -1879,7 +1879,7 @@ function startServer(){
     assert(/shown by year/.test(await page.textContent('#annual-status')),'said why');
     eq(await page.$$eval('[data-annual="stomas"] tbody tr td:first-child',t=>t.map(x=>x.textContent)),['2024 (September to December)','2025','2026','Total']);
     eq([await arCell(page,'stomas','total','2024'),await arCell(page,'stomas','total','2025'),await arCell(page,'stomas','total','2026'),await arCell(page,'stomas','total')],[2,4,0,6],'per year');
-    eq(await arCell(page,'stomas','Other','2024'),1,'a mucus fistula is under Other');
+    eq(await arCell(page,'stomas','Mucous fistula','2024'),1,'a mucus fistula is a type of its own');
     await arPick(page,{by:'month'});eq(await page.$$eval('[data-annual="stomas"] tbody tr',r=>r.length)>13,true,'back in months as they were left');
     eq(arErrors(errors),[],'no page errors');await ctx.close();
   });
@@ -2001,7 +2001,7 @@ function startServer(){
         const DB=window.__DB,inside=d=>d&&d.slice(0,7)>=f&&d.slice(0,7)<=t,want={},add=(k,d)=>{const m=by==='year'?d.slice(0,4):d.slice(0,7);want[k+'|'+m]=(want[k+'|'+m]||0)+1;want[k+'|total']=(want[k+'|total']||0)+1;};
         const age=(b,d)=>{let a=+d.slice(0,4)-+b.slice(0,4);if(+d.slice(5,7)*100+ +d.slice(8,10)<+b.slice(5,7)*100+ +b.slice(8,10))a--;return a;};
         DB.patients.filter(p=>!p.archived).forEach(p=>{
-          const c=/ileostomy/i.test(p.stoma_type)?'Ileostomy':/colostomy/i.test(p.stoma_type)?'Colostomy':/conduit/i.test(p.stoma_type)?'Urostomy':'Other';
+          const c=/ileostomy/i.test(p.stoma_type)?'Ileostomy':/colostomy/i.test(p.stoma_type)?'Colostomy':/conduit/i.test(p.stoma_type)?'Urostomy':/fistula/i.test(p.stoma_type)?'Mucous fistula':'Other';
           if(inside(p.surgery_date)){add('stomas|total',p.surgery_date);add('stomas|'+c,p.surgery_date);add('sex|'+(p.sex||'Not recorded'),p.surgery_date);
             const a=p.date_of_birth&&p.date_of_birth<=p.surgery_date?age(p.date_of_birth,p.surgery_date):null;
             add('age|'+(a==null?'Not recorded':a<40?'Under 40':a<55?'40–54':a<65?'55–64':a<75?'65–74':a<85?'75–84':'85 and over'),p.surgery_date);}
@@ -2090,7 +2090,7 @@ function startServer(){
   });
 
   await test('annual report Save: a table or graph on its own, or kept in My annual report and taken as one Word file or print; numbers only',async()=>{
-    const {page,errors,ctx}=await arOpen(arSeed,{downloads:true});await ctx.addInitScript(()=>{window.print=()=>{};});await arPick(page,{year:'2025'});
+    const {page,errors,ctx}=await arOpen(arSeed,{downloads:true});await ctx.addInitScript(()=>{window.print=()=>{};});await page.evaluate(()=>{window.__MISSING={annual_report_saved:true};});await ctx.addInitScript(()=>{window.__MISSING={annual_report_saved:true};});await arPick(page,{year:'2025'});
     const unzip=b=>{const out={};let i=0;while(b.readUInt32LE(i)===0x04034b50){const n=b.readUInt32LE(i+18),l=b.readUInt16LE(i+26),name=b.slice(i+30,i+30+l).toString();out[name]=b.slice(i+30+l,i+30+l+n);i+=30+l+n;}return out;};
     const word=async sel=>{const [d]=await Promise.all([page.waitForEvent('download'),page.click(sel)]);const b=fs.readFileSync(await d.path());if(SHOTS)fs.writeFileSync(path.join(SHOTS,d.suggestedFilename()),b);return {name:d.suggestedFilename(),z:unzip(b)};};
     const keep=async(id,...what)=>{await page.click(`[data-save="${id}"]`);await page.waitForSelector('#annual-save');for(const w of ['table','columns','lines','bars','pie'])if(await page.$(`#annual-save input[value="${w}"]`))await page.setChecked(`#annual-save input[value="${w}"]`,what.includes(w));};
@@ -2099,20 +2099,55 @@ function startServer(){
     assert(!/<w:tbl>/.test(f.z['word/document.xml'])&&f.z['word/media/chart1.png'].slice(1,4).toString()==='PNG','the graph alone');
     // Nothing ticked is said, not saved.
     await page.waitForFunction(()=>!document.getElementById('mo').classList.contains('open'));await keep('sex');await page.click('#ar-save-go');assert(/Tick the table/.test(await page.textContent('#ar-save-error')));await page.evaluate(()=>closeModal());
-    await keep('stomas','table','columns');await page.click('#ar-save-go');await keep('sex','pie');await page.click('#ar-save-go');await keep('sex','pie');await page.click('#ar-save-go');
-    await arPick(page,{sex:'Female'});await keep('reviews','table');await page.click('#ar-save-go');
+    const put=async()=>{await page.click('#ar-save-go');await page.waitForFunction(()=>!document.getElementById('mo').classList.contains('open'));};
+    await keep('stomas','table','columns');await put();await keep('sex','pie');await put();await keep('sex','pie');await put();
+    await arPick(page,{sex:'Female'});await keep('reviews','table');await put();
     eq((await page.textContent('#annual-saved')).trim(),'📁 My annual report (3)','the same section again takes the place of the old one');
     await page.reload();await page.waitForFunction(()=>/\(3\)/.test(document.getElementById('annual-saved').textContent));
-    await page.click('#annual-saved');const names=()=>page.$$eval('.ar-mine strong',b=>b.map(x=>x.textContent));eq(await names(),['Stomas formed by type and reversals','Stomas formed by sex','Outpatient reviews']);
+    await page.click('#annual-saved');await page.waitForSelector('.ar-mine');assert(/Kept on this computer only/.test(await page.textContent('#annual-mine')));const names=()=>page.$$eval('.ar-mine strong',b=>b.map(x=>x.textContent));eq(await names(),['Stomas formed by type and reversals','Stomas formed by sex','Outpatient reviews']);
     assert(/Only: Female/.test(await page.textContent('.ar-mine li:nth-child(3)')),'says which filter it had');
-    await page.click('[data-mine="up|1"]');eq((await names())[0],'Stomas formed by sex','put in order');
+    await page.click('[data-mine="up|1"]');await until(()=>names().then(n=>n[0]==='Stomas formed by sex'),4000,'put in order');
     const [pop]=await Promise.all([ctx.waitForEvent('page'),page.click('[data-mine^="print"]')]);await pop.waitForLoadState('load');eq([await pop.$$eval('section',x=>x.length),await pop.$$eval('svg',x=>x.length),await pop.$$eval('table',x=>x.length)],[3,2,2]);await pop.close();
     f=await word('[data-mine^="word"]');eq(f.name,'stoma-care-annual-report.docx');const doc=f.z['word/document.xml'].toString();
     eq([(doc.match(/<w:tbl>/g)||[]).length,(doc.match(/<w:drawing>/g)||[]).length,Object.keys(f.z).filter(n=>/media/.test(n)).length],[2,2,2]);
     eq(await page.evaluate(d=>new DOMParser().parseFromString(d,'application/xml').querySelectorAll('parsererror').length,doc),0,'a well made file');
     const kept=await page.evaluate(()=>Object.entries(localStorage).filter(e=>/annual-report-saved/.test(e[0])).map(e=>e[1]).join());
     assert(kept.length>100&&!/Reportr|70\dM|r\d\b.*Reportr/.test(kept+doc),'no patient in what is kept or in the file');
-    await page.waitForFunction(()=>!document.getElementById('mo').classList.contains('open'));await page.click('#annual-saved');await page.click('[data-mine="remove|0"]');eq((await names()).length,2,'removed');
+    await page.waitForFunction(()=>!document.getElementById('mo').classList.contains('open'));await page.click('#annual-saved');await page.click('[data-mine="remove|0"]');await until(()=>names().then(n=>n.length===2),4000,'removed');
+    eq(arErrors(errors),[],'no page errors');await ctx.close();
+  });
+
+  await test('My annual report follows the login: kept in the table for that nurse only, what was in the browser moves up, a failure is said and loses nothing',async()=>{
+    const {page,errors,ctx}=await arOpen(arSeed);await arPick(page,{year:'2025'});
+    const rows=()=>page.evaluate(()=>(window.__DB.annual_report_saved||[]).map(r=>r.section.title+'|'+(r.owner===window.__AUTH.user.id)));
+    const names=()=>page.$$eval('.ar-mine strong',b=>b.map(x=>x.textContent)),shut=()=>page.waitForFunction(()=>!document.getElementById('mo').classList.contains('open'));
+    const put=async id=>{await page.click(`[data-save="${id}"]`);await page.click('#ar-save-go');};
+    await page.evaluate(()=>{window.__DB.annual_report_saved=[{id:'x9',owner:'someone-else',key:'k',position:1,section:{title:'A colleague',svgs:[],notes:[]}}];});
+    await put('stomas');await shut();await put('sex');await shut();await put('sex');await shut();
+    eq(await rows(),['A colleague|false','Stomas formed by type and reversals|true','Stomas formed by sex|true'],'one row each');eq(await page.evaluate(()=>Object.keys(localStorage).filter(k=>/annual-report-saved/.test(k)).length),0,'nothing in the browser');
+    eq(await page.textContent('#annual-saved'),'📁 My annual report (2)');
+    await page.click('#annual-saved');await page.waitForSelector('.ar-mine');eq(await names(),['Stomas formed by type and reversals','Stomas formed by sex'],'not the colleague’s');assert(!/this computer only/.test(await page.textContent('#annual-mine')));
+    await page.click('[data-mine="up|1"]');await until(()=>names().then(n=>n[0]==='Stomas formed by sex'),4000,'moved up');
+    await page.evaluate(()=>{window.__FAIL={annual_report_saved:1};});await page.click('[data-mine="remove|0"]');await page.waitForSelector('#ar-mine-error:not([hidden])');assert(/Not removed/.test(await page.textContent('#ar-mine-error')));eq((await names()).length,2);
+    await page.click('[data-mine="remove|0"]');await until(()=>names().then(n=>n.length===1),4000,'removed');eq((await rows()).length,2,'only that one');await page.evaluate(()=>closeModal());await shut();
+    await page.evaluate(()=>{window.__FAIL={annual_report_saved:9};});await put('age');await page.waitForSelector('#ar-save-error:not([hidden])');assert(/Not saved: the connection/.test(await page.textContent('#ar-save-error')));
+    await page.evaluate(()=>{window.__FAIL={};});await page.click('#ar-save-go');await shut();eq((await rows()).length,3,'saved the second time');
+    // Saved in this browser before the table was there.
+    await page.evaluate(()=>{localStorage.setItem('annual-report-saved:'+window.__AUTH.user.id,JSON.stringify([{key:'old',title:'From before',when:'2024',what:'Table',saved:'2026-12-28',html:'',svgs:[],notes:[]}]));});
+    await page.click('#annual-saved');await until(()=>names().then(n=>n.length===3&&n[2]==='From before'),4000,'moved up');eq(await page.evaluate(()=>localStorage.getItem('annual-report-saved:'+window.__AUTH.user.id)),null);
+    eq(arErrors(errors),[],'no page errors');await ctx.close();
+  });
+
+  await test('annual report: a caecostomy, a jejunostomy and a mucous fistula are types of their own, not "Other / not recorded"',async()=>{
+    const {page,errors,ctx}=await arOpen(arSeed);await arPick(page,{year:'2025'});const heads=()=>page.$$eval('[data-annual="stomas"] thead th',b=>b.map(x=>x.textContent.trim()));
+    assert(!(await heads()).includes('Caecostomy'),'no empty column');const all=await arCell(page,'stomas','total');
+    await page.evaluate(()=>{const P=(id,t,o)=>({id,first_name:'Test',surname:'Rare'+id,id_card:'90'+id+'M',sex:'Male',date_of_birth:'1960-01-01',followup_status:'active',stoma_type:t,surgery_date:'2025-03-05',procedure_performed:'Formation',stoma_care_links:{},...o});
+      window.__DB.patients.push(P('1','Caecostomy'),P('2','Jejunostomy',{reversal_date:'2025-06-10'}),P('3','Mucus Fistula'),P('4',''));return loadAnnualReport();});
+    await until(()=>arCell(page,'stomas','total').then(v=>v===all+4),6000,'counted');
+    eq([await arCell(page,'stomas','Caecostomy'),await arCell(page,'stomas','Jejunostomy'),await arCell(page,'stomas','Mucous fistula'),await arCell(page,'stomas','Other'),await arCell(page,'stomas','revJejunostomy')],[1,1,1,1,1]);
+    assert(/1 caecostomy/.test(await page.textContent('.annual-top')),'in the box');
+    await arClick(page,'stomas','Caecostomy');eq(await arNames(page),['Test Rare1']);assert(/^Caecostomies formed/.test(await page.textContent('#annual-list h2')));await page.evaluate(()=>closeModal());
+    await arPick(page,{type:'Caecostomy'});eq(await arCell(page,'stomas','total'),1,'a filter too');
     eq(arErrors(errors),[],'no page errors');await ctx.close();
   });
 

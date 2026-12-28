@@ -12,7 +12,7 @@
    =========================================================================== */
 /* What changed last. For a change of the 2027 look only, the current version keeps the last change its nurses have:
    updated:document.documentElement.classList.contains('ws-embed')?'…':'…' */
-const MANUAL_META={updated:'28 December 2026 — The Annual Report has filters, graphs beside each table, a Power BI file, and Save, which collects tables and graphs in My annual report for one Word file. Patients operated outside MDH, and those with a newly formed stoma, are new cases in follow-up until their next visit is Seen.'};
+const MANUAL_META={updated:'28 December 2026 — My annual report opens on any computer you sign in to, only for you. In the Annual Report a caecostomy, a jejunostomy and a mucous fistula each have a column of their own.'};
 
 /* ---- small picture helpers (crisp, printable, in-HTML) ------------------- */
 const MAN_TABS=[
@@ -918,10 +918,10 @@ ${MAN_WARD_REMINDERS}
         <ul class="man-ul">
           <li><b>Filters</b> — Sex, Age, Stoma type and Reason narrow the whole report (boxes, tables, charts, prints). For reviews and sitings, type and reason keep the patients who have such a stoma. <b>Clear filters</b> shows everybody again.</li>
           <li><b>Graphs</b> — beside each table: <b>Columns</b> or <b>Lines</b> for the months and years, <b>Bars</b> or <b>Pie</b> for sex, age and reason. Press the same button again to close it; click a part of a graph to see the patients.</li>
-          <li><b>💾 Save</b> beside a table keeps the table, its graphs or both for your annual report. <b>📁 My annual report</b> lists what you saved: put it in order, then <b>Download Word file</b> or <b>Print / PDF</b>. It is kept on that computer, with the numbers of the day you saved it.</li>
+          <li><b>💾 Save</b> beside a table keeps the table, its graphs or both for your annual report. <b>📁 My annual report</b> lists what you saved: put it in order, then <b>Download Word file</b> or <b>Print / PDF</b>. It opens on any computer you sign in to, only for you, with the numbers of the day you saved it.</li>
           <li><b>⬇ Power BI</b> downloads what is on the page as one file: in Power BI Desktop choose <b>Get data › Text/CSV</b>. It has no names, ID cards or exact dates; keep it on the hospital’s computers.</li>
           <li><b>See the patients</b> — click any number or box. In the list, click a name to open the profile (<b>Back</b> returns to the same list), or <b>Edit</b> to correct the record; the numbers update by themselves.</li>
-          <li><b>Stomas formed by type and reversals</b> — each stoma <b>formed at MDH</b> in the month it was formed (a refashioning is not a new stoma). Stomas formed outside MDH are not counted; the line under the table lists them. Then each reversal in the month it was closed. A mucus fistula, a jejunostomy or a blank type is under <b>Other / not recorded</b>.</li>
+          <li><b>Stomas formed by type and reversals</b> — each stoma <b>formed at MDH</b> in the month it was formed (a refashioning is not a new stoma). Stomas formed outside MDH are not counted; the line under the table lists them. Then each reversal in the month it was closed. A caecostomy, a jejunostomy and a mucous fistula each get a column when there is one; a blank type is under <b>Other / not recorded</b>.</li>
           <li><b>Sex</b>, <b>Age at the operation</b> and <b>Reason for stoma formation</b> — the stomas formed, month by month or year by year, with the total and the percentage.</li>
           <li><b>Reason</b> — read from <b>Operation and findings</b>. When the wording is not clear, click the number and choose the reason in the list; it is saved at once and never changes the wording. It can also be chosen in the stoma form and the new patient form.</li>
           <li><b>Outpatient reviews</b> — seen, did not turn up, cancelled by patient and by clinic, and still booked; telephone follow-ups are not counted.</li>
