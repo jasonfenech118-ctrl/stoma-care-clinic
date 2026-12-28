@@ -56,7 +56,7 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <script src="assets/account.js?v=2026.12.24-1123"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.12.23-1104"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.28-1127"></script>
+<script src="assets/manual.js?v=2026.12.28-1128"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.12.23-1109"/>
 <script src="assets/audit-restore.js?v=2026.12.23-1109"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -2897,7 +2897,7 @@ html:not(.ws-embed) #page-handover.hv-manual #hv-table .hv-wb .hv-inp{font-size:
 <script defer src="assets/discharge-archive.js?v=2026.11.30-944"></script>
 <link rel="stylesheet" href="assets/christmas.css?v=2026.11.18-817"/><script src="assets/christmas.js?v=2026.12.10-1007"></script>
 <link rel="stylesheet" href="assets/annual-report.css?v=2026.12.28-1127"/>
-<script defer src="assets/annual-report.js?v=2026.12.28-1127"></script>
+<script defer src="assets/annual-report.js?v=2026.12.28-1128"></script>
 <link rel="stylesheet" href="assets/ws-embed.css?v=2026.12.24-1124" media="screen">
 <script src="assets/pages-2027.js?v=2026.12.23-1108" defer></script>
 <script src="assets/ws-embed.js?v=2026.12.28-1127" defer></script>
@@ -4375,7 +4375,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.28-1127';
+const APP_BUILD='2026.12.28-1128';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -14217,7 +14217,9 @@ function withoutTeleAppointments(rows){return (rows||[]).filter(a=>!isTeleAppoin
    say what an older visit was. Instead: after each new stoma formation, every
    non-cancelled visit up to and including the first attended one is a new-case
    visit; later visits are follow-ups. A patient with no formation on record who
-   is still a new case counts their visits up to the first attended one. */
+   is still a new case counts their visits up to the first attended one. A patient
+   operated outside MDH is new to this clinic whenever that operation was, so their
+   first visits here are new-case visits even with no date of surgery. */
 function newCaseAppointmentIds(allAppts,patientsById){
   const byPatient=new Map();
   (allAppts||[]).forEach(a=>{
@@ -14229,6 +14231,7 @@ function newCaseAppointmentIds(allAppts,patientsById){
     list.sort((x,y)=>String(x.appt_date).localeCompare(String(y.appt_date))||String(x.id).localeCompare(String(y.id)));
     const p=patientsById[pid];
     let starts=p?metricFormationDates(p):[];
+    if(p&&p.operated_abroad)starts=['0000-00-00',...starts.slice(1)];
     if(!starts.length&&p&&normaliseFollowupType(p.followup_type)==='new_case')starts=['0000-00-00'];
     starts.forEach((f,i)=>{
       const next=starts[i+1]||'9999-99-99';
@@ -14241,6 +14244,22 @@ function newCaseAppointmentIds(allAppts,patientsById){
     });
   });
   return ids;
+}
+/* What to save so that a patient is a New case in follow-up again: no clinic visit
+   was attended since that day ('' = ever). Marking their next visit Seen makes them
+   Follow-up, as for every new patient. Tele patients stay Tele. {} = no change. */
+async function newCaseMark(p,since){
+  if(!p||isFistulaPatient(p)||normaliseFollowupType(p.followup_type)!=='follow_up')return {};
+  try{
+    const{data,error}=await SB.from('appointments').select('*').eq('patient_id',p.id).eq('status','attended');
+    if(error||withoutTeleAppointments(data).some(a=>String(a.appt_date||'').slice(0,10)>=String(since||'')))return {};
+    return {followup_type:'new_case'};
+  }catch(e){return {};}
+}
+// The same for a stoma just formed; one of more than a year ago is only being written up.
+async function newStomaCaseMark(p,formed){
+  const day=String(formed||'').slice(0,10),yearAgo=`${Number(TODAY.slice(0,4))-1}${TODAY.slice(4)}`;
+  return day>=yearAgo?newCaseMark(p,day):{};
 }
 // Whole appointment history (light columns) for the new-case rule, cached briefly.
 let reportApptHistory={at:0,rows:null};
@@ -15265,6 +15284,8 @@ async function saveAbroadForExisting(){
   const stoma=document.getElementById('ab-stoma')?.value.trim(); if(stoma)payload.stoma_type=stoma;
   const op=document.getElementById('ab-op')?.value.trim(); if(op)payload.procedure_performed=op;
   if(note){note.className='registry-lookup-note';note.textContent='Saving…';}
+  const{data:before}=await fetchPatientById(pid);
+  if(before&&!before.operated_abroad)Object.assign(payload,await newCaseMark(before,''));
   const{error,dropped}=await updatePatientTolerant(pid,payload);
   if(error){if(note){note.className='registry-lookup-note error';note.textContent=patientSaveError(error);}return;}
   if(dropped&&dropped.includes('operated_abroad')){
@@ -17954,6 +17975,7 @@ async function persistPatientDetailsForm(patientId,requireComplete){
     const hosp=on?(document.getElementById('pcd-outside-hospital')?.value.trim()||null):null;
     const country=on?(document.getElementById('pcd-outside-country')?.value.trim()||null):null;
     if(on!==!!old.data.operated_abroad)payload.operated_abroad=on;
+    if(on&&!old.data.operated_abroad)Object.assign(payload,await newCaseMark(old.data,''));
     if((hosp||null)!==(old.data.operated_abroad_hospital||null))payload.operated_abroad_hospital=hosp;
     if((country||null)!==(old.data.operated_abroad_country||null))payload.operated_abroad_country=country;
   }
@@ -19041,6 +19063,7 @@ async function persistStomaOperation(ctx){
   if(stomaOperationFingerprint(fresh)!==stomaOperationFingerprint(ctx.pat))throw Error('This patient’s record has changed. Cancel and reopen this form to review the latest record.');
   // This save is all or nothing, so the reason goes with it only when the database has its place.
   if(ctx.reason&&'stoma_care_links' in fresh)Object.assign(ctx.patch,AnnualReport.reasonPatch(fresh,ctx.reason.slot,ctx.reason.value));
+  if(ctx.draft?.kind==='new'&&typeof newStomaCaseMark==='function')Object.assign(ctx.patch,await newStomaCaseMark(fresh,ctx.draft.date));
   const statusCheck=typeof confirmStatusAppointmentCancellations==='function'
     ?await confirmStatusAppointmentCancellations(ctx.patientId,ctx.patch,fresh):null;
   if(statusCheck?.error)throw Error(statusCheck.error.message);
@@ -28511,6 +28534,7 @@ async function saveSitingStomaPatient(){
     patch.followup_status=derivedFollowupStatus({...existingPat,extra_stomas:mergedExtra});
     const why=stomaReasonPick('sop-reason',null,'base');
     if(why)Object.assign(patch,AnnualReport.reasonPatch(existingPat,'later:'+baseStoma.uid,why.value));
+    Object.assign(patch,await newStomaCaseMark(existingPat,sd));
     const{error:uErr,dropped:uDrop}=await updatePatientTolerant(existing.id,patch);
     if(uErr){say(`<div class="registry-lookup-note error">${htmlSafe(patientSaveError(uErr))}</div>`);return;}
     if(uDrop&&uDrop.length)alert(`Saved, except for: ${uDrop.join(', ')}.\n\nThose columns are not in the database yet — run the matching file in sql/ once in Supabase.`);

@@ -1868,7 +1868,8 @@ function startServer(){
     // Across two years, one more year is read and nothing else.
     await page.evaluate(()=>{window.__q0=window.__queries.length;});
     await arPick(page,{'to-year':'2026','to-month':'03'});
-    eq(await arCell(page,'stomas','total'),2,'September 2025 to March 2026');
+    eq(await arCell(page,'stomas','total'),1,'September 2025 to March 2026; the one formed outside MDH is not counted');
+    await page.click('#annual-body [data-ar^="outside"]');eq(await arNames(page),['Test Reportr5'],'it is listed apart');await page.evaluate(()=>closeModal());
     const read=await page.evaluate(()=>JSON.stringify(window.__queries.slice(window.__q0)));
     assert(!/"patients"/.test(read),'the patients are not read again');
     // A long period turns to years; the first year is partly covered and says so.
@@ -1877,7 +1878,7 @@ function startServer(){
     await arPick(page,{'to-month':'12'});await until(()=>page.evaluate(()=>document.getElementById('annual-by').value==='year'),4000,'by year');
     assert(/shown by year/.test(await page.textContent('#annual-status')),'said why');
     eq(await page.$$eval('[data-annual="stomas"] tbody tr td:first-child',t=>t.map(x=>x.textContent)),['2024 (September to December)','2025','2026','Total']);
-    eq([await arCell(page,'stomas','total','2024'),await arCell(page,'stomas','total','2025'),await arCell(page,'stomas','total','2026'),await arCell(page,'stomas','total')],[2,4,1,7],'per year');
+    eq([await arCell(page,'stomas','total','2024'),await arCell(page,'stomas','total','2025'),await arCell(page,'stomas','total','2026'),await arCell(page,'stomas','total')],[2,4,0,6],'per year');
     eq(await arCell(page,'stomas','Other','2024'),1,'a mucus fistula is under Other');
     await arPick(page,{by:'month'});eq(await page.$$eval('[data-annual="stomas"] tbody tr',r=>r.length)>13,true,'back in months as they were left');
     eq(arErrors(errors),[],'no page errors');await ctx.close();
@@ -2065,6 +2066,30 @@ function startServer(){
     await x.page.evaluate(()=>{location.hash='#page=today';});
     await until(()=>x.page.evaluate(()=>!document.querySelector('#ws-frame-host.is-shown')),9000,'left without a question');
     eq(arErrors(x.errors),[],'no page errors');await x.ctx.close();
+  });
+
+  await test('new case in follow-up: operated outside MDH, and a newly formed stoma, until the next visit is Seen',async()=>{
+    const {page,errors,ctx}=await arOpen(()=>{
+      const P=(id,o)=>Object.assign({id,first_name:'Test',surname:'Case'+id,id_card:'50'+id.slice(1)+'M',sex:'Male',date_of_birth:'1950-01-01',locality:'Mosta',consultant:'Mr T',stoma_type:'End Ileostomy',followup_status:'active',followup_type:'follow_up',stoma_operation_history:[],extra_stomas:[]},o);
+      window.__DB.patients=[P('n1',{surgery_date:'2015-01-01'}),P('n2',{surgery_date:'2024-01-01'}),P('n3',{surgery_date:'2024-01-01'}),P('n4',{surgery_date:'2020-01-01',followup_type:'tele'})];
+      window.__DB.appointments=[{id:'v1',patient_id:'n2',appt_date:'2024-03-01',status:'attended'},{id:'v2',patient_id:'n3',appt_date:'2026-12-10',status:'attended'}];window.__DB.siting_sessions=[];
+    });
+    // Which visits are new-case visits.
+    eq(await page.evaluate(()=>{const A=(id,p,d,s)=>({id,patient_id:p,appt_date:d,status:s||'attended'}),run=(p,a)=>[...newCaseAppointmentIds(a,{x:{id:'x',followup_type:'follow_up',...p}})];
+      const v=[A('1','x','2026-01-05','did_not_attend'),A('2','x','2026-02-05'),A('3','x','2026-06-05')];
+      return [run({operated_abroad:true,stoma_type:'End Ileostomy'},v),run({operated_abroad:true,stoma_type:'End Ileostomy',surgery_date:'2026-05-01'},v),run({stoma_type:'End Ileostomy'},v),
+        run({operated_abroad:true,stoma_type:'End Ileostomy',surgery_date:'2020-01-01',extra_stomas:[{uid:'e',type:'Loop Colostomy',formed_date:'2026-06-01'}]},v)];}),[['1','2'],['1','2'],[],['1','2','3']],'first visits here; a new stoma starts again');
+    const type=id=>page.evaluate(id=>window.__DB.patients.find(p=>p.id===id).followup_type,id);
+    const mark=id=>page.evaluate(async id=>{const d=document.createElement('div');d.innerHTML='<input id="ab-idcard" data-patient-id="'+id+'"><input id="ab-date" value="2015-01-01">';document.body.appendChild(d);try{await saveAbroadForExisting();}finally{d.remove();}},id);
+    await mark('n1');eq(await type('n1'),'new_case','marked outside MDH, never seen here: New case');
+    await mark('n4');eq(await type('n4'),'tele','a tele patient stays Tele');
+    const stoma=async(id,date)=>{await page.evaluate(id=>openStomaOperation(id,'new'),id);await page.waitForSelector('#so-type',{state:'attached'});
+      const e=await page.evaluate(date=>{const set=(i,v)=>{const x=document.getElementById(i);x.value=v;x.dispatchEvent(new Event('input',{bubbles:true}));x.dispatchEvent(new Event('change',{bubbles:true}));};
+        set('so-date',date);const t=document.getElementById('so-type');set('so-type',[...t.options].find(o=>/colostomy/i.test(o.value)).value);set('so-findings','Formation of loop colostomy');const c=document.getElementById('so-care-choice');if(c)c.value='fresh';reviewStomaOperation();return document.getElementById('so-error').textContent;},date);
+      eq(e,'','accepted');await page.evaluate(()=>saveStomaOperation());await until(()=>page.evaluate(id=>window.__DB.patients.find(p=>p.id===id).extra_stomas.length>0,id),8000,'stoma saved');await page.evaluate(()=>closeModal());};
+    await stoma('n2','2026-12-01');eq(await type('n2'),'new_case','a newly formed stoma: New case again');
+    await stoma('n3','2026-12-01');eq(await type('n3'),'follow_up','already seen since that operation: stays Follow-up');
+    eq(arErrors(errors),[],'no page errors');await ctx.close();
   });
 
   await test('New Patients: two stomas of the same operation are not a later stoma; a stoma of another day is',async()=>{

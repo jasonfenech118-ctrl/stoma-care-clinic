@@ -206,7 +206,7 @@ document.addEventListener('input',e=>{
    stoma: a mucus fistula, a jejunostomy or a blank type goes under "Other / not
    recorded". Reversals: the day a stoma was closed, whatever year it was formed.
    A person who is in the registry twice, with the same operation in both, is
-   counted once.                                                              */
+   counted once. Stomas formed outside MDH are listed apart, as in New Patients. */
 // The app's own rule: the digits of the ID card, else the name; the record itself when it has neither.
 const personDay=(p,d)=>{
   const named=/\d/.test(String(p.id_card||'').replace(/^0+/,''))||/[a-z]/i.test(`${p.surname||''}${p.first_name||''}`);
@@ -235,7 +235,7 @@ function mergeTwice(formed){
     // What one record does not say, the other may.
     const rank=w=>w.chosen?3:known(w.label)?2:w.label===UNCLEAR?1:0;
     keep.forEach(r=>{
-      r.twice=true;
+      r.twice=true;r.outside=all.some(o=>o.outside);
       all.filter(o=>o.pid!==r.pid).forEach(o=>{
         if(!known(r.sex)&&known(o.sex))r.sex=o.sex;
         if(r.age==null)r.age=o.age;
@@ -280,7 +280,7 @@ function stomaRecords(pats){
   });
   const REV={Ileostomy:'revIleo',Colostomy:'revColo',Other:'revOther'};
   const stomas=mergeTwice(formed);
-  stomas.forEach(r=>{r.at={stomas:[r.col,'total'],sex:[r.sex,'total'],age:[ageBand(r.age),'total'],reason:[r.why.label,'total']};});
+  stomas.forEach(r=>{r.at=r.outside?{outside:['total']}:{stomas:[r.col,'total'],sex:[r.sex,'total'],age:[ageBand(r.age),'total'],reason:[r.why.label,'total']};});
   const reversals=mergeReversals(reversed);
   reversals.forEach(r=>{r.at={stomas:[REV[r.col],'revTotal']};});
   return {dated:stomas.concat(reversals),undated};
@@ -493,7 +493,7 @@ function model(id){
     m.cats=TYPES.map(t=>({k:t,label:t,group:'Stomas formed'})).concat(other?[{k:'Other',label:'Other / not recorded',group:'Stomas formed'}]:[],
       [{k:'total',label:'Total',group:'Stomas formed',sum:true},{k:'revIleo',label:'Ileostomy',group:'Reversals'},{k:'revColo',label:'Colostomy',group:'Reversals'}],
       rev?[{k:'revOther',label:'Other / not recorded',group:'Reversals'}]:[],[{k:'revTotal',label:'Total',group:'Reversals',sum:true}]);
-    m.note=['Each stoma is counted in the month it was formed; a refashioning is not a new stoma. Reversals are counted in the month the stoma was closed; a urostomy is never reversed.'
+    m.note=['Stomas formed at MDH, each in the month it was formed; a refashioning is not a new stoma. Reversals are counted in the month the stoma was closed; a urostomy is never reversed.'
       +(other?` Other / not recorded: ${otherTypes()}.`:'')];
   }else if(id==='reviews'){
     m.title='Outpatient reviews';
@@ -576,7 +576,7 @@ function boxes(print){
     ${box('Stoma formed after siting',t('formed'),`${t('notFormed')} no stoma formed${t('outcomePending')?` · ${t('outcomePending')} awaiting operation`:''}`,'#475569','siting|formed')}
   </div>`;
 }
-const outsideMDH=()=>at('stomas','total','total').filter(r=>r.outside);
+const outsideMDH=()=>at('outside','total','total');
 function heading(){
   const p=period();
   return `<h1>MDH Stoma Care Clinic — ${esc(reportName(p))}</h1><p>Generated ${esc(fmtLabel(TODAY))} · ${esc(periodWords(p,true))}</p>`;
@@ -586,7 +586,7 @@ function render(){
   const slid={};body.querySelectorAll('.annual-scroll').forEach(s=>{slid[s.dataset.of]=s.scrollLeft;});
   const held=document.activeElement&&body.contains(document.activeElement)?document.activeElement.dataset.ar||'':'';
   const out=outsideMDH().length,loose=mem.stomas.undated.length;
-  const extra=out||loose?`<div class="report-note ar-links">${out?`<button type="button" class="ar-link" data-ar="outside||total">${plural(out,'stoma')} formed outside MDH</button> ${out===1?'is':'are'} counted here.`:''}
+  const extra=out||loose?`<div class="report-note ar-links">${out?`<button type="button" class="ar-link" data-ar="outside|total|total">${plural(out,'stoma')} formed outside MDH</button> ${out===1?'is':'are'} not counted here.`:''}
     ${loose?`<button type="button" class="ar-link" data-ar="undated||total">${plural(loose,'stoma or reversal','stomas or reversals')}</button> ${loose===1?'is':'are'} in no month: check ${loose===1?'its date':'their dates'}.`:''}</div>`:'';
   body.innerHTML=`<div class="annual-report" id="annual-report-print">
       <div class="annual-head"><div>${heading()}</div><p class="ar-hint">Click a number to see the patients.</p></div>
@@ -617,7 +617,7 @@ function listTitle(t,c){
 const STEP=300;
 let session=null,shown=[];   // the list a nurse is in: {table,col,key,limit,top,row}; it stays while Edit opens another window
 function listRecords(s){
-  const list=s.table==='outside'?outsideMDH():s.table==='undated'?mem.stomas.undated:at(s.table,s.col,s.key);
+  const list=s.table==='undated'?mem.stomas.undated:at(s.table,s.col,s.key);
   const name=r=>String((r.p||r.s||{}).surname||'').toLowerCase()+' '+String((r.p||r.s||{}).first_name||'').toLowerCase();
   return list.slice().sort((a,b)=>a.d.localeCompare(b.d)||name(a).localeCompare(name(b)));
 }
@@ -628,7 +628,6 @@ function detail(r,s){
     if(s.table==='age')bits.push(r.age==null?'Age not recorded':`Age ${r.age}`);
     if(s.table==='sex'&&s.col==='total')bits.push(r.sex==='Not recorded'?'Sex not recorded':r.sex);
     bits.push(r.type||'Type not recorded');
-    if(r.outside&&s.table!=='outside')bits.push('formed outside MDH');
     if(r.twice)bits.push('this patient is in the registry twice');
   }else if(r.kind==='reversal'){
     bits.push(r.type||'Type not recorded');
