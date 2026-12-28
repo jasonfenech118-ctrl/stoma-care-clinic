@@ -15,12 +15,71 @@ const NOT='Not recorded';
    d: what annual-report.js has read, and its own rules (k), so that a type, a reason
    or an age is worked out in one way only. A column is [title, kind, value], kind
    'd' for a day (YYYY-MM-DD), 'n' for a number and '' for words.                */
-function sheets(d,names){
+
+// Option A. Replace internal keys before serialisation. Full random UUIDs are
+// required: never derive a patient code from a name, card or sequential number.
+async function analysis(d){
+  const aliases=new Map();
+  async function register(prefix,id){
+    const value=String(id).toLowerCase();
+    if(!/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(value))
+      throw Error('A record needs a random registry key before export');
+    const data=new TextEncoder().encode('stoma-roster/analysis/v1/'+prefix+value);
+    const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',data));
+    aliases.set(prefix+id,prefix+Array.from(digest.slice(0,16),b=>b.toString(16).padStart(2,'0')).join(''));
+  }
+  await Promise.all([
+    ...d.pats.filter(p=>p&&p.archived!==true&&!d.rules.isFistula(p)).map(p=>register('P',p.id)),
+    ...d.came.filter(r=>!r.p).map(r=>register('S',r.s.id))
+  ]);
+  if(new Set(aliases.values()).size!==aliases.size)throw Error('Duplicate analysis codes');
+  return sheets(d,false,aliases);
+}
+
+// Only calculated categories and controlled values. No fallback to narrative text.
+function restrictColumns(name,cols,k){
+  const common=['Patient','Age','Age group','Sex','Stoma','Stoma type','Stoma type in detail'];
+  const labels={
+    Patients:['Status','Followed by','Operated at','On the ward now','Community care','Schedule 5 permit'],
+    Surgery:['What was done','Reason','Operated at','Stoma now'],
+    Appointments:['Kind','Result'],Appliances:['Kind','Change','In use now','Where'],
+    Sitings:['Day known','Result','In the registry'],Admissions:['Still on the ward'],
+    'Stoma reviews':['Rod'],Complications:['Noted in','Status'],Treatment:['Treatment'],
+    Referrals:['Seen'],Correspondence:['With','Contact'],
+    'Annual Report':['Day known','Record','Reason','Result','Visit type']
+  };
+  const keep=new Set(common.concat(labels[name]||[]));
+  const result=cols.filter(([label,type])=>keep.has(label)||type==='n'||(type==='d'&&label!=='Date of birth'))
+    .map(([label,type,get])=>[label,type,r=>{
+      const v=get(r);
+      if(v==null||v==='')return '';
+      if(type==='n')return Number.isFinite(v)?v:'';
+      if(type==='d')return /^\d{4}-\d\d-\d\d$/.test(v)?v:'';
+      if(label==='Stoma')return /^Stoma \d+$/.test(v)?v:'';
+      if(label==='Stoma type in detail')return STOMA_TYPE_OPTIONS.includes(v)?v:NOT;
+      if(label==='Reason')return k.reasons.includes(v)?v:NOT;
+      return v;
+    }]);
+  if(name==='Surgery'){
+    const get=label=>result.find(c=>c[0]===label)[2];
+    const formed=r=>get('What was done')(r)==='New stoma';
+    result.push(['Year formed','n',r=>formed(r)&&r.on?Number(r.on.slice(0,4)):''],
+      ['Age at formation','n',r=>formed(r)&&r.on?get('Age')(r):''],
+      ['Age group at formation','',r=>{
+        const a=get('Age at formation')(r);
+        return a===''?NOT:a<18?'Under 18':a<40?'18–39':a<50?'40–49':a<65?'50–64':a<75?'65–74':'75+';
+      }]);
+  }
+  return result;
+}
+function sheets(d,names,aliases){
+  if(aliases)names=false;
   const k=d.rules,day=k.realDay,out=[],unread=new Set(),today=String(TODAY).slice(0,10);
   // One odd record does not stop the file: what cannot be read stays empty, and the patient is counted in "unread".
   const safe=(p,read,or)=>{try{return read();}catch(e){unread.add(no(p));return or;}};
   // The lines by their date: the first one that is not a date of birth.
   const sheet=(name,rows,cols)=>{
+    if(aliases)cols=restrictColumns(name,cols,k);
     const by=cols.findIndex(c=>c[1]==='d'&&c[0]!=='Date of birth');
     const cell=(r,c)=>{let v='';try{v=c[2](r);}catch(e){unread.add(cols[0][2](r));}return typeof v==='number'?v:String(v??'').trim();};
     out.push({name,cols:cols.map(c=>c.slice(0,2)),rows:rows.map(r=>cols.map(c=>cell(r,c))).sort((a,b)=>a[by].localeCompare(b[by]))});
@@ -35,7 +94,7 @@ function sheets(d,names){
      the same in every file. A double record that was archived gives its lines to the
      patient who was kept. A person who only came for a siting is not in the registry:
      the number starts with S.                                                     */
-  const numbers=(head,ids)=>{for(let n=8;;n+=4){const m=new Map(ids.map(i=>[i,head+i.replace(/\W/g,'').slice(0,n).toUpperCase()]));if(n>32||new Set(m.values()).size===m.size)return m;}};
+  const numbers=(head,ids)=>{if(aliases)return new Map(ids.map(i=>[i,aliases.get(head+i)]));for(let n=8;;n+=4){const m=new Map(ids.map(i=>[i,head+i.replace(/\W/g,'').slice(0,n).toUpperCase()]));if(n>32||new Set(m.values()).size===m.size)return m;}};
   const byId=k.idMap(d.pats),people=d.pats.filter(p=>p&&!k.isFistula(p)),kept=people.filter(p=>p.archived!==true),number=numbers('P',kept.map(p=>String(p.id)));
   const twin=new Map(kept.map(p=>[k.personKey(p),p]));
   const own=p=>p&&p.archived===true?twin.get(k.personKey(p))||p:p;
@@ -351,5 +410,5 @@ async function workbook(all){
   const files=[];for(const [name,text] of parts){const data=bytes(text);files.push([name,data,await smaller(data)]);}
   return zip(files,'spreadsheetml.sheet');
 }
-window.AnnualPowerBi={sheets,workbook};
+window.AnnualPowerBi={sheets,analysis,workbook};
 })();
