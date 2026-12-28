@@ -327,7 +327,7 @@ function sitingRecords(sitings,byId,byCard){
     const r={kind:'siting',id:'t:'+s.id,d,month:on.month,pid:p?String(p.id):'',p,s,col};
     if(sited(col)){
       const k=personDay(p||s,on.month?d.slice(0,7):d),same=done.get(k);
-      if(same){same.twice=true;if(same.col==='outcomePending')same.col=col;return;}
+      if(same){same.twice=true;(same.also=same.also||[]).push(s);if(same.col==='outcomePending')same.col=col;return;}
       done.set(k,r);r.visit='newCase';
     }
     out.push(r);
@@ -919,8 +919,12 @@ document.addEventListener('pointermove',e=>{
    each file. A reading that fails gives no file: half of it would look complete. */
 async function powerBiData(){
   const read=(table,what)=>fetchAllRows(()=>SB.from(table).select('*')).then(r=>reportRequiredRows(r,what));
-  const [pats,sitings,appts,records,encounters,contacts,staff,bank]=await Promise.all([read('patients','patients'),read('siting_sessions','siting sessions'),read('appointments','appointments'),
-    read('clinical_records','admissions and appliances'),read('encounters','reviews on the ward'),read('patient_communications','correspondence'),read('staff','the names of the nurses'),read('bank_staff','the names of the nurses')]);
+  // "Not seen" days came later: a database without that table still gives the file.
+  const absent=e=>!!e&&(e.code==='42P01'||e.code==='PGRST205'||/encounter_notes['"]?\s+(?:does not exist|in the schema cache)/i.test(String(e.message||'')));
+  const unseenDays=()=>fetchAllRows(()=>SB.from('encounter_notes').select('*').in('kind',['not_seen','entered_in_error'])).then(r=>absent(r.error)?[]:reportRequiredRows(r,'the days not seen on the ward'));
+  const [pats,sitings,appts,records,encounters,contacts,staff,bank,noStoma,unseen]=await Promise.all([read('patients','patients'),read('siting_sessions','siting sessions'),read('appointments','appointments'),
+    read('clinical_records','admissions and appliances'),read('encounters','reviews on the ward'),read('patient_communications','correspondence'),read('staff','the names of the nurses'),read('bank_staff','the names of the nurses'),
+    read('operations_no_stoma','operations without a stoma'),unseenDays()]);
   const byId=idMap(pats),came=sitingRecords(sitings,byId,cardMap(pats));
   let stomas=stomaRecords(pats);
   if(await lookUp(stomas.dated).catch(()=>false)){stomas=stomaRecords(pats);if(mem.pats)recount();}
@@ -931,14 +935,14 @@ async function powerBiData(){
     return {p:r.p,s:r.s,on:firstDay(r),month:r.month,sex:x.sex,age:r.kind==='stoma'?r.age:ageOn(one&&one.dob,r.d),record:kinds[r.after?'siting':r.kind],type:own?typeName(r.col):'',detail:own?r.type||NOT_RECORDED:'',
       reason:own?x.stomas[0].reason||NOT_RECORDED:'',result:r.after||r.kind==='siting'?SITING[r.after||r.col]:r.kind==='review'?REVIEW[r.col]:'',visit:VISIT[r.visit]||''};
   });
-  return {pats,came,appts,records,encounters,contacts,staff:new Map(staff.concat(bank).map(n=>[String(n.id),n.full_name])),counted,
+  return {pats,came,appts,records,encounters,contacts,noStoma,unseen,staff:new Map(staff.concat(bank).map(n=>[String(n.id),n.full_name])),counted,
     rules:{realDay,pastDay,firstDay,ageOn,ageBand,idMap,personKey,isFistula,typeOf,typeName,reasonOf,stomaWords,REVIEW,SITING}};
 }
 function openPowerBi(){
   if(!mem.pats||!annualReportData){alert('The annual report is still loading.');return;}
   const mb=$('mb');mb.className='mb mb-wide ar-mb';
   mb.innerHTML=`<div id="annual-bi" data-no-loss><h2 id="annual-bi-title" tabindex="-1">Power BI</h2>
-    <p class="msub">Every stoma patient, all years: surgery, appointments, appliances and their changes, sitings, admissions, stoma reviews, complications, treatment, referrals and correspondence.</p>
+    <p class="msub">Every stoma patient, all years: surgery, appointments, appliances and their changes, sitings with the survey, admissions, stoma reviews, complications, treatment, referrals and correspondence.</p>
     <ol class="ar-steps"><li>Press <b>Download file</b>.</li><li>In Power BI Desktop choose <b>Get data</b>, then <b>Excel workbook</b>, and open the file.</li><li>Tick every table and press <b>Load</b>.</li><li>To update it later, save a new file over the old one and press <b>Refresh</b> in Power BI.</li></ol>
     <label class="da-pick-row"><input type="checkbox" id="ar-bi-names"/> Add names, ID cards and dates of birth</label>
     <p class="report-note">Without the tick each patient is only a number. It is still patient information: keep the file and your Power BI report on the hospital's computers.</p>

@@ -12,7 +12,7 @@
    =========================================================================== */
 /* What changed last. For a change of the 2027 look only, the current version keeps the last change its nurses have:
    updated:document.documentElement.classList.contains('ws-embed')?'…':'…' */
-const MANUAL_META={updated:'28 December 2026 — Power BI in the Annual Report now gives one Excel file with every stoma patient and all years: surgery, appointments, appliances and their changes, sitings, admissions, stoma reviews and more, with the real dates. Each patient is a number unless you tick to add the names and ID cards.'};
+const MANUAL_META={updated:'28 December 2026 — Power BI in the Annual Report now gives one Excel file with every stoma patient and all years: surgery, appointments, appliances and their changes, sitings with the survey, admissions, stoma reviews and more, with the real dates. Each patient is a number unless you tick to add the names and ID cards.'};
 
 /* ---- small picture helpers (crisp, printable, in-HTML) ------------------- */
 const MAN_TABS=[
@@ -912,7 +912,7 @@ ${MAN_WARD_REMINDERS}
 ]},
 
 {id:'audit',title:'Audit & Reports',icon:'📊',color:'#dc2626',blurb:'The numbers: charts, annual report, map, audits, DNTU policy.',pages:[
-  {id:'reports',title:'Annual Report & Data Analysis',keywords:'reports charts annual report from to month period age sex reason cancer choose the reason new cases follow-ups n/c f/u appointments record list of patients print table settings filters gender power bi powerbi excel workbook refresh every patient all data surgery appliances changes chart graph pie picture export download year reversals reversed ileostomy colostomy urostomy outpatient reviews seen did not turn up cancelled by patient by clinic sitings planned done stoma formed not formed metrics numbers statistics compare formation reversals month closure dates report year cohort deaths gozo sitings admissions totals add a siting only on paper record',html:`
+  {id:'reports',title:'Annual Report & Data Analysis',keywords:'reports charts annual report from to month period age sex reason cancer choose the reason new cases follow-ups n/c f/u appointments record list of patients print table settings filters gender power bi powerbi excel workbook refresh every patient all data surgery survey appliances changes chart graph pie picture export download year reversals reversed ileostomy colostomy urostomy outpatient reviews seen did not turn up cancelled by patient by clinic sitings planned done stoma formed not formed metrics numbers statistics compare formation reversals month closure dates report year cohort deaths gozo sitings admissions totals add a siting only on paper record',html:`
     ${manMap('audit')}
     <ul class="man-ul">
       <li>${manBtn('📄 Annual Report','#e2eefb','#155e9c')} — under <b>Audit &amp; Reports › Annual Report</b>. Choose <b>Show by</b> Month or Year, then <b>From</b> and <b>To</b>: every number follows at once. It opens on January to December of this year; a period longer than 24 months is shown by year.
@@ -922,7 +922,7 @@ ${MAN_WARD_REMINDERS}
           <li><b>💾 Save</b> beside a table keeps the table, its graphs or both for your annual report. <b>📁 My annual report</b> lists what you saved: put it in order, then <b>Download Word file</b> or <b>Print / PDF</b>. It opens on any computer you sign in to, only for you, with the numbers of the day you saved it.</li>
           <li><b>⬇ Power BI</b> downloads one Excel file with every stoma patient and all years, whatever the page is showing. Each kind of record is a table of its own, with the real dates:
             <ul class="man-ul">
-              <li><b>Patients</b>, <b>Surgery</b>, <b>Appointments</b>, <b>Appliances</b> (each item and its change: new, no change, replaced or stopped), <b>Sitings</b>, <b>Admissions</b>, <b>Stoma reviews</b>, <b>Complications</b>, <b>Treatment</b>, <b>Referrals</b>, <b>Correspondence</b>, and <b>Annual Report</b> with the lines this page counts.</li>
+              <li><b>Patients</b>, <b>Surgery</b>, <b>Appointments</b>, <b>Appliances</b> (each item and its change: new, no change, replaced or stopped), <b>Sitings</b> (with the <b>Date of survey</b>, the stoma type and site chosen, and how many items were met), <b>Admissions</b>, <b>Stoma reviews</b>, <b>Not seen on the ward</b> (with the reason), <b>Complications</b>, <b>Treatment</b>, <b>Referrals</b>, <b>Correspondence</b>, and <b>Annual Report</b> with the lines this page counts.</li>
               <li>In Power BI Desktop choose <b>Get data › Excel workbook</b>, open the file, tick every table and press <b>Load</b>. The column <b>Patient</b> joins the tables.</li>
               <li>To update it later, save a new file over the old one and press <b>Refresh</b> in Power BI. A patient keeps the same number in every file.</li>
               <li>Each patient is only a number unless you tick <b>Add names, ID cards and dates of birth</b>. Either way it is patient information: keep the file and your report on the hospital’s computers, and do not press <b>Publish</b> in Power BI without the hospital’s permission.</li>

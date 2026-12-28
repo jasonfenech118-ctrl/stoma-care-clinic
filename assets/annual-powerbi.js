@@ -78,6 +78,7 @@ function sheets(d,names){
     ['Registered on','d',p=>moment(p.created_at)],
     ['Status','',status],
     ['Status since','d',p=>k.pastDay(since(p,derivedFollowupStatus(p)))],
+    ['Other status','',p=>[...new Set(parseExtraStatuses(p).concat(dead(p)?'deceased':[]))].filter(s=>s!==derivedFollowupStatus(p)).map(followupStatusText).join(' + ')],
     ['Followed by','',p=>normaliseFollowupType(p.followup_type)==='tele'?'Tele follow-up':'Clinic visit'],
     ['Next follow-up month','d',p=>['active','awaiting_feedback'].includes(derivedFollowupStatus(p))?month(p.followup_due_month,p.followup_year):''],
     ['First operation on','d',p=>k.pastDay(registrySurgeryDate(p))],
@@ -93,6 +94,7 @@ function sheets(d,names){
     ['Rod removed on','d',p=>k.pastDay(p.rod_removed_date)],
     ['Flange due','d',p=>day(p.flange_due)],
     ['On the ward now','',p=>yes(p.is_inpatient)],
+    ['On the ward since','d',p=>p.is_inpatient===true?day(p.inpatient_since):''],
     ['Ward now','',p=>p.is_inpatient===true?wardName(p.inpatient_ward):''],
     ['Community care','',p=>said(p.community_care)],
     ['Community care decided on','d',p=>day(p.community_care_date)],
@@ -137,6 +139,7 @@ function sheets(d,names){
     ['Result','',result],
     ['Reason for cancelling','',a=>result(a).startsWith('Cancelled')?cancellationReasonLabel(a):''],
     ['Cancelled on','d',a=>result(a).startsWith('Cancelled')?day(a.cancellation_date):''],
+    ['Rescheduled on','d',a=>moment(a.rescheduled_at)],
     ['ComCare asked on','d',a=>day(a.comcare_email_sent_date)],
     ['ComCare answered on','d',a=>day(a.comcare_feedback_date)],
     ['What is next','',a=>plFollowupActionLabel(a.followup_action)],
@@ -176,6 +179,13 @@ function sheets(d,names){
     ['Flange due','d',r=>day(r.e.flange_due)]
   ]);
 
+  /* What the siting assessment holds (the "Date of survey" of the patient's profile), and
+     the operation that ended without a stoma. A person entered twice for one day is one
+     line: the assessment may be on either entry.                                       */
+  const entries=r=>[r.s].concat(list(r.also)),survey=r=>entries(r).map(sitingChecklistOf).find(c=>c&&Object.keys(c).length)||null;
+  const noStoma=new Map(list(d.noStoma).map(o=>[String(o.siting_session_id||''),o])),operation=r=>r.col==='notFormed'&&entries(r).map(s=>noStoma.get(String(s.id))).find(Boolean)||{};
+  const siteOf=(c,n)=>{const i=list(c.items)[n-1]||{};return list(i.sites).join('/')||i.site||'';},ticked=(c,what)=>list(c.items).filter(i=>i&&i.status===what).length;
+  const ofSurvey=read=>r=>{const c=survey(r);return c?read(c,r.p||r.s):'';};
   sheet('Sitings',d.came,[
     ['Patient','',r=>no(r.p,r.s)],
     ...(names?[['ID card','',r=>r.s.id_card],['First name','',r=>r.s.first_name],['Surname','',r=>r.s.surname]]:[]),
@@ -186,10 +196,19 @@ function sheets(d,names){
     ['Nurse','',r=>nurse(r.s.nurse_id)],
     ['Result','',r=>k.SITING[r.col]],
     ['Reason for cancelling','',r=>r.col==='cancelled'?sitingCancelReasonLabel(r.s)||'Reason not recorded':''],
+    ['Cancelled on','d',r=>r.col==='cancelled'?moment(r.s.cancelled_at):''],
     ['Firm','',r=>r.s.consultant||NOT],
     ['Sited for','',r=>clean(r.p||r.s,r.s.siting_for)],
     ['Planned operation','',r=>clean(r.p||r.s,r.s.proposed_operation)],
-    ['Operated on','d',r=>k.pastDay(r.s.surgery_date)],
+    ['Date of survey','d',ofSurvey(c=>day(c.signed_date))],
+    ['Assessed by','',ofSurvey((c,p)=>{const n=clean(p,c.signed_name);return /\p{L}/u.test(n)?c.signed_name:n;})],   // a nurse may have the same first name as the patient
+    ['Stoma type marked','',ofSurvey(c=>(list(c.stoma_types).length?c.stoma_types:[c.stoma_type]).filter(Boolean).map(t=>t[0].toUpperCase()+t.slice(1)).join(' + '))],
+    ['Site chosen','',ofSurvey(c=>siteOf(c,9)||siteOf(c,8))],
+    ['Positions marked','n',ofSurvey(c=>list(c.stoma_marks).length||(c.stoma_mark?1:0))],
+    ['Items met','n',ofSurvey(c=>ticked(c,'met'))],
+    ['Items unmet','n',ofSurvey(c=>ticked(c,'unmet'))],
+    ['Operated on','d',r=>k.pastDay(r.s.surgery_date||operation(r).surgery_date)],
+    ['Operation without a stoma','',r=>clean(r.p||r.s,[operation(r).operation,operation(r).findings].filter(Boolean).join('. '))],
     ['In the registry','',r=>yes(!!r.p)]
   ]);
 
@@ -231,7 +250,18 @@ function sheets(d,names){
     ['Rod','',r=>r.x.rod_asked!==false&&r.x.rod&&['In place','Removed'].includes(r.x.rod.status)?r.x.rod.status:''],
     ['Infection','',r=>r.s.infection&&['Infection','Resolved'].includes(r.s.infection.status)?[r.s.infection.organism,r.s.infection.status].filter(Boolean).join(' · '):''],
     ['Skills to learn','n',r=>taught(r.s)?taught(r.s).total:''],
-    ['Skills done alone','n',r=>taught(r.s)?taught(r.s).independent:'']
+    ['Skills done alone','n',r=>taught(r.s)?taught(r.s).independent:''],
+    ['Next review on','d',r=>r.s.next_review?day(r.s.next_review.due):'']
+  ]);
+
+  // The days a nurse wrote why there was no review on the ward. One marked "entered in error" is left out.
+  sheet('Not seen on the ward',EncounterNotes.resolve(d.unseen).filter(n=>n.kind==='not_seen'&&!n.mark&&ours(n)),[
+    ...about(patient,n=>n.note_date),
+    ['Not seen on','d',n=>day(n.note_date)],
+    ['Until','d',n=>day(EncounterNotes.lastDay(n))],
+    ['Days','n',n=>{const d=days(n.note_date,EncounterNotes.lastDay(n));return d===''?'':d+1;}],
+    ['Reason','',n=>n.category||NOT],
+    ['Nurse','',n=>n.created_by_name]
   ]);
 
   const place={enc:'Ward',visit:'Clinic visit',comm:'Correspondence',cc:'CommCare',rec:'Patient record'};

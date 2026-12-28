@@ -2470,7 +2470,7 @@ function startServer(){
       // Registered at 23:30 UTC, which is the next day in Malta. The operation was typed with the name and the ID card.
       P('b1',{surname:'Għawdxi',created_at:'2025-01-20T23:30:00Z',stoma_type:'Loop Ileostomy',stoma_location:'RIF',surgery_date:'2025-02-10',discharge_date:'2025-02-17',reversal_date:'2025-08-10',procedure_performed:'Anterior resection of test GHAWDXI (88001 M) due to rectal cancer',
         community_care:'yes',community_care_date:'2025-02-17',comcare_plan_sent_date:'2025-02-18',schedule_five_permit:'signed',schedule_five_left_date:'2025-02-12',schedule_five_signed_date:'2025-02-14',discharge_letter:'done',discharge_letter_done_date:'2025-02-16',
-        rod_removal_date:'2025-02-15',rod_removed_date:'2025-02-16',rod_stoma_uid:'base',
+        rod_removal_date:'2025-02-15',rod_removed_date:'2025-02-16',rod_stoma_uid:'base',extra_statuses:J(['discharged_gozo']),
         complications:J([{id:'c1',text:'Mucocutaneous separation',stoma_uid:'base',date:'2025-02-14',status:'resolved',resolved_date:'2025-03-06',source:'Encounter'},{id:'c2',text:'Parastomal hernia',date:'2025-05-06',status:'open',source:'Follow-up visit'}]),
         support_referrals:J([{profession:'Dietitian',referred_on:'2025-02-13',referred_by:'Test Nurse One',seen:true,seen_on:'2025-02-15'},{profession:'Psychologist',referred_on:'2025-05-06',seen:false}]),
         treatment:J({items:[{key:'insulin',on:true,details:'SECRET 8 units'},{key:'steroid',on:false,details:'stopped'}],other:'SECRET treatment',updated_at:'2025-05-06T10:00:00Z'})}),
@@ -2486,7 +2486,7 @@ function startServer(){
     D.appointments=[
       A('a1','b1','2025-05-06','attended',{followup_action:'review-month',followup_due_month:8,followup_year:2025,stoma_appliances:J([{uid:'base',stoma_type:'Loop Ileostomy',appliances:['Test Bag 60mm'],accessories:['Test Paste']}]),
         stoma_assessment:J({current:[{uid:'base',type:'Loop Ileostomy',colour:'Healthy pink',output:['Liquid stools'],skin:{status:'Not healthy',problems:['Irritation']},notes:'SECRET visit note'}],versions:[]})}),
-      A('a2','b4','2025-05-20','did_not_attend',{assigned_to:null}),
+      A('a2','b4','2025-05-20','did_not_attend',{assigned_to:null,rescheduled_at:'2025-05-12T22:30:00Z'}),
       A('a3','b1','2025-06-03','cancelled',{cancellation_source:'patient',cancellation_reason:'transport',cancellation_date:'2025-06-02',cancellation_note:'SECRET cancel note'}),
       A('a4','b2','2025-07-01','attended',{community_followup:true,assigned_to:null,bank_staff_id:'bs1',comcare_email_sent_date:'2025-06-25',comcare_feedback_date:'2025-06-30',comcare_feedback:'SECRET feedback'}),
       A('a5','b3','2025-02-20','attended'),A('a6','b2','2026-12-29','booked')];
@@ -2499,13 +2499,23 @@ function startServer(){
     const E=(id,pid,on,o)=>({id,patient_id:pid,encounter_date:on,created_by_name:'Test Nurse One',created_at:on+'T09:00:00Z',assessment:null,...o});
     D.encounters=[
       E('n1','b1','2025-02-12',{episode_id:'e1',nursing_report:'SECRET report',assessment:{versions:[{version:1,snapshot:{stomas:[]}},{version:2,snapshot:{stomas:[{uid:'base',type:'Loop Ileostomy',colour:'Dusky',output:['Bilious effluent','Flatus present'],skin:{status:'Healthy',problems:[]},
-        rod:{status:'In place',due:'2025-02-15'},notes:'SECRET stoma note'}],infection:{status:'Infection',organism:'MRSA'},teaching_plan:{items:[{key:'Able to remove old bag',level:'Independent',done:true},{key:'Able to clean stoma',level:'With help'}]}}}]}}),
+        rod:{status:'In place',due:'2025-02-15'},notes:'SECRET stoma note'}],infection:{status:'Infection',organism:'MRSA'},teaching_plan:{items:[{key:'Able to remove old bag',level:'Independent',done:true},{key:'Able to clean stoma',level:'With help'}]},next_review:{plan:'tomorrow',due:'2025-02-13'}}}]}}),
       E('n2','b1','2025-02-14',{episode_id:'e1',nursing_report:'Schedule 5 permit — Signed'}),   // written by the app, not a review
       E('n3','b2','2025-06-03',{episode_id:'e2',nursing_report:'SECRET older review'}),E('n4','b3','2025-02-20',{nursing_report:'Bagging advice'})];
     const T=(id,d,slot,o)=>({id,patient_id:null,id_card:'99991M',first_name:'Test',surname:'Onlysited',session_date:d,session_slot:slot,...o});
+    const survey=o=>({items:Array.from({length:10},(_,i)=>({n:i+1,status:i===5?'unmet':i===9?'noted':'met',sites:i===8?['LIF','RIF']:[],note:'SECRET survey note'})),other:'SECRET other issue',...o});
     D.siting_sessions=[
       T('t1','2025-02-05','10:00:00',{patient_id:'b1',id_card:'88001M',surname:'Għawdxi',nurse_id:'s2',consultant:'Mr Test A',status:'done',siting_for:'Ileostomy',proposed_operation:'Anterior resection for Ghawdxi',surgery_performed:true,stoma_formed:true,surgery_date:'2025-02-10',notes:'SECRET siting note'}),
-      T('t2','2025-03-10','11:00',{status:'cancelled',cancellation_reason:'patient',cancellation_note:'SECRET'}),T('t3','2025-03-17','11:00',{id_card:'99991 M',status:'seen'})];
+      T('t2','2025-03-10','11:00',{status:'cancelled',cancellation_reason:'patient',cancellation_note:'SECRET',cancelled_at:'2025-03-08T23:30:00Z'}),
+      // The survey as it was kept before its column existed, signed with the patient's own name by mistake.
+      T('t3','2025-03-17','11:00',{id_card:'99991 M',status:'seen',notes:'[[CHECKLIST]]'+J(survey({items:[{n:1,status:'met'},{n:2,status:'met'},{n:8,status:'met'}].concat(Array(4).fill({})).concat({n:8,site:'RIF',status:'met'}),stoma_types:undefined,stoma_type:'colostomy',stoma_marks:undefined,stoma_mark:{x:.4,y:.6},signed_name:'test onlysited',signed_date:'2025-03-18'}))}),
+      T('t4','2025-04-07','09:00',{id_card:'99992M',surname:'Nostoma',status:'done',surgery_performed:true,stoma_formed:false}),
+      // The same day entered twice: the survey is on the second entry.
+      T('t5','2025-02-05','10:30',{patient_id:'b1',id_card:'88001M',surname:'Għawdxi',status:'seen',checklist:survey({stoma_types:['colostomy','ileostomy'],stoma_marks:[{x:.4,y:.6},{x:.6,y:.6}],signed_name:'Test Nurse Two',signed_date:'2025-02-04'})})];
+    D.operations_no_stoma=[{id:'o1',siting_session_id:'t4',id_card:'99992M',first_name:'Test',surname:'Nostoma',surgery_date:'2025-04-09',operation:'Anterior resection for Nostoma',findings:'Primary anastomosis',notes:'SECRET operation note'}];
+    const N=(id,pid,on,o)=>({id,patient_id:pid,episode_id:'e1',kind:'not_seen',note_date:on,note_to:null,category:'Declined',body:'',created_by_name:'Test Nurse Two',created_at:on+'T10:00:00Z',...o});
+    D.encounter_notes=[N('w1','b1','2025-02-15',{note_to:'2025-02-16',category:'In theatre',body:'SECRET reason'}),N('w2','b2','2025-06-04'),N('w3','b2','2025-06-04',{kind:'entered_in_error',corrects_id:'w2',category:'',body:'SECRET mistake'}),
+      N('w4','b1','2025-02-20',{kind:'addendum',category:'Lab result',body:'SECRET addendum'}),N('w5','b3','2025-02-21')];
     const C=(id,pid,on,o)=>({id,patient_id:pid,kind:'community',service:'CommCare',communication_date:on,method:'Telephone',direction:'Incoming',status:'Recorded',subject:'SECRET subject',notes:'SECRET contact note',...o});
     D.patient_communications=[
       C('m1','b2','2025-08-01',{communication_time:'10:15:00',method:'Email',status:'Completed',resolved_at:'2025-08-03T22:30:00Z',followup_date:'2025-08-08',contact_name:'SECRET contact'}),
@@ -2540,13 +2550,14 @@ function startServer(){
   };
   await test('annual report Power BI: one Excel file with a table for each kind of record of every patient, each line with its real dates',async()=>{
     const {page,errors,ctx}=await arOpen(biSeed,{downloads:true});const f=await arBi(page),S=f.sheets;eq(f.name,'stoma-care-power-bi.xlsx');
-    eq(Object.keys(S),['Patients','Surgery','Appointments','Appliances','Sitings','Admissions','Stoma reviews','Complications','Treatment','Referrals','Correspondence','Annual Report']);
+    eq(Object.keys(S),['Patients','Surgery','Appointments','Appliances','Sitings','Admissions','Stoma reviews','Not seen on the ward','Complications','Treatment','Referrals','Correspondence','Annual Report']);
     for(const [n,s] of Object.entries(S)){eq(s.size,'A1:'+s.end,n+': Power BI reads no further than the size written in the file');eq(new Set(s.cols).size,s.cols.length,n+': no column twice');eq(s.cols[0],'Patient',n+' is joined by the patient');}
     const lines=(sheet,...cols)=>{cols.forEach(c=>assert(S[sheet].cols.includes(c),sheet+' has no column '+c));return S[sheet].rows.map(r=>cols.map(c=>r[c]??'').join(' | ')).sort();};
     eq(lines('Patients','Patient','Registered on','Status','Status since','First operation on','Stomas formed','Stomas now','Type of stoma now','Operated at','Planned operation on','Rod removed on','Deceased on'),[
       'PB1 | 2025-01-21 | Reversed |  | 2025-02-10 | 1 | 0 |  | MDH |  | 2025-02-16 | ','PB2 | 2025-02-01 | Active |  | 2025-03-01 | 1 | 1 | End Colostomy | MDH |  |  | ',
       'PB5 | 2025-02-01 | Deceased | 2025-09-09 | 1995-04-04 | 1 | 0 |  | Outside MDH |  |  | 2025-09-09','PB6 | 2025-02-01 | Reversed |  | 2024-01-10 | 1 | 0 |  | MDH |  |  | 2025-06-14',
       'PB7 | 2025-02-01 | Paused | 2025-10-01 |  | 0 | 0 |  | MDH | 2027-01-20 |  | '],'the day in Malta; no bagging patient, and a double record is not a second patient');
+    eq(lines('Patients','Patient','Status','Other status','On the ward now','On the ward since'),['PB1 | Reversed | Discharged to Gozo | No | ','PB2 | Active |  | Yes | 2025-06-01','PB5 | Deceased |  | No | ','PB6 | Reversed | Deceased | No | ','PB7 | Paused |  | No | ']);
     eq(S.Patients.rows.filter(r=>r['Deceased on']).map(r=>[r.Patient,r.Age,r['Age group']]).sort(),[['PB5',75,'75–84'],['PB6',74,'65–74']],'the age at death');
     const one=S.Patients.rows.find(r=>r.Patient==='PB1');eq(['Community care decided on','Care plan sent on','Discharge letter done on','Permit left on','Permit signed on','Rod removal due'].map(c=>one[c]),['2025-02-17','2025-02-18','2025-02-16','2025-02-12','2025-02-14','2025-02-15']);
     eq(lines('Surgery','Patient','Age','Operation date','What was done','Stoma type in detail','Reason','Firm','Went home on','Stoma now','Reversed on','Days to reversal','Refashioned or replaced on'),[
@@ -2556,21 +2567,25 @@ function startServer(){
     eq(lines('Appointments','Patient','Appointment date','Time','Kind','Nurse','Result','Reason for cancelling','Cancelled on','ComCare answered on','Next review month'),[
       'PB1 | 2025-05-06 | 09:30 | Clinic visit | Test Nurse One | Seen |  |  |  | 2025-08-01','PB1 | 2025-05-20 | 09:30 | Clinic visit | Common | Did not turn up |  |  |  | ','PB1 | 2025-06-03 | 09:30 | Clinic visit | Test Nurse One | Cancelled by the patient | Transport difficulty | 2025-06-02 |  | ',
       'PB2 | 2025-07-01 | 09:30 | Tele follow-up | Test Bank Nurse | Seen |  |  | 2025-06-30 | ','PB2 | 2026-12-29 | 09:30 | Clinic visit | Test Nurse One | Still booked |  |  |  | '],'the visit of the double record is with the patient');
+    eq(S.Appointments.rows.filter(r=>r['Rescheduled on']).map(r=>[r['Appointment date'],r['Rescheduled on']]),[['2025-05-20','2025-05-13']],'moved after midnight in Malta');
     eq(lines('Appliances','Patient','Recorded on','Kind','Item','Change','In use now','Where'),[
       'PB1 | 2025-02-10 | Appliance | Test Bag 57mm | First recorded | No | Ward','PB1 | 2025-02-10 | Appliance | Test Flange 57mm | First recorded | No | Ward','PB1 | 2025-02-13 | Accessory | Test Belt | New | No | Ward','PB1 | 2025-02-13 | Accessory | Test Paste | New | No | Ward',
       'PB1 | 2025-02-13 | Appliance | Test Bag 57mm | No change | No | Ward','PB1 | 2025-02-13 | Appliance | Test Flange 57mm | No change | No | Ward','PB1 | 2025-05-06 | Accessory | Test Belt | Stopped | No | Clinic visit','PB1 | 2025-05-06 | Accessory | Test Paste | No change | No | Clinic visit',
       'PB1 | 2025-05-06 | Appliance | Test Bag 57mm | Replaced | No | Clinic visit','PB1 | 2025-05-06 | Appliance | Test Bag 60mm | New | No | Clinic visit','PB1 | 2025-05-06 | Appliance | Test Flange 57mm | Replaced | No | Clinic visit',
       'PB2 | 2025-08-01 | Appliance | Test Closed Bag | First recorded | Yes | Correspondence'],'each appliance and each change; none is in use after the reversal');
-    eq(lines('Sitings','Patient','Siting date','Time','Nurse','Result','Reason for cancelling','Operated on','In the registry'),['PB1 | 2025-02-05 | 10:00 | Test Nurse Two | Stoma formed |  | 2025-02-10 | Yes','ST2 | 2025-03-10 | 11:00 |  | Cancelled | due to patient |  | No','ST2 | 2025-03-17 | 11:00 |  | Awaiting operation |  |  | No'],'a person who was only sited keeps one number');
+    eq(lines('Sitings','Patient','Siting date','Time','Nurse','Result','Reason for cancelling','Operated on','In the registry'),['PB1 | 2025-02-05 | 10:00 | Test Nurse Two | Stoma formed |  | 2025-02-10 | Yes','ST2 | 2025-03-10 | 11:00 |  | Cancelled | due to patient |  | No','ST2 | 2025-03-17 | 11:00 |  | Awaiting operation |  |  | No','ST4 | 2025-04-07 | 09:00 |  | No stoma formed |  | 2025-04-09 | No'],'a person who was only sited keeps one number');
+    eq(lines('Sitings','Patient','Cancelled on','Date of survey','Assessed by','Stoma type marked','Site chosen','Positions marked','Items met','Items unmet','Operation without a stoma'),['PB1 |  | 2025-02-04 | Test Nurse Two | Colostomy + Ileostomy | LIF/RIF | 2 | 8 | 1 | ',
+      'ST2 |  | 2025-03-18 | … … | Colostomy | RIF | 1 | 4 | 0 | ','ST2 | 2025-03-09 |  |  |  |  |  |  |  | ','ST4 |  |  |  |  |  |  |  |  | Anterior resection for …. Primary anastomosis'],'the survey, also from an older form and from the second entry of the same day');
     eq(lines('Admissions','Patient','Admitted on','Discharged on','Days in hospital','Still on the ward','Ward','Reviews on the ward'),['PB1 | 2025-02-09 | 2025-02-17 | 8 | No | SW2 | 1','PB2 | 2025-06-01 |  |  | Yes | SW2 | 1']);
     eq(lines('Stoma reviews','Patient','Review date','Where','Days after the operation','Colour','Output','Skin','Rod','Infection','Skills to learn','Skills done alone'),['PB1 | 2025-02-12 | Ward | 2 | Dusky | Bilious effluent, Flatus present | Healthy | In place | MRSA · Infection | 8 | 1',
       'PB1 | 2025-05-06 | Clinic visit | 85 | Healthy pink | Liquid stools | Irritation |  |  |  | ','PB2 | 2025-06-03 | Ward | 2 |  |  |  |  |  |  | '],'the last wording of a review; the days since the latest operation');
+    eq([lines('Stoma reviews','Patient','Review date','Next review on')[0],lines('Not seen on the ward','Patient','Not seen on','Until','Days','Reason','Nurse')],['PB1 | 2025-02-12 | 2025-02-13',['PB1 | 2025-02-15 | 2025-02-16 | 2 | In theatre | Test Nurse Two']],'a day entered in error, an addendum and a bagging patient are not in it');
     eq(lines('Complications','Patient','Complication','Noted on','Noted in','Status','Resolved on','Days until resolved','Stoma'),['PB1 | Mucocutaneous separation | 2025-02-14 | Ward | Resolved | 2025-03-06 | 20 | Stoma 1','PB1 | Parastomal hernia | 2025-05-06 | Clinic visit | Open |  |  | Stoma 1']);
     eq([lines('Treatment','Patient','Treatment','Recorded on'),lines('Referrals','Patient','Referred to','Referred on','Seen','Seen on')],[['PB1 | Insulin | 2025-05-06'],['PB1 | Dietitian | 2025-02-13 | Yes | 2025-02-15','PB1 | Psychologist | 2025-05-06 | No | ']]);
     eq(lines('Correspondence','Patient','Contact date','With','Method','Contact','Status','Follow-up on','Closed on'),['PB1 | 2025-04-01 | Patient or relative | Telephone | First contact | Open |  | ','PB2 | 2025-08-01 | Community | Email | First contact | Closed | 2025-08-08 | 2025-08-04','PB2 | 2025-08-02 | Community | Telephone | Later contact |  |  | ']);
     // A patient is a number: nothing that names a person, nothing typed, and none of the app's codes, which carry the ID card.
     const typed=/SECRET|99000111|STO-|EP0|bagging/i;
-    assert(!typed.test(f.all)&&!/G[ħh]awdxi|Powerb|Onlysited|88\d{3}\s?M|99991/i.test(f.all),'nobody is named');assert(!f.all.includes('1950-06-15')&&!S.Patients.cols.includes('Date of birth'));
+    assert(!typed.test(f.all)&&!/G[ħh]awdxi|Powerb|Onlysited|Nostoma|88\d{3}\s?M|9999\d/i.test(f.all),'nobody is named');assert(!f.all.includes('1950-06-15')&&!S.Patients.cols.includes('Date of birth'));
     eq(S.Surgery.rows.find(r=>r.Patient==='PB1')['Operation and findings'],'Anterior resection of … … (…) due to rectal cancer','also when the name and the ID card were typed with the operation');
     // With the tick.
     const n=await arBi(page,page,true),who=(s,...cols)=>n.sheets[s].rows.map(r=>cols.map(c=>r[c]??'').join(' ')).sort();
@@ -2598,7 +2613,7 @@ function startServer(){
     const {page,errors,ctx}=await arOpen(biSeed,{downloads:true,viewport:{width:390,height:844}});let files=0;page.on('download',()=>files++);
     const lines=()=>page.evaluate(()=>(window.__DB.audit_log||[]).filter(a=>a.action==='export').length),text=s=>page.textContent(s);
     await page.click('#annual-powerbi');await page.waitForSelector('#annual-bi');eq(await page.evaluate(()=>{const m=document.getElementById('mb');return m.scrollWidth<=m.clientWidth+1&&document.documentElement.scrollWidth<=innerWidth+1;}),true,'nothing slides sideways on a phone');
-    for(const [table,what] of [['clinical_records','admissions and appliances'],['patient_communications','correspondence']]){
+    for(const [table,what] of [['clinical_records','admissions and appliances'],['patient_communications','correspondence'],['operations_no_stoma','operations without a stoma'],['encounter_notes','the days not seen on the ward']]){
       await page.evaluate(t=>{window.__FAIL={[t]:1};},table);await page.click('#ar-bi-go');await page.waitForSelector('#ar-bi-error:not([hidden])');
       assert(new RegExp('^Nothing was downloaded\\. Could not read '+what+': .+\\. Try again\\.$').test(await text('#ar-bi-error')),await text('#ar-bi-error'));eq([await page.isEnabled('#ar-bi-go'),await page.isEnabled('#ar-bi-names'),await page.isVisible('#ar-bi-wait')],[true,true,false],'ready to try again');
     }
@@ -2606,6 +2621,7 @@ function startServer(){
     await page.evaluate(()=>{window.__DELAY=400;});await page.click('#ar-bi-go');await page.waitForSelector('#ar-bi-wait:not([hidden])');eq(await page.isEnabled('#ar-bi-go'),false,'not twice');
     await page.evaluate(()=>closeModal());await page.waitForTimeout(1600);eq([files,await lines()],[0,0]);await page.evaluate(()=>{window.__DELAY=0;});
     eq((await arBi(page)).sheets.Patients.rows.length,5,'the next time it works');eq([files,await lines()],[1,1]);assert(/The Power BI file is in Downloads\.$/.test(await text('#annual-status')),await text('#annual-status'));
+    await page.evaluate(()=>{window.__MISSING={encounter_notes:true};});const older=(await arBi(page)).sheets;eq([older['Not seen on the ward'].rows.length,older.Sitings.rows.length],[0,4],'a database without the not-seen days still gives the file');await page.evaluate(()=>{window.__MISSING={};});
     // One record that cannot be read does not stop the file, and it is said.
     await page.evaluate(()=>{window.__DB.patients.find(p=>p.id==='b7').extra_stomas='[null]';});const odd=(await arBi(page)).sheets;eq([odd.Patients.rows.find(r=>r.Patient==='PB7')['Planned operation on'],odd.Appliances.rows.length],['2027-01-20',12]);
     assert(/in Downloads\. The records of 1 patient could not be read in full\.$/.test(await text('#annual-status')),await text('#annual-status'));
