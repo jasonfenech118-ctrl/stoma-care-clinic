@@ -17,7 +17,7 @@ const esc=v=>htmlSafe(v==null?'':v);
 const MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
 const TYPES=['Ileostomy','Colostomy','Urostomy'];
 // Rarer stomas with a name of their own: each has its column when there is one.
-const RARE=[['Caecostomy',/ca?ecostom/i,'Caecostomies'],['Jejunostomy',/jejunostom/i,'Jejunostomies'],['Mucous fistula',/muco?us\s*fistula/i,'Mucous fistulas']];
+const RARE=[['Caecostomy',/ca?ecostom/i,'Caecostomies'],['Jejunostomy',/jejunostom/i,'Jejunostomies'],['Mucus fistula',/muco?us\s*fistula/i,'Mucus fistulas']];
 const COLORS={attended:'#1baf7a',did_not_attend:'#eda100',cancelled:'#d1442f'};
 const NOT_RECORDED='Not recorded',UNCLEAR='Not clear from the wording';
 const MAX_MONTHS=24;   // a longer period is shown by year

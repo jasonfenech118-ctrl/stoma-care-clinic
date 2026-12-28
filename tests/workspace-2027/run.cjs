@@ -1879,7 +1879,7 @@ function startServer(){
     assert(/shown by year/.test(await page.textContent('#annual-status')),'said why');
     eq(await page.$$eval('[data-annual="stomas"] tbody tr td:first-child',t=>t.map(x=>x.textContent)),['2024 (September to December)','2025','2026','Total']);
     eq([await arCell(page,'stomas','total','2024'),await arCell(page,'stomas','total','2025'),await arCell(page,'stomas','total','2026'),await arCell(page,'stomas','total')],[2,4,0,6],'per year');
-    eq(await arCell(page,'stomas','Mucous fistula','2024'),1,'a mucus fistula is a type of its own');
+    eq(await arCell(page,'stomas','Mucus fistula','2024'),1,'a mucus fistula is a type of its own');
     await arPick(page,{by:'month'});eq(await page.$$eval('[data-annual="stomas"] tbody tr',r=>r.length)>13,true,'back in months as they were left');
     eq(arErrors(errors),[],'no page errors');await ctx.close();
   });
@@ -2001,7 +2001,7 @@ function startServer(){
         const DB=window.__DB,inside=d=>d&&d.slice(0,7)>=f&&d.slice(0,7)<=t,want={},add=(k,d)=>{const m=by==='year'?d.slice(0,4):d.slice(0,7);want[k+'|'+m]=(want[k+'|'+m]||0)+1;want[k+'|total']=(want[k+'|total']||0)+1;};
         const age=(b,d)=>{let a=+d.slice(0,4)-+b.slice(0,4);if(+d.slice(5,7)*100+ +d.slice(8,10)<+b.slice(5,7)*100+ +b.slice(8,10))a--;return a;};
         DB.patients.filter(p=>!p.archived).forEach(p=>{
-          const c=/ileostomy/i.test(p.stoma_type)?'Ileostomy':/colostomy/i.test(p.stoma_type)?'Colostomy':/conduit/i.test(p.stoma_type)?'Urostomy':/fistula/i.test(p.stoma_type)?'Mucous fistula':'Other';
+          const c=/ileostomy/i.test(p.stoma_type)?'Ileostomy':/colostomy/i.test(p.stoma_type)?'Colostomy':/conduit/i.test(p.stoma_type)?'Urostomy':/fistula/i.test(p.stoma_type)?'Mucus fistula':'Other';
           if(inside(p.surgery_date)){add('stomas|total',p.surgery_date);add('stomas|'+c,p.surgery_date);add('sex|'+(p.sex||'Not recorded'),p.surgery_date);
             const a=p.date_of_birth&&p.date_of_birth<=p.surgery_date?age(p.date_of_birth,p.surgery_date):null;
             add('age|'+(a==null?'Not recorded':a<40?'Under 40':a<55?'40–54':a<65?'55–64':a<75?'65–74':a<85?'75–84':'85 and over'),p.surgery_date);}
@@ -2144,7 +2144,7 @@ function startServer(){
     await page.evaluate(()=>{const P=(id,t,o)=>({id,first_name:'Test',surname:'Rare'+id,id_card:'90'+id+'M',sex:'Male',date_of_birth:'1960-01-01',followup_status:'active',stoma_type:t,surgery_date:'2025-03-05',procedure_performed:'Formation',stoma_care_links:{},...o});
       window.__DB.patients.push(P('1','Caecostomy'),P('2','Jejunostomy',{reversal_date:'2025-06-10'}),P('3','Mucus Fistula'),P('4',''));return loadAnnualReport();});
     await until(()=>arCell(page,'stomas','total').then(v=>v===all+4),6000,'counted');
-    eq([await arCell(page,'stomas','Caecostomy'),await arCell(page,'stomas','Jejunostomy'),await arCell(page,'stomas','Mucous fistula'),await arCell(page,'stomas','Other'),await arCell(page,'stomas','revJejunostomy')],[1,1,1,1,1]);
+    eq([await arCell(page,'stomas','Caecostomy'),await arCell(page,'stomas','Jejunostomy'),await arCell(page,'stomas','Mucus fistula'),await arCell(page,'stomas','Other'),await arCell(page,'stomas','revJejunostomy')],[1,1,1,1,1]);
     assert(/1 caecostomy/.test(await page.textContent('.annual-top')),'in the box');
     await arClick(page,'stomas','Caecostomy');eq(await arNames(page),['Test Rare1']);assert(/^Caecostomies formed/.test(await page.textContent('#annual-list h2')));await page.evaluate(()=>closeModal());
     await arPick(page,{type:'Caecostomy'});eq(await arCell(page,'stomas','total'),1,'a filter too');
