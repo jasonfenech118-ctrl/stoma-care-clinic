@@ -21,6 +21,8 @@
   'use strict';
   const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const fn=n=>typeof global[n]==='function'?global[n]:null;
+  // A rod still to come out (rodStillDue in index.html): not on a stoma that was reversed.
+  const rodDue=p=>!!isoDay(p.rod_removal_date)&&!isoDay(p.rod_removed_date)&&(!fn('rodStillDue')||global.rodStillDue(p));
   const today=()=>(typeof TODAY!=='undefined'&&TODAY)||new Date().toISOString().slice(0,10);
   const day=v=>String(v||'').slice(0,10);
   const fd=v=>{const d=day(v);if(!d)return '';const f=fn('fmtShortDate');return f?f(d):d.split('-').reverse().join('/');};
@@ -784,7 +786,7 @@
     const s=c.siting,sd=s&&isoDay(s.session_date);
     if(sd&&sd>t&&!/^(cancelled|done)$/.test(String(s.status||'')))out.push({label:'Stoma siting booked',value:fd(sd)+(s.siting_for?' · '+s.siting_for:'')});
     if(isoDay(p.proposed_reversal_date)&&st!=='reversed')out.push({label:'Proposed reversal',value:fd(p.proposed_reversal_date)});
-    if(isoDay(p.rod_removal_date)&&!isoDay(p.rod_removed_date))out.push({label:'Rod removal planned',value:fd(p.rod_removal_date)});
+    if(rodDue(p))out.push({label:'Rod removal planned',value:fd(p.rod_removal_date)});
     c.comms.filter(r=>!r.parent_id&&r.status!=='Completed'&&isoDay(r.followup_date)).forEach(r=>out.push({label:'Correspondence follow-up',value:fd(r.followup_date)+(r.followup_action?' · '+r.followup_action:r.subject?' · '+r.subject:'')}));
     const f=global.patientFollowupSummary;
     if(f&&String(f.patientId)===String(p.id))(f.items||[]).filter(x=>!/^last\b/i.test(x.label)).forEach(x=>out.push({label:x.label,value:x.value}));
@@ -1266,7 +1268,7 @@
       });
     }
     // 5. A rod past its planned removal.
-    if(isoDay(p.rod_removal_date)&&!isoDay(p.rod_removed_date)&&p.rod_removal_date<t&&present.some(x=>/loop/i.test(String(x.type||''))))
+    if(rodDue(p)&&p.rod_removal_date<t&&present.some(x=>/loop/i.test(String(x.type||''))))
       {const n=daysBetween(p.rod_removal_date,t);add('rod',/^0/.test(p.rod_removal_date)?'Planned rod removal: '+esc(fd(p.rod_removal_date))+' — type the date again.':'Rod removal was planned for '+esc(fd(p.rod_removal_date))+' ('+n+' day'+(n===1?'':'s')+' ago) and is not recorded as done — check the rod.','Planned rod removal date','panel:stomas');}
     // 6–8. While an inpatient after an operation.
     const cur=(c.P||[]).find(x=>x.open);
@@ -1475,7 +1477,7 @@
       if(done.length)lines.push(Ln('Resolved',done.map(k=>k.text+(k.resolved_date?' ('+fd(k.resolved_date)+')':'')).join('; '),'panel:stomas'));
       // The rod
       if(String(c.p.rod_stoma_uid||'')===String(x.uid||'')&&(c.p.rod_removed_date||c.p.rod_removal_date))
-        lines.push(Ln('Rod',c.p.rod_removed_date?'Removed '+fd(c.p.rod_removed_date):'Removal due '+fd(c.p.rod_removal_date),'stoma:'+x.slot));
+        lines.push(Ln('Rod',c.p.rod_removed_date?'Removed '+fd(c.p.rod_removed_date):(rodDue(c.p)?'Removal due ':'Removal was planned for ')+fd(c.p.rod_removal_date),'stoma:'+x.slot));
       // How it ended
       if(x.superseded_date)lines.push(Ln('Replaced',fd(x.superseded_date)+(H&&H.closure?' · '+H.closure.sentence:''),H&&H.closure?'ch:'+H.closure.id:'stoma:'+x.slot));
       else if(x.reversal_date||x.reversal_unknown)lines.push(Ln('Closed',(x.reversal_date?fd(x.reversal_date):'Date not known')+(H&&H.closure?' · '+H.closure.sentence:x.reversal_notes?' · '+x.reversal_notes:''),H&&H.closure?'ch:'+H.closure.id:'stoma:'+x.slot));

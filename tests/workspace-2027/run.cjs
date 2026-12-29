@@ -2974,6 +2974,72 @@ function startServer(){
     eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'page errors');await ctx.close();
   });
 
+  for(const in2027 of [true,false])await test('a rod removal is never announced for a patient who has died, nor after the stoma was reversed; nor the permit, a planned reversal or a siting ('+(in2027?'2027':'current version')+')',async()=>{
+    const plus=n=>addDay(TODAY,n),J=JSON.stringify,yday=plus(-1);
+    const {page,ctx,errors}=await newPage({user:in2027?JASON:OTHER,viewport:{width:1360,height:900},tweak:db=>{
+      const rod=(id,surname,x)=>db.patients.push({id,first_name:'Test',surname,id_card:'70010'+String(db.patients.length).padStart(2,'0')+'M',sex:'Male',date_of_birth:'1958-04-11',followup_status:'active',is_inpatient:false,
+        stoma_type:'Loop Ileostomy',stoma_location:'RIF',surgery_date:plus(-9),rod_stoma_uid:'base',rod_removal_date:TODAY,rod_removed_date:null,...x});
+      const end=x=>J([{uid:'n1',type:'End Colostomy',location:'LIF',formed_date:plus(-9),...x}]);
+      // These still have the rod: today, late, another stoma reversed, and a new rod after an old reversal.
+      rod('rk1','Living',{is_inpatient:true,inpatient_ward:'SW2',inpatient_bed:'9',inpatient_since:plus(-10)});rod('rk2','Later',{rod_removal_date:plus(-2)});
+      rod('rk3','Otherone',{extra_stomas:end({reversal_date:yday})});
+      rod('rk4','Newstoma',{surgery_date:plus(-400),reversal_date:plus(-200),rod_stoma_uid:'n1',extra_stomas:J([{uid:'n1',type:'Loop Colostomy',location:'LIF',formed_date:plus(-9)}])});
+      // These do not.
+      rod('rx1','Died',{followup_status:'deceased',deceased_date:yday,is_inpatient:true,inpatient_ward:'SW2',inpatient_bed:'10'});rod('rx2','Dateonly',{deceased_date:yday});rod('rx3','Alsodied',{followup_status:'discharged_gozo',extra_statuses:['deceased']});
+      rod('rx4','Reversed',{followup_status:'reversed',reversal_date:yday});rod('rx5','Unknownday',{followup_status:'reversed',stoma_operation_history:J([{id:'ev1',kind:'reversal',date:null,date_unknown:true,affected:[{uid:'base',state:'reversed'}]}])});
+      rod('rx6','Rodstoma',{reversal_date:yday,extra_stomas:end(),is_inpatient:true,inpatient_ward:'SW2',inpatient_bed:'11',inpatient_since:plus(-10)});rod('rx7','Lateandgone',{rod_removal_date:plus(-20),followup_status:'deceased'});rod('rx12','Markedonly',{followup_status:'reversed'});   // marked at a visit, the date still to be added
+      // The other reminders the app makes by itself.
+      const none={rod_stoma_uid:null,rod_removal_date:null};
+      rod('rk5','Permit',{...none,schedule_five_permit:'in_ward',schedule_five_left_date:plus(-8)});rod('rx8','Permitdied',{...none,schedule_five_permit:'in_ward',schedule_five_left_date:plus(-8),followup_status:'deceased',deceased_date:yday});
+      rod('rk6','Plan',{...none,proposed_reversal_date:TODAY});rod('rx9','Plandied',{...none,proposed_reversal_date:TODAY,deceased_date:yday});
+      rod('rx10','Sitingdied',{...none,id_card:'7001099M',followup_status:'deceased',deceased_date:yday});
+      db.siting_sessions=[{id:'rk7',first_name:'Test',surname:'Sitinghere',id_card:'7001098M',session_date:TODAY,session_slot:'09:00',status:'booked'},{id:'rx11',first_name:'Test',surname:'Sitingdied',id_card:'7001099M',session_date:TODAY,session_slot:'09:30',status:'booked'}];
+      for(const id of ['rk1','rx6'])db.clinical_records.push({id:id+'e',patient_id:id,kind:'episode',record_date:plus(-10),is_current:true,discharge_date:null,title:'Inpatient visit',detail:'Ward SW2'});
+    }});
+    page.on('dialog',d=>d.accept());
+    let f=page;
+    const names=text=>[...String(text).matchAll(/Test ([A-Z][a-z]+)/g)].map(m=>m[1]).filter(n=>!/^(Person|Nurse)/.test(n)).sort(),DUE=['Later','Living','Newstoma','Otherone','Permit','Plan','Sitinghere'];
+    if(in2027){
+      await openWs(page);await page.click('#v2-alerts');await page.click('#v2-rem');f=await innerReady(page);await until(()=>f.evaluate(()=>document.querySelector('.page.active').id==='page-bell'),10000,'the Reminders page');
+    }else{
+      // The box that opens by itself in the morning: only what is due today.
+      await page.goto(CURRENT+'?stay=1');await page.waitForSelector('#mo.open #mb .rem-popup-scroll',{timeout:20000});
+      eq(names(await page.textContent('#mb')),['Living','Newstoma','Otherone','Plan','Sitinghere'],'the pop-up');
+      assert(/1 siting appointment and 1 reversal and 3 ROD removals due today\./.test(await page.textContent('#mb .msub')),'its line: '+await page.textContent('#mb .msub'));
+      if(SHOTS)await shot(page,'rod-died-popup');
+      await page.click('#mb .btn-cancel');await page.click('#bell-btn');
+    }
+    // The bell, on the list with everything.
+    const listed=()=>f.evaluate(()=>{const d=document.createElement('div');d.innerHTML=renderSitingReminderList(sitingReminders.items||[]);return [...d.querySelectorAll('.clinical-reminder-heading')].map(x=>x.textContent.replace(/\s+/g,' ').trim());});
+    await until(async()=>(await listed()).length,15000,'the reminders');eq(names((await listed()).join(' ')),DUE,'the bell');
+    eq(await f.evaluate(()=>[sitingReminders.items.filter(r=>r.kind!=='flange').length,sitingReminders.handoverError]),[DUE.length,''],'nobody else, and nothing failed');   // the flange of the made-up ward patient is always there
+    const seen=names(await f.evaluate(()=>document.getElementById('bell-panel').innerText));assert(!seen.some(n=>/died|Dateonly|^Reversed|Unknownday|Rodstoma|gone|Markedonly/i.test(n)),'on the page: '+seen);
+    if(SHOTS)await shot(page,'rod-died-bell'+(in2027?'-2027':''));
+    // The one with another stoma stays on the Handover, without the rod.
+    if(in2027){await menuPage(page,'handover');await innerShown(page,'handover');}else await f.evaluate(()=>{closeReminderPanel();switchTab('handover');});
+    await until(()=>f.evaluate(()=>!!document.querySelector('#hv-table tr[data-pid="rk1"] .hv-rodchip')),20000,'the Handover');
+    eq(await f.evaluate(()=>['rk1','rx6','rx1'].map(id=>{const r=document.querySelector('#hv-table tr[data-pid="'+id+'"]');return r?!!r.querySelector('.hv-rodchip'):null;})),[true,false,null],'the Rod due chip');
+    // Recorded on the profile as a nurse does it: the reminder goes at once, and the line no longer says it is in place.
+    const line=()=>f.evaluate(()=>document.querySelector('#page-patient-record .pd-rod-value')?.textContent||''),day=await f.evaluate(d=>fmtShortDate(d),TODAY);
+    await f.evaluate(()=>openPatientRecord('rk1'));await until(async()=>await line()==='In place · removal due '+day,20000,'the profile');
+    await f.evaluate(()=>{switchPatientPanel('outcomes');});await f.click('.pf-sbtns button:has-text("Deceased")');await f.click('#cro-confirm .pf-sc-yes');await f.fill('#cro-date',yday);await f.click('#cro-confirm .pf-sc-ok');
+    await until(()=>f.evaluate(()=>window.__DB.patients.find(p=>p.id==='rk1').followup_status==='deceased'),10000,'saved');
+    await until(async()=>!names((await listed()).join(' ')).includes('Living'),10000,'the reminder is gone');eq(names((await listed()).join(' ')),DUE.filter(n=>n!=='Living'),'the others stay');
+    await until(async()=>await line()==='Removal was planned for '+day,10000,'the line on the profile');
+    eq(await f.evaluate(()=>window.__DB.patients.find(p=>p.id==='rk1').rod_removal_date),TODAY,'nothing is wiped from the record');
+    // And after a reversal.
+    await f.evaluate(()=>openPatientRecord('rk2'));await until(async()=>/overdue$/.test(await line()),20000,'the profile of the second patient');
+    await f.evaluate(()=>{switchPatientPanel('outcomes');});await f.click('.pf-sbtn-rev');await f.click('#cro-confirm .pf-sc-yes');await f.fill('#cro-date',yday);await f.click('#cro-confirm .pf-sc-ok');
+    await until(()=>f.evaluate(d=>window.__DB.patients.find(p=>p.id==='rk2').reversal_date===d,yday),10000,'the reversal saved');
+    await until(async()=>!names((await listed()).join(' ')).includes('Later'),10000,'this reminder is gone too');
+    // The patient page of 2027 says the same.
+    if(in2027)for(const [id,name,want] of [['rk3','Otherone','In place · removal due '],['rx1','Died','Removal was planned for '],['rx6','Rodstoma','Removal was planned for '],['rx5','Unknownday','Removal was planned for '],['rx12','Markedonly','Removal was planned for ']]){
+      await page.evaluate(id=>{location.hash='#patient='+id;},id);await until(()=>page.evaluate(n=>(document.querySelector('#workspace')?.textContent||'').includes('Test '+n),name),15000,name);
+      eq(await page.evaluate(()=>[...document.querySelectorAll('#workspace .ws-stoma dt')].filter(x=>x.textContent==='Rod').map(x=>x.nextElementSibling.textContent)),[want+day],name+' on the patient page');
+    }
+    eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'page errors');await ctx.close();
+  });
+
   for(const in2027 of [true,false])await test('the Encounter has Rod removed beside Rod present, with the day it was removed; the Handover, the bell, the profile, the letter and the admission summary follow ('+(in2027?'2027':'current version')+')',async()=>{
     const plus=n=>addDay(TODAY,n),R=x=>'[data-kind="rod"][data-field="'+x+'"]';
     const {page,ctx,errors,typeDate,focused}=await typingPage({user:in2027?JASON:OTHER,viewport:{width:1360,height:900},tweak:db=>{

@@ -239,12 +239,13 @@ window.WSViews=(()=>{
   }
 
   // The rod, on the stoma it belongs to (as the full record says it): in place with its planned day, or the day it was
-  // removed. An older one saved without its stoma belongs to the only loop stoma formed before it came out.
+  // removed. Not in place once the patient has died or that stoma was reversed. An older one saved without its stoma belongs to the only loop stoma formed before it came out.
   function rodOf(p,s){
     const due=U().iso(p.rod_removal_date),out=U().iso(p.rod_removed_date);
     const loops=p._stomas.filter(x=>/loop|transverse/i.test(x.type)&&/ileo|colo/i.test(x.type)&&!(out&&x.formed>out));
     if(p.rod_stoma_uid?![s.uid,s.oldId].includes(String(p.rod_stoma_uid)):loops.length!==1||loops[0]!==s)return '';
-    return out?'Removed '+U().fmt(out):due?'In place · removal due '+U().fmt(due):'';
+    const over=p._offWard||p._status==='Reversed'&&!p._stomas.some(x=>x.reversal)||s.endedBy==='reversed'&&!(s.reversal>U().today());
+    return out?'Removed '+U().fmt(out):!due?'':(over?'Removal was planned for ':'In place · removal due ')+U().fmt(due);
   }
 
   /* ---------- 5. Holistic patient summary ---------- */

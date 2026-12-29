@@ -60,7 +60,7 @@ function appSession(overrides={}){
     ...overrides});
   // "Open a letter in a tab" is now createPatientDischargeLetter (openDischargeLetterFor
   // opens the saved-letters archive page instead, since build 682).
-  ['dischargeLetterRodData','dischargeLetterRecord','createPatientDischargeLetter','rodChipHTML','markRodRemoved','undoRodRemoved','saveRodDueInline']
+  ['rodStillDue','dischargeLetterRodData','dischargeLetterRecord','createPatientDischargeLetter','rodChipHTML','markRodRemoved','undoRodRemoved','saveRodDueInline']
     .forEach(name=>vm.runInContext(source(name),c));
   return {c,dom,writes,opened,alerts,snapshots,get reminders(){return reminders;},get refreshes(){return refreshes;}};
 }

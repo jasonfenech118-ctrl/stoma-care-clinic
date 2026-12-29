@@ -17,7 +17,7 @@ function ctx(){
     fmtShortDate:v=>String(v||''),
     daysUntilDate:()=>2   // "Due in 2 days" → hv-flange-soon
   });
-  ['cutYear','flangeDueMeta','handoverRodPrintCarrier'].forEach(n=>vm.runInContext(fn(n),c));
+  ['cutYear','flangeDueMeta','rodStillDue','handoverRodPrintCarrier'].forEach(n=>vm.runInContext(fn(n),c));
   return c;
 }
 

@@ -16,7 +16,7 @@ function boot(w) {
   w.currentApplianceNoteRows=(p,rows)=>stomas.map(s=>rows.filter(r=>r.stoma_uid===s.uid).at(-1)).filter(Boolean);w.looseApplianceRows=()=>[];
   w.episodeApplianceNote=rows=>rows.map(r=>(r.appliances||[]).join(', ')).join(' / ');w.episodeFlangeDueDate=()=>null;
   w.dateAddStr=(d,n)=>{const v=new Date(d);v.setUTCDate(v.getUTCDate()+n);return v.toISOString().slice(0,10);};
-  w.handoverComplicationLine=()=>'';w.flangeDueChipHTML=()=>'';w.handoverRodPrintCarrier=()=>'';w.hvEncounteredToday=new Set();
+  w.handoverComplicationLine=()=>'';w.flangeDueChipHTML=()=>'';w.handoverRodPrintCarrier=()=>'';w.rodStillDue=p=>!!p.rod_removal_date&&!p.rod_removed_date;w.hvEncounteredToday=new Set();
   w.closeModal=()=>{};w.loadHandover=async()=>{};w.refreshReminders=async()=>{};w.switchTab=()=>{};w.doLogout=async()=>{};w.confirm=()=>true;w.scrollTo=()=>{};
   w.fetchPatientById=async()=>{f.reads++;return {data:clone(patient),error:null};};
   w.fetchAllRows=async()=>({rows:clone(f.records),error:null});

@@ -30,7 +30,7 @@ function context(){
   vm.runInContext(app.match(/^const RENAMED_ACCESSORIES=.*$/m)[0],c);
   for(const name of ['parseNameList','stomaIdDatePart','stomaIdLetter','stomaIdCode','parseStomas','parseInitialStomas','parseRefashionings','stomaOperationHistory',
     'patientStomaList','stomaTimeline','stomasPresentOn','applianceStomaUid','parseEpisodeApplianceRows',
-    'applianceStoppedItems','stomaApplianceHistory','parseComplications','humanList','composeApplianceSentence','dischargeLetterRodData','dischargeLetterRecord',
+    'applianceStoppedItems','stomaApplianceHistory','parseComplications','humanList','composeApplianceSentence','rodStillDue','dischargeLetterRodData','dischargeLetterRecord',
     'fetchAllRows','createPatientDischargeLetter'])vm.runInContext(source(name),c);
   return c;
 }

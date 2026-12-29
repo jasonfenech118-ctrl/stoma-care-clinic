@@ -56,15 +56,15 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <script src="assets/account.js?v=2026.12.24-1123"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.12.23-1104"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.28-1136"></script>
+<script src="assets/manual.js?v=2026.12.29-1137"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.12.23-1109"/>
 <script src="assets/audit-restore.js?v=2026.12.23-1109"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
 <script src="assets/episode-codes.js?v=2026.11.26-895"></script>
 <script defer src="assets/op-summary.js?v=2026.12.01-955"></script>
 <script defer src="assets/clinical-history.js?v=2026.12.01-958"></script>
-<script defer src="assets/holistic-summary.js?v=2026.12.24-1122"></script>
-<script defer src="assets/holistic-summary-next.js?v=2026.12.24-1122"></script>
+<script defer src="assets/holistic-summary.js?v=2026.12.29-1137"></script>
+<script defer src="assets/holistic-summary-next.js?v=2026.12.29-1137"></script>
 <script defer src="assets/research-workspace.js?v=2026.12.02-966"></script>
 <script defer src="assets/connect-hub.js?v=2026.12.24-1117"></script>
 <link rel="stylesheet" href="assets/connect-hub.css?v=2026.12.21-1089"/>
@@ -81,7 +81,7 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <link rel="stylesheet" href="assets/documentation-status.css?v=2026.10.10-507"/>
 <script src="assets/documentation-status.js?v=2026.10.18-579"></script>
 <script defer src="assets/encounter-notes.js?v=2026.12.24-1124"></script>
-<script defer src="assets/jason-encounters.js?v=2026.12.26-1125"></script>
+<script defer src="assets/jason-encounters.js?v=2026.12.29-1137"></script>
 <script defer src="assets/proofread.js?v=2026.12.02-966"></script>
 <link rel="stylesheet" href="assets/complication-flow.css?v=2026.12.24-1124"/>
 <script src="assets/complication-flow.js?v=2026.12.24-1124"></script>
@@ -4388,7 +4388,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.28-1136';
+const APP_BUILD='2026.12.29-1137';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -11583,61 +11583,57 @@ async function getSitingReminders(){
     let onWard=new Set();
     try{const{data:inp}=await SB.from('patients').select('id_card').eq('is_inpatient',true);
       onWard=new Set((inp||[]).map(p=>normaliseIdCard(p.id_card||'')).filter(Boolean));}catch(e){}
-    const items=[...mmlItems];
+    const sitings=[];
     (data||[]).forEach(r=>{
       const sd=String(r.session_date||''), surg=String(r.surgery_date||'');
       // The siting appointment day — until the patient has been seen. This one
       // shows even for a patient already on the ward: an inpatient can still be
       // sited before surgery (sometimes over more than one session).
-      if(r.status==='booked'&&sd&&sd<=TODAY&&r.surgery_performed!==true&&r.stoma_formed!==true)items.push({...r,kind:'siting',eff:sd});
+      if(r.status==='booked'&&sd&&sd<=TODAY&&r.surgery_performed!==true&&r.stoma_formed!==true)sitings.push({...r,kind:'siting',eff:sd});
       if(onWard.has(normaliseIdCard(r.id_card||'')))return;   // already admitted → no post-op chase
       // The surgery day — until the outcome is recorded. A no-show still counts:
       // the operation can go ahead even when the siting appointment was missed.
-      if(surg&&surg<=TODAY&&r.surgery_performed!==true)items.push({...r,kind:'postop',eff:surg});
+      if(surg&&surg<=TODAY&&r.surgery_performed!==true)sitings.push({...r,kind:'postop',eff:surg});
       // Seen (or missed) with no surgery date at all. Without this nothing would
       // ever chase them again and they would sit in the list unnoticed.
       if(!surg&&sd&&sd<=TODAY&&(r.status==='seen'||r.status==='did_not_attend'))
-        items.push({...r,kind:'nodate',eff:sd});
+        sitings.push({...r,kind:'nodate',eff:sd});
     });
-    items.push(...await getReversalDueReminders());
-    items.push(...await getRodDueReminders());
+    // A patient who has died since is never chased: the registry is asked by ID card.
+    const died=new Set((await attachPatientProfilesByIdCard(sitings)).filter(r=>patientIsDeceased(r)||r.reversed_deceased_date).map(r=>String(r.id)));
+    const reversals=await getReversalDueReminders(),rods=await getRodDueReminders();
+    const items=[...mmlItems,...sitings.filter(r=>!died.has(String(r.id))),...reversals.items,...rods.items];
     items.sort((a,b)=>String(a.eff).localeCompare(String(b.eff)));
-    return {items,total:items.length,today:items.filter(r=>r.eff===TODAY).length};
+    return {items,total:items.length,today:items.filter(r=>r.eff===TODAY).length,error:reversals.error||rods.error};
   }catch(error){return {items:mmlItems,total:mmlItems.length,today:mmlItems.length,error};}
 }
-/* Patients with a ROD (stoma rod / bridge) removal date that has come round.
-   Chased until the date is cleared, which the nurse does once the rod is out. */
+/* Patients with a ROD (stoma rod / bridge) removal date that has come round, chased
+   until the rod is recorded as removed. Never for a patient who has died, nor once
+   the stoma it was on has been reversed (rodStillDue). */
 async function getRodDueReminders(){
-  const base='id,first_name,surname,id_card,consultant,rod_removal_date,inpatient_ward,inpatient_bed';
-  try{
-    // Prefer selecting rod_removed_date too; if that column is not in the
-    // database yet the select errors, so retry with the base columns.
-    let res=await SB.from('patients').select(base+',rod_removed_date').lte('rod_removal_date',TODAY);
-    if(res.error)res=await SB.from('patients').select(base).lte('rod_removal_date',TODAY);
-    if(res.error)return [];   // the rod_removal_date column is not in the database yet
-    return (res.data||[])
-      .filter(p=>p.rod_removal_date&&!p.rod_removed_date)   // a removed rod drops off
-      .map(p=>({...p,kind:'rod',eff:String(p.rod_removal_date)}));
-  }catch(e){return [];}
+  const{rows,error}=await readDueOn('rod_removal_date',['consultant','rod_removed_date','rod_stoma_uid','reversed_deceased_date']);
+  return {items:rows.filter(rodStillDue).map(p=>({...p,kind:'rod',eff:String(p.rod_removal_date)})),error};
 }
 /* Planned reversal surgery whose day has come. Only patients who may still have
    one are chased — a reversal already done, a death, or a move away takes the
    plan with it. */
 async function getReversalDueReminders(){
+  const{rows,error}=await readDueOn('proposed_reversal_date',['consultant']);
+  return {items:rows.filter(p=>p.proposed_reversal_date&&canPlanReversal(p)&&!handoverShouldAutoLeave(p))
+    .map(p=>({...p,kind:'reversal',eff:String(p.proposed_reversal_date)})),error};
+}
+/* Patients whose date in this column is today or earlier, read with their stomas and
+   outcome. A date the database does not keep yet is nobody's; any other failure is
+   told, so an empty list is never taken for "nothing is due". */
+async function readDueOn(column,more){
   try{
-    // lte never matches a null, so patients with no planned date drop out here.
-    const{data,error}=await SB.from('patients')
-      .select('id,first_name,surname,id_card,consultant,followup_status,extra_statuses,proposed_reversal_date')
-      .lte('proposed_reversal_date',TODAY);
-    if(error)return [];   // the column is not in the database yet
-    return (data||[])
-      .filter(p=>p.proposed_reversal_date&&canPlanReversal(p))
-      .map(p=>({...p,kind:'reversal',eff:String(p.proposed_reversal_date)}));
-  }catch(e){return [];}
+    const{rows,error}=await readHandoverReminderPatients(q=>q.lte(column,TODAY),[column,...more]);
+    return {rows,error:error&&missingColumnFromError(error)!==column?error:null};
+  }catch(error){return {rows:[],error};}
 }
 /* These are shared clinical alerts, derived from saved patient and episode data.
    No task is allocated and no reminder-completion flag is written. */
-const HANDOVER_REMINDER_COLS='id,first_name,surname,id_card,is_inpatient,inpatient_ward,inpatient_bed,inpatient_notes,flange_due,schedule_five_permit,schedule_five_left_date,schedule_five_signed_date,schedule_five_collected_date,stoma_operation_history,stoma_superseded_date,surgery_date,stoma_type,stoma_location,reversal_date,deceased_date,followup_status,initial_stomas,extra_refashionings,refashion_formed_date,refashion_closure_date,refashion_location,newstoma_formed_date,newstoma_closure_date,newstoma_location,extra_stomas,patient_kind,fistula_operation_date,fistula_category';
+const HANDOVER_REMINDER_COLS='id,first_name,surname,id_card,is_inpatient,inpatient_ward,inpatient_bed,inpatient_notes,flange_due,schedule_five_permit,schedule_five_left_date,schedule_five_signed_date,schedule_five_collected_date,stoma_operation_history,stoma_superseded_date,surgery_date,stoma_type,stoma_location,reversal_date,deceased_date,followup_status,extra_statuses,initial_stomas,extra_refashionings,refashion_formed_date,refashion_closure_date,refashion_location,newstoma_formed_date,newstoma_closure_date,newstoma_location,extra_stomas,patient_kind,fistula_operation_date,fistula_category';
 function handoverReminderDate(value){
   const key=String(value||'').trim();
   if(!/^\d{4}-\d{2}-\d{2}$/.test(key))return '';
@@ -11700,11 +11696,13 @@ function buildHandoverDueReminders(patients,episodes){
   (patients||[]).forEach(p=>{
     if(!p.id||seen.has(String(p.id)))return;
     seen.add(String(p.id));
+    // Nothing is chased for a patient who has died, or who has no stoma left after a reversal.
+    if(handoverShouldAutoLeave(p))return;
     const schedule=scheduleFiveWaitingMeta(p);
     // The permit may still be left in the ward after the patient is discharged.
     if(schedule.overdue)
       items.push({...p,kind:'schedule-five',eff:schedule.left,days_waiting:schedule.days});
-    if(!(p.is_inpatient||byPatient.has(String(p.id)))||handoverShouldAutoLeave(p))return;
+    if(!(p.is_inpatient||byPatient.has(String(p.id))))return;
     // The handover chip is authoritative, including when its date is cleared.
     const due=handoverReminderDate(p.flange_due),overdue=handoverReminderDays(due,TODAY);
     if(overdue===null||overdue<0)return;
@@ -11713,9 +11711,9 @@ function buildHandoverDueReminders(patients,episodes){
   });
   return items.sort((a,b)=>String(a.eff).localeCompare(String(b.eff))||String(a.surname||'').localeCompare(String(b.surname||'')));
 }
-async function readHandoverReminderPatients(build){
-  let cols=HANDOVER_REMINDER_COLS.split(',');
-  for(let i=0;i<HANDOVER_REMINDER_COLS.split(',').length;i++){
+async function readHandoverReminderPatients(build,more){
+  let cols=HANDOVER_REMINDER_COLS.split(',').concat(more||[]);
+  for(let i=cols.length;i>0;i--){
     const res=await fetchAllRows(()=>build(SB.from('patients').select(cols.join(',')),cols));
     if(!res.error)return res;
     const bad=missingColumnFromError(res.error);
@@ -19138,7 +19136,7 @@ function rodCardLine(pat,x){
   const removed=pat.rod_removed_date?String(pat.rod_removed_date).slice(0,10):'';
   const due=pat.rod_removal_date?String(pat.rod_removal_date).slice(0,10):'';
   if(!removed&&!due)return '';
-  const txt=removed?`Rod removed ${fmtShortDate(removed)}`:`Rod due ${fmtShortDate(due)}`;
+  const txt=removed?`Rod removed ${fmtShortDate(removed)}`:`${rodStillDue(pat)?'Rod due':'Rod removal was planned for'} ${fmtShortDate(due)}`;
   return `<span class="sm-lineage">🩹 ${htmlSafe(txt)}</span>`;
 }
 /* The stoma the recorded rod belongs to: its saved stoma (rod_stoma_uid), else —
@@ -19151,6 +19149,18 @@ function rodOwnerUid(p){
   const out=p.rod_removed_date?String(p.rod_removed_date).slice(0,10):'';
   const loops=list.filter(s=>stomaTypeCanHaveRod(s.type)&&!(out&&s.formed_date&&String(s.formed_date).slice(0,10)>out));
   return loops.length===1?String(loops[0].uid||''):'';
+}
+/* Is the planned rod removal still to be chased? Not once it is recorded, not for a
+   patient who has died, and not once the stoma the rod was on has been reversed (or
+   the patient is marked Reversed, even with the date still to be added). When the
+   record cannot tell, it still is: a rod left in is worse than one reminder too many. */
+function rodStillDue(p){
+  if(!p||!p.rod_removal_date||p.rod_removed_date)return false;
+  try{
+    if(handoverShouldAutoLeave(p)||p.reversed_deceased_date||missingSavedOutcomeDate(p)==='reversed')return false;
+    const uid=rodOwnerUid(p),own=patientStomaList(p).filter(s=>uid?String(s.uid||'')===uid:stomaTypeCanHaveRod(s.type));
+    return !own.length||own.some(s=>!s.reversal_unknown&&!(s.reversal_date&&String(s.reversal_date).slice(0,10)<=TODAY));
+  }catch(e){return true;}
 }
 /* The Rod line in the patient profile's Surgical details, on the stoma the rod
    belongs to: "In place · removal due <date>" (flagged once overdue) or "Removed
@@ -19166,6 +19176,7 @@ function rodProfileFieldHTML(p,st,keep){
   const mine=!!(due||removed)&&rodOwnerUid(p)===uid;
   let value='',cls='';
   if(mine&&removed){value=`Removed ${fmtShortDate(removed)}`;cls=' pd-rod-out';}
+  else if(mine&&!rodStillDue(p))value=`Removal was planned for ${fmtShortDate(due)}`;   // died, or this stoma was reversed
   else if(mine){const late=due<TODAY;value=`In place · removal due ${fmtShortDate(due)}${late&&!cutYear(due)?' · overdue':''}`;cls=late?' pd-rod-late':' pd-rod-in';}
   else if(st.present!==false&&stomaTypeCanHaveRod(st.type)&&(keep||p.is_inpatient)
     &&(!(due||removed)||rodNewStomaCandidates(p,removed,p.rod_stoma_uid||'').some(s=>String(s.uid||'')===uid)))value='Not recorded';
@@ -24088,7 +24099,8 @@ async function createPatientDischargeLetter(patientId,opts){
 function dischargeLetterRodData(p){
   if(!p||!('rod_removal_date' in p)||!('rod_removed_date' in p))return{state:'unknown',due:'',removed:''};
   const due=String(p.rod_removal_date||'').slice(0,10),removed=String(p.rod_removed_date||'').slice(0,10);
-  return{state:removed?'removed':due?'present':'none',due:removed||/^0/.test(due)?'':due,removed};
+  const present=!removed&&rodStillDue(p);   // not on a stoma that was reversed
+  return{state:removed?'removed':present?'present':'none',due:!present||/^0/.test(due)?'':due,removed};
 }
 /* The surgery snapshot on the Overview tab: every surgery the patient has had,
    newest first, each a button that opens its read-only detail. A surgery is a
@@ -25774,10 +25786,8 @@ function patientRodApplies(p){
    Encounter (first post-op review) and removed there too, so tapping the chip
    opens the patient's Encounter. A removed rod shows nothing. */
 function handoverRodPrintCarrier(p){
-  const due=p&&p.rod_removal_date?String(p.rod_removal_date).slice(0,10):'';
-  const removed=p&&p.rod_removed_date?String(p.rod_removed_date).slice(0,10):'';
-  if(!due||removed)return '';
-  const when=fmtShortDate(due),m=flangeDueMeta(due);
+  if(!rodStillDue(p))return '';
+  const due=String(p.rod_removal_date).slice(0,10),when=fmtShortDate(due),m=flangeDueMeta(due);
   return `<div class="hv-flangebox hv-flange-${m.cls} hv-rod-print hv-rodchip" data-rodprint="rod due ${htmlSafe(when)}" role="button" tabindex="0"
     onclick="openRodFromHandover('${p.id}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openRodFromHandover('${p.id}');}"
     title="Rod present — planned removal ${htmlSafe(when)}. Tap to open the Encounter and ${cutYear(due)?'type the date again':'record its removal'}.">

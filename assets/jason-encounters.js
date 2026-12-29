@@ -1517,7 +1517,7 @@
     for(const r of records||[])if(!latestByPatient.has(String(r.patient_id)))latestByPatient.set(String(r.patient_id),r);
   }
   function handoverCell(p,line){
-    const comp=handoverComplicationLine(p),rod=p.rod_removal_date&&!p.rod_removed_date?'In place · removal '+p.rod_removal_date:'';
+    const comp=handoverComplicationLine(p),rod=rodStillDue(p)?'In place · removal '+p.rod_removal_date:'';
     const text=String(p.inpatient_nurse_notes||'');
     const due=p.flange_due?String(p.flange_due).slice(0,10):'';
     const flange=typeof applianceLineIsTwoPiece==='function'&&applianceLineIsTwoPiece(line)?'<div class="hv-flangebox"><span class="hv-flange-cap">Flange due</span><span class="jenc-meta">'+esc(due||'Not recorded')+'</span><input type="hidden" class="hv-flange-date" value="'+esc(due)+'"></div>':'';

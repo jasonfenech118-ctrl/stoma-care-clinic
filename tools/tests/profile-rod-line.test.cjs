@@ -18,7 +18,7 @@ function ctx(){
     htmlSafe:v=>String(v==null?'':v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;'),
     jsSafe:v=>String(v==null?'':v),fmtShortDate:v=>'d:'+String(v||''),
     patientStomaList:p=>p._stomas||[],prettyStomaType:v=>v});
-  ['cutYear','stomaTypeCanHaveRod','rodNewStomaCandidates','rodOwnerUid','rodProfileFieldHTML'].forEach(n=>vm.runInContext(fn(n),c));
+  ['cutYear','stomaTypeCanHaveRod','rodNewStomaCandidates','rodOwnerUid','rodStillDue','rodProfileFieldHTML'].forEach(n=>vm.runInContext(fn(n),c));
   return c;
 }
 const LOOP={uid:'s1',type:'Loop ileostomy',present:true,formed_date:'2026-10-01'};
