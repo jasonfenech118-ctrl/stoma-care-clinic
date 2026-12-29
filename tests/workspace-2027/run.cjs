@@ -3040,6 +3040,62 @@ function startServer(){
     eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'page errors');await ctx.close();
   });
 
+  for(const in2027 of [true,false])await test('an ID card ending in A has the Return of Foreign Patients form on the profile: the patient’s details filled in and the rest blank, printed like the paper, not saved ('+(in2027?'2027':'current version')+')',async()=>{
+    const {page,ctx,errors}=await newPage({user:in2027?JASON:OTHER,tweak:db=>{
+      const P=(id,surname,id_card,more)=>db.patients.push({id,first_name:'Test',surname,id_card,stoma_type:'Loop Ileostomy',surgery_date:addDay(TODAY,-4),procedure_performed:'Laparotomy and loop ileostomy',followup_status:'active',...more});
+      P('fp1','Traveller','7000101A',{date_of_birth:'1960-01-01',address:'1 Test Street',locality:'Msida',is_inpatient:true,inpatient_ward:'SW4',inpatient_bed:'9',inpatient_since:addDay(TODAY,-5)});
+      P('fp2','Local','7000102M');P('fp3','Lowercase','7000103 a',{surgery_date:'2020-01-01'});P('fp4','Middle','A700010L');
+    }});
+    const said=[];let agree=true;page.on('dialog',d=>{said.push(d.message());agree?d.accept():d.dismiss();});
+    const at=id=>page.goto('about:blank').then(()=>page.goto(in2027?PAGE+'#page='+encodeURIComponent('record:'+id):CURRENT+'?stay=1'));
+    let f=page;
+    const profile=async(id,name)=>{await at(id);f=in2027?await (await page.waitForSelector('iframe.v2-embed-frame',{timeout:15000})).contentFrame():page;
+      if(!in2027){await until(()=>f.evaluate(()=>typeof openPatientRecord==='function'&&!!window.ForeignReturn),15000,'app');await f.evaluate(id=>openPatientRecord(id),id);}
+      await until(()=>f.evaluate(n=>{const r=document.querySelector('#page-patient-record');return !!r&&r.textContent.includes(n)&&!!r.querySelector('.pd-home-actions .psm-btn-primary');},name).catch(()=>false),20000,name);};
+    const has=()=>f.evaluate(()=>document.querySelectorAll('#pd-foreign-return').length);
+    await profile('fp2','Local');eq(await has(),0,'not for an ID ending in M');
+    await profile('fp4','Middle');eq(await has(),0,'nor with the A elsewhere');
+    await profile('fp3','Lowercase');eq(await has(),1,'a small a counts');
+    await profile('fp1','Traveller');eq(await has(),1,'the button');
+    if(SHOTS)await page.screenshot({path:path.join(SHOTS,'foreign-profile'+(in2027?'-2027':'')+'.png')});
+    const before=await f.evaluate(()=>JSON.stringify(window.__DB.patients.find(p=>p.id==='fp1')));
+    const open=async()=>{await f.click('#pd-foreign-return');await f.waitForSelector('#fr-form');};await open();
+    const v=k=>f.inputValue('#fr-'+k);
+    const all=()=>f.evaluate(()=>Object.fromEntries([...document.querySelectorAll('#fr-form input')].filter(x=>x.value).map(x=>[x.id.slice(3),x.value])));
+    eq(await all(),{name:'Test Traveller',age:String(TODAY.slice(0,4)-1960),file:'7000101A',malta1:'1 Test Street, Msida'},'only the patient’s details; the ward, the dates, the treatment and the staff names are left blank');
+    if(SHOTS){const [q]=await Promise.all([ctx.waitForEvent('page'),f.click('#mb .btn-save')]);await until(()=>q.evaluate(()=>!!document.querySelector('.p svg')),10000,'the paper');await q.setViewportSize({width:820,height:1200});await q.locator('.p').screenshot({path:path.join(SHOTS,'foreign-ready'+(in2027?'-2027':'')+'.png')});await q.close();}
+    // Closing at once asks nothing; after typing it asks first.
+    await f.click('#mb .btn-cancel');eq(said,[],'nothing typed, nothing asked');await open();
+    await f.fill('#fr-passport','TEST12345');agree=false;await f.click('#mb .btn-cancel');eq([said.length,await v('passport')],[1,'TEST12345'],'asked, and kept');agree=true;
+    await f.fill('#fr-citizenship','Testland');await f.fill('#fr-issued','2024-05-06');
+const KIN='Sample Relative <b>, 22 A Very Long Avenue Name, Second Building Behind The Old Station, Sampletown, Northern Province, Testland 12345, telephone 000 111 222 333';
+    await f.click('#fr-kin1');await page.keyboard.type(KIN);   // typed without stopping: it runs on to the next lines
+    const kin=[await v('kin1'),await v('kin2'),await v('kin3')];eq([kin.map(x=>x.trim()).filter(Boolean).join(' '),kin[1].length>0],[KIN,true],'on the lines of the paper: '+JSON.stringify(kin));
+    await f.fill('#fr-overseas1','5 Home Road, Sampletown, Testland');await f.fill('#fr-ward','SW4');await f.fill('#fr-cas','CAS-2026-000123456789');await f.fill('#fr-staff2','Annabelle Wilhelmina Sampleworth-Montgomery');
+    eq(await f.evaluate(()=>document.querySelectorAll('#mb .pf-bar').length),0,'no spelling check on names and addresses');
+    if(SHOTS){await f.evaluate(()=>{document.activeElement.blur();});await page.screenshot({path:path.join(SHOTS,'foreign-window'+(in2027?'-2027':'')+'.png')});}
+    // The window is the paper: the same wording in the same places as the printed sheet.
+    const words=()=>[...document.querySelectorAll('svg[viewBox="0 0 1588 2246"] text:not(.v)')].map(t=>[t.textContent,t.getAttribute('x'),t.getAttribute('y')].join('|'));
+    const onScreen=await f.evaluate(words);
+    const [pop]=await Promise.all([ctx.waitForEvent('page'),f.click('#mb .btn-save')]);await until(()=>pop.evaluate(()=>!!document.querySelector('.p svg')),10000,'the paper');
+    const paper=await pop.evaluate(()=>{const p=document.querySelector('.p').getBoundingClientRect(),val=[...document.querySelectorAll('text.v')];
+      const lines=[...document.querySelectorAll('.p svg line')].map(l=>+l.getAttribute('x2'));
+      return {v:Object.fromEntries(val.map(t=>[t.dataset.k,t.textContent])),logo:/^data:image/.test(document.querySelector('image').getAttribute('href')),
+        over:val.filter(t=>{const x=+t.getAttribute('x'),b=t.getBBox();const l=[...document.querySelectorAll('.p svg line')].find(l=>+l.getAttribute('x1')===x-6&&Math.abs(+l.getAttribute('y1')-+t.getAttribute('y')-6)<1);return !l||b.x+b.width>+l.getAttribute('x2')+4;}).map(t=>t.textContent),
+        out:[...document.querySelectorAll('.p text')].filter(t=>{const r=t.getBoundingClientRect();return r.bottom>p.bottom||r.right>p.right;}).length};});
+    eq(await pop.evaluate(words),onScreen,'the same form on the screen and on paper');
+    eq(onScreen.map(x=>x.split('|')[0]),['ACCIDENT & EMERGENCY DEPARTMENT','Mater Dei Hospital','Msida MSD 2090','TEL. NO. 2545 4030','RETURN OF FOREIGN PATIENTS','NAME AND SURNAME','CAS. No.','AGE','CITIZENSHIP','FILE No','TEMPORARY ADDRESS IN MALTA','PASSPORT NUMBER','PLACE OF ISSUE','DATE OF ISSUE','DATE OF ARRIVAL IN MALTA',
+      'NAME AND PERMANENT ADDRESS OF NEXT OF KIN','PERMANENT ADDRESS OF PATIENT OVERSEAS','IF INSURED: NAME AND ADDRESS OF INSURANCE','POLICY NUMBER','ADMITTED TO WARD','ON','DISCHARGED ON','RECEIPT NO.','DATE OF RECEIPT','DIAGNOSIS','TREATMENT GIVEN',
+      'Signature (Staff filling Particulars)','Name in Block Letters','Signature (Staff filling Treatment given)','Name in Block Letters','Data Protection Statement','All personal data is processed in accordance with the Data Protection Act, and as permitted by law.  Further information','about your data can be obtained on request.','AES/0043/01.1'],'the wording and the order of the hospital form');
+    eq([paper.logo,paper.over,paper.out],[true,[],0],'the logo, every answer on its line, all on the sheet');
+    eq([paper.v.name,paper.v.file,paper.v.passport,paper.v.issued,paper.v.citizenship,paper.v.ward,paper.v.staff2,paper.v.kin1,paper.v.kin2],['Test Traveller','7000101A','TEST12345','06/05/2024','Testland','SW4','ANNABELLE WILHELMINA SAMPLEWORTH-MONTGOMERY',kin[0].trim(),kin[1].trim()],'the answers');
+    if(SHOTS)await pop.locator('.p').screenshot({path:path.join(SHOTS,'foreign-paper'+(in2027?'-2027':'')+'.png')});
+    const pdf=(await pop.pdf({preferCSSPageSize:true,printBackground:true})).toString('latin1');eq((pdf.match(/\/Type\s*\/Page\b/g)||[]).length,1,'one sheet of A4');await pop.close();
+    eq(await v('passport'),'TEST12345','still there to correct after printing');
+    eq(await f.evaluate(()=>JSON.stringify(window.__DB.patients.find(p=>p.id==='fp1'))),before,'nothing was saved');
+    eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'page errors');await ctx.close();
+  });
+
   for(const in2027 of [true,false])await test('the Encounter has Rod removed beside Rod present, with the day it was removed; the Handover, the bell, the profile, the letter and the admission summary follow ('+(in2027?'2027':'current version')+')',async()=>{
     const plus=n=>addDay(TODAY,n),R=x=>'[data-kind="rod"][data-field="'+x+'"]';
     const {page,ctx,errors,typeDate,focused}=await typingPage({user:in2027?JASON:OTHER,viewport:{width:1360,height:900},tweak:db=>{
