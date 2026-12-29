@@ -1,8 +1,8 @@
 /* "Return of Foreign Patients" — the Accident & Emergency form AES/0043/01.1.
 
    A patient whose ID card number ends in A has a button for it on the patient
-   profile. Name, age, ID card and address in Malta are filled in; the rest is
-   left blank, to be written by hand or typed on the lines before printing: the wording, the order and the places are those of the paper. Nothing typed here is saved or sent anywhere. */
+   profile. Name, age, ID card and address in Malta are filled in; the
+   passport, next of kin and insurance can be typed on the lines, the rest is blank: the wording, the order and the places are those of the paper. Nothing typed here is saved or sent anywhere. */
 (function(root){
   'use strict';
   const doc=root.document;
@@ -35,13 +35,16 @@
     ['TREATMENT GIVEN',255,473,1407,'treatment1',480,1310],['',0,0,1456,'treatment2',255,1309],['',0,0,1504,'treatment3',255,1309],
     ['',0,0,1610,'staff1',837,1183],['',0,0,1744,'staff2',837,1183]
   ];
-  const DATES=new Set(['issued','arrival','admitted','discharged','receiptDate']);
+  const DATES=new Set(['issued','arrival']);
   const SAID={malta2:'Temporary address in Malta, second line',kin2:'Next of kin, second line',kin3:'Next of kin, third line',overseas2:'Address overseas, second line',overseas3:'Address overseas, third line',
-    insurance2:'Insurance, second line',treatment2:'Treatment given, second line',treatment3:'Treatment given, third line',admitted:'Admitted on',staff1:'Staff filling particulars, name in block letters',staff2:'Staff filling treatment given, name in block letters'};
+    insurance2:'Insurance, second line'};
   const LINE=Object.fromEntries(LINES.map(l=>[l[4],{key:l[4],label:SAID[l[4]]||l[0],y:l[3],x:l[5],x2:l[6]}]));
-  const KEYS=Object.keys(LINE);
+  // Used for follow-up patients: only the patient's particulars can be typed. The lines from the ward
+  // down (admission, receipt, diagnosis, treatment, staff) stay on the form as printed, empty.
+  const HAND=new Set(['ward','admitted','discharged','receipt','receiptDate','diagnosis','treatment1','treatment2','treatment3','staff1','staff2']);
+  const KEYS=Object.keys(LINE).filter(k=>!HAND.has(k));
   // The next ruled line of the same answer (kin1 → kin2 → kin3).
-  const nextLine=k=>{const m=/^(malta|kin|overseas|insurance|treatment)(\d)$/.exec(k),n=m&&m[1]+(+m[2]+1);return n&&LINE[n]?n:'';};
+  const nextLine=k=>{const m=/^(malta|kin|overseas|insurance)(\d)$/.exec(k),n=m&&m[1]+(+m[2]+1);return n&&LINE[n]?n:'';};
 
   // Only the patient's own details are filled in; every other line is left blank for the nurse.
   function values(p,today){
@@ -58,9 +61,8 @@
   let canvas=null;
   function width(text,size){try{canvas=canvas||doc.createElement('canvas').getContext('2d');canvas.font=size+'px '+SERIF;return canvas.measureText(text).width;}catch(e){return text.length*size*.45;}}
   const room=k=>LINE[k].x2-LINE[k].x-12;
-  const shown=(k,t)=>/^staff/.test(k)?t.toUpperCase():t;
   // One line only: smaller letters when the words are longer than the line.
-  const fit=(k,t)=>{let z=SIZE;while(z>SMALL&&width(shown(k,t),z)>room(k))z--;return z;};
+  const fit=(k,t)=>{let z=SIZE;while(z>SMALL&&width(t,z)>room(k))z--;return z;};
   // What does not fit on this ruled line goes to the start of the next one: [stays, goes].
   function split(k,t){
     if(!nextLine(k)||width(t,SIZE)<=room(k))return [t,''];
@@ -80,9 +82,9 @@
       +t('ACCIDENT & EMERGENCY DEPARTMENT',839,1331,198,21,sans)+t('Mater Dei Hospital',1108,1331,222,21,sans)+t('Msida MSD 2090',1136,1331,247,21,sans)+t('TEL. NO. 2545 4030',1118,1331,294,20,sans)
       +t('RETURN OF FOREIGN PATIENTS',543,1047,350,29,sans)+line(255,1332,363,5)+line(255,1332,373,3)
       +LINES.map(l=>(l[0]?t(l[0],l[1],l[2],l[3]-4,24):'')+line(l[5],l[6],l[3])
-        +(v&&v[l[4]]?t(DATES.has(l[4])?dmy(v[l[4]]):shown(l[4],v[l[4]]),l[5]+6,0,l[3]-6,fit(l[4],v[l[4]]),' class="v" data-k="'+l[4]+'" xml:space="preserve"'
+        +(v&&v[l[4]]?t(DATES.has(l[4])?dmy(v[l[4]]):v[l[4]],l[5]+6,0,l[3]-6,fit(l[4],v[l[4]]),' class="v" data-k="'+l[4]+'" xml:space="preserve"'
           // Still too long in the smallest letters: pressed together to stay on its line.
-          +(!DATES.has(l[4])&&width(shown(l[4],v[l[4]]),fit(l[4],v[l[4]]))>room(l[4])?' textLength="'+room(l[4])+'" lengthAdjust="spacingAndGlyphs"':'')):'')).join('')
+          +(!DATES.has(l[4])&&width(v[l[4]],fit(l[4],v[l[4]]))>room(l[4])?' textLength="'+room(l[4])+'" lengthAdjust="spacingAndGlyphs"':'')):'')).join('')
       +line(254,590,1610)+t('Signature (Staff filling Particulars)',254,576,1636,24)+t('Name in Block Letters',837,1046,1636,24)
       +line(254,590,1744)+t('Signature (Staff filling Treatment given)',254,628,1769,24)+t('Name in Block Letters',837,1046,1769,24)
       +'<rect x="229" y="1837" width="1063" height="117" fill="none" stroke="#000" stroke-width="3"/>'
@@ -109,17 +111,17 @@
     flow(n);
   }
   const input=k=>{const l=LINE[k],d=DATES.has(k);
-    return '<input id="fr-'+k+'" class="fr-in'+(/^staff/.test(k)?' fr-up':'')+'" type="'+(d?'date':'text')+'"'+(d?'':' maxlength="160"')+' autocomplete="off" spellcheck="false" aria-label="'+esc(l.label)+'" style="left:'+(l.x/W*100).toFixed(3)+'%;width:'+((l.x2-l.x)/W*100).toFixed(3)+'%;top:'+((l.y-39)/H*100).toFixed(3)+'%">';};
+    return '<input id="fr-'+k+'" class="fr-in" type="'+(d?'date':'text')+'"'+(d?'':' maxlength="160"')+' autocomplete="off" spellcheck="false" aria-label="'+esc(l.label)+'" style="left:'+(l.x/W*100).toFixed(3)+'%;width:'+((l.x2-l.x)/W*100).toFixed(3)+'%;top:'+((l.y-39)/H*100).toFixed(3)+'%">';};
   const CSS='.fr-scroll{overflow-x:auto;border:1px solid #cbd5e1;background:#fff}.fr-page{position:relative;width:100%;min-width:760px;aspect-ratio:'+W+'/'+H+';container-type:inline-size;background:#fff;color:#000}'
     +'#mb .fr-page input.fr-in{position:absolute;box-sizing:border-box;height:'+(38/H*100).toFixed(3)+'%;min-height:0;margin:0;padding:0 '+unit(6)+';border:0;border-radius:0;box-shadow:none;background:rgba(13,115,119,.09);color:#000;font:'+unit(SIZE)+'/1 '+SERIF+';font-family:'+SERIF+'!important;border-radius:0!important}'
-    +'#mb .fr-page input.fr-in:focus{outline:2px solid #0d7377;outline-offset:0;background:#fff}#mb .fr-page input.fr-up{text-transform:uppercase}';
+    +'#mb .fr-page input.fr-in:focus{outline:2px solid #0d7377;outline-offset:0;background:#fff}';
   async function open(){
     const p=patient(),mb=doc.getElementById('mb');if(!p||!mb){alert('Open a patient first.');return;}
     const v=values(p,typeof TODAY!=='undefined'?TODAY:new Date().toISOString().slice(0,10));
     const logo=await materDeiLogoData();
     if(!patient()||String(patient().id)!==String(p.id))return;   // another patient was opened meanwhile
     mb.className='mb mb-wide fr-modal';
-    mb.innerHTML='<style>#mb.fr-modal{max-width:960px;width:96vw}'+CSS+'</style><h2>🌍 '+TITLE+'</h2><p class="report-note" style="margin:4px 0 10px;line-height:1.55;">The patient’s details are filled in; the rest is blank. Print it and complete it by hand, or type on the lines first. <b>It is not saved in the app.</b></p>'
+    mb.innerHTML='<style>#mb.fr-modal{max-width:960px;width:96vw}'+CSS+'</style><h2>🌍 '+TITLE+'</h2><p class="report-note" style="margin:4px 0 10px;line-height:1.55;">The patient’s details are filled in; the rest is blank. You can type the passport, next of kin and insurance on the lines; ward, diagnosis and treatment are left empty for a follow-up. <b>It is not saved in the app.</b></p>'
       +'<div class="fr-scroll"><div class="fr-page" id="fr-form">'+sheet(logo)+KEYS.map(input).join('')+'</div></div>'
       +'<div class="mact"><button type="button" class="btn-cancel" onclick="closeModalGuarded()">Close</button><button type="button" class="btn-save" onclick="ForeignReturn.print()">🖨 Print</button></div>';
     KEYS.forEach(k=>{const el=box(k);el.value=v[k];size(k);if(!DATES.has(k))el.addEventListener('input',()=>flow(k));
