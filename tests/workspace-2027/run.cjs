@@ -3061,8 +3061,9 @@ function startServer(){
     const before=await f.evaluate(()=>JSON.stringify(window.__DB.patients.find(p=>p.id==='fp1')));
     const open=async()=>{await f.click('#pd-foreign-return');await f.waitForSelector('#fr-form');};await open();
     const v=k=>f.inputValue('#fr-'+k);
+    const me=(await f.evaluate(()=>getDischargeSigner())).toUpperCase();assert(/^[A-Z]+ [A-Z ]+$/.test(me),'a name and surname: '+me);
     const all=()=>f.evaluate(()=>Object.fromEntries([...document.querySelectorAll('#fr-form input')].filter(x=>x.value).map(x=>[x.id.slice(3),x.value])));
-    eq(await all(),{name:'Test Traveller',age:String(TODAY.slice(0,4)-1960),file:'7000101A',malta1:'1 Test Street, Msida'},'only the patient’s details; the ward, the dates, the treatment and the staff names are left blank');
+    eq(await all(),{name:'Test Traveller',age:String(TODAY.slice(0,4)-1960),file:'7000101A',malta1:'1 Test Street, Msida',staff1:me},'the patient’s details and the nurse signed in, in block letters; the ward, the dates and the treatment are left blank');
     if(SHOTS){const [q]=await Promise.all([ctx.waitForEvent('page'),f.click('#mb .btn-save')]);await until(()=>q.evaluate(()=>!!document.querySelector('.p svg')),10000,'the paper');await q.setViewportSize({width:820,height:1200});await q.locator('.p').screenshot({path:path.join(SHOTS,'foreign-ready'+(in2027?'-2027':'')+'.png')});await q.close();}
     // Closing at once asks nothing; after typing it asks first.
     await f.click('#mb .btn-cancel');eq(said,[],'nothing typed, nothing asked');await open();
@@ -3072,7 +3073,8 @@ const KIN='Sample Relative <b>, 22 A Very Long Avenue Name, Second Building Behi
     await f.click('#fr-kin1');await page.keyboard.type(KIN);   // typed without stopping: it runs on to the next lines
     const kin=[await v('kin1'),await v('kin2'),await v('kin3')];eq([kin.map(x=>x.trim()).filter(Boolean).join(' '),kin[1].length>0],[KIN,true],'on the lines of the paper: '+JSON.stringify(kin));
     await f.fill('#fr-overseas1','5 Home Road, Sampletown, Testland');await f.fill('#fr-cas','CAS-2026-000123456789-ANNABELLE-SAMPLEWORTH');
-    eq(await f.evaluate(()=>[...document.querySelectorAll('#fr-form input')].map(x=>x.id.slice(3))),['name','cas','age','citizenship','file','malta1','malta2','passport','place','issued','arrival','kin1','kin2','kin3','overseas1','overseas2','overseas3','insurance1','insurance2','policy'],'a follow-up: nothing to type for the ward, the receipt, the treatment or the staff');
+    eq(await f.evaluate(()=>[...document.querySelectorAll('#fr-form input')].map(x=>x.id.slice(3))),['name','cas','age','citizenship','file','malta1','malta2','passport','place','issued','arrival','kin1','kin2','kin3','overseas1','overseas2','overseas3','insurance1','insurance2','policy','staff1'],'a follow-up: nothing to type for the ward, the receipt or the treatment');
+    await f.fill('#fr-staff1','sample nurse');eq(await v('staff1'),'SAMPLE NURSE','corrected by hand, still in block letters');await f.fill('#fr-staff1',me);
     eq(await f.evaluate(()=>document.querySelectorAll('#mb .pf-bar').length),0,'no spelling check on names and addresses');
     if(SHOTS){await f.evaluate(()=>{document.activeElement.blur();});await page.screenshot({path:path.join(SHOTS,'foreign-window'+(in2027?'-2027':'')+'.png')});}
     // The window is the paper: the same wording in the same places as the printed sheet.
@@ -3089,7 +3091,7 @@ const KIN='Sample Relative <b>, 22 A Very Long Avenue Name, Second Building Behi
       'NAME AND PERMANENT ADDRESS OF NEXT OF KIN','PERMANENT ADDRESS OF PATIENT OVERSEAS','IF INSURED: NAME AND ADDRESS OF INSURANCE','POLICY NUMBER','ADMITTED TO WARD','ON','DISCHARGED ON','RECEIPT NO.','DATE OF RECEIPT','DIAGNOSIS','TREATMENT GIVEN',
       'Signature (Staff filling Particulars)','Name in Block Letters','Signature (Staff filling Treatment given)','Name in Block Letters','Data Protection Statement','All personal data is processed in accordance with the Data Protection Act, and as permitted by law.  Further information','about your data can be obtained on request.','AES/0043/01.1'],'the wording and the order of the hospital form');
     eq([paper.logo,paper.over,paper.out],[true,[],0],'the logo, every answer on its line, all on the sheet');
-    eq([paper.v.name,paper.v.file,paper.v.passport,paper.v.issued,paper.v.citizenship,Object.keys(paper.v).length,paper.v.kin1,paper.v.kin2],['Test Traveller','7000101A','TEST12345','06/05/2024','Testland',kin[2].trim()?12:11,kin[0].trim(),kin[1].trim()],'the answers');
+    eq([paper.v.name,paper.v.file,paper.v.passport,paper.v.issued,paper.v.citizenship,Object.keys(paper.v).length,paper.v.staff1,paper.v.kin1,paper.v.kin2],['Test Traveller','7000101A','TEST12345','06/05/2024','Testland',kin[2].trim()?13:12,me,kin[0].trim(),kin[1].trim()],'the answers');
     if(SHOTS)await pop.locator('.p').screenshot({path:path.join(SHOTS,'foreign-paper'+(in2027?'-2027':'')+'.png')});
     const pdf=(await pop.pdf({preferCSSPageSize:true,printBackground:true})).toString('latin1');eq((pdf.match(/\/Type\s*\/Page\b/g)||[]).length,1,'one sheet of A4');await pop.close();
     eq(await v('passport'),'TEST12345','still there to correct after printing');

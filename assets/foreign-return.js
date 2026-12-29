@@ -37,16 +37,17 @@
   ];
   const DATES=new Set(['issued','arrival']);
   const SAID={malta2:'Temporary address in Malta, second line',kin2:'Next of kin, second line',kin3:'Next of kin, third line',overseas2:'Address overseas, second line',overseas3:'Address overseas, third line',
-    insurance2:'Insurance, second line'};
+    insurance2:'Insurance, second line',staff1:'Staff filling particulars, name in block letters'};
   const LINE=Object.fromEntries(LINES.map(l=>[l[4],{key:l[4],label:SAID[l[4]]||l[0],y:l[3],x:l[5],x2:l[6]}]));
   // Used for follow-up patients: only the patient's particulars can be typed. The lines from the ward
-  // down (admission, receipt, diagnosis, treatment, staff) stay on the form as printed, empty.
-  const HAND=new Set(['ward','admitted','discharged','receipt','receiptDate','diagnosis','treatment1','treatment2','treatment3','staff1','staff2']);
+  // down (admission, receipt, diagnosis, treatment and who gave it) stay on the form as printed, empty.
+  // Name in Block Letters beside the first signature is the nurse signed in; the signature is by hand.
+  const HAND=new Set(['ward','admitted','discharged','receipt','receiptDate','diagnosis','treatment1','treatment2','treatment3','staff2']);
   const KEYS=Object.keys(LINE).filter(k=>!HAND.has(k));
   // The next ruled line of the same answer (kin1 → kin2 → kin3).
   const nextLine=k=>{const m=/^(malta|kin|overseas|insurance)(\d)$/.exec(k),n=m&&m[1]+(+m[2]+1);return n&&LINE[n]?n:'';};
 
-  // Only the patient's own details are filled in; every other line is left blank for the nurse.
+  // Only the patient's own details (and the nurse's name, in open) are filled in.
   function values(p,today){
     const v={};KEYS.forEach(k=>{v[k]='';});
     const dob=iso(p.date_of_birth);
@@ -103,7 +104,9 @@
   const size=k=>{const el=box(k);if(el&&!DATES.has(k))el.style.fontSize=unit(fit(k,el.value));};
   // Typing past the end of a line goes on to the next line of the same answer, like on paper.
   function flow(k){
-    const el=box(k),n=nextLine(k);size(k);if(!n)return;
+    const el=box(k),n=nextLine(k);
+    if(k==='staff1'){const a=el.selectionStart,b=el.selectionEnd;el.value=el.value.toUpperCase();el.setSelectionRange(a,b);}
+    size(k);if(!n)return;
     const [a,b]=split(k,el.value);if(!b)return;
     const next=box(n),end=el===doc.activeElement&&el.selectionStart>a.length,back=el.value.length-el.selectionStart,had=next.value.trim();
     el.value=a;next.value=b+(had?(/\s$/.test(b)?'':' ')+had:'');size(k);
@@ -118,10 +121,10 @@
   async function open(){
     const p=patient(),mb=doc.getElementById('mb');if(!p||!mb){alert('Open a patient first.');return;}
     const v=values(p,typeof TODAY!=='undefined'?TODAY:new Date().toISOString().slice(0,10));
-    const logo=await materDeiLogoData();
+    const [who,logo]=await Promise.all([Promise.resolve().then(()=>getDischargeSigner()).catch(()=>''),materDeiLogoData()]);v.staff1=clean(who).toUpperCase();
     if(!patient()||String(patient().id)!==String(p.id))return;   // another patient was opened meanwhile
     mb.className='mb mb-wide fr-modal';
-    mb.innerHTML='<style>#mb.fr-modal{max-width:960px;width:96vw}'+CSS+'</style><h2>🌍 '+TITLE+'</h2><p class="report-note" style="margin:4px 0 10px;line-height:1.55;">The patient’s details are filled in; the rest is blank. You can type the passport, next of kin and insurance on the lines; ward, diagnosis and treatment are left empty for a follow-up. <b>It is not saved in the app.</b></p>'
+    mb.innerHTML='<style>#mb.fr-modal{max-width:960px;width:96vw}'+CSS+'</style><h2>🌍 '+TITLE+'</h2><p class="report-note" style="margin:4px 0 10px;line-height:1.55;">The patient’s details and your name are filled in; the rest is blank. Sign it by hand. You can type the passport, next of kin and insurance on the lines; ward, diagnosis and treatment are left empty for a follow-up. <b>It is not saved in the app.</b></p>'
       +'<div class="fr-scroll"><div class="fr-page" id="fr-form">'+sheet(logo)+KEYS.map(input).join('')+'</div></div>'
       +'<div class="mact"><button type="button" class="btn-cancel" onclick="closeModalGuarded()">Close</button><button type="button" class="btn-save" onclick="ForeignReturn.print()">🖨 Print</button></div>';
     KEYS.forEach(k=>{const el=box(k);el.value=v[k];size(k);if(!DATES.has(k))el.addEventListener('input',()=>flow(k));
