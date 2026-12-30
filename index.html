@@ -30026,7 +30026,7 @@ async function captureHandoverSnapshot(opts){
     // Save the sheet as the SAME self-contained HTML it prints as — flattened
     // text, no picture — so a day's handover is a few KB instead of a ~½ MB PNG.
     const rotation=await window.SurgicalRotation?.handoverDirectory?.(SB);
-    const count=body.querySelectorAll('#hv-table tbody tr').length;
+    const count=body.querySelectorAll('#hv-table tbody tr:not(.hv-awaiting)').length;   // on the ward, not those still awaiting surgery
     // Every nurse opens these saved days, so they keep the current look until 2027 is the official version.
     const next=document.documentElement.classList.contains('ws-embed')&&!!window.RosterVersion?.launched();
     const htmlDoc=handoverSheetDocHTML({autoPrint:false,rotation,look:next?'2027':''});
