@@ -3043,6 +3043,29 @@ function startServer(){
     eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'page errors');await ctx.close();
   });
 
+  for(const in2027 of [true,false])await test('a nurse can add an encounter when the sign-in check was slow as the app opened, or is slow now; a press never does nothing ('+(in2027?'2027':'current version')+')',async()=>{
+    const {page,ctx,errors}=await newPage({user:in2027?JASON:OTHER,viewport:{width:1360,height:900},tweak:db=>{
+      db.patients.push({id:'sl1',first_name:'Test',surname:'Slowsign',id_card:'6215340M',sex:'Male',date_of_birth:'1958-04-11',stoma_type:'End Colostomy',surgery_date:addDay(TODAY,-3),followup_status:'active',is_inpatient:true,inpatient_ward:'SW2',inpatient_bed:'9',inpatient_since:addDay(TODAY,-4)});
+      db.clinical_records.push({id:'sle',patient_id:'sl1',kind:'episode',record_date:addDay(TODAY,-4),is_current:true,discharge_date:null,title:'Inpatient visit',detail:'Ward SW2'});}});
+    await ctx.addInitScript(()=>{window.__saved=[];window.__RPC=Object.assign(window.__RPC||{},{save_jason_encounter:a=>{window.__saved.push(JSON.parse(JSON.stringify(a)));const at=new Date().toISOString();
+      const row={id:'sln',patient_id:a.p_patient_id,episode_id:a.p_episode_id,encounter_date:new Date().toLocaleDateString('en-CA'),created_at:at,created_by_name:'Test Nurse',created_by_email:'nurse.test@example.test',nursing_report:a.p_report,
+        assessment:{schema:2,current_version:1,snapshot:a.p_snapshot,versions:[{version:1,saved_at:at,author_name:'Test Nurse',author_email:'nurse.test@example.test',snapshot:a.p_snapshot,report:a.p_report}]}};
+      (window.__DB.encounters=window.__DB.encounters||[]).push(row);return {data:JSON.parse(JSON.stringify(row)),error:null};}});
+      // The sign-in service stops answering the moment the app opens (several tabs open at once).
+      window.__AUTH.locked=()=>!window.__answers&&document.getElementById('app')?.style.display==='block';});
+    page.on('dialog',d=>d.accept());
+    let f=page;if(in2027){await openWs(page);await menuPage(page,'handover');f=await (await page.waitForSelector('iframe.v2-embed-frame',{timeout:15000})).contentFrame();}else await page.goto(CURRENT+'?stay=1#tab=handover');
+    const button=f.locator('#hv-table tr[data-pid="sl1"] .hv-enc-btn');await button.waitFor({timeout:30000});
+    // Still no answer: it says so, and Back leads to the Handover.
+    await button.click();await until(()=>f.evaluate(()=>/Your sign-in could not be checked/.test(document.body.innerText)),12000,'said, not silent');
+    await f.evaluate(()=>{window.__answers=true;window.__AUTH.hang=true;});   // the sign-in kept on the device is there; the service itself still does not answer
+    await f.evaluate(()=>openEncounter('sl1'));await f.waitForSelector('#jenc-notes',{timeout:12000});
+    await f.fill('#jenc-notes','Made-up review.');await f.click('#jenc-save');await until(()=>f.evaluate(()=>window.__saved.length===1),12000,'saved');
+    eq(await f.evaluate(()=>[window.__saved[0].p_patient_id,window.__saved[0].p_snapshot.notes]),['sl1','Made-up review.'],'the encounter');
+    await until(()=>f.evaluate(()=>/saved · V1/.test(document.body.innerText)),8000,'said saved');
+    eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'page errors');await ctx.close();
+  });
+
   for(const in2027 of [true,false])await test('a sited patient whose surgery year was typed wrong: marked in Siting Session, questioned when saved, and on the Handover from the siting day, beside the planned reversal ('+(in2027?'2027':'current version')+')',async()=>{
     const {page,ctx,errors}=await newPage({user:in2027?JASON:OTHER,tweak:db=>{
       const S=(id,surname,card,day)=>db.siting_sessions.push({id,first_name:'Test',surname,id_card:card,consultant:'Mr. Sample',session_date:id==='yr2'?addDay(TODAY,18):addDay(TODAY,-2),session_slot:'08:30',status:'booked',siting_for:'Colostomy',surgery_date:day});

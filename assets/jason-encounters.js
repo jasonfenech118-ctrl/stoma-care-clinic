@@ -672,7 +672,7 @@
     await openCareEpisode(episodeId,pid);
   }
   async function open(pid,recordId=null,versionNumber=null){
-    if(!enabled())return;const {data,error:authError}=await SB.auth.getUser();if(authError||!signedIn(data?.user))return;
+    if(!enabled())return;
     if(ctx&&!canLeave())return;
     const token=++request,returnScroll=window.scrollY,returnPage=ctx?.returnPage||document.querySelector('.main > .page.active')?.id||'page-handover';ctx=null;
     const page=parentPage();document.body.classList.add('jenc-open');
@@ -680,6 +680,9 @@
     document.querySelectorAll('.main > .page.active').forEach(el=>el.classList.remove('active'));
     page.classList.add('active');page.innerHTML='<div class="jenc-card">Loading encounter…</div>';window.scrollTo(0,0);closeModal();
     try{
+      // A sign-in service that is slow or does not answer: the sign-in kept on this device is used. Never a press that does nothing.
+      const user=typeof authUserQuick==='function'?await authUserQuick():(await SB.auth.getUser())?.data?.user;if(token!==request)return;
+      if(!signedIn(user))throw new Error('Your sign-in could not be checked. Check the connection and press Encounter again; if it stays the same, sign out and sign in.');
       const [patientResult,episodeResult,encResult]=await Promise.all([
         fetchPatientById(pid),SB.from('clinical_records').select('*').eq('patient_id',pid).eq('kind','episode').order('record_date',{ascending:false}),
         fetchAllRows(()=>SB.from('encounters').select('*').eq('patient_id',String(pid)).order('created_at',{ascending:false}).order('id'))]);
@@ -700,7 +703,7 @@
       const openEpisode=episodes.find(e=>e.is_current&&!e.discharge_date);
       const ep=openEpisode||episodes.find(e=>rows.some(r=>String(r.episode_id)===String(e.id)));
       if(!ep)throw new Error('There are no saved encounters or open inpatient episodes. Open an inpatient visit from the patient record first.');
-      ctx={patient:p,episode:ep,episodes,rows,who:{email:data.user.email,name:signedName({email:data.user.email})},returnScroll,returnPage,mode:'form',historyFilter:String(ep.id),compare:true,openSections:new Set()};
+      ctx={patient:p,episode:ep,episodes,rows,who:{email:user.email,name:signedName({email:user.email})},returnScroll,returnPage,mode:'form',historyFilter:String(ep.id),compare:true,openSections:new Set()};
       const todays=openEpisode&&rows.find(r=>String(r.episode_id)===String(openEpisode.id)&&!autoEntry(r)&&String(r.encounter_date||'').slice(0,10)===TODAY);
       if(recordId&&rows.some(r=>String(r.id)===String(recordId))){
         // A version number may be passed to open a specific saved version (the
@@ -1443,8 +1446,8 @@
     parentPage().querySelectorAll('select,input,textarea,button').forEach(el=>el.disabled=true);
     let pending=ctx.pendingSave;
     try{
-      const {data:auth,error:authError}=await boundedRequest(()=>SB.auth.getUser(),10000);if(ctx!==savedCtx)return;
-      if(authError||!signedIn(auth?.user))throw new Error('Sign in to save this encounter.');
+      const user=typeof authUserQuick==='function'?await authUserQuick():(await boundedRequest(()=>SB.auth.getUser(),10000))?.data?.user;if(ctx!==savedCtx)return;
+      if(!signedIn(user))throw new Error('Sign in to save this encounter.');
       if(!pending){
         pending={draft:copy(ctx.draft),baseline:copy(ctx.baseline),complications:CF()?complicationChange():null,payload:{p_patient_id:ctx.patient.id,p_episode_id:ctx.episode.id,p_encounter_id:ctx.record?.id||null,
           p_expected_version:ctx.expectedVersion,p_snapshot:{...copy(ctx.draft),save_request_id:crypto.randomUUID()},p_report:report(ctx.draft),p_impact:updates}};

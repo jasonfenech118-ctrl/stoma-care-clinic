@@ -12,7 +12,7 @@
    =========================================================================== */
 /* What changed last. For a change of the 2027 look only, the current version keeps the last change its nurses have:
    updated:document.documentElement.classList.contains('ws-embed')?'…':'…' */
-const MANUAL_META={updated:'30 December 2026 — A sited patient now shows on the Handover as Awaiting surgery from the siting day, until the outcome is recorded. A surgery or planned-reversal date more than a year away asks you to check the year.'};
+const MANUAL_META={updated:'30 December 2026 — The Encounter button no longer disappears or does nothing when the sign-in check is slow. A sited patient now shows on the Handover as Awaiting surgery from the siting day.'};
 
 /* ---- small picture helpers (crisp, printable, in-HTML) ------------------- */
 const MAN_TABS=[
@@ -693,6 +693,7 @@ const MANUAL_SECTIONS=[
     <li>Correspondence or an attended <b>follow-up visit</b> while the patient is <b>not admitted</b> opens a new episode. It stays open until all its correspondence is <b>Resolved</b> or the patient is admitted (a visit counts as finished at the end of its day); anything recorded meanwhile (including follow-up updates and further visits) is added as the next encounter. Booked, cancelled and DNTU appointments get no code.</li>
     <li>Codes are worked out from the dates, so older records have them too.</li></ul>
     ${manNote('tip','📂','On the patient record, the <b>Episodes</b> tab lists each episode (newest first) with its <b>📝 Encounters</b> grouped underneath and counted — newest first, each with its code, latest version (V1, V2 …), date and author. Tap one to open it.')}
+    ${manNote('tip','🔑','The <b>Encounter</b> button shows for every nurse, also when the sign-in check is slow (several tabs open, poor connection). If the sign-in cannot be checked the page says so: press <b>Encounter</b> again, or sign out and sign in.')}
     ${manNote('tip','🔄','If the server times out, your entered findings and report stay on screen and the controls become available again. The app checks whether the encounter was saved before showing an error. If saving is still unconfirmed, press <b>Save</b> again to retry the same submission. Any wording you changed after the interruption remains editable for the next revision. A confirmed save is shown immediately; it does not wait for a background refresh. Copy your report before refreshing or closing the browser if the save has not been confirmed.') }
     ${manNote('auto','⚙️','Encounter versions and current clinical changes save together. A note-only encounter leaves appliances intact. The latest relevant encounter updates handover; an encounter saved today marks its cell green. Old encounters remain available, including their original free-text assessment/report.')}
   `},

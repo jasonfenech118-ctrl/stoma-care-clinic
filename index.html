@@ -56,7 +56,7 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <script src="assets/account.js?v=2026.12.24-1123"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.12.23-1104"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.30-1141"></script>
+<script src="assets/manual.js?v=2026.12.30-1142"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.12.23-1109"/>
 <script src="assets/audit-restore.js?v=2026.12.23-1109"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -82,7 +82,7 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <link rel="stylesheet" href="assets/documentation-status.css?v=2026.10.10-507"/>
 <script src="assets/documentation-status.js?v=2026.10.18-579"></script>
 <script defer src="assets/encounter-notes.js?v=2026.12.24-1124"></script>
-<script defer src="assets/jason-encounters.js?v=2026.12.29-1137"></script>
+<script defer src="assets/jason-encounters.js?v=2026.12.30-1142"></script>
 <script defer src="assets/proofread.js?v=2026.12.02-966"></script>
 <link rel="stylesheet" href="assets/complication-flow.css?v=2026.12.24-1124"/>
 <script src="assets/complication-flow.js?v=2026.12.24-1124"></script>
@@ -4389,7 +4389,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.30-1141';
+const APP_BUILD='2026.12.30-1142';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -4463,7 +4463,10 @@ async function startApp(){
   document.getElementById('login-screen').style.display='none';
   document.getElementById('app').style.display='block';
   // Who is signed in — decides whether the administrator-only tools appear.
-  try{const _who=await getCurrentUserForAudit();IS_ADMIN=attIsJason(_who,'');ENCOUNTER_USER=!!String(_who.email||'').trim();}catch(e){IS_ADMIN=false;ENCOUNTER_USER=false;}
+  try{const _who=await getCurrentUserForAudit();IS_ADMIN=attIsJason(_who,'');}catch(e){IS_ADMIN=false;}
+  // The app opens only for a signed-in nurse, so a slow sign-in check must not take the Encounter away.
+  // Opening and saving an encounter each check the sign-in again.
+  ENCOUNTER_USER=true;
   // Nothing in the account set-up may stop the app from opening.
   try{await ClinicAccount.sync();}catch(e){console.error('Account set-up failed',e);}
   // Only the pages ticked for this nurse (Staff access, assets/staff-access.js). The first of them is the first page when the roster is not ticked.
