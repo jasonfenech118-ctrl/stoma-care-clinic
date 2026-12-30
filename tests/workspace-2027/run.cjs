@@ -1698,12 +1698,15 @@ function startServer(){
   });
   await test('launch: a page left open over 00:01 offers 2027 without jumping away',async()=>{
     const launch=Date.UTC(2026,11,31,23,1,0);
-    const {page,ctx}=await newPage({user:OTHER,at:new Date(launch-4000).toISOString()});await page.goto(CURRENT);await appShown(page);
+    // A siting on 1 January: the new day's reminders open in front, and the bar waits behind them.
+    const {page,ctx}=await newPage({user:OTHER,at:new Date(launch-4000).toISOString(),tweak:db=>db.siting_sessions.push({id:'ny1',first_name:'Test',surname:'Newyear',id_card:'7000301M',session_date:'2027-01-01',session_slot:'09:00',status:'booked'})});await page.goto(CURRENT);await appShown(page);
     assert(!/workspace-2027/.test(page.url()),'not redirected before launch');
     assert(!(await page.$('#sr2027-launch-bar')),'no bar before launch');
     await ctx.clock.setFixedTime(new Date(launch+1000));
     await page.waitForSelector('#sr2027-launch-bar',{timeout:9000});
     assert(!/workspace-2027/.test(page.url()),'did not jump away by itself');
+    await until(()=>page.evaluate(()=>/Reminders today[\s\S]*Newyear/.test(document.querySelector('.mo.open')?.innerText||'')),9000,'the reminders of the new day');
+    await page.keyboard.press('Escape');await until(()=>page.evaluate(()=>!document.querySelector('.mo.open')),4000,'closed');
     await page.click('#sr2027-launch-bar .nbb-go');await page.waitForURL(/workspace-2027\.html/,{timeout:8000});await ctx.close();
   });
   await test('launch: before 00:01 Jason keeps the private preview; other nurses are untouched',async()=>{
