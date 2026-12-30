@@ -3040,6 +3040,39 @@ function startServer(){
     eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'page errors');await ctx.close();
   });
 
+  for(const in2027 of [true,false])await test('a sited patient whose surgery year was typed wrong: marked in Siting Session, questioned when saved, and on the Handover once corrected, beside the planned reversal ('+(in2027?'2027':'current version')+')',async()=>{
+    const {page,ctx,errors}=await newPage({user:in2027?JASON:OTHER,tweak:db=>{
+      const S=(id,surname,card,day)=>db.siting_sessions.push({id,first_name:'Test',surname,id_card:card,consultant:'Mr. Sample',session_date:addDay(TODAY,-2),session_slot:'08:30',status:'booked',siting_for:'Colostomy',surgery_date:day});
+      S('yr1','Wrongyear','8135792M',(+TODAY.slice(0,4)+3)+addDay(TODAY,-1).slice(4));S('yr2','Nextmonth','2468013M',addDay(TODAY,19));S('yr3','Duetoday','5791346M',TODAY);
+      const P=(id,surname,id_card,day)=>db.patients.push({id,first_name:'Test',surname,id_card,stoma_type:'Loop Ileostomy',surgery_date:'2026-01-10',followup_status:'active',is_inpatient:false,proposed_reversal_date:day});
+      P('yr4','Reversaltoday','3904857M',TODAY);P('yr5','Reversallater','6672190M',addDay(TODAY,30));
+    }});
+    let ok=false;const said=[];page.on('dialog',d=>{said.push(d.message());ok?d.accept():d.dismiss();});
+    let f=page;const go=async tab=>{if(in2027){await page.goto('about:blank');await page.goto(PAGE+'#page='+tab);f=await (await page.waitForSelector('iframe.v2-embed-frame',{timeout:15000})).contentFrame();}
+      else{if(!/index\.html/.test(page.url())&&page.url()==='about:blank')await page.goto(CURRENT+'?stay=1');await until(()=>page.evaluate(()=>typeof switchTab==='function'),15000,'app');await page.evaluate(t=>switchTab(t),tab);}
+      await until(()=>f.evaluate(t=>!!document.querySelector(t==='handover'?'#hv-table':'#siting-table'),tab).catch(()=>false),20000,tab);};
+    const top=()=>f.evaluate(()=>[...document.querySelectorAll('#hv-table tr.hv-awaiting')].map(r=>[r.querySelector('.hv-await-badge').textContent.trim(),(/Wrongyear|Nextmonth|Duetoday|Reversaltoday|Reversallater/.exec(r.textContent)||[''])[0]]).filter(x=>x[1]));
+    await go('handover');eq(await top(),[['Awaiting surgery','Duetoday'],['Awaiting reversal','Reversaltoday']],'those whose day has come');
+    await go('siting');
+    const marked=()=>f.evaluate(()=>[...document.querySelectorAll('#siting-table tbody tr')].filter(r=>r.querySelector('.sit-year')).map(r=>/Wrongyear|Nextmonth|Duetoday/.exec(r.textContent)?.[0]));
+    eq(await marked(),['Wrongyear'],'only the wrong year is marked');if(SHOTS)await page.screenshot({path:path.join(SHOTS,'siting-year'+(in2027?'-2027':'')+'.png')});
+    // The question: Cancel saves nothing; the corrected year is saved without one.
+    const saved=()=>f.evaluate(()=>window.__DB.siting_sessions.find(s=>s.id==='yr1').surgery_date);const was=await saved();
+    await f.evaluate(()=>openSitingEdit('yr1'));await f.waitForSelector('#sit-surgdate');
+    await until(()=>f.evaluate(()=>{if(!sitingChosenSlot)return false;return true;}),15000,'the booked hour');
+    await f.evaluate(()=>{window.refreshSitingSlotAvail=async()=>{};});   // the hours of a day gone by are not what is tested
+    await f.click('#mb .btn-save');await until(()=>said.length===1,8000,'asked');assert(/^Check the year: the surgery date is /.test(said[0]),said[0]);eq(await saved(),was,'nothing saved');
+    await f.fill('#sit-surgdate',addDay(TODAY,-1));await f.evaluate(()=>document.activeElement.blur());await f.click('#mb .btn-save');await until(async()=>await saved()===addDay(TODAY,-1),8000,'corrected');eq(said.length,1,'not asked again');
+    if(in2027)await f.evaluate(()=>switchTab('handover'));else await go('handover');
+    await until(async()=>(await top()).length===3,10000,'the third');eq(await top(),[['Awaiting surgery','Wrongyear'],['Awaiting surgery','Duetoday'],['Awaiting reversal','Reversaltoday']],'the sited patient is on the Handover');
+    if(SHOTS)await page.screenshot({path:path.join(SHOTS,'siting-handover'+(in2027?'-2027':'')+'.png')});
+    // The other places that save a planned day ask too; a year or less does not.
+    eq(await f.evaluate(([far,near])=>[plannedDateTooFar(far),plannedDateTooFar(near),plannedDateTooFar(''),plannedDateConfirmed(near,'surgery')],[addDay(TODAY,367),addDay(TODAY,365)]),[true,false,false,true],'more than a year');
+    await f.evaluate(d=>saveSurgeryDate('yr5',d),addDay(TODAY,800));eq([said.length,await f.evaluate(()=>window.__DB.patients.find(p=>p.id==='yr5').upcoming_surgery_date||null)],[2,null],'the profile’s surgery date asks');
+    ok=true;await f.evaluate(d=>saveSurgeryDate('yr5',d),addDay(TODAY,800));eq(await f.evaluate(()=>window.__DB.patients.find(p=>p.id==='yr5').upcoming_surgery_date),addDay(TODAY,800),'OK keeps it');
+    eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'page errors');await ctx.close();
+  });
+
   for(const in2027 of [true,false])await test('an ID card ending in A has the Return of Foreign Patients form on the profile: the patient’s details filled in and the rest blank, printed like the paper, not saved ('+(in2027?'2027':'current version')+')',async()=>{
     const {page,ctx,errors}=await newPage({user:in2027?JASON:OTHER,tweak:db=>{
       const P=(id,surname,id_card,more)=>db.patients.push({id,first_name:'Test',surname,id_card,stoma_type:'Loop Ileostomy',surgery_date:addDay(TODAY,-4),procedure_performed:'Laparotomy and loop ileostomy',followup_status:'active',...more});

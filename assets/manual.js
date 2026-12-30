@@ -12,7 +12,7 @@
    =========================================================================== */
 /* What changed last. For a change of the 2027 look only, the current version keeps the last change its nurses have:
    updated:document.documentElement.classList.contains('ws-embed')?'…':'…' */
-const MANUAL_META={updated:'29 December 2026 — A patient whose ID card number ends in A has a Return of Foreign Patients button on the profile. It opens the A&E form with the patient’s details and your name in block letters filled in, ready to print and sign.'};
+const MANUAL_META={updated:'30 December 2026 — A surgery or planned-reversal date more than a year away now asks you to check the year, because the patient comes up on the Handover only on that day. Siting Session marks such a date with Check the year.'};
 
 /* ---- small picture helpers (crisp, printable, in-HTML) ------------------- */
 const MAN_TABS=[
@@ -793,7 +793,7 @@ ${MAN_WARD_REMINDERS}
     ])}
     ${manNote('auto','⚙️','What you set is written against the stoma and the current admission, so it lands in the stoma’s history — not only on the ward note.')}
   `},
-  {id:'awaiting',title:'Awaiting surgery / reversal / upcoming surgery',keywords:'awaiting surgery reversal upcoming highlighted top handover expecting expected coming in',html:`
+  {id:'awaiting',title:'Awaiting surgery / reversal / upcoming surgery',keywords:'not visible missing wrong year check the year sited awaiting surgery reversal upcoming highlighted top handover expecting expected coming in',html:`
     ${manMap('handover')}
     ${manWhen('Understanding the highlighted rows at the top of the sheet.')}
     <ul class="man-ul">
@@ -801,7 +801,7 @@ ${MAN_WARD_REMINDERS}
       <li><b>Awaiting reversal</b> (blue) — a patient whose planned reversal date has come.</li>
       <li><b>Surgery</b> (violet) — an existing stoma patient with an upcoming-surgery date that has arrived.</li>
     </ul>
-    ${manNote('auto','⚙️','All three appear <b>automatically</b> on the day, and drop off once you record the outcome or admit the patient.')}
+    ${manNote('auto','⚙️','All three appear <b>automatically</b> on the day, and drop off once you record the outcome or admit the patient. Somebody missing? Check the <b>year</b> of the planned date: the app asks when it is more than a year away, and <b>Siting Session</b> marks it <b>⚠ Check the year</b> (press <b>Edit</b> to correct it).')}
   `},
   {id:'discharge',until2027:true,title:'Discharge a patient from the handover',keywords:'discharge handover postop old case overseas gozo relocated abroad off ward date automatic hidden already discharged no surgery new operation review modal confirm consequence undo revert',html:`
     ${manMap('handover')}
@@ -1122,7 +1122,7 @@ ${manIn2027()?manNote('auto','📅','<b>On Saturdays only</b>, from 06:30, a lin
         ['🗂️','Stoma dates from the case summary','A stoma with no surgery date takes it from the one hospital operation that formed a stoma of that kind; one with no discharge date takes the discharge date of the admission (case summary) it was formed in. Only empty dates are filled, with Undo and an Audit Trail entry. An undated operation note takes its date from the case summary that lists it.','Patient profile › Stomas & surgery'],
         ['✍️','Operation wording and stoma type from Hospital records','The stoma formed on the day of a pasted operation note, procedure or case summary gets the arranged one-sentence wording as its Operation performed and its exact stoma type (same kind only; a refashioning keeps its type). Only fills an empty box (or updates its own earlier wording) — what a nurse typed is never replaced. Undo in the message; kept in the Audit Trail.','Patient profile › Stomas & surgery'],
         ['📝','Operations arranged in one sentence','Each pasted operation is written as “operation with … and formation of … due to …” from the note’s Procedure/s performed, Procedure text and Indications, by fixed rules inside the app (no AI).','Patient profile › Hospital records'],
-        ['📍','Awaiting surgery / reversal','A sited patient (surgery day) or a planned reversal (reversal day) appears at the top of the handover automatically.','Handover'],
+        ['📍','Awaiting surgery / reversal','A sited patient (surgery day) or a planned reversal (reversal day) appears at the top of the handover automatically. A planned date more than a year away is questioned before it is saved.','Handover'],
         ['🪪','Siting checks the Registry for duplicates','Typing an ID when booking a siting looks the patient up in the Registry (leading zeros, spaces and letter case ignored). An existing patient’s name and firm are filled and locked; a near-identical ID or same name under another ID is flagged before a new patient is booked.','Siting › Book siting session'],
         ['📍','Siting diagram stays with its sites','New assessments and printed forms use the cropped black-and-white abdomen. Saved sites retain the diagram on which they were marked, so their positions do not shift. Clear all starts a fresh map on the current diagram.','Siting › Pre-operative Assessment'],
         ['↩','Closure keeps the stoma history','Saving reversal / closure closes only the selected stoma, retains its history and clears the planned reversal date. Other present stomas remain open; follow-up is updated from the remaining stomas.','Registry › Outcome'],

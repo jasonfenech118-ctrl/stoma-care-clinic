@@ -365,6 +365,7 @@
     };
     save.onclick=async()=>{
       const field=kind.value==='reversal'?'proposed_reversal_date':'upcoming_surgery_date',value=date.value||null;
+      if(typeof plannedDateConfirmed==='function'&&!plannedDateConfirmed(value,kind.value==='reversal'?'planned reversal':'surgery'))return;
       save.disabled=true;del.disabled=true;
       try{
         const result=await updatePatientTolerant(p.id,{[field]:value});

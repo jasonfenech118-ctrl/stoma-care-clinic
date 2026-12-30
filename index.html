@@ -56,7 +56,7 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <script src="assets/account.js?v=2026.12.24-1123"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.12.23-1104"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.29-1139"></script>
+<script src="assets/manual.js?v=2026.12.30-1140"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.12.23-1109"/>
 <script src="assets/audit-restore.js?v=2026.12.23-1109"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -86,7 +86,7 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <script defer src="assets/proofread.js?v=2026.12.02-966"></script>
 <link rel="stylesheet" href="assets/complication-flow.css?v=2026.12.24-1124"/>
 <script src="assets/complication-flow.js?v=2026.12.24-1124"></script>
-<script defer src="assets/visit-stoma-review.js?v=2026.12.24-1124"></script>
+<script defer src="assets/visit-stoma-review.js?v=2026.12.30-1140"></script>
 <style>
 /* The Help panel stays hidden even if assets/manual.css fails to load. */
 .manual-dock{display:none}body.manual-docked .manual-dock{display:flex}
@@ -4389,7 +4389,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.29-1139';
+const APP_BUILD='2026.12.30-1140';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -20847,6 +20847,7 @@ async function onCardAddComplication(patientId){
 async function saveProposedReversal(patientId){
   const el=document.getElementById('cro-proprev');
   const v=el?String(el.value||'').trim():'';
+  if(!plannedDateConfirmed(v,'planned reversal'))return;
   const{error,dropped}=await updatePatientTolerant(patientId,{proposed_reversal_date:v||null});
   if(error){alert('Could not save the proposed reversal date: '+(error.message||error));return;}
   if(dropped&&dropped.includes('proposed_reversal_date')){
@@ -23135,6 +23136,7 @@ async function openSurgeryDateModal(patientId){
 async function saveSurgeryDate(patientId,val){
   const next=String(val||'').trim();
   if(next&&!/^\d{4}-\d{2}-\d{2}$/.test(next)){alert('Please choose a valid date.');return;}
+  if(!plannedDateConfirmed(next,'surgery'))return;
   const{error,dropped}=await updatePatientTolerant(patientId,{upcoming_surgery_date:next||null});
   if(dropped&&dropped.includes('upcoming_surgery_date')){
     alert('The database does not have the surgery-date column yet.\n\nRun sql/add-upcoming-surgery.sql once in Supabase, then try again.');return;}
@@ -25892,6 +25894,15 @@ function handoverRowHTML(p,cls){
     </div></td>
   </tr>`;
 }
+/* A planned surgery or reversal more than a year away is nearly always a slip in the
+   year (2029 for 2026): the patient would then never come up on the Handover. */
+function plannedDateTooFar(date){
+  const d=String(date||'').slice(0,10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(d)&&d>(Number(TODAY.slice(0,4))+1)+TODAY.slice(4);
+}
+function plannedDateConfirmed(date,what){
+  return !plannedDateTooFar(date)||confirm(`Check the year: the ${what} date is ${fmtShortDate(date)}, more than a year from now.\n\nThe patient comes up on the Handover only when that day arrives. Press Cancel to correct it, or OK if it is right.`);
+}
 /* Booked siting sessions whose surgery day has arrived (and are not yet
    resolved) — these ride at the top of the handover as "awaiting surgery". */
 async function handoverAwaitingSitings(){
@@ -25978,6 +25989,7 @@ async function handoverSurgeryPostpone(patientId){
   if(ans===null)return;
   const next=String(ans).trim();
   if(next&&!/^\d{4}-\d{2}-\d{2}$/.test(next)){alert('Please write the date as YYYY-MM-DD, for example 2026-11-04.');return;}
+  if(!plannedDateConfirmed(next,'surgery'))return;
   const{error}=await updatePatientTolerant(patientId,{upcoming_surgery_date:next||null});
   if(error){alert('Could not change the surgery date: '+error.message);return;}
   await loadHandover();
@@ -26024,6 +26036,7 @@ async function handoverReversalPostpone(patientId){
   if(ans===null)return;
   const next=String(ans).trim();
   if(next&&!/^\d{4}-\d{2}-\d{2}$/.test(next)){alert('Please write the date as YYYY-MM-DD, for example 2026-11-04.');return;}
+  if(!plannedDateConfirmed(next,'planned reversal'))return;
   const{error}=await updatePatientTolerant(patientId,{proposed_reversal_date:next||null});
   if(error){alert('Could not change the proposed date: '+error.message);return;}
   await loadHandover();
@@ -27296,7 +27309,7 @@ async function loadSitingSessions(){
     <td data-label="First name">${htmlSafe(r.first_name||'')}</td>
     <td data-label="Firm">${htmlSafe(r.consultant||'—')}</td>
     <td data-label="Sited for">${htmlSafe(r.siting_for||'—')}</td>
-    <td data-label="Surgery">${r.surgery_date?htmlSafe(fmtShortDate(r.surgery_date)):'—'}</td>
+    <td data-label="Surgery">${r.surgery_date?htmlSafe(fmtShortDate(r.surgery_date)):'—'}${plannedDateTooFar(r.surgery_date)?'<div class="sit-year" style="color:#b91c1c;font-weight:800;font-size:12px;">⚠ Check the year</div>':''}</td>
     <td data-label="Status">${htmlSafe(sitingStatusLabel(r))}</td>
     <td class="hv-actions-cell"><div class="followup-actions">
       <button class="ncb-btn" style="background:#e8f1fb;color:#0b5aa2;" onclick="openSitingEdit('${r.id}')">Edit</button>
@@ -27840,6 +27853,7 @@ async function saveSitingSessionInner(){
     }catch(e){}
   }
   const surgdate=val('sit-surgdate');
+  if(!plannedDateConfirmed(surgdate,'surgery')){document.getElementById('sit-surgdate')?.focus();return;}
   const payload={id_card:idcard,first_name:first,surname:surname,
     consultant:(consultant&&consultant!=='__add__')?consultant:null,
     session_date:date,session_slot:slot||null,nurse_id:nurseId||null,surgery_date:surgdate||null,siting_for:sitedFor||null,
@@ -28369,6 +28383,7 @@ function sitingPostopStoma(formed){
 async function saveSitingNoSurgery(){
   const ss=sitingPostopCtx&&sitingPostopCtx.session;if(!ss)return;
   const nd=document.getElementById('sop-newdate')?.value||null;
+  if(!plannedDateConfirmed(nd,'surgery'))return;
   const{error}=await SB.from('siting_sessions')
     .update({surgery_performed:null,surgery_date:nd||null,updated_at:new Date().toISOString()}).eq('id',ss.id);
   if(error){alert('Could not save: '+error.message);return;}
