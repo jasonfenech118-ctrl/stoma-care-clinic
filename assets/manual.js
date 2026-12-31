@@ -12,7 +12,7 @@
    =========================================================================== */
 /* What changed last. For a change of the 2027 look only, the current version keeps the last change its nurses have:
    updated:document.documentElement.classList.contains('ws-embed')?'…':'…' */
-const MANUAL_META={updated:'30 December 2026 — The Encounter button no longer disappears or does nothing when the sign-in check is slow. A sited patient now shows on the Handover as Awaiting surgery from the siting day.'};
+const MANUAL_META={updated:'31 December 2026 — Needs Checking no longer lists patients who only share a name or a number: a different ID card is a different patient. Only the same or nearly the same record twice is listed.'};
 
 /* ---- small picture helpers (crisp, printable, in-HTML) ------------------- */
 const MAN_TABS=[
@@ -426,7 +426,7 @@ const MANUAL_SECTIONS=[
       `Open ${manBtn('👥 Registry','#e0f2f5','#0b6b7a')} → ${manBtn('🔍 Needs Checking','#fbeccd','#9a6410')}.`,
       `Review each flagged pair and merge or correct as needed.`
     ])}
-    ${manNote('auto','⚙️','<b>Leading zeros are ignored</b> when matching an ID card, so <code>0153391C</code> and <code>153391C</code> count as the same patient everywhere (adding, booking, search). The app also flags <b>name-order-swapped</b> duplicates and the same number with a <b>different letter</b>, even when the two names are spelled differently.')}
+    ${manNote('auto','⚙️','<b>Leading zeros are ignored</b> when matching an ID card, so <code>0153391C</code> and <code>153391C</code> count as the same patient everywhere (adding, booking, search). Two records with the same ID card are listed however the names are spelled. A <b>different ID card is a different patient</b>, also with the same name, and is not listed; the same name (in either order) is listed only when the ID card is <b>one digit</b> or <b>only the letter</b> apart, or the <b>surgery date</b> is the same.')}
   `},
   {id:'fistulas',title:'Fistulas & Bagging Advice (no stoma)',keywords:'fistula fistulas bagging advice drain wound pcd percutaneous drain registry open cases closed cases close case reopen ecf enterocutaneous wound manager no stoma add patient handover admit discharge patient long-term episodes encounters purple tag blue tag no nurse owner no due month convert stoma',html:`
     ${manMap('patients')}
@@ -1173,7 +1173,7 @@ ${manIn2027()?manNote('auto','📅','<b>On Saturdays only</b>, from 06:30, a lin
         ['✉️','Discharge letter for every stoma','Each current ileostomy, colostomy, urostomy or mucus fistula has its own section and care plan, with its latest appliance and accessories. Different update dates do not drop another stoma’s selection.','Discharge letter'],
         ['🩹','Discharge powder and complications','Recorded stoma powder and open complications, with their latest notes, enter the correct stoma’s discharge section automatically. Unassigned complications appear once in a separate section.','Discharge letter'],
         ['📅','Discharge rod details','Rod due-removal and removed dates come from the patient record (recorded in the Encounter). A removed rod stops in-situ care instructions; recorded-patient letters omit the rod questions.','Discharge letter'],
-        ['🔍','Duplicate detection','Likely duplicate patients are flagged, including name-order-swapped ones.','Registry › Needs Checking'],
+        ['🔍','Duplicate detection','The same ID card twice, or the same name with nearly the same ID card or the same surgery date, is listed. A different ID card is a different patient.','Registry › Needs Checking'],
         ['🧮','Reconciled numbers','Activity totals, charts and record lists use the same dates; opening a total preserves its selected month, and incomplete reads are not shown as zero.','Audit & Reports'],
         ['✍️','Communication signatures and versions','Community and patient correspondence records are signed with the logged-in nurse and saving time. Corrections keep the earlier wording as previous versions; a stale save cannot overwrite another nurse’s newer version. Shared communication changes refresh the history after an open form closes.','Registry › Patient record › Episodes'],
         ['↩','Audit Trail — recovery capture','New database changes automatically retain compact previous and resulting field values. A deleted patient is kept with all their records, listed as one line, and recovered together. Restoration checks current values, keeps signed report history and records the restoration. Photograph and large-file backups are excluded. Recovery expires with its audit entry after 90 days.','Audit & Reports › Audit Trail'],

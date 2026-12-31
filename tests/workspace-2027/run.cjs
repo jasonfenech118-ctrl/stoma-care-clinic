@@ -3043,6 +3043,26 @@ function startServer(){
     eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'page errors');await ctx.close();
   });
 
+  for(const in2027 of [true,false])await test('Needs Checking: a different ID card is a different patient; only the same or nearly the same record is listed ('+(in2027?'2027':'current version')+')',async()=>{
+    const {page,ctx,errors}=await newPage({user:in2027?JASON:OTHER,tweak:db=>{
+      const P=(id_card,first_name,surname,surgery_date)=>db.patients.push({id:'nc'+id_card,first_name,surname,id_card,surgery_date:surgery_date||null,stoma_type:'End Colostomy',followup_status:'active',is_inpatient:false});
+      P('71462A','Test','Letterone');P('71462G','Test','Lettertwo');                                        // one number, two letters, two people
+      P('083161M','Test','Manynames','2015-03-02');P('831619M','Test','Manynames','2015-04-05');            // one digit apart
+      P('294077M','Test','Manynames','2011-01-01');P('550318M','Test','Manynames');P('667204M','Test','Manynames');   // namesakes
+      P('3305518M','Test','Onlyletter');P('3305518P','Onlyletter','Test');                                  // the same person, the letter mistyped
+      P('418820M','Test','Sameday','2020-02-02');P('905513M','Test','Sameday','2020-02-02');
+      P('0772913M','Test','Zeroone');P('772913M','Test','Zero-One/ Married');                               // the same card
+      P('612907M','Test','Digitname');P('6129070M','Other','Digitperson');                                  // one digit apart, another name
+    }});
+    let f=page;if(in2027){await page.goto(PAGE+'#page=duplicates');f=await (await page.waitForSelector('iframe.v2-embed-frame',{timeout:15000})).contentFrame();}else await page.goto(CURRENT+'?stay=1#tab=duplicates');
+    await until(()=>f.evaluate(()=>!!document.querySelector('#dup-body .dup-group')).catch(()=>false),20000,'the list');
+    const list=()=>f.evaluate(()=>[...document.querySelectorAll('#dup-body .dup-group')].map(g=>[g.querySelector('.dup-reason').textContent.trim(),...[...g.querySelectorAll('tbody tr td:first-child')].map(td=>td.textContent.trim())].join(' | ')).filter(x=>/71462|83161|294077|550318|667204|3305518|418820|905513|772913|612907/.test(x)));
+    eq(await list(),['same name, one extra digit | 083161M | 831619M','same name and number, different letter | 3305518M | 3305518P','same name and surgery date | 418820M | 905513M','same ID card entered twice | 0772913M | 772913M'],'only the likely ones, without their namesakes');
+    eq(await f.evaluate(()=>[/Same name only/.test(document.getElementById('dup-body').textContent),document.querySelectorAll('#dup-body input[type=checkbox]').length]),[false,0],'no list of namesakes');
+    if(SHOTS)await page.screenshot({path:path.join(SHOTS,'needs-checking'+(in2027?'-2027':'')+'.png')});
+    eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'page errors');await ctx.close();
+  });
+
   for(const in2027 of [true,false])await test('a nurse can add an encounter when the sign-in check was slow as the app opened, or is slow now; a press never does nothing ('+(in2027?'2027':'current version')+')',async()=>{
     const {page,ctx,errors}=await newPage({user:in2027?JASON:OTHER,viewport:{width:1360,height:900},tweak:db=>{
       db.patients.push({id:'sl1',first_name:'Test',surname:'Slowsign',id_card:'6215340M',sex:'Male',date_of_birth:'1958-04-11',stoma_type:'End Colostomy',surgery_date:addDay(TODAY,-3),followup_status:'active',is_inpatient:true,inpatient_ward:'SW2',inpatient_bed:'9',inpatient_since:addDay(TODAY,-4)});

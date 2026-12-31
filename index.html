@@ -56,7 +56,7 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <script src="assets/account.js?v=2026.12.24-1123"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.12.23-1104"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.30-1142"></script>
+<script src="assets/manual.js?v=2026.12.31-1143"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.12.23-1109"/>
 <script src="assets/audit-restore.js?v=2026.12.23-1109"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -984,8 +984,6 @@ body.qli-standalone #ql-install-btn{display:none;}
 .dup-reason{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.3px;padding:2px 9px;border-radius:20px;background:#e2e8f0;color:#475569;}
 .dup-reason.strong{background:#ffedd5;color:#9a3412;}
 .dup-count{margin-left:auto;font-size:11px;color:var(--muted);font-weight:700;}
-.dup-toggle{display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:700;color:var(--navy);margin-bottom:12px;cursor:pointer;}
-.dup-toggle input{width:15px;height:15px;cursor:pointer;}
 .ap-card{background:white;border:1px solid var(--border);border-radius:12px;padding:18px 20px;box-shadow:0 2px 6px rgba(0,0,0,.05);max-width:900px;}
 .pf-head{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.6px;color:var(--teal);margin:14px 0 8px;padding-bottom:5px;border-bottom:1px solid var(--border);}
 .pf-head:first-child{margin-top:0;}
@@ -4389,7 +4387,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.30-1142';
+const APP_BUILD='2026.12.31-1143';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -24707,21 +24705,19 @@ function patientOutcome(p){
 
 /* ── NEEDS CHECKING (possible duplicates) ─────────────────────────────────
    Scans the whole registry for patients who look like one person entered
-   twice. Two signals: the same name under different ID cards, and ID cards
-   that are near-identical (a leading zero, one extra digit, or the same
-   number with a different letter). Nothing is merged automatically — each
-   group is shown side by side with an Edit button, so a nurse decides. */
+   twice. A different ID card is a different person, also when the name is the
+   same: a pair is listed only for the same ID card, or the same name with an ID
+   card one digit or only the letter apart, or with the same surgery date.
+   Nothing is merged automatically — a nurse decides. */
 let duplicateRows=[];
-let dupShowNameOnly=false;
-// Compare two ID cards. Returns a short reason if they look like the same
-// card mistyped, or '' if they are genuinely different.
+// Compare the ID cards of two records with the same name. Returns a short reason if they
+// look like the same card mistyped, or '' if they are genuinely different.
 function duplicateIdReason(a,b){
-  const dig=s=>String(s||'').replace(/\D/g,''), let_=s=>String(s||'').replace(/[^A-Z]/gi,'').toUpperCase();
+  const dig=s=>String(s||'').replace(/\D/g,'').replace(/^0+/,''), let_=s=>String(s||'').replace(/[^A-Z]/gi,'').toUpperCase();
   const da=dig(a),db=dig(b);
   if(!da||!db)return '';
-  if(da===db&&let_(a)!==let_(b))return 'same number, different letter';
-  if(Number(da)===Number(db))return 'leading zero';           // 0140389M vs 140389M
-  if(Math.abs(da.length-db.length)===1&&(da.includes(db)||db.includes(da)))return 'one extra digit';
+  if(da===db)return let_(a)===let_(b)?'same ID card entered twice':'same name and number, different letter';
+  if(let_(a)===let_(b)&&Math.abs(da.length-db.length)===1&&(da.includes(db)||db.includes(da)))return 'same name, one extra digit';
   return '';
 }
 /* ---- handover ---------------------------------------------------------------
@@ -30535,67 +30531,39 @@ async function loadDuplicates(){
   duplicateRows=(res.rows||[]).filter(p=>p.archived!==true);
   renderDuplicates();
 }
-// Build the groups once, so render and print share the same work. Records are
-// linked into the same group when they share a name-word set OR carry the same
-// ID number once a leading zero and the letter are ignored — so one patient
-// entered twice as "0153391C" and "153391C" is caught even when the two
-// spellings of the name differ (e.g. "Emma Potirniche" vs "Emma Potirniche/
-// Fenech"). A union-find joins the two signals so no pair is listed twice.
+// Build the groups once, so render and print share the same work. Record is compared
+// with record: two people never share a box because a third one has the same name.
 function computeDuplicateGroups(){
-  const rows=duplicateRows;
-  // The ID number with any leading zeros and the trailing letter stripped, so
-  // "0153391C" and "153391M" share the key "153391". Empty when there are no
-  // digits, so letter-only or blank cards never bucket together.
-  const looseIdKey=p=>{const d=String(p&&p.id_card||'').replace(/\D/g,'');return d?String(Number(d)):'';};
-  const parent=rows.map((_,i)=>i);
+  const rows=duplicateRows,parent=rows.map((_,i)=>i),why=[];
   const find=x=>{while(parent[x]!==x){parent[x]=parent[parent[x]];x=parent[x];}return x;};
-  const union=(a,b)=>{const ra=find(a),rb=find(b);if(ra!==rb)parent[ra]=rb;};
-  const link=buckets=>Object.values(buckets).forEach(idx=>idx.forEach(i=>union(i,idx[0])));
-  const byName={},byId={};
+  const link=(a,b,reason)=>{why.push([a,reason]);const ra=find(a),rb=find(b);if(ra!==rb)parent[ra]=rb;};
+  const byId={},byName={};
   rows.forEach((p,i)=>{
-    const nk=dupNameKey(p);if(nk)(byName[nk]=byName[nk]||[]).push(i);
-    const ik=looseIdKey(p);if(ik)(byId[ik]=byId[ik]||[]).push(i);
+    const id=normaliseIdCard(p.id_card),nk=dupNameKey(p);
+    if(/\d/.test(id))(byId[id]=byId[id]||[]).push(i);
+    if(nk)(byName[nk]=byName[nk]||[]).push(i);
   });
-  link(byName);link(byId);
+  // The same ID card (leading zeros ignored) is one person, however the name is spelled.
+  Object.values(byId).forEach(idx=>idx.slice(1).forEach(i=>link(i,idx[0],'same ID card entered twice')));
+  Object.values(byName).forEach(idx=>idx.forEach((a,n)=>idx.slice(n+1).forEach(b=>{
+    const x=rows[a],y=rows[b],ix=normaliseIdCard(x.id_card),iy=normaliseIdCard(y.id_card);
+    if(ix&&ix===iy)return;
+    const day=p=>String(p.surgery_date||'').slice(0,10);
+    // One operation cannot belong to two people of the same name.
+    const reason=duplicateIdReason(ix,iy)||(day(x)&&day(x)===day(y)?'same name and surgery date':'');
+    if(reason)link(a,b,reason);
+  })));
   const comp={};
-  rows.forEach((p,i)=>{const r=find(i);(comp[r]=comp[r]||[]).push(p);});
-  const groups=[];
-  Object.values(comp).forEach(members=>{
-    if(members.length<2)return;
-    const ids=[...new Set(members.map(m=>normaliseIdCard(m.id_card)).filter(Boolean))];
-    let reason='',strong=false;
-    // Two separate registry rows with the exact same normalised ID are the
-    // strongest duplicate signal of all.
-    if(ids.length===1){reason='same ID card entered twice';strong=true;}
-    else{
-      // Strongest ID reason across any pair in the group (a leading zero, the
-      // same number with a different letter, or one extra digit).
-      for(let i=0;i<ids.length&&!reason;i++)for(let j=i+1;j<ids.length;j++){
-        const r=duplicateIdReason(ids[i],ids[j]); if(r){reason=r;break;}
-      }
-      if(reason)strong=true;
-      // The same name words AND the same surgery date is a strong signal on its
-      // own — one operation cannot belong to two different people — so it is
-      // caught even when the ID cards look unrelated (e.g. a name-order swap).
-      else{
-        const dates=members.map(m=>String(m.surgery_date||'').slice(0,10)).filter(Boolean);
-        if(new Set(dates).size<dates.length){reason='same name & surgery date';strong=true;}
-      }
-    }
-    groups.push({members,reason,strong,
-      name:`${members[0].surname||''}, ${members[0].first_name||''}`.replace(/^, |, $/,'').trim()||'(no name)'});
-  });
-  // Strong matches first, then alphabetical.
-  groups.sort((a,b)=>(b.strong-a.strong)||a.name.localeCompare(b.name));
-  return groups;
+  rows.forEach((p,i)=>{const r=find(i);(comp[r]=comp[r]||{members:[],why:new Set()}).members.push(p);});
+  why.forEach(([i,reason])=>comp[find(i)].why.add(reason));
+  return Object.values(comp).filter(g=>g.members.length>1).map(g=>({members:g.members,reason:[...g.why].join(' · '),strong:true,
+    name:`${g.members[0].surname||''}, ${g.members[0].first_name||''}`.replace(/^, |, $/,'').trim()||'(no name)'}))
+    .sort((a,b)=>a.name.localeCompare(b.name));
 }
 function renderDuplicates(){
   const body=document.getElementById('dup-body');
   if(!body)return;
-  const all=computeDuplicateGroups();
-  const strong=all.filter(g=>g.strong);
-  const nameOnly=all.filter(g=>!g.strong);
-  const shown=dupShowNameOnly?all:strong;
+  const shown=computeDuplicateGroups();
 
   const groupHTML=g=>{
     const rows=g.members.slice().sort((a,b)=>String(a.id_card||'').localeCompare(String(b.id_card||''))).map(p=>{
@@ -30612,10 +30580,10 @@ function renderDuplicates(){
           <button class="ncb-btn" style="background:#fff7e6;color:#8a5a14;" onclick="confirmArchivePatient('${p.id}','${jsSafe(`${p.first_name||''} ${p.surname||''}`.trim())}')">Archive duplicate</button></div></td>
       </tr>`;
     }).join('');
-    return `<div class="dup-group ${g.strong?'strong':''}">
+    return `<div class="dup-group strong">
       <div class="dup-group-head">
         <span class="dup-name">${htmlSafe(g.name)}</span>
-        <span class="dup-reason ${g.strong?'strong':''}">${g.strong?htmlSafe(g.reason):'same name, different ID card'}</span>
+        <span class="dup-reason strong">${htmlSafe(g.reason)}</span>
         <span class="dup-count">${g.members.length} records</span>
       </div>
       <div class="da-tw"><table class="dt"><thead><tr><th>ID Card</th><th>Name</th><th>Locality</th><th>DOB</th><th>Surgery</th><th>Phone</th><th>Outcome</th><th></th></tr></thead>
@@ -30625,26 +30593,22 @@ function renderDuplicates(){
 
   body.innerHTML=`
     <div class="annual-kpis">
-      ${annualKpi('Likely duplicates',strong.length,'near-identical ID card','#d97706')}
-      ${annualKpi('Same name only',nameOnly.length,'different ID card — often just a namesake','#0891b2')}
+      ${annualKpi('Likely duplicates',shown.length,'same or nearly the same ID card','#d97706')}
       ${annualKpi('Registry',duplicateRows.length,'patients scanned')}
     </div>
     <div class="registry-lookup-note" style="margin-bottom:12px;">
-      <strong>Likely duplicates</strong> are the ones to check first — including two records carrying the same ID card. Review both, move any missing detail onto the record you are keeping, then archive the extra one. Archiving keeps its full history and can be reversed.
+      A different ID card is a different patient, also with the same name, and is not listed. Listed here: the same ID card twice, or the same name with an ID card one digit or only the letter apart, or with the same surgery date. Review both, move any missing detail onto the record you are keeping, then archive the extra one. Archiving keeps its full history and can be reversed.
     </div>
-    ${nameOnly.length?`<label class="dup-toggle"><input type="checkbox" ${dupShowNameOnly?'checked':''} onchange="toggleDupNameOnly(this)"/> Also show the ${nameOnly.length} same-name group${nameOnly.length!==1?'s':''} (many will just be different people with the same name)</label>`:''}
     ${shown.length?shown.map(groupHTML).join(''):'<div class="report-note" style="padding:20px;text-align:center;">🎉 No likely duplicates in the registry.</div>'}`;
 }
-function toggleDupNameOnly(el){dupShowNameOnly=!!el.checked;renderDuplicates();}
 function printDuplicates(){
-  const all=computeDuplicateGroups();
-  const groups=dupShowNameOnly?all:all.filter(g=>g.strong);
+  const groups=computeDuplicateGroups();
   if(!groups.length){alert('Nothing to print — no duplicates in the current view.');return;}
   const w=window.open('','_blank');
   if(!w){alert('Please allow pop-ups to print this list.');return;}
   const printed=new Date().toLocaleDateString('en-MT',{day:'numeric',month:'long',year:'numeric'});
   const body=groups.map(g=>`
-    <h3>${htmlSafe(g.name)} <span class="r">${g.strong?htmlSafe(g.reason):'same name, different ID'}</span></h3>
+    <h3>${htmlSafe(g.name)} <span class="r">${htmlSafe(g.reason)}</span></h3>
     <table><thead><tr><th>ID Card</th><th>Name</th><th>Locality</th><th>DOB</th><th>Surgery</th><th>Phone</th><th>Outcome</th></tr></thead><tbody>
     ${g.members.map(p=>{const[t]=patientOutcome(p);return `<tr><td>${htmlSafe(p.id_card||'')}</td><td>${htmlSafe(`${p.first_name||''} ${p.surname||''}`.trim())}</td><td>${htmlSafe(p.locality||'')}</td><td>${p.date_of_birth?htmlSafe(fmtShortDate(p.date_of_birth)):''}</td><td>${p.surgery_date?htmlSafe(fmtShortDate(p.surgery_date)):''}</td><td>${htmlSafe(p.phone_number||'')}</td><td>${htmlSafe(t)}</td></tr>`;}).join('')}
     </tbody></table>`).join('');
