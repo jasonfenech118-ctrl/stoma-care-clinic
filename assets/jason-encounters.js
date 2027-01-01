@@ -51,7 +51,8 @@
   // wording (Colonisation, Recorded, …) fold into Infection when re-opened.
   const INFECTION_STATUS=['Infection','Resolved'];
   const ORGANISMS=['CRE','VRE','MRSA','C. difficile','ESBL','Other'];
-  const PROFESSIONS=['Psychologist','Dietitian','Doctor / surgeon','Social worker'];
+  const PALLIATIVE='Palliative care',isPalliative=r=>/palliat/i.test(String(r?.profession||''));
+  const PROFESSIONS=[PALLIATIVE,'Dietitian','Psychiatrist','Psychologist','Doctor / surgeon','Social worker'];
   // Support referrals belong to the PATIENT, not one episode: who they were
   // referred to (when, by whom) and, later, ticked Seen (with the date). They
   // carry over to every later encounter and clinic visit. Older encounters kept
@@ -68,7 +69,7 @@
   const referralText=r=>r.seen?'Seen by '+r.profession+(r.seen_on?' · '+showDay(r.seen_on):''):'Referred to '+r.profession+(r.referred_on?' · '+showDay(r.referred_on):'');
   function referralChipsHTML(rows){
     const l=list(rows).map(normReferral).filter(Boolean);if(!l.length)return '';
-    return '<span class="jenc-ref-chips">'+l.map(r=>'<span class="jenc-ref-chip '+(r.seen?'seen':'referred')+'">'+(r.seen?'✅ ':'↗ ')+esc(referralText(r))+'</span>').join('')+'</span>';
+    return '<span class="jenc-ref-chips">'+l.map(r=>'<span class="jenc-ref-chip '+(r.seen?'seen':'referred')+(isPalliative(r)?' is-palliative':'')+'">'+(r.seen?'✅ ':'↗ ')+esc(referralText(r))+'</span>').join('')+'</span>';
   }
   // The patient's list after this encounter: earlier entries removed here go,
   // everything in the draft is added or updated by its id.
@@ -77,6 +78,17 @@
     const removed=new Set(list(baseRows).map(normReferral).filter(Boolean).map(r=>r.id).filter(id=>!ids.has(id)));
     const out=list(patientList).filter(r=>!removed.has(r.id)&&!ids.has(r.id));
     return out.concat(draftNorm);
+  }
+  // Saves only what was changed here, on top of the patient's newest list, so a
+  // referral another nurse made or ticked Seen meanwhile is never undone.
+  async function keepReferrals(patient,baseRows,draftRows){
+    const norm=v=>list(v).map(normReferral).filter(Boolean),base=norm(baseRows),draft=norm(draftRows),known=patientReferrals(patient);
+    const changed=draft.filter(r=>!known.some(k=>k.id===r.id)||!same(base.find(b=>b.id===r.id),r)),gone=base.filter(b=>!draft.some(r=>r.id===b.id));
+    if(!changed.length&&!gone.length)return {unchanged:true,rows:known};
+    let now=known;
+    if(typeof fetchPatientById==='function'){const fresh=await boundedRequest(()=>fetchPatientById(patient.id));if(fresh?.error)return {error:fresh.error};if(fresh?.data)now=patientReferrals(fresh.data);}
+    const rows=mergedReferrals(now,gone,changed),r=await boundedRequest(()=>updatePatientTolerant(patient.id,{support_referrals:rows}));
+    return {error:r?.error||null,missing:list(r?.dropped).includes('support_referrals'),rows};
   }
   let ctx=null,request=0;
   const latestByPatient=new Map();
@@ -590,9 +602,10 @@
     // another stoma) keeps the rod its last encounter saw. With no rod tied on the
     // patient, the patient's own fields are newer than any snapshot ("No rod").
     stomas.forEach(s=>{const prior=saved?.stomas?.find(v=>v.uid===s.uid);if(prior?.rod&&p.rod_stoma_uid&&p.rod_stoma_uid!==s.uid)s.rod=copy(prior.rod);s.rod_asked=firstAssessmentOf(s.uid)||s.rod?.status==='In place';});
-    // Referrals come from the patient record; an older episode's own list fills any gap.
+    // Referrals come from the patient record; an older episode's own list fills in only where the patient has
+    // no list yet, so one removed on the profile does not come back.
     const fromPatient=patientReferrals(p);
-    const legacy=list(saved?.referrals).map(normReferral).filter(r=>r&&!fromPatient.some(x=>x.id===r.id||(!x.seen&&x.profession===r.profession)));
+    const legacy=p.support_referrals!=null?[]:list(saved?.referrals).map(normReferral).filter(r=>r&&!fromPatient.some(x=>x.id===r.id||(!x.seen&&x.profession===r.profession)));
     // The plan for the next review carries on from the last review of this admission (Tomorrow at first).
     const plan=nextReviewLabel(saved?.next_review?.plan)?saved.next_review.plan:'tomorrow';
     return {stomas,scope:stomas.map(s=>s.uid),notes:'',infection:infectionSeed(p),referrals:fromPatient.concat(legacy),
@@ -754,7 +767,7 @@
     ctx.draft.referrals=list(ctx.draft.referrals).map(normReferral).filter(Boolean);
     // Correcting today's encounter starts from the patient's current referrals,
     // so one ticked Seen elsewhere since is not quietly undone on save.
-    if(edit){const pat=patientReferrals(ctx.patient);if(pat.length)ctx.draft.referrals=pat.concat(ctx.draft.referrals.filter(r=>!pat.some(x=>x.id===r.id)));}
+    if(edit&&ctx.patient.support_referrals!=null)ctx.draft.referrals=patientReferrals(ctx.patient);
     // So does its rod: one marked as removed, or corrected, on the profile since is shown that way (the rule of seed).
     if(edit){const now=stomaSeed(ctx.patient,ep,recordDay(rec)),tied=ctx.patient.rod_stoma_uid;
       list(ctx.draft.stomas).forEach(x=>{const n=now.find(v=>v.uid===x.uid);if(n&&(!tied||tied===x.uid))x.rod={...x.rod,...n.rod};});}
@@ -1495,12 +1508,11 @@
       // 2027: the answers to "Is this a complication?" go to the patient's profile.
       if(pending.complications)await keepComplicationAnswers('The encounter',savedCtx.patient.id,pending.complications.change,{date:isoDay(data.encounter_date)||TODAY,source:'Encounter',ref:{kind:'encounter',id:data.id}});
       // Referrals live on the patient so they carry to later episodes and visits.
-      const before=patientReferrals(savedCtx.patient),after=mergedReferrals(before,pending.baseline.referrals,pending.draft.referrals);
       let refNote='';
-      if(!same(before,after)&&typeof updatePatientTolerant==='function'){
-        try{const r=await boundedRequest(()=>updatePatientTolerant(savedCtx.patient.id,{support_referrals:after}));
-          if(r?.error)refNote=' Referrals could not be saved to the patient: '+(r.error.message||r.error)+'.';
-          else if(list(r?.dropped).includes('support_referrals'))refNote=' Referrals were kept in this encounter only — run sql/add-support-referrals.sql once in Supabase so they carry over to later episodes and visits.';
+      if(typeof updatePatientTolerant==='function'){
+        try{const r=await keepReferrals(savedCtx.patient,pending.baseline.referrals,pending.draft.referrals);
+          if(r.error)refNote=' Referrals could not be saved to the patient: '+(r.error.message||r.error)+'.';
+          else if(r.missing)refNote=' Referrals were kept in this encounter only — run sql/add-support-referrals.sql once in Supabase so they carry over to later episodes and visits.';
         }catch(e){refNote=' Referrals could not be saved to the patient.';}
       }
       if(ctx!==savedCtx||ctx.expectedVersion!==savedVersion||ctx.saveOwner!==owner)return;
@@ -1528,7 +1540,52 @@
       '<div class="jenc-handover-summary">'+(comp?'<div><strong>Complication:</strong> <span class="hv-cmp-line">'+esc(comp)+'</span></div>':'')+(rod?'<div><strong>Rod:</strong> '+esc(rod)+'</div>':'')+(text?'<div>'+esc(text)+'</div>':'')+'</div><input type="hidden" class="hv-note hv-nnote" value="'+esc(text)+'">'+
       '<button type="button" class="ncb-btn hv-enc-btn'+(hvEncounteredToday.has(String(p.id))?' is-done':'')+'" onclick="openEncounter(\''+String(p.id).replace(/[^a-z0-9-]/gi,'')+'\')">📝 Encounter'+(hvEncounteredToday.has(String(p.id))?' ✓':'')+'</button>';
   }
-  window.JasonEncounters={autoEntry,open,save,back,topBack,dismiss,saving:()=>!!ctx?.saving,attach,handoverCell,isJason,signedIn,versions,report,diffHTML,applianceHistoryHTML:episodeApplianceHistoryHTML,nilExclusive,changedAppliances,code:encounterCode,stomaName,patientReferrals,referralChipsHTML,normReferral,mergedReferrals,setupFields,isFistulaCol,professions:PROFESSIONS,
+  /* Patient profile › Palliative care & referrals: the same list as step 5 of an encounter, without opening one. */
+  async function openReferrals(patientId){
+    const res=await fetchPatientById(patientId),p=res?.data,mb=document.getElementById('mb');
+    if(!p||!mb){alert('The patient could not be loaded. Try again.');return;}
+    let email='';try{email=(await SB.auth.getUser()).data?.user?.email||'';}catch(_){}
+    const who=signedName({email}),base=patientReferrals(p);let draft=copy(base),busy=false;
+    const nm=((p.first_name||'')+' '+(p.surname||'')).trim(),cls=r=>isPalliative(r)?' is-palliative':'';
+    const say=t=>{const m=document.getElementById('prf-msg');if(m)m.innerHTML=t?'<div class="registry-lookup-note error" role="alert">'+esc(t)+'</div>':'';};
+    const draw=()=>{
+      const box=document.getElementById('prf-body');if(!box)return;
+      const day=(r,i,f,label)=>'<label class="prf-day">'+label+' <input type="date" data-prf="'+i+'" data-f="'+f+'" value="'+esc(isoDay(r[f]))+'" max="'+esc(TODAY)+'"></label>';
+      box.innerHTML=(draft.map((r,i)=>'<div class="prf-row'+cls(r)+'"><strong>'+esc(r.profession)+'</strong>'+day(r,i,'referred_on','Referred on')
+          +'<label class="prf-seen"><input type="checkbox" data-prf="'+i+'" data-f="seen"'+(r.seen?' checked':'')+'> Seen</label>'+(r.seen?day(r,i,'seen_on','Seen on'):'')
+          +'<button type="button" class="prf-remove" data-prf-remove="'+i+'" aria-label="Remove '+esc(r.profession)+'">Remove</button></div>').join('')||'<p class="report-note">No referrals yet.</p>')
+        +'<div class="prf-add" role="group" aria-label="Add a referral">'+PROFESSIONS.filter(x=>!draft.some(r=>r.profession===x&&(!r.seen||isPalliative(r)))).map(x=>'<button type="button" class="prf-pick'+cls({profession:x})+'" data-prf-add="'+esc(x)+'">＋ '+esc(x)+'</button>').join('')+'</div>';
+    };
+    const valid=()=>{for(const r of draft){const a=isoDay(r.referred_on),b=isoDay(r.seen_on),ok=d=>/^(19|20)\d\d-/.test(d)&&d<=TODAY;
+      const was=base.find(x=>x.id===r.id);if(was&&same(was,r))continue;
+      if(!ok(a))return r.profession+': choose the day of the referral, not later than today.';
+      if(r.seen&&!ok(b))return r.profession+': choose the day the patient was seen, not later than today.';
+      if(r.seen&&b<a)return r.profession+': the day seen is before the day of the referral.';}return '';};
+    const store=async()=>{
+      if(busy)return;const wrong=valid();if(wrong){say(wrong);return;}
+      if(same(base,draft)){modalCloseGuard=null;closeModal();return;}
+      busy=true;say('');const b=document.getElementById('prf-save');b.disabled=true;b.textContent='Saving…';
+      let r;try{r=await keepReferrals(p,base,draft);}catch(e){r={error:e};}
+      busy=false;
+      if(r.error||r.missing){b.disabled=false;b.textContent='Save';say(r.missing?'The database has no place for referrals yet. Run sql/add-support-referrals.sql once in Supabase, then try again.':'Not saved: '+(r.error.message||r.error)+'. Try again.');return;}
+      modalCloseGuard=null;closeModal();
+      const row=typeof patientDirectoryRows!=='undefined'&&list(patientDirectoryRows).find(x=>String(x.id)===String(p.id));if(row)row.support_referrals=r.rows;
+      if(typeof renderPatientDirectory==='function')renderPatientDirectory();
+      if(typeof clrState!=='undefined'&&String(clrState.patient?.id)===String(p.id))openPatientRecord(p.id,{fromBack:true});
+    };
+    mb.className='mb mb-wide prf-modal';
+    mb.innerHTML='<h2>Palliative care &amp; referrals</h2><p class="prf-who">'+esc(nm)+(p.id_card?' · ID '+esc(p.id_card):'')+'</p><div id="prf-body"></div><div id="prf-msg"></div>'
+      +'<div class="mact"><button type="button" class="btn-cancel" onclick="closeModalGuarded()">Cancel</button><button type="button" class="btn-save" id="prf-save">Save</button></div>';
+    draw();document.getElementById('prf-save').onclick=store;
+    const body=document.getElementById('prf-body');
+    body.onclick=e=>{const a=e.target.closest('[data-prf-add]'),x=e.target.closest('[data-prf-remove]');if(busy||(!a&&!x))return;
+      if(a)draft.push(normReferral({id:crypto.randomUUID(),profession:a.dataset.prfAdd,referred_on:TODAY,referred_by:who,seen:false}));else draft.splice(Number(x.dataset.prfRemove),1);say('');draw();};
+    body.onchange=e=>{const r=draft[Number(e.target.dataset.prf)],f=e.target.dataset.f;if(busy||!r||!f)return;
+      if(f==='seen'){r.seen=e.target.checked;r.seen_on=r.seen?TODAY:'';r.seen_by=r.seen?who:'';draw();}else r[f]=e.target.value;say('');};
+    modalCloseGuard=()=>!busy&&(same(base,draft)||confirm('Close without saving the referrals?'));
+    openMo();
+  }
+  window.JasonEncounters={autoEntry,open,save,back,topBack,dismiss,saving:()=>!!ctx?.saving,attach,handoverCell,isJason,signedIn,versions,report,diffHTML,applianceHistoryHTML:episodeApplianceHistoryHTML,nilExclusive,changedAppliances,code:encounterCode,stomaName,patientReferrals,referralChipsHTML,normReferral,mergedReferrals,palliative:p=>patientReferrals(p).filter(isPalliative).pop()||null,isPalliative,openReferrals,setupFields,isFistulaCol,professions:PROFESSIONS,
     get state(){return ctx;},colours:COLOURS,outputs:OUTPUTS,skinProblems:SKIN,healthySkin:HEALTHY_SKIN,rodCapable,options,addOption,loadOptions,isSkinProblem,skinName,
     admission:admissionHTML,admissionPrintHTML,journey,operationsOf,podOn,noVisitReason,nextReviewDue,dayLabel,teachingItems,teachingProgress,progressText,teachLevel};
   window.openEncounter=open;

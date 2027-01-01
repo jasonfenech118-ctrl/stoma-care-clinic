@@ -210,12 +210,16 @@
     if(idRow&&currentPatient){
       let refs=[];try{refs=window.JasonEncounters&&JasonEncounters.patientReferrals?JasonEncounters.patientReferrals(currentPatient):[];}catch(_){refs=[];}
       const fmt=d=>d&&typeof fmtShortDate==='function'?fmtShortDate(String(d).slice(0,10)):'';
-      const html=refs.map(r=>'<span class="pd-referral-chip'+(r.seen?' is-seen':'')+'" title="'+(r.referred_by?'Referred by '+r.referred_by:'Support referral')+'">⚑ '+
+      const html=refs.map(r=>'<span class="pd-referral-chip'+(r.seen?' is-seen':'')+(JasonEncounters.isPalliative?.(r)?' is-palliative':'')+'" title="'+(r.referred_by?'Referred by '+r.referred_by:'Support referral')+'">⚑ '+
         String(r.profession).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))+' referral'+(r.referred_on?' · '+fmt(r.referred_on):'')+(r.seen?' · seen'+(r.seen_on?' '+fmt(r.seen_on):''):'')+'</span>').join('');
       let box=idRow.querySelector('.pd-referral-chips');
       if(html&&!box){box=document.createElement('span');box.className='pd-referral-chips';idRow.append(box);}
       // Sit right after Edit details.
-      const ed=idRow.querySelector('button[onclick*="openPatientDatesModal"]');if(box&&ed&&box.previousElementSibling!==ed)ed.after(box);
+      const ed=idRow.querySelector('button[onclick*="openPatientDatesModal"]');const after=idRow.querySelector('.pd-referral-open')||ed;if(box&&after&&box.previousElementSibling!==after)after.after(box);
+      // The button that records them, straight after Edit details (a deceased patient's record is closed).
+      if(ed&&!idRow.querySelector('.pd-referral-open')&&typeof patientIsDeceased==='function'&&!patientIsDeceased(currentPatient)&&window.JasonEncounters?.openReferrals){
+        const b=document.createElement('button');b.type='button';b.className='psm-btn pd-referral-open';b.textContent='Palliative care & referrals';
+        const pid=currentPatient.id;b.onclick=()=>JasonEncounters.openReferrals(pid);ed.after(b);}
       if(box&&box.innerHTML!==html)box.innerHTML=html;
       if(box)box.hidden=!html;
     }
@@ -297,7 +301,8 @@
       +'</div>'+audit;
     if(identity)details.querySelector('.pd-identity-name').append(identity);
     if(typeof drawProfileComplications==='function')drawProfileComplications();
-    if(edit)(head.querySelector('.psm-identity-row')||details).append(edit);
+    // Already in the name row: it stays first there, before the referrals button and tags.
+    if(edit&&!edit.closest('.psm-identity-row'))(head.querySelector('.psm-identity-row')||details).append(edit);
   }
   const identityObserver=new MutationObserver(()=>integratePatientIdentity());
   function watchPatientIdentity(){

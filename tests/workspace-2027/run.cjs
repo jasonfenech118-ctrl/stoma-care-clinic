@@ -3063,6 +3063,64 @@ function startServer(){
     }
   });
 
+  for(const in2027 of [true,false])await test('Palliative care & referrals: recorded on the profile, listed in the Registry while the patient is active ('+(in2027?'2027':'current version')+')',async()=>{
+    const ref=(profession,o)=>({id:'r-'+profession,profession,referred_on:'2026-11-02',referred_by:'Test Nurse',seen:false,seen_on:'',seen_by:'',...o}),PAL=ref('Palliative care',{seen:true,seen_on:'2026-11-05'});
+    const {page,errors}=await newPage({user:in2027?JASON:OTHER,viewport:{width:1360,height:900},tweak:db=>{
+      const P=(id,o)=>db.patients.push({id,first_name:'Test',surname:id,id_card:id.replace(/\D/g,'')+'M',sex:'Male',locality:'Mosta',date_of_birth:'1950-02-03',consultant:'Mr. T. Sample',surgery_date:'2025-03-01',stoma_type:'End Colostomy',procedure_performed:'Made-up operation',followup_status:'active',is_inpatient:false,...o});
+      P('Pal81001',{support_referrals:[ref('Dietitian')]});P('Pal81002',{support_referrals:JSON.stringify([PAL])});
+      P('Pal81003',{support_referrals:[PAL],followup_status:'deceased',deceased_date:'2026-12-01'});P('Pal81004',{support_referrals:[PAL],followup_status:'reversed',reversal_date:'2026-12-01'});
+      P('Pal81005',{support_referrals:[PAL],followup_status:'discharged_gozo'});P('Pal81006',{support_referrals:[PAL],followup_status:'paused'});
+      P('Pal81007',{support_referrals:[ref('Psychologist')]});P('Pal81008',{support_referrals:[PAL],followup_status:'relocated_overseas'});
+    }});
+    let f=page;if(in2027){await page.goto(PAGE+'#page=patients');f=await (await page.waitForSelector('iframe.v2-embed-frame',{timeout:15000})).contentFrame();}else await page.goto(CURRENT+'?stay=1#tab=patients');
+    await until(()=>f.evaluate(()=>patientDirectoryRows.length>0&&!!window.JasonEncounters?.palliative).catch(()=>false),20000,'the registry');
+    const listed=()=>f.evaluate(()=>[...document.querySelectorAll('#pd-tbody tr')].map(r=>(r.textContent.match(/Pal\d+/)||[''])[0]).filter(Boolean));
+    eq(await f.evaluate(()=>[...document.querySelectorAll('#page-patients .pd-qf')].slice(0,4).map(b=>b.textContent.trim())),['All Patients','Active','Palliative care','Reversal'],'the button is beside Active');
+    await f.click('.pd-qf[data-qf="palliative"]');eq(await listed(),['Pal81002'],'only the active patient');
+    eq(/Palliative care · seen 05 Nov 2026/.test(await f.textContent('#pd-tbody')),true,'with the date');
+    // On the profile: one window for all referrals.
+    const ready=()=>until(()=>f.evaluate(()=>!patientRecordLoading&&!!document.querySelector('.pd-referral-open')).catch(()=>false),20000,'the profile');
+    await f.evaluate(()=>openPatientRecord('Pal81001'));await ready();
+    await f.click('.pd-referral-open');await f.waitForSelector('.prf-row');
+    eq(await f.evaluate(()=>[...document.querySelectorAll('.prf-pick')].map(b=>b.textContent.replace('＋ ',''))),['Palliative care','Psychiatrist','Psychologist','Doctor / surgeon','Social worker'],'who can be added: not the dietitian, still waiting');
+    await f.click('[data-prf-add="Palliative care"]');await f.click('[data-prf-add="Psychiatrist"]');
+    await f.check('.prf-row.is-palliative [data-f="seen"]');
+    eq(await f.$$eval('.prf-pick.is-palliative',x=>x.length),0,'palliative care is recorded once');
+    if(SHOTS)await page.screenshot({path:path.join(SHOTS,'palliative-window'+(in2027?'-2027':'')+'.png')});
+    await f.fill('.prf-row.is-palliative [data-f="referred_on"]','');await f.click('#prf-save');
+    eq(/choose the day of the referral/.test(await f.textContent('#prf-msg')),true,'a date is needed');
+    await f.fill('.prf-row.is-palliative [data-f="referred_on"]',TODAY);
+    // Another nurse ticks the dietitian Seen meanwhile: it is kept.
+    await f.evaluate(()=>{const p=window.__DB.patients.find(x=>x.id==='Pal81001');p.support_referrals=[{...p.support_referrals[0],seen:true,seen_on:'2026-11-09'}];});
+    await f.click('#prf-save');await until(()=>f.evaluate(()=>!document.getElementById('mo').classList.contains('open')),8000,'saved');
+    eq(await f.evaluate(()=>window.__DB.patients.find(x=>x.id==='Pal81001').support_referrals.map(r=>[r.profession,r.seen,!!r.referred_by])),[['Dietitian',true,true],['Palliative care',true,true],['Psychiatrist',false,true]],'what is kept');
+    // The profile loads again after a save, so everything is read in one go.
+    await until(()=>f.evaluate(()=>{const e=document.querySelector('.psm-identity-row button[onclick*="openPatientDatesModal"]'),b=e?.nextElementSibling,c=b?.nextElementSibling;
+      if(patientRecordLoading||!b?.matches('.pd-referral-open')||!c?.matches('.pd-referral-chips')||c.children.length!==3)return false;
+      const bg=x=>getComputedStyle(c.querySelector(x)).backgroundColor;
+      return bg('.is-palliative.is-seen')==='rgb(250, 232, 255)'&&bg('.is-seen:not(.is-palliative)')==='rgb(254, 226, 226)'&&bg(':scope > :not(.is-seen)')==='rgb(220, 38, 38)';}),10000,'Edit details, the button, then three tags, palliative care in its own colour');
+    await f.waitForSelector('.pd-referral-chip.is-palliative');
+    if(SHOTS)await page.screenshot({path:path.join(SHOTS,'palliative-profile'+(in2027?'-2027':'')+'.png')});
+    await f.evaluate(()=>{switchTab('patients');setPatientQuickFilter('palliative');});
+    await until(async()=>JSON.stringify(await listed())==='["Pal81001","Pal81002"]',15000,'now listed');
+    if(SHOTS)await page.screenshot({path:path.join(SHOTS,'palliative-list'+(in2027?'-2027':'')+'.png')});
+    // Any other status takes the patient off; the referral stays on record.
+    await f.evaluate(async()=>{await updatePatientTolerant('Pal81002',{followup_status:'deceased',deceased_date:TODAY});await loadPatientDirectory();});
+    await until(async()=>JSON.stringify(await listed())==='["Pal81001"]',15000,'the deceased patient leaves');
+    eq(await f.evaluate(()=>String(window.__DB.patients.find(x=>x.id==='Pal81002').support_referrals).includes('Palliative')),true,'the referral is kept');
+    await f.evaluate(()=>openPatientRecord('Pal81002'));await until(()=>f.evaluate(()=>!patientRecordLoading&&clrState.patient?.id==='Pal81002'&&!!document.querySelector('.pd-referral-chip')).catch(()=>false),20000,'the closed record');
+    eq(await f.evaluate(()=>!!document.querySelector('.pd-referral-open')),false,'a closed record has no button');
+    // Entered by mistake: removed, on a phone too.
+    await page.setViewportSize({width:390,height:844});
+    await f.evaluate(()=>openPatientRecord('Pal81001'));await until(()=>f.evaluate(()=>clrState.patient?.id==='Pal81001'&&!patientRecordLoading&&!!document.querySelector('.pd-referral-open')).catch(()=>false),20000,'the profile again');
+    await f.click('.pd-referral-open');await f.waitForSelector('.prf-row');
+    eq(await f.evaluate(()=>{const m=document.getElementById('mb');return m.scrollWidth<=m.clientWidth+1;}),true,'fits a phone');
+    if(SHOTS)await page.screenshot({path:path.join(SHOTS,'palliative-phone'+(in2027?'-2027':'')+'.png')});
+    await f.click('.prf-row.is-palliative .prf-remove');await f.click('#prf-save');
+    await until(()=>f.evaluate(()=>window.__DB.patients.find(x=>x.id==='Pal81001').support_referrals.length===2),8000,'removed');
+    await f.evaluate(()=>{switchTab('patients');setPatientQuickFilter('palliative');});await until(async()=>(await listed()).length===0,15000,'off the list');
+    eq(errors,[],'no errors');
+  });
   for(const in2027 of [true,false])await test('Incomplete records: what is missing is filled in and saved on the list itself ('+(in2027?'2027':'current version')+')',async()=>{
     const {page,ctx,errors}=await newPage({user:in2027?JASON:OTHER,tweak:db=>{
       db.firms=[{id:'f1',name:'Mr. T. Sample'},{id:'f2',name:'Ms. A. Example'}];
