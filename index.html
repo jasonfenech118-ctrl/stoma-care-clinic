@@ -56,7 +56,7 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <script src="assets/account.js?v=2026.12.24-1123"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.12.23-1104"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2026.12.31-1143"></script>
+<script src="assets/manual.js?v=2027.01.01-1144"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.12.23-1109"/>
 <script src="assets/audit-restore.js?v=2026.12.23-1109"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -1399,6 +1399,19 @@ table.inc-list th{position:sticky;top:0;background:var(--navy);color:#fff;text-a
   font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.4px;padding:7px 9px;z-index:1;}
 table.inc-list td{border-top:1px solid var(--border);padding:7px 9px;vertical-align:top;}
 table.inc-list tbody tr:hover td{background:#fffbeb;}
+/* What is missing is filled in on the row itself. */
+.mb.mb-wide.inc-fill{width:920px;}
+table.inc-list td.inc-fields{width:46%;}
+.inc-field{display:flex;align-items:center;gap:8px;margin:0 0 5px;font-size:11.5px;font-weight:700;color:#92400e;}
+.inc-field span{flex:0 0 128px;}
+.inc-field input,.inc-field select{flex:1;min-width:0;width:100%;height:34px;padding:4px 8px;border:1.5px solid #e6a817;border-radius:7px;background:#fff;color:var(--navy);font:600 13px inherit;font-family:inherit;}
+.inc-row-msg{color:#b91c1c;font-weight:700;font-size:12px;margin-top:2px;}
+.inc-fill-table .ncb-btn.inc-save{white-space:nowrap;min-height:34px;padding:6px 16px;font-size:13px;}
+.inc-save[disabled]{opacity:.45;cursor:default;}
+.inc-done{color:#166534;font-weight:700;}
+@media(max-width:640px){table.inc-list.inc-fill-table thead{display:none;}
+  table.inc-list.inc-fill-table tr,table.inc-list.inc-fill-table td{display:block;width:auto!important;border-top:0;padding-top:3px;padding-bottom:3px;}
+  table.inc-list.inc-fill-table tr{border-top:2px solid var(--border);padding:6px 0;}.inc-field span{flex-basis:104px;}}
 /* A row already opened is dimmed, so a long list can be worked through
    without losing your place. */
 table.inc-list tbody tr.is-opened td{background:#f1f5f9;color:var(--muted);}
@@ -4387,7 +4400,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2026.12.31-1143';
+const APP_BUILD='2027.01.01-1144';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -30679,6 +30692,10 @@ const DA_STOMA_GROUPS=[
 ];
 
 let dataAnalysisLoadVersion=0,dataAnalysisLoading=false;
+// A detail is being chosen, typed or saved on the incomplete list: a redraw would take it away.
+function incompleteListBusy(){
+  return !!document.activeElement?.closest?.('.inc-fields')||[...document.querySelectorAll('.inc-fields [data-inc-field]')].some(el=>el.value);
+}
 async function loadDataAnalysis(options={}){
   const body=document.getElementById('da-body');
   if(!body)return;
@@ -30693,7 +30710,7 @@ async function loadDataAnalysis(options={}){
     dataAnalysisRows=(res.rows||[]).map(p=>({...p,st:derivedFollowupStatus(p)}));
     renderDataAnalysis();
     // Keep the read-only worklist current when a case is edited in another tab.
-    if(currentTabName()==='data-analysis'&&document.getElementById('mo')?.classList.contains('open')&&document.getElementById('da-incomplete-list')){
+    if(currentTabName()==='data-analysis'&&document.getElementById('mo')?.classList.contains('open')&&document.getElementById('da-incomplete-list')&&!incompleteListBusy()){
       const scroll=document.querySelector('.inc-list-scroll')?.scrollTop||0;
       const opened=[...document.querySelectorAll('[data-inc-patient].is-opened')].map(row=>row.dataset.incPatient);
       openIncompleteList(incompleteListState.kind,incompleteListState.value);
@@ -31135,8 +31152,8 @@ function renderDataAnalysisRegistry(){
 /* ── WHO IS STILL TO BE FILLED IN ────────────────────────────────────────
    A count on a chart says how many records are incomplete; it does not say
    who. Clicking a slice, a bar or the "Show who" button under a chart opens
-   the patients behind that number, each with the fields still missing, and
-   opens the record straight from the row. */
+   the patients behind that number, each with boxes for the fields still missing,
+   filled in and saved on the row itself. */
 const DA_MONTH_NAMES=['January','February','March','April','May','June',
   'July','August','September','October','November','December'];
 function incompletePatientsFor(kind,value){
@@ -31175,10 +31192,6 @@ function patientTabHref(id){
   if(document.documentElement.classList.contains('ws-embed'))return 'prototypes/workspace-2027.html#page=record:'+encodeURIComponent(id);
   return location.pathname+location.search+'#patient='+encodeURIComponent(id);
 }
-function openPatientTab(id,el){
-  if(el&&el.closest)el.closest('tr')?.classList.add('is-opened');
-  window.open(patientTabHref(id),'_blank','noopener');
-}
 let incompleteListState={kind:'all',value:'',rows:[]};
 function openIncompleteList(kind,value){
   const mb=document.getElementById('mb'); if(!mb)return;
@@ -31190,37 +31203,115 @@ function openIncompleteList(kind,value){
     mb.innerHTML=`<span id="da-incomplete-list" hidden></span><h2>${htmlSafe(title)}</h2>
       <div class="msub">Nothing to fill in here — every record in this period has all its required fields.</div>
       <div class="mact"><button class="btn-cancel" onclick="closeModal()">Close</button></div>`;
-    openMo();return;
+    modalCloseGuard=null;openMo();return;
   }
   // A whole-registry list can run to thousands; the screen shows the first of
   // them and the print carries the lot, so the modal never becomes unusable.
   const CAP=400;
   const shown=rows.slice(0,CAP);
-  const trs=shown.map(p=>{
-    const missing=patientMissingFields(p);
-    return `<tr class="pd-click-row" data-inc-patient="${htmlSafe(p.id)}" onclick="openPatientTab('${p.id}',this)" title="Open this patient's record in a new tab">
-      <td><a class="inc-link" href="${htmlSafe(patientTabHref(p.id))}" target="_blank" rel="noopener"
-        onclick="event.stopPropagation();this.closest('tr').classList.add('is-opened');"><strong>${htmlSafe(p.surname||'—')}</strong></a></td>
-      <td>${htmlSafe(p.first_name||'—')}</td>
-      <td style="font-family:monospace;font-size:12px;">${htmlSafe(p.id_card||'—')}</td>
+  const trs=shown.map(p=>`<tr data-inc-patient="${htmlSafe(p.id)}">
+      <td><a class="inc-link" href="${htmlSafe(patientTabHref(p.id))}" target="_blank" rel="noopener" title="Open the patient's profile in a new tab"
+        onclick="this.closest('tr').classList.add('is-opened');"><strong>${htmlSafe([p.surname,p.first_name].filter(Boolean).join(' ')||'—')}</strong></a>
+        <div style="font-family:monospace;font-size:12px;">${htmlSafe(p.id_card||'—')}</div></td>
       <td>${htmlSafe(p.consultant||'—')}</td>
       <td>${p.surgery_date?htmlSafe(fmtShortDate(p.surgery_date)):'<span style="color:var(--muted);">no date</span>'}</td>
-      <td>${missing.map(m=>`<span class="inc-miss">${htmlSafe(m)}</span>`).join(' ')}</td>
-    </tr>`;}).join('');
-  mb.className='mb mb-wide';
+      <td class="inc-fields">${incompleteFieldsHTML(p)}</td>
+      <td><button type="button" class="ncb-btn inc-save" style="background:#166534;color:#fff;" onclick="saveIncompleteRow(this)" disabled>Save</button></td>
+    </tr>`).join('');
+  mb.className='mb mb-wide inc-fill';
   mb.innerHTML=`<span id="da-incomplete-list" hidden></span><h2>${htmlSafe(title)}</h2>
-    <div class="msub"><strong>${rows.length}</strong> patient${rows.length===1?'':'s'} still to fill in${
+    <div class="msub"><strong id="inc-left">${rows.length}</strong> still to fill in${
       rows.length>CAP?` · showing the first ${CAP}, oldest surgery first — print for the full list`:', oldest surgery first'}.
-      Each row opens in a <strong>new tab</strong>, so this list stays put while you fill them in — press
-      <strong>Edit patient</strong> there, then come back for the next one.</div>
-    <div class="inc-list-scroll"><table class="inc-list"><thead><tr>
-        <th>Surname</th><th>First name</th><th>ID number</th><th>Firm</th><th>Surgery</th><th>Still missing</th>
+      Fill in what is missing here and press <strong>Save</strong> on that line.</div>
+    <div class="inc-done" id="inc-done" role="status"></div>
+    <div class="inc-list-scroll"><table class="inc-list inc-fill-table"><thead><tr>
+        <th>Patient</th><th>Firm</th><th>Surgery</th><th>Still missing</th><th></th>
       </tr></thead><tbody>${trs}</tbody></table></div>
     <div class="mact">
-      <button class="btn-cancel" onclick="closeModal()">Close</button>
+      <button class="btn-cancel" onclick="closeModalGuarded()">Close</button>
       <button class="btn-save" onclick="printIncompleteList()">🖨 Print the list</button>
     </div>`;
+  modalCloseGuard=()=>![...document.querySelectorAll('.inc-fields [data-inc-field]')].some(el=>el.value&&el.value!=='__add__')
+    ||confirm('Some details are filled in but not saved. Close without saving them?');
   openMo();
+}
+// One box for each missing field, the same lists as the patient form.
+function incompleteFieldsHTML(p){
+  const at=k=>`data-inc-field="${k}" oninput="incompleteRowChanged(this)"`;
+  const box={
+    sex:`<select ${at('sex')}><option value="">— sex —</option><option>Female</option><option>Male</option></select>`,
+    locality:`<select ${at('locality')} onchange="localityAdd(this);incompleteRowChanged(this)">${localityOptions('')}</select>`,
+    consultant:`<select ${at('consultant')} onchange="firmAdd(this);incompleteRowChanged(this)">${firmOptions('')}</select>`,
+    // "Other" needs its own wording, so it stays with the patient form.
+    stoma_type:`<select ${at('stoma_type')}>${stomaTypeOptions('').replace('<option>Other</option>','')}</select>`,
+    date_of_birth:`<input type="date" min="1900-01-01" max="${TODAY}" ${at('date_of_birth')}/>`,
+    surgery_date:`<input type="date" max="${TODAY}" ${at('surgery_date')}/>`
+  };
+  return PATIENT_REQUIRED_FIELDS.filter(([k])=>!patientFieldFilled(p,k)).map(([k,label])=>
+    `<label class="inc-field"><span>${htmlSafe(label)}</span>${box[k]||`<input type="text" ${at(k)}/>`}</label>`).join('')
+    +'<div class="inc-row-msg" role="alert"></div>';
+}
+function incompleteRowChanged(el){
+  const tr=el.closest('tr'),btn=tr&&tr.querySelector('.inc-save');
+  if(btn&&!btn.dataset.busy)btn.disabled=![...tr.querySelectorAll('[data-inc-field]')].some(x=>x.value&&x.value!=='__add__');
+}
+async function saveIncompleteRow(btn){
+  const tr=btn.closest('tr'),id=tr?.dataset.incPatient;
+  if(!id||btn.dataset.busy)return;
+  const say=t=>{const m=tr.querySelector('.inc-row-msg');if(m)m.textContent=t;};
+  const typed={};
+  for(const el of tr.querySelectorAll('[data-inc-field]')){
+    const k=el.dataset.incField,v=String(el.value||'').trim();
+    if(k==='date_of_birth'){const bad=dobProblem(el);if(bad){say(bad);return;}}
+    if(k==='surgery_date'&&el.validity?.badInput){say('That date of surgery is not a real date.');return;}
+    if(v&&v!=='__add__')typed[k]=k==='first_name'||k==='surname'?normalisePatientName(v):v;
+  }
+  if(!Object.keys(typed).length)return;
+  say('');btn.dataset.busy='1';btn.disabled=true;btn.textContent='Saving…';
+  const boxes=[...tr.querySelectorAll('[data-inc-field]')];boxes.forEach(el=>el.disabled=true);
+  const stop=t=>{delete btn.dataset.busy;btn.textContent='Save';btn.disabled=false;boxes.forEach(el=>el.disabled=false);say(t);};
+  try{
+    // Another nurse may have filled it in since the list was opened: what is on the record stays.
+    const{data:now,error:readError}=await fetchPatientById(id);
+    if(readError||!now){stop('Could not read this patient. Try again.');return;}
+    const payload={},kept=[];
+    PATIENT_REQUIRED_FIELDS.forEach(([k,label])=>{if(!(k in typed))return;if(patientFieldFilled(now,k))kept.push(label);else payload[k]=typed[k];});
+    const after={...now,...payload},day=v=>String(v||'').slice(0,10),born=day(after.date_of_birth),op=day(registrySurgeryDate(after));
+    if(payload.date_of_birth||payload.surgery_date){
+      const wrong=payload.surgery_date&&(!/^\d{4}-\d{2}-\d{2}$/.test(op)||op<'1900')?'Check the year of the date of surgery.'
+        :payload.surgery_date&&payload.surgery_date>TODAY?'The date of surgery is in the future.'
+        :born&&op&&op<born?'The date of surgery is before the date of birth. Check the dates.'
+        :payload.surgery_date&&after.deceased_date&&payload.surgery_date>day(after.deceased_date)?`The date of surgery is after the patient died (${fmtShortDate(after.deceased_date)}). Check the date.`
+        :payload.surgery_date&&after.reversal_date&&payload.surgery_date>day(after.reversal_date)?`The date of surgery is after the reversal (${fmtShortDate(after.reversal_date)}). Check the date.`:'';
+      if(wrong){stop(wrong);return;}
+    }
+    if(Object.keys(payload).length){
+      const by=await patientSignatureName();
+      payload.updated_at=new Date().toISOString();if(by)payload.updated_by=by;
+      const{error,dropped}=await updatePatientTolerant(id,payload);
+      if(error){stop(patientSaveError(error));return;}
+      const lost=(dropped||[]).filter(k=>k in typed);
+      if(lost.length){stop('Not saved: the database has no place for '+lost.join(', ')+' yet.');return;}
+    }
+    const fresh={...now,...payload};
+    [dataAnalysisRows,incompleteListState.rows].forEach(list=>(list||[]).forEach(p=>{if(String(p.id)===id)Object.assign(p,fresh);}));
+    incompleteListState.rows=incompleteListState.rows.filter(patientIsIncomplete);
+    const name=[fresh.surname,fresh.first_name].filter(Boolean).join(' '),done=document.getElementById('inc-done'),left=document.getElementById('inc-left');
+    const onList=tr.isConnected;
+    if(onList&&done)done.textContent=`✓ ${name} saved.`+(kept.length?` ${kept.join(', ')} had already been filled in, so that was kept.`:'');
+    if(onList&&left)left.textContent=incompleteListState.rows.length;
+    if(onList&&patientIsIncomplete(fresh)){
+      tr.querySelector('.inc-fields').innerHTML=incompleteFieldsHTML(fresh);
+      tr.children[1].textContent=fresh.consultant||'—';if(fresh.surgery_date)tr.children[2].textContent=fmtShortDate(fresh.surgery_date);
+      delete btn.dataset.busy;btn.textContent='Save';btn.disabled=true;
+    }else if(onList){
+      tr.remove();
+      // The last one shown is done: the next ones, or "nothing to fill in".
+      if(!document.querySelector('[data-inc-patient]')&&document.getElementById('da-incomplete-list'))openIncompleteList(incompleteListState.kind,incompleteListState.value);
+    }
+    renderDataAnalysis();
+    try{refreshReminders();}catch(e){}
+  }catch(e){if(tr.isConnected)stop(patientSaveError(e));}
 }
 function printIncompleteList(){
   const{kind,value,rows}=incompleteListState;

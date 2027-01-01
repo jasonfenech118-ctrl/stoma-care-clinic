@@ -3043,6 +3043,67 @@ function startServer(){
     eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'page errors');await ctx.close();
   });
 
+  for(const in2027 of [true,false])await test('Incomplete records: what is missing is filled in and saved on the list itself ('+(in2027?'2027':'current version')+')',async()=>{
+    const {page,ctx,errors}=await newPage({user:in2027?JASON:OTHER,tweak:db=>{
+      db.firms=[{id:'f1',name:'Mr. T. Sample'},{id:'f2',name:'Ms. A. Example'}];
+      db.patients.forEach(p=>Object.assign(p,{sex:p.sex||'Female',locality:p.locality||'Mosta',date_of_birth:p.date_of_birth||'1950-01-01',consultant:p.consultant||'Mr. T. Sample',surgery_date:p.surgery_date||'2024-01-01',stoma_type:p.stoma_type||'End Colostomy',procedure_performed:p.procedure_performed||'Made-up operation'}));
+      const P=(id,o)=>db.patients.push({id,first_name:'Test',surname:id,id_card:id.replace(/\D/g,'')+'M',sex:'Male',locality:'Mosta',date_of_birth:'1950-02-03',consultant:'Mr. T. Sample',surgery_date:'2019-03-01',stoma_type:'End Colostomy',procedure_performed:'Made-up operation',followup_status:'active',is_inpatient:false,...o});
+      P('Inc71001',{consultant:null});P('Inc71002',{consultant:null,procedure_performed:null,surgery_date:'2019-04-01'});
+      P('Inc71003',{date_of_birth:null,surgery_date:'2019-05-01'});P('Inc71004',{consultant:null,surgery_date:'2019-06-01'});
+      P('Inc71005',{sex:null,locality:null,surgery_date:'2019-07-01'});
+    }});
+    let f=page;if(in2027){await page.goto(PAGE+'#page=data-analysis');f=await (await page.waitForSelector('iframe.v2-embed-frame',{timeout:15000})).contentFrame();}else await page.goto(CURRENT+'?stay=1#tab=data-analysis');
+    await until(()=>f.evaluate(()=>dataAnalysisRows.length>0&&firmList.length>0).catch(()=>false),20000,'the registry');
+    await f.evaluate(()=>openIncompleteList('year',2019));
+    const row=id=>`[data-inc-patient="${id}"]`,ids=()=>f.evaluate(()=>[...document.querySelectorAll('[data-inc-patient]')].map(r=>r.dataset.incPatient));
+    const rec=(id,keys)=>f.evaluate(([id,keys])=>{const p=window.__DB.patients.find(x=>x.id===id);return keys.map(k=>p[k]??null);},[id,keys]);
+    eq(await ids(),['Inc71001','Inc71002','Inc71003','Inc71004','Inc71005'],'the patients of 2019');
+    eq(await f.evaluate(()=>[...document.querySelectorAll('[data-inc-patient]')].map(r=>[...r.querySelectorAll('[data-inc-field]')].map(x=>x.dataset.incField).join())),['consultant','consultant,procedure_performed','date_of_birth','consultant','sex,locality'],'a box only for what is missing');
+    eq(await f.isDisabled(row('Inc71001')+' .inc-save'),true,'nothing to save yet');
+    if(SHOTS)await page.screenshot({path:path.join(SHOTS,'incomplete'+(in2027?'-2027':'')+'.png')});
+    // On a phone nothing sticks out sideways.
+    const size=page.viewportSize();await page.setViewportSize({width:390,height:844});
+    eq(await f.evaluate(()=>{const l=document.querySelector('.inc-list-scroll');return l.scrollWidth<=l.clientWidth+1;}),true,'fits a phone');
+    if(SHOTS)await page.screenshot({path:path.join(SHOTS,'incomplete-phone'+(in2027?'-2027':'')+'.png')});
+    await page.setViewportSize(size);
+    // A firm chosen on one line stays while another line is saved and the list is refreshed behind it.
+    await f.selectOption(row('Inc71004')+' select','Ms. A. Example');
+    const before=ctx.pages().length;
+    await f.selectOption(row('Inc71001')+' select','Mr. T. Sample');await f.click(row('Inc71001')+' .inc-save');
+    await until(async()=>!(await ids()).includes('Inc71001'),8000,'the line leaves the list');
+    eq(await rec('Inc71001',['consultant','surname','surgery_date','stoma_type']),['Mr. T. Sample','Inc71001','2019-03-01','End Colostomy'],'saved, nothing else changed');
+    await f.evaluate(()=>loadDataAnalysis({background:true}));
+    eq(await f.inputValue(row('Inc71004')+' select'),'Ms. A. Example','the choice not saved yet is kept');
+    eq([ctx.pages().length,await f.textContent('#inc-left')],[before,'4'],'no profile opened, one fewer to do');
+    // One of two details: the line stays with the other one.
+    await f.selectOption(row('Inc71002')+' select','Mr. T. Sample');await f.click(row('Inc71002')+' .inc-save');
+    await until(()=>f.evaluate(()=>document.querySelectorAll('[data-inc-patient="Inc71002"] [data-inc-field]').length===1),8000,'one box left');
+    await f.fill(row('Inc71002')+' input','Test formation');await f.click(row('Inc71002')+' .inc-save');
+    await until(async()=>!(await ids()).includes('Inc71002'),8000,'the second detail saved');
+    eq(await rec('Inc71002',['consultant','procedure_performed']),['Mr. T. Sample','Test formation'],'both saved');
+    // A date of birth after the operation is refused; a right one is saved.
+    await f.fill(row('Inc71003')+' input','2020-01-01');await f.click(row('Inc71003')+' .inc-save');
+    await until(()=>f.evaluate(()=>/before the date of birth/.test(document.querySelector('[data-inc-patient="Inc71003"] .inc-row-msg').textContent)),8000,'the wrong date is refused');
+    eq(await rec('Inc71003',['date_of_birth']),[null],'not saved');
+    await f.fill(row('Inc71003')+' input','1948-09-10');await f.click(row('Inc71003')+' .inc-save');
+    await until(async()=>!(await ids()).includes('Inc71003'),8000,'the right date');eq(await rec('Inc71003',['date_of_birth']),['1948-09-10'],'date of birth');
+    // Filled in by another nurse in the meantime: theirs stays.
+    await f.evaluate(()=>{window.__DB.patients.find(x=>x.id==='Inc71004').consultant='Mr. T. Sample';});
+    await f.click(row('Inc71004')+' .inc-save');await until(async()=>!(await ids()).includes('Inc71004'),8000,'already done');
+    eq([await rec('Inc71004',['consultant']),/already been filled in/.test(await f.textContent('#inc-done'))],[['Mr. T. Sample'],true],'the first one kept');
+    // A failed save keeps what was chosen; closing asks first.
+    await f.selectOption(row('Inc71005')+' [data-inc-field=sex]','Female');await f.selectOption(row('Inc71005')+' [data-inc-field=locality]','Mosta');
+    let asked='';page.once('dialog',d=>{asked=d.message();d.dismiss();});await f.click('#mb .btn-cancel');
+    eq([/not saved/.test(asked),(await ids()).length],[true,1],'Close asks first');
+    await f.evaluate(()=>{window.__FAIL={patients:1};});await f.click(row('Inc71005')+' .inc-save');
+    await until(()=>f.evaluate(()=>/\S/.test(document.querySelector('[data-inc-patient] .inc-row-msg').textContent)),8000,'the failure is told');
+    eq(await f.inputValue(row('Inc71005')+' [data-inc-field=sex]'),'Female','still chosen');
+    await f.evaluate(()=>{window.__FAIL={};});await f.click(row('Inc71005')+' .inc-save');
+    await until(()=>f.evaluate(()=>/Nothing to fill in/.test(document.getElementById('mb').textContent)),8000,'the list is done');
+    eq(await rec('Inc71005',['sex','locality']),['Female','Mosta'],'both saved');
+    eq(errors.filter(e=>!/supabase|realtime|channel|Simulated/i.test(e)),[],'page errors');await ctx.close();
+  });
+
   for(const in2027 of [true,false])await test('Needs Checking: a different ID card is a different patient; only the same or nearly the same record is listed ('+(in2027?'2027':'current version')+')',async()=>{
     const {page,ctx,errors}=await newPage({user:in2027?JASON:OTHER,tweak:db=>{
       const P=(id_card,first_name,surname,surgery_date)=>db.patients.push({id:'nc'+id_card,first_name,surname,id_card,surgery_date:surgery_date||null,stoma_type:'End Colostomy',followup_status:'active',is_inpatient:false});
