@@ -1355,7 +1355,7 @@ function startServer(){
       assert(await page.isHidden('#sr-testing-banner'),'no banner');
       await page.evaluate(()=>{openManualDock();manualSearch('2027');});
       assert(!/Stoma Roster 2027 preview|Research workspace/.test(await page.textContent('#manual-dock-body')),'no private Help entries or results');
-      eq(await page.evaluate(()=>[manualAllPages().some(x=>x.pg.id==='handover-2027'),/2027/.test(MANUAL_META.updated)]),[false,false],'how the 2027 Handover works is not in their Help, nor in its footer');
+      eq(await page.evaluate(()=>[manualAllPages().some(x=>x.pg.id==='handover-2027'),/2027/.test(MANUAL_META.updated.replace(/^\d+ \w+ \d{4}/,''))]),[false,false],'how the 2027 Handover works is not in their Help, nor in its footer');
       eq(await page.evaluate(HELP_DISCHARGE),[['discharge'],true,false],'the discharge page and card of the version they use');
       await page.evaluate(()=>manualGo('start','roster-2027'));
       assert(!/Switch to Stoma Roster 2027/.test(await page.textContent('#man-main')),'private Help page cannot be opened');
@@ -1715,7 +1715,7 @@ function startServer(){
     await ctx.close();
   });
   await test('current version: still loads and opens a patient record without errors; #tab= links open that page',async()=>{
-    let {page,errors,ctx}=await newPage({user:OTHER});await page.goto(CURRENT);
+    let {page,errors,ctx}=await newPage({user:OTHER});await page.goto(CURRENT+'?stay=1');
     await page.waitForFunction(()=>document.getElementById('app')&&document.getElementById('app').style.display==='block',null,{timeout:15000});
     await page.waitForTimeout(1500);
     await page.evaluate(()=>openPatientRecord('p5'));await page.waitForTimeout(2500);
@@ -3041,6 +3041,22 @@ function startServer(){
       eq(await page.evaluate(()=>[...document.querySelectorAll('#workspace .ws-stoma dt')].filter(x=>x.textContent==='Rod').map(x=>x.nextElementSibling.textContent)),[want+day],name+' on the patient page');
     }
     eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'page errors');await ctx.close();
+  });
+
+  for(const in2027 of [true,false])await test('Follow-up Planning in January: opens on the new year, and the patients of December are carried over ('+(in2027?'2027':'current version')+')',async()=>{
+    for(const at of ['2027-01-04T09:00:00Z','2029-01-04T09:00:00Z']){
+      const y=+at.slice(0,4),{page,ctx,errors}=await newPage({user:in2027?JASON:OTHER,at,tweak:db=>{
+        db.patients=[['Dec',12,y-1],['Jan',1,y],['Feb',2,y]].map(([surname,m,yr],i)=>({id:'ny'+i,first_name:'Test',surname,id_card:'72000'+i+'M',followup_status:'active',followup_owner:'Common',followup_due_month:m,followup_year:yr}));db.appointments=[];
+      }});
+      let f=page;if(in2027){await page.goto(PAGE+'#page=staff-audit');f=await (await page.waitForSelector('iframe.v2-embed-frame',{timeout:15000})).contentFrame();}else await page.goto(CURRENT+'?stay=1#tab=staff-audit');
+      await until(()=>f.evaluate(()=>/to book/.test(document.getElementById('recall-worklist-count').textContent)).catch(()=>false),20000,'the booking list');
+      eq(await f.evaluate(()=>[document.getElementById('followup-year').value,document.getElementById('followup-month').value]),[String(y),'1'],'January of this year');
+      eq(await f.evaluate(()=>[...document.querySelectorAll('.bc-list-pat')].map(x=>x.dataset.id)),['ny0','ny1'],'December carried over and first, then January');
+      // Another year stays chosen.
+      await f.selectOption('#followup-year',String(y-1));await f.selectOption('#followup-month','12');await f.evaluate(()=>loadStaffAudit());
+      eq(await f.inputValue('#followup-year'),String(y-1),'the year chosen by the nurse stays');
+      eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'page errors');await ctx.close();
+    }
   });
 
   for(const in2027 of [true,false])await test('Incomplete records: what is missing is filled in and saved on the list itself ('+(in2027?'2027':'current version')+')',async()=>{
@@ -4473,7 +4489,7 @@ const KIN='Sample Relative <b>, 22 A Very Long Avenue Name, Second Building Behi
     eq(errors,[],'page errors');await ctx.close();
   });
   await test('Connect: Today lists each ticket once, a Stoma Care nurse takes a ticket, search finds names, a plain-words referral keeps its guided photographs',async()=>{
-    const {page,ctx,errors}=await openConnect();
+    const {page,ctx,errors}=await openConnect({at:BEFORE_LAUNCH});
     const st=()=>page.evaluate(()=>{const {S,me}=ConnectUI._state();return {S,me};});
     await cxAs(page,'demo-sn1');
     // Every open ticket appears exactly once across Needs you / Waiting / Monitoring; the unallocated RED one leads.
@@ -5329,7 +5345,7 @@ const KIN='Sample Relative <b>, 22 A Very Long Avenue Name, Second Building Behi
   await test('Complications: a CommCare ticket asks the Stoma Care Team, and only them; Yes is saved at once and can be undone',async()=>{
     const open=async(page,ref)=>{await page.click('#cx-nav [data-go="eps"]');await page.click('.cx-ep:has-text("'+ref+'")');await page.waitForSelector('.cx-next');};
     // The demo: nothing leaves this browser.
-    let {page,ctx,errors}=await openConnect();await cxAs(page,'demo-sn1');await open(page,'COM-2026-000003');
+    let {page,ctx,errors}=await openConnect({at:BEFORE_LAUNCH});await cxAs(page,'demo-sn1');await open(page,'COM-2026-000003');
     await cfSay(page,'#cx-cf','Necrosis — is this a complication? Yes No','the demo ticket');assert(await page.locator('.cf-word').count()>0,'underlined on the ticket');
     await cfTap(page,'#cx-cf','no');await cfSay(page,'#cx-cf','Not a complication: Necrosis Change','answered');
     await page.reload();await page.waitForSelector('.cx-today');await open(page,'COM-2026-000003');await cfSay(page,'#cx-cf','Not a complication: Necrosis Change','kept on the ticket');
@@ -5650,7 +5666,7 @@ const KIN='Sample Relative <b>, 22 A Very Long Avenue Name, Second Building Behi
       const seen=await page.evaluate(()=>{const all=manualAllPages().map(x=>x.pg);return {staff:all.some(p=>p.id==='staff-access'),text:all.map(p=>p.title+' '+p.html).join(' '),foot:MANUAL_META.updated};});
       eq(seen.staff,mine,'the page about Staff access');eq(/Staff access/.test(seen.text),mine,'and its name anywhere else in Help');
       assert(/Some accounts open only the pages they need/.test(seen.text)&&/Choose your own password/.test(seen.text)&&/Only the pages of your account/.test(seen.text),'said in everybody’s Help');
-      assert(!/2027|Staff access|Connect/.test(seen.foot),'the note at the foot is for everybody');
+      assert(!/2027|Staff access|Connect/.test(seen.foot.replace(/^\d+ \w+ \d{4}/,'')),'the note at the foot is for everybody');
       if(mine){await page.evaluate(()=>{openManualDock();manualSearch('add user');});assert(/Staff access: add staff/.test(await page.textContent('#manual-dock-body')),'found by “add user”');}
       await ctx.close();
     }

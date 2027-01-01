@@ -12,7 +12,7 @@
    =========================================================================== */
 /* What changed last. For a change of the 2027 look only, the current version keeps the last change its nurses have:
    updated:document.documentElement.classList.contains('ws-embed')?'…':'…' */
-const MANUAL_META={updated:'1 January 2027 — Data Analysis: missing details are filled in and saved on the Incomplete records list itself. The patient profile does not need to be opened.'};
+const MANUAL_META={updated:'1 January 2027 — Data Analysis: missing details are filled in and saved on the Incomplete records list itself. Follow-up Planning opens on the current year again, with the patients carried over from last year.'};
 
 /* ---- small picture helpers (crisp, printable, in-HTML) ------------------- */
 const MAN_TABS=[

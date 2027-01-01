@@ -10023,11 +10023,19 @@ function followupMonthName(m){
 let followupMonthDefaulted=false;
 function ensureFollowupDefaults(){
   const y=document.getElementById('followup-year');
-  if(y && !y.value)y.value=String(new Date().getFullYear());
-  // Show the current month in the Due Month bar by default (once), so the bar
-  // matches the calendar; the nurse can still switch to another month or "All".
+  // Show the current month and its year by default (once), so the bar matches the
+  // calendar; the nurse can still switch to another month or "All". A list always
+  // has a value (its first year), so "no value yet" must not be the test here.
   const m=document.getElementById('followup-month');
-  if(m && !followupMonthDefaulted){followupMonthDefaulted=true;m.value=String(new Date().getMonth()+1);}
+  if(m && !followupMonthDefaulted){
+    followupMonthDefaulted=true;
+    const now=new Date(),thisYear=now.getFullYear();
+    if(y){
+      for(let n=2026;n<=thisYear+2;n++)if(![...y.options].some(o=>o.value===String(n)))y.add(new Option(String(n),String(n)));
+      y.value=String(thisYear);
+    }
+    m.value=String(now.getMonth()+1);
+  }
 }
 /* Free booking-window (09:00–11:30) slots on Sundays and public holidays for the
    selected nurse over the period, counting her as working when the roster says

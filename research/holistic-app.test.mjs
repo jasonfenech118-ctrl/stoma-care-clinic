@@ -73,9 +73,10 @@ try{
     assert.deepEqual(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],W+' page errors');
     await ctx.close();
   }
-  // Everyone else — and Jason after "Return to the current version" — keeps the current summary.
+  // Until the launch, everyone else — and Jason after "Return to the current version" — keeps the current summary.
   for(const who of [{id:'00000000-0000-4000-8000-0000000000aa',pref:null},{id:JASON_ID,pref:'current'}]){
     const ctx=await browser.newContext({viewport:{width:1300,height:900}});
+    await ctx.clock.setFixedTime(new Date('2026-12-20T10:00:00Z'));
     await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/,r=>{if(/supabase-js/.test(r.request().url()))return r.fulfill({path:path.join(ROOT,'research/app-stub.js'),contentType:'text/javascript'});return r.abort();});
     await ctx.addInitScript(([d,w])=>{window.__DB=JSON.parse(JSON.stringify(d));window.__AUTH={user:{id:w.id,email:'someone@example.test',user_metadata:{full_name:'Test Nurse'}}};
       if(w.pref)try{localStorage.setItem('sr2027-pref:'+w.id,JSON.stringify({version:w.pref,at:Date.now()}));}catch(e){}},[db,who]);
