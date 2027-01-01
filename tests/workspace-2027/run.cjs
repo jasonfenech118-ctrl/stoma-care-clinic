@@ -3024,15 +3024,19 @@ function startServer(){
     eq(await f.evaluate(()=>['rk1','rx6','rx1'].map(id=>{const r=document.querySelector('#hv-table tr[data-pid="'+id+'"]');return r?!!r.querySelector('.hv-rodchip'):null;})),[true,false,null],'the Rod due chip');
     // Recorded on the profile as a nurse does it: the reminder goes at once, and the line no longer says it is in place.
     const line=()=>f.evaluate(()=>document.querySelector('#page-patient-record .pd-rod-value')?.textContent||''),day=await f.evaluate(d=>fmtShortDate(d),TODAY);
+    // An open profile loads again by itself just after a save ("Loading patient card…"): a press then finds no button, so wait and press again.
+    const outcome=sel=>until(async()=>{
+      if(!await f.evaluate(()=>{if(patientRecordLoading)return false;switchPatientPanel('outcomes');return true;}))return false;
+      await f.locator(sel).first().click({timeout:1500});await f.click('#cro-confirm .pf-sc-yes',{timeout:1500});return true;},20000,'the Outcome buttons');
     await f.evaluate(()=>openPatientRecord('rk1'));await until(async()=>await line()==='In place · removal due '+day,20000,'the profile');
-    await f.evaluate(()=>{switchPatientPanel('outcomes');});await f.click('.pf-sbtns button:has-text("Deceased")');await f.click('#cro-confirm .pf-sc-yes');await f.fill('#cro-date',yday);await f.click('#cro-confirm .pf-sc-ok');
+    await outcome('.pf-sbtns button:has-text("Deceased")');await f.fill('#cro-date',yday);await f.click('#cro-confirm .pf-sc-ok');
     await until(()=>f.evaluate(()=>window.__DB.patients.find(p=>p.id==='rk1').followup_status==='deceased'),10000,'saved');
     await until(async()=>!names((await listed()).join(' ')).includes('Living'),10000,'the reminder is gone');eq(names((await listed()).join(' ')),DUE.filter(n=>n!=='Living'),'the others stay');
     await until(async()=>await line()==='Removal was planned for '+day,10000,'the line on the profile');
     eq(await f.evaluate(()=>window.__DB.patients.find(p=>p.id==='rk1').rod_removal_date),TODAY,'nothing is wiped from the record');
     // And after a reversal.
     await f.evaluate(()=>openPatientRecord('rk2'));await until(async()=>/overdue$/.test(await line()),20000,'the profile of the second patient');
-    await f.evaluate(()=>{switchPatientPanel('outcomes');});await f.click('.pf-sbtn-rev');await f.click('#cro-confirm .pf-sc-yes');await f.fill('#cro-date',yday);await f.click('#cro-confirm .pf-sc-ok');
+    await outcome('.pf-sbtn-rev');await f.fill('#cro-date',yday);await f.click('#cro-confirm .pf-sc-ok');
     await until(()=>f.evaluate(d=>window.__DB.patients.find(p=>p.id==='rk2').reversal_date===d,yday),10000,'the reversal saved');
     await until(async()=>!names((await listed()).join(' ')).includes('Later'),10000,'this reminder is gone too');
     // The patient page of 2027 says the same.
