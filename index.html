@@ -56,7 +56,7 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <script src="assets/account.js?v=2026.12.24-1123"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.12.23-1104"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2027.01.01-1144"></script>
+<script src="assets/manual.js?v=2027.01.01-1145"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.12.23-1109"/>
 <script src="assets/audit-restore.js?v=2026.12.23-1109"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -1405,6 +1405,7 @@ table.inc-list td.inc-fields{width:46%;}
 .inc-field{display:flex;align-items:center;gap:8px;margin:0 0 5px;font-size:11.5px;font-weight:700;color:#92400e;}
 .inc-field span{flex:0 0 128px;}
 .inc-field input,.inc-field select{flex:1;min-width:0;width:100%;height:34px;padding:4px 8px;border:1.5px solid #e6a817;border-radius:7px;background:#fff;color:var(--navy);font:600 13px inherit;font-family:inherit;}
+.inc-id{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:3px;font-family:monospace;font-size:12px;}
 .inc-row-msg{color:#b91c1c;font-weight:700;font-size:12px;margin-top:2px;}
 .inc-fill-table .ncb-btn.inc-save{white-space:nowrap;min-height:34px;padding:6px 16px;font-size:13px;}
 .inc-save[disabled]{opacity:.45;cursor:default;}
@@ -4400,7 +4401,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2027.01.01-1144';
+const APP_BUILD='2027.01.01-1145';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -31220,7 +31221,7 @@ function openIncompleteList(kind,value){
   const trs=shown.map(p=>`<tr data-inc-patient="${htmlSafe(p.id)}">
       <td><a class="inc-link" href="${htmlSafe(patientTabHref(p.id))}" target="_blank" rel="noopener" title="Open the patient's profile in a new tab"
         onclick="this.closest('tr').classList.add('is-opened');"><strong>${htmlSafe([p.surname,p.first_name].filter(Boolean).join(' ')||'—')}</strong></a>
-        <div style="font-family:monospace;font-size:12px;">${htmlSafe(p.id_card||'—')}</div></td>
+        <div class="inc-id"><span>${htmlSafe(p.id_card||'—')}</span>${p.id_card?`<button type="button" class="pd-id-copy" data-id-number="${htmlSafe(p.id_card)}" onclick="copyPatientId(this)" title="Copy the ID card number">Copy ID</button>`:''}</div></td>
       <td>${htmlSafe(p.consultant||'—')}</td>
       <td>${p.surgery_date?htmlSafe(fmtShortDate(p.surgery_date)):'<span style="color:var(--muted);">no date</span>'}</td>
       <td class="inc-fields">${incompleteFieldsHTML(p)}</td>

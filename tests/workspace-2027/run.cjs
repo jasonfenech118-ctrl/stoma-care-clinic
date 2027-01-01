@@ -3082,6 +3082,10 @@ function startServer(){
     eq(await f.evaluate(()=>{const l=document.querySelector('.inc-list-scroll');return l.scrollWidth<=l.clientWidth+1;}),true,'fits a phone');
     if(SHOTS)await page.screenshot({path:path.join(SHOTS,'incomplete-phone'+(in2027?'-2027':'')+'.png')});
     await page.setViewportSize(size);
+    // Copy ID copies that patient's number and nothing else happens.
+    await f.evaluate(()=>{Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async t=>{window.__copied=t;}}});});
+    await f.click(row('Inc71003')+' .pd-id-copy');
+    eq([await f.evaluate(()=>window.__copied),await f.textContent(row('Inc71003')+' .pd-id-copy'),(await ids()).length],['71003M','Copied ✓',5],'Copy ID');
     // A firm chosen on one line stays while another line is saved and the list is refreshed behind it.
     await f.selectOption(row('Inc71004')+' select','Ms. A. Example');
     const before=ctx.pages().length;
