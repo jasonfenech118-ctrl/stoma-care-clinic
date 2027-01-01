@@ -56,7 +56,7 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <script src="assets/account.js?v=2026.12.24-1123"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.12.23-1104"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2027.01.01-1146"></script>
+<script src="assets/manual.js?v=2027.01.01-1147"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.12.23-1109"/>
 <script src="assets/audit-restore.js?v=2026.12.23-1109"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -78,15 +78,15 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <script defer src="assets/email-inbox.js?v=2026.12.10-1006"></script>
 <link rel="stylesheet" href="assets/deceased-registry.css?v=2026.10.09-497"/>
 <script src="assets/deceased-registry.js?v=2026.12.22-1098"></script>
-<link rel="stylesheet" href="assets/jason-encounters.css?v=2027.01.01-1146"/>
+<link rel="stylesheet" href="assets/jason-encounters.css?v=2027.01.01-1147"/>
 <link rel="stylesheet" href="assets/documentation-status.css?v=2026.10.10-507"/>
 <script src="assets/documentation-status.js?v=2026.10.18-579"></script>
 <script defer src="assets/encounter-notes.js?v=2026.12.24-1124"></script>
-<script defer src="assets/jason-encounters.js?v=2027.01.01-1146"></script>
+<script defer src="assets/jason-encounters.js?v=2027.01.01-1147"></script>
 <script defer src="assets/proofread.js?v=2026.12.02-966"></script>
 <link rel="stylesheet" href="assets/complication-flow.css?v=2026.12.24-1124"/>
 <script src="assets/complication-flow.js?v=2026.12.24-1124"></script>
-<script defer src="assets/visit-stoma-review.js?v=2027.01.01-1146"></script>
+<script defer src="assets/visit-stoma-review.js?v=2027.01.01-1147"></script>
 <style>
 /* The Help panel stays hidden even if assets/manual.css fails to load. */
 .manual-dock{display:none}body.manual-docked .manual-dock{display:flex}
@@ -3504,7 +3504,7 @@ html:not(.ws-embed) #page-handover.hv-manual #hv-table .hv-wb .hv-inp{font-size:
       <div class="pd-quickfilters">
         <button class="pd-qf active" data-qf="all" onclick="setPatientQuickFilter('all')">All Patients</button>
         <button class="pd-qf" data-qf="active" onclick="setPatientQuickFilter('active')">Active</button>
-        <button class="pd-qf qf-palliative" data-qf="palliative" onclick="setPatientQuickFilter('palliative')" title="Active patients referred to or seen by palliative care">Palliative care</button>
+        <button class="pd-qf qf-palliative" data-qf="palliative" onclick="setPatientQuickFilter('palliative')" title="Active patients referred by the doctors to palliative care, or seen by the palliative team">Palliative care</button>
         <button class="pd-qf qf-reversed" data-qf="reversed" onclick="setPatientQuickFilter('reversed')">Reversal</button>
         <button class="pd-qf qf-deceased" data-qf="deceased" onclick="setPatientQuickFilter('deceased')">Deceased</button>
         <button class="pd-qf qf-gozo" data-qf="discharged_gozo" onclick="setPatientQuickFilter('discharged_gozo')">Discharged to Gozo</button>
@@ -4406,7 +4406,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2027.01.01-1146';
+const APP_BUILD='2027.01.01-1147';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -15631,8 +15631,7 @@ function patientPalliativeNow(p){
 }
 function palliativeTagHTML(p){
   const r=patientPalliativeNow(p);if(!r)return '';
-  const on=r.seen?r.seen_on:r.referred_on;
-  return `<span class="pd-pal-tag">Palliative care · ${r.seen?'seen':'referred'}${on?' '+htmlSafe(fmtShortDate(on)):''}</span>`;
+  return `<span class="pd-pal-tag">${htmlSafe(JasonEncounters.referralText(r))}</span>`;
 }
 function renderPatientDirectory(){
   const tbody=document.getElementById('pd-tbody');
@@ -15764,7 +15763,7 @@ function renderPatientDirectory(){
         ${restoreBtn}
         ${datesBtn}
         <button class="ncb-btn" style="background:#edf1f5;color:var(--navy);" onclick="openFollowupHistory('${p.id}')">History</button>
-        ${(hasDue||!['active','awaiting_feedback','paused'].includes(p.status))?'':`<button class="ncb-btn" style="background:#7c3aed;color:white;" onclick="openSetDueMonthModal('${p.id}')">Set due</button>`}
+        ${(status==='palliative'||hasDue||!['active','awaiting_feedback','paused'].includes(p.status))?'':`<button class="ncb-btn" style="background:#7c3aed;color:white;" onclick="openSetDueMonthModal('${p.id}')">Set due</button>`}
       </div></td>`}
     </tr>`;
   }).join('');
@@ -30738,7 +30737,9 @@ async function loadDataAnalysis(options={}){
     if(currentTabName()==='data-analysis'&&document.getElementById('mo')?.classList.contains('open')&&document.getElementById('da-incomplete-list')&&!incompleteListBusy()){
       const scroll=document.querySelector('.inc-list-scroll')?.scrollTop||0;
       const opened=[...document.querySelectorAll('[data-inc-patient].is-opened')].map(row=>row.dataset.incPatient);
+      const said=document.getElementById('inc-done')?.textContent||'';
       openIncompleteList(incompleteListState.kind,incompleteListState.value);
+      const done=document.getElementById('inc-done');if(done)done.textContent=said;   // “✓ … saved” stays
       const list=document.querySelector('.inc-list-scroll');if(list)list.scrollTop=scroll;
       document.querySelectorAll('[data-inc-patient]').forEach(row=>row.classList.toggle('is-opened',opened.includes(row.dataset.incPatient)));
     }

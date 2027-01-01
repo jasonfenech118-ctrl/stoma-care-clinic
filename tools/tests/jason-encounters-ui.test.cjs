@@ -518,3 +518,16 @@ test('an older rod (no stoma saved) removed before a new loop stoma was formed i
     }
   }
 });
+
+test('palliative care is recorded on the profile, not referred from an encounter; the encounter shows it without dates',async t=>{const w=setup(t);
+  const patches=[];w.updatePatientTolerant=async(id,patch)=>{patches.push(JSON.parse(JSON.stringify(patch)));Object.assign(w.fixture.patient,patch);return {error:null,dropped:[]};};
+  w.fixture.patient.support_referrals=[{id:'p1',profession:'Palliative care',seen:false,referred_on:'2026-10-01',referred_by:'Test Nurse'}];
+  await w.JasonEncounters.open(w.fixture.patient.id);const q=x=>w.document.querySelector(x);
+  assert.equal(w.JasonEncounters.professions.includes('Palliative care'),false);
+  assert.match(q('.jenc-head .jenc-ref-chips').textContent,/Referred to palliative care by the doctors$/);
+  assert.match(q('.jenc-referral-row').textContent,/Referred by the doctors/);assert.doesNotMatch(q('.jenc-referral-row').textContent,/Test Nurse/);
+  change(w,'[data-kind="referral"][data-field="seen"]',true);
+  assert.equal(q('[data-kind="referral"][data-field="seen_on"]'),null);assert.match(q('.jenc-referral-row').textContent,/Seen by palliative team/);assert.doesNotMatch(q('.jenc-referral-row').textContent,/20\d\d/);
+  await w.JasonEncounters.save();const r=patches[0].support_referrals[0];
+  assert.deepEqual([r.profession,r.seen,r.referred_on,r.seen_on],['Palliative care',true,'','']);
+  assert.match(w.fixture.calls[0].args.p_report,/Seen by palliative team\./);});

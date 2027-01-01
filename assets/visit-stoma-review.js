@@ -210,8 +210,8 @@
     if(idRow&&currentPatient){
       let refs=[];try{refs=window.JasonEncounters&&JasonEncounters.patientReferrals?JasonEncounters.patientReferrals(currentPatient):[];}catch(_){refs=[];}
       const fmt=d=>d&&typeof fmtShortDate==='function'?fmtShortDate(String(d).slice(0,10)):'';
-      const html=refs.map(r=>'<span class="pd-referral-chip'+(r.seen?' is-seen':'')+(JasonEncounters.isPalliative?.(r)?' is-palliative':'')+'" title="'+(r.referred_by?'Referred by '+r.referred_by:'Support referral')+'">⚑ '+
-        String(r.profession).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))+' referral'+(r.referred_on?' · '+fmt(r.referred_on):'')+(r.seen?' · seen'+(r.seen_on?' '+fmt(r.seen_on):''):'')+'</span>').join('');
+      const html=refs.map(r=>'<span class="pd-referral-chip'+(r.seen?' is-seen':'')+(JasonEncounters.isPalliative?.(r)?' is-palliative':'')+'" title="'+(JasonEncounters.isPalliative?.(r)?'Palliative care':r.referred_by?'Referred by '+r.referred_by:'Support referral')+'">⚑ '+(JasonEncounters.isPalliative?.(r)?JasonEncounters.referralText(r):
+        String(r.profession).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))+' referral'+(r.referred_on?' · '+fmt(r.referred_on):'')+(r.seen?' · seen'+(r.seen_on?' '+fmt(r.seen_on):''):''))+'</span>').join('');
       let box=idRow.querySelector('.pd-referral-chips');
       if(html&&!box){box=document.createElement('span');box.className='pd-referral-chips';idRow.append(box);}
       // Sit right after Edit details.

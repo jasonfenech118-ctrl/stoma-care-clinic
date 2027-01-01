@@ -52,7 +52,8 @@
   const INFECTION_STATUS=['Infection','Resolved'];
   const ORGANISMS=['CRE','VRE','MRSA','C. difficile','ESBL','Other'];
   const PALLIATIVE='Palliative care',isPalliative=r=>/palliat/i.test(String(r?.profession||''));
-  const PROFESSIONS=[PALLIATIVE,'Dietitian','Psychiatrist','Psychologist','Doctor / surgeon','Social worker'];
+  // Palliative care is not ours to refer to: the doctors do. Nurses only record it, on the patient profile.
+  const PROFESSIONS=['Dietitian','Psychiatrist','Psychologist','Doctor / surgeon','Social worker'];
   // Support referrals belong to the PATIENT, not one episode: who they were
   // referred to (when, by whom) and, later, ticked Seen (with the date). They
   // carry over to every later encounter and clinic visit. Older encounters kept
@@ -61,12 +62,13 @@
     if(!r||!String(r.profession||'').trim()||r.status==='Declined')return null;
     // No id on an older entry: derive a stable one so it is matched, not duplicated.
     const id=r.id||('ref-'+String(r.profession).toLowerCase().replace(/[^a-z0-9]+/g,'-')+'-'+String(r.referred_on||''));
-    return {id:String(id),profession:String(r.profession),referred_on:String(r.referred_on||''),referred_by:String(r.referred_by||''),
-      seen:typeof r.seen==='boolean'?r.seen:['Seen','Completed'].includes(r.status),seen_on:String(r.seen_on||''),seen_by:String(r.seen_by||'')};
+    const dated=!isPalliative(r);   // palliative care is only Referred by the doctors or Seen by palliative team: no dates
+    return {id:String(id),profession:String(r.profession),referred_on:dated?String(r.referred_on||''):'',referred_by:dated?String(r.referred_by||''):'',
+      seen:typeof r.seen==='boolean'?r.seen:['Seen','Completed'].includes(r.status),seen_on:dated?String(r.seen_on||''):'',seen_by:String(r.seen_by||'')};
   }
   function patientReferrals(p){let v=p?.support_referrals;if(typeof v==='string'){try{v=JSON.parse(v);}catch(_){v=null;}}return list(v).map(normReferral).filter(Boolean);}
   const showDay=d=>d?(typeof fmtShortDate==='function'?fmtShortDate(d):d):'';
-  const referralText=r=>r.seen?'Seen by '+r.profession+(r.seen_on?' · '+showDay(r.seen_on):''):'Referred to '+r.profession+(r.referred_on?' · '+showDay(r.referred_on):'');
+  const referralText=r=>isPalliative(r)?(r.seen?'Seen by palliative team':'Referred to palliative care by the doctors'):r.seen?'Seen by '+r.profession+(r.seen_on?' · '+showDay(r.seen_on):''):'Referred to '+r.profession+(r.referred_on?' · '+showDay(r.referred_on):'');
   function referralChipsHTML(rows){
     const l=list(rows).map(normReferral).filter(Boolean);if(!l.length)return '';
     return '<span class="jenc-ref-chips">'+l.map(r=>'<span class="jenc-ref-chip '+(r.seen?'seen':'referred')+(isPalliative(r)?' is-palliative':'')+'">'+(r.seen?'✅ ':'↗ ')+esc(referralText(r))+'</span>').join('')+'</span>';
@@ -541,7 +543,7 @@
       if(String(x.notes||'').trim())lines.push(name+' notes: '+x.notes);
     });
     if(s.infection?.status&&s.infection.status!=='Not recorded')lines.push('Infection status: '+[s.infection.organism,s.infection.status].filter(Boolean).join(' · ')+'.');
-    list(s.referrals).map(normReferral).filter(Boolean).forEach(r=>lines.push(r.seen?'Seen by '+r.profession+(r.seen_on?' on '+r.seen_on:'')+'.':'Referred to '+r.profession+(r.referred_on?' on '+r.referred_on:'')+'.'));
+    list(s.referrals).map(normReferral).filter(Boolean).forEach(r=>lines.push(isPalliative(r)?referralText(r)+'.':r.seen?'Seen by '+r.profession+(r.seen_on?' on '+r.seen_on:'')+'.':'Referred to '+r.profession+(r.referred_on?' on '+r.referred_on:'')+'.'));
     if(String(s.notes||'').trim())lines.push('Written report: '+s.notes);
     if(nextReviewLabel(s.next_review?.plan))lines.push('Next review: '+(s.next_review.plan==='when asked'||!s.next_review.due?nextReviewLabel(s.next_review.plan).toLowerCase():showDay(s.next_review.due)+nextReviewWhy(s.next_review.plan))+'.');
     return lines.join('\n');
@@ -1094,7 +1096,7 @@
     const rodHTML=rodIn||rodOut?'<ul class="jenc-adm-list">'+(rodIn?'<li>In place'+(rodIn.name?' ('+esc(rodIn.name)+')':'')+(rodIn.due?' · planned removal '+esc(dayLabel(rodIn.due)):'')+'</li>':'')+
       (rodOut?'<li>Removed '+esc(dayLabel(rodOut.date))+(rodPod!=null?' (POD '+rodPod+')':'')+'</li>':ep.discharge_date?'':'<li>Not yet removed</li>')+'</ul>':'';
     const lastSnap=snaps[snaps.length-1]||null;
-    const refs=list(lastSnap?.referrals).map(normReferral).filter(Boolean).filter(r=>{const a=isoDay(r.referred_on),b=isoDay(r.seen_on);return (a&&a>=start&&a<=end)||(r.seen&&b&&b>=start&&b<=end);});
+    const refs=list(lastSnap?.referrals).map(normReferral).filter(Boolean).filter(r=>{const a=isoDay(r.referred_on),b=isoDay(r.seen_on);return isPalliative(r)||(a&&a>=start&&a<=end)||(r.seen&&b&&b>=start&&b<=end);});
     const tp=latestWith('teaching_plan')?.teaching_plan||null,dp=latestWith('discharge_plan')?.discharge_plan||null;
     return {items,reviews,facts,compHTML,rodHTML,refs,tp,dp,ops,lastSnap,
       applianceHTML:episodeApplianceHistoryHTML(ep,list(lastSnap?.stomas))};
@@ -1202,9 +1204,9 @@
       const changed=ctx.compare&&ctx.comparison&&(!old||old.seen!==r.seen||old.seen_on!==r.seen_on||old.profession!==r.profession);
       const open=PROFESSIONS.filter(x=>x===r.profession||!list(d.referrals).some(y=>y!==r&&y.profession===x&&!y.seen));
       const who=r.profession&&!isNew?'<div class="jenc-ref-name">'+esc(r.profession)+'</div>':select('Refer to',r.profession,open,'referral','profession','data-index="'+i+'"',old?.profession);
-      const meta='<div class="jenc-meta">Referred '+esc(showDay(r.referred_on||TODAY))+(r.referred_by?' by '+esc(r.referred_by):'')+'</div>';
-      let seen='<label class="jenc-check"><input type="checkbox" data-kind="referral" data-field="seen" data-index="'+i+'"'+(r.seen?' checked':'')+lock+'> Seen'+(r.profession?' by '+esc(r.profession):'')+'</label>';
-      if(r.seen)seen+='<div class="jenc-field"><label>Seen on</label><input type="date" data-kind="referral" data-field="seen_on" data-index="'+i+'" value="'+esc(r.seen_on||TODAY)+'" max="'+esc(TODAY)+'"'+lock+'></div>'+(r.seen_by?'<div class="jenc-meta">Recorded by '+esc(r.seen_by)+'</div>':'');
+      const pal=isPalliative(r),meta='<div class="jenc-meta">Referred '+(pal?'by the doctors':esc(showDay(r.referred_on||TODAY)))+(r.referred_by?' by '+esc(r.referred_by):'')+'</div>';
+      let seen='<label class="jenc-check"><input type="checkbox" data-kind="referral" data-field="seen" data-index="'+i+'"'+(r.seen?' checked':'')+lock+'> Seen'+(pal?' by palliative team':r.profession?' by '+esc(r.profession):'')+'</label>';
+      if(r.seen&&!pal)seen+='<div class="jenc-field"><label>Seen on</label><input type="date" data-kind="referral" data-field="seen_on" data-index="'+i+'" value="'+esc(r.seen_on||TODAY)+'" max="'+esc(TODAY)+'"'+lock+'></div>'+(r.seen_by?'<div class="jenc-meta">Recorded by '+esc(r.seen_by)+'</div>':'');
       const remove=ctx.editable&&isNew?'<button class="jenc-remove" data-action="remove-referral" data-index="'+i+'" aria-label="Remove this referral">×</button>':'';
       return '<div class="jenc-referral-row'+(changed?' jenc-changed':'')+'"><div>'+who+meta+'</div><div class="jenc-ref-seen">'+seen+'</div>'+remove+'</div>';
     }).join('')||'<div class="jenc-meta">No referrals on record for this patient.</div>';
@@ -1337,7 +1339,7 @@
     if(kind==='global')obj=ctx.draft;
     if(kind==='infection')obj=ctx.draft.infection;
     if(kind==='referral')obj=ctx.draft.referrals[Number(el.dataset.index)];
-    if(kind==='referral'&&field==='seen'&&obj){obj.seen=el.checked;obj.seen_on=el.checked?(obj.seen_on||TODAY):'';obj.seen_by=el.checked?ctx.who.name:'';render();return;}
+    if(kind==='referral'&&field==='seen'&&obj){obj.seen=el.checked;obj.seen_on=el.checked&&!isPalliative(obj)?(obj.seen_on||TODAY):'';obj.seen_by=el.checked?ctx.who.name:'';render();return;}
     const st=ctx.draft.stomas.find(s=>s.uid===el.dataset.uid);
     if(kind==='rod'&&['present','out'].includes(field)&&st){
       // A rod that was on record before this encounter is in place or removed: taking one box off ticks the other, so a
@@ -1546,18 +1548,22 @@
     if(!p||!mb){alert('The patient could not be loaded. Try again.');return;}
     let email='';try{email=(await SB.auth.getUser()).data?.user?.email||'';}catch(_){}
     const who=signedName({email}),base=patientReferrals(p);let draft=copy(base),busy=false;
-    const nm=((p.first_name||'')+' '+(p.surname||'')).trim(),cls=r=>isPalliative(r)?' is-palliative':'';
+    const nm=((p.first_name||'')+' '+(p.surname||'')).trim();
     const say=t=>{const m=document.getElementById('prf-msg');if(m)m.innerHTML=t?'<div class="registry-lookup-note error" role="alert">'+esc(t)+'</div>':'';};
     const draw=()=>{
       const box=document.getElementById('prf-body');if(!box)return;
       const day=(r,i,f,label)=>'<label class="prf-day">'+label+' <input type="date" data-prf="'+i+'" data-f="'+f+'" value="'+esc(isoDay(r[f]))+'" max="'+esc(TODAY)+'"></label>';
-      box.innerHTML=(draft.map((r,i)=>'<div class="prf-row'+cls(r)+'"><strong>'+esc(r.profession)+'</strong>'+day(r,i,'referred_on','Referred on')
+      const pal=draft.find(isPalliative);
+      box.innerHTML='<div class="prf-row is-palliative" role="radiogroup" aria-label="Palliative care"><strong>Palliative care</strong>'
+        +[['','No'],['referred','Referred by the doctors'],['seen','Seen by palliative team']].map(([v,l])=>'<label class="prf-seen"><input type="radio" name="prf-pal" value="'+v+'"'+((pal?(pal.seen?'seen':'referred'):'')===v?' checked':'')+'> '+l+'</label>').join('')+'</div>'
+        +'<h3 class="prf-head">Our referrals</h3>'
+        +(draft.map((r,i)=>isPalliative(r)?'':'<div class="prf-row"><strong>'+esc(r.profession)+'</strong>'+day(r,i,'referred_on','Referred on')
           +'<label class="prf-seen"><input type="checkbox" data-prf="'+i+'" data-f="seen"'+(r.seen?' checked':'')+'> Seen</label>'+(r.seen?day(r,i,'seen_on','Seen on'):'')
           +'<button type="button" class="prf-remove" data-prf-remove="'+i+'" aria-label="Remove '+esc(r.profession)+'">Remove</button></div>').join('')||'<p class="report-note">No referrals yet.</p>')
-        +'<div class="prf-add" role="group" aria-label="Add a referral">'+PROFESSIONS.filter(x=>!draft.some(r=>r.profession===x&&(!r.seen||isPalliative(r)))).map(x=>'<button type="button" class="prf-pick'+cls({profession:x})+'" data-prf-add="'+esc(x)+'">＋ '+esc(x)+'</button>').join('')+'</div>';
+        +'<div class="prf-add" role="group" aria-label="Add a referral">'+PROFESSIONS.filter(x=>!draft.some(r=>r.profession===x&&!r.seen)).map(x=>'<button type="button" class="prf-pick" data-prf-add="'+esc(x)+'">＋ '+esc(x)+'</button>').join('')+'</div>';
     };
     const valid=()=>{for(const r of draft){const a=isoDay(r.referred_on),b=isoDay(r.seen_on),ok=d=>/^(19|20)\d\d-/.test(d)&&d<=TODAY;
-      const was=base.find(x=>x.id===r.id);if(was&&same(was,r))continue;
+      const was=base.find(x=>x.id===r.id);if(isPalliative(r)||was&&same(was,r))continue;
       if(!ok(a))return r.profession+': choose the day of the referral, not later than today.';
       if(r.seen&&!ok(b))return r.profession+': choose the day the patient was seen, not later than today.';
       if(r.seen&&b<a)return r.profession+': the day seen is before the day of the referral.';}return '';};
@@ -1580,12 +1586,19 @@
     const body=document.getElementById('prf-body');
     body.onclick=e=>{const a=e.target.closest('[data-prf-add]'),x=e.target.closest('[data-prf-remove]');if(busy||(!a&&!x))return;
       if(a)draft.push(normReferral({id:crypto.randomUUID(),profession:a.dataset.prfAdd,referred_on:TODAY,referred_by:who,seen:false}));else draft.splice(Number(x.dataset.prfRemove),1);say('');draw();};
-    body.onchange=e=>{const r=draft[Number(e.target.dataset.prf)],f=e.target.dataset.f;if(busy||!r||!f)return;
+    body.onchange=e=>{
+      if(e.target.name==='prf-pal'){
+        const v=e.target.value,old=draft.findIndex(isPalliative);if(busy)return;
+        if(!v)draft=draft.filter(r=>!isPalliative(r));
+        else{if(old<0)draft.push(normReferral({id:crypto.randomUUID(),profession:PALLIATIVE,seen:false}));const r=draft.find(isPalliative);r.seen=v==='seen';r.seen_by=r.seen?who:'';}
+        say('');return;
+      }
+      const r=draft[Number(e.target.dataset.prf)],f=e.target.dataset.f;if(busy||!r||!f)return;
       if(f==='seen'){r.seen=e.target.checked;r.seen_on=r.seen?TODAY:'';r.seen_by=r.seen?who:'';draw();}else r[f]=e.target.value;say('');};
     modalCloseGuard=()=>!busy&&(same(base,draft)||confirm('Close without saving the referrals?'));
     openMo();
   }
-  window.JasonEncounters={autoEntry,open,save,back,topBack,dismiss,saving:()=>!!ctx?.saving,attach,handoverCell,isJason,signedIn,versions,report,diffHTML,applianceHistoryHTML:episodeApplianceHistoryHTML,nilExclusive,changedAppliances,code:encounterCode,stomaName,patientReferrals,referralChipsHTML,normReferral,mergedReferrals,palliative:p=>patientReferrals(p).filter(isPalliative).pop()||null,isPalliative,openReferrals,setupFields,isFistulaCol,professions:PROFESSIONS,
+  window.JasonEncounters={autoEntry,open,save,back,topBack,dismiss,saving:()=>!!ctx?.saving,attach,handoverCell,isJason,signedIn,versions,report,diffHTML,applianceHistoryHTML:episodeApplianceHistoryHTML,nilExclusive,changedAppliances,code:encounterCode,stomaName,patientReferrals,referralChipsHTML,normReferral,mergedReferrals,palliative:p=>patientReferrals(p).filter(isPalliative).pop()||null,isPalliative,referralText,openReferrals,setupFields,isFistulaCol,professions:PROFESSIONS,
     get state(){return ctx;},colours:COLOURS,outputs:OUTPUTS,skinProblems:SKIN,healthySkin:HEALTHY_SKIN,rodCapable,options,addOption,loadOptions,isSkinProblem,skinName,
     admission:admissionHTML,admissionPrintHTML,journey,operationsOf,podOn,noVisitReason,nextReviewDue,dayLabel,teachingItems,teachingProgress,progressText,teachLevel};
   window.openEncounter=open;
