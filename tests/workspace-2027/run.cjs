@@ -3763,7 +3763,8 @@ const KIN='Sample Relative <b>, 22 A Very Long Avenue Name, Second Building Behi
     assert((await said()).includes('Already in the registry as '+on.first_name+' '+on.surname)&&/Open that patient/.test(await said()),await said());
     eq(await f.evaluate(()=>document.getElementById('ap-idcard').classList.contains('pf-dup-idcard')),true);await shot(page,'add-found-'+w);
     await f.click('#ap-dup-note .ncb-btn');await f.waitForSelector('#mb #pcd-idcard, #mb [id$="-idcard"]',{timeout:8000});await f.evaluate(()=>closeModal());
-    // Page 2.
+    // Next can be pressed (nothing over it) and says what is missing; then page 2.
+    await f.click('#ap-next',{timeout:5000});assert(/Before moving on, fill in: First name, Surname, Sex/.test(await f.textContent('#ap-steperr')),'Next says what is missing');
     await f.evaluate(()=>{pfShowStep('ap',2);});await page.waitForTimeout(400);eq((await f.textContent('#ap-pane-2 .pf-head')).trim(),'Stoma 1');
     eq(await f.$$eval('#ap-pane-2 .fg label',x=>x.filter(y=>y.offsetParent).map(y=>y.firstChild.textContent.trim())),['Stoma type *','Date of surgery *','Stoma location','Operation performed and findings *','Reason for stoma formation *'],'no date of discharge');await shot(page,'add-2-'+w);
     const c2=await box('.pf-nav>.btn-cancel'),back=await box('#ap-back'),save=await box('#ap-savebtn');assert(c2.r<=back.x&&back.r<save.x&&Math.abs(back.y-save.y)<=3,'Clear form, Back and Add Patient on one row');
