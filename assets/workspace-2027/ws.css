@@ -420,6 +420,8 @@ dialog.v2-palette[open]{animation:v2-pop var(--t-drawer) var(--ease)}
 /* A page of the current version running inside 2027 (same data, same saving). */
 .v2-embed{margin-top:var(--s2);overflow:hidden}
 .v2-embed-frame{display:block;width:100%;height:calc(100vh - 176px);min-height:560px;border:0;background:#F5F7FB;scroll-margin:8px 0}
+/* On a computer the page reaches almost to the bottom of the screen: no empty strip under it. */
+@media(min-width:761px){.v2-embed-frame{height:calc(100vh - 140px)}.ws-frame-host.is-shown{margin-bottom:-36px}}
 @media(max-width:760px){.v2-embed-frame{height:calc(100vh - 230px);scroll-margin-bottom:76px}} /* clear of the bottom bar */
 /* The pages of the current version: one frame beside the workspace, kept open. Out of sight it
    keeps its size, so a page is as it was left when the nurse comes back to it. */

@@ -3680,6 +3680,50 @@ const KIN='Sample Relative <b>, 22 A Very Long Avenue Name, Second Building Behi
     eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'page errors');await ctx.close();
   });
 
+  for(const [w,hi] of [[1536,730],[1280,720],[390,844]])await test('Encounter page layout: one title, patient and buttons on one line, the report wide, Previous reviews whole on the screen ('+w+' wide)',async()=>{
+    const {page,ctx,errors}=await newPage({viewport:{width:w,height:hi},at:'2027-01-02T12:30:00Z',tweak:db=>{
+      const snap=(rod,x)=>({stomas:[{uid:'base',number:'S1',type:'Loop Ileostomy',colour:'',output:[],skin:{status:'',problems:[]},appliances:['Stomahesive Flange 70mm','Uro/transparent Bag 70mm'],accessories:[],complications:[],notes:'',rod,rod_asked:true}],scope:['base'],notes:'',referrals:[],...x});
+      db.patients.push({id:'ly1',first_name:'Test',surname:'Layout',id_card:'7000031M',sex:'Male',date_of_birth:'1959-04-11',stoma_type:'Loop Ileostomy',surgery_date:'2026-12-22',followup_status:'active',is_inpatient:true,inpatient_ward:'SW4',inpatient_bed:'19',inpatient_since:'2026-12-21',rod_stoma_uid:null,rod_removal_date:null,rod_removed_date:'2027-01-02'});
+      db.clinical_records.push({id:'lye1',patient_id:'ly1',kind:'episode',record_date:'2026-12-21',is_current:true,discharge_date:null,title:'Inpatient visit',detail:'Ward SW4, Bed 19'});
+      const rec=(n,day,time,s)=>{const at=day+'T'+time+':00Z';return {id:'lyv'+n,patient_id:'ly1',episode_id:'lye1',encounter_date:day,created_at:at,created_by_name:'Test Nurse',created_by_email:'nurse.test@example.test',nursing_report:'',assessment:{schema:2,current_version:1,snapshot:s,versions:[{version:1,saved_at:at,author_name:'Test Nurse',author_email:'nurse.test@example.test',snapshot:s,report:''}]}};};
+      db.encounters=[rec(1,'2026-12-24','16:10',snap({status:'In place',due:'0002-12-30',removed:''},{next_review:'2026-12-26'})),rec(2,'2026-12-26','07:05',snap({status:'In place',due:'2026-12-30',removed:''},{next_review:'2026-12-28'})),
+        rec(3,'2026-12-30','08:20',snap({status:'In place',due:'2027-01-02',removed:''})),
+        {id:'lys5',patient_id:'ly1',episode_id:'lye1',encounter_date:'2026-12-28',created_at:'2026-12-28T11:16:00Z',created_by_name:'one.test@example.test',created_by_email:'one.test@example.test',nursing_report:'Schedule 5 permit — Left in ward on 28 Dec 2026.'},rec(4,'2027-01-02','12:24',snap({status:'Removed',due:'',removed:'2027-01-02'}))];
+      db.public_holidays=[{holiday_date:'2026-12-25',name:'Christmas Day'}];
+    }});
+    page.on('dialog',d=>d.accept());await page.goto(PAGE+'#page=handover');const f=await (await page.waitForSelector('iframe.v2-embed-frame',{timeout:15000})).contentFrame();
+    await until(()=>f.evaluate(()=>!!document.querySelector('#hv-table tr[data-pid="ly1"]')).catch(()=>false),20000,'the handover');
+    await f.evaluate(()=>openEncounter('ly1'));await f.waitForSelector('.jenc-document',{timeout:15000});await page.waitForTimeout(600);
+    await shot(page,'enc-layout-'+w);
+    const box=sel=>f.evaluate(s=>{const e=document.querySelector(s);if(!e)return null;const r=e.getBoundingClientRect();return r.width&&r.height?{l:Math.round(r.left),t:Math.round(r.top),r:Math.round(r.right),b:Math.round(r.bottom)}:null;},sel);
+    const view=()=>f.evaluate(()=>({h:innerHeight,w:document.documentElement.clientWidth,over:document.documentElement.scrollWidth-document.documentElement.clientWidth}));
+    const oneLine=(a,b)=>Math.abs((a.t+a.b)/2-(b.t+b.b)/2)<=3,v=await view(),wide=w>=1500,phone=w<760;
+    eq(await page.textContent('#v2-h1'),'Encounter','the title at the top');eq(await box('.jenc-page-title'),null,'not written a second time');eq(v.over,0,'nothing wider than the page');
+    assert(!/Recorded automatically from/.test(await f.textContent('#page-jason-encounters')),'the signature is under the report');
+    eq((await f.textContent('#page-jason-encounters')).split('EP01-7000031M ').length-1,0,'the episode is not repeated beside the name');
+    const name=await box('.jenc-identity'),meta=await box('.jenc-header-meta'),btns=await box('.jenc-toolbar-right'),doc=await box('.jenc-document'),pane=await box('.jenc-split-side .jenc-prev');
+    if(!phone){assert(oneLine(name,meta)&&oneLine(name,btns),'the patient, the ward and the buttons on one line: '+JSON.stringify([name,meta,btns]));assert(oneLine(await box('.jenc-document>header h3'),await box('.jenc-document-date')),'the title of the report and its day on one line');
+      const hostB=await page.evaluate(()=>innerHeight-document.querySelector('.v2-embed-frame').getBoundingClientRect().bottom);assert(hostB>=0&&hostB<=20,'no empty strip under the page: '+hostB);}
+    if(wide){
+      assert(pane.t<=name.t+6&&pane.b<=v.h&&pane.b>=v.h-40,'Previous reviews stands beside the patient and is whole on the screen: '+JSON.stringify([pane,v]));
+      assert(pane.l-doc.r>=10&&pane.l-doc.r<=24&&doc.l<=name.l+2&&v.w-pane.r<=12,'the report takes all the room beside it: '+JSON.stringify([doc,pane,v]));
+      await f.evaluate(()=>document.scrollingElement.scrollTo(0,99999));await page.waitForTimeout(200);const end=await box('.jenc-split-side .jenc-prev'),foot=await box('.jenc-prev-foot');
+      assert(end.t>=0&&foot.b<=v.h,'scrolled to the end it is still whole: '+JSON.stringify([end,foot,v]));await f.evaluate(()=>document.scrollingElement.scrollTo(0,0));
+    }else assert(pane.b<=doc.t&&doc.r-doc.l>=v.w-12,'the report is as wide as the page, under Previous reviews: '+JSON.stringify([pane,doc,v]));
+    // A rod date saved with half a year, and an entry the app wrote with the email of the nurse.
+    const said=(await f.textContent('.jenc-prev-scroll')).replace(/\s+/g,' ');assert(said.includes('Rod present · removal 30 Dec (year not complete)')&&!/0002/.test(said),said);
+    assert(said.includes('Schedule 5 permit — Left in ward')&&said.includes('· One Test')&&!said.includes('one.test@'),'the name of the nurse, not the email: '+said);
+    // The summary, a correction and the history keep the same shape.
+    for(const go of ['summary','summary-back','edit'])await f.evaluate(a=>document.querySelector('#page-jason-encounters [data-action="'+a+'"]').click(),go);
+    await f.waitForSelector('#jenc-notes');eq((await view()).over,0,'the form fits');if(wide){const p2=await box('.jenc-split-side .jenc-prev'),form=await box('.jenc-split-main');assert(p2.t<=10&&p2.b<=v.h&&form.r<p2.l,'the form beside Previous reviews');}
+    // Whole admission: one Back and one title, those at the top; the patient and the print buttons on one line.
+    await f.evaluate(()=>document.querySelector('#page-jason-encounters [data-action="admission"]').click());await f.waitForSelector('.care-episode-page .care-episode-print',{timeout:15000});await titled(page,'Inpatient admission');await shot(page,'adm-layout-'+w);
+    eq([await box('#page-care-episode .psm-back'),await box('.care-episode-page>h2')],[null,null],'no second Back or title');eq((await view()).over,0,'the admission fits');
+    const who=await box('.care-episode-page .psm-head h2'),pr=await box('.care-episode-print');if(!phone)assert(pr.t<who.b&&pr.b>who.t&&pr.l>who.r&&pr.b-pr.t<=50,'the patient and the print buttons on one line: '+JSON.stringify([who,pr]));
+    await page.click('.v2-back');await titled(page,'Patient record');
+    eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'page errors');await ctx.close();
+  });
+
   await test('Encounter notes in 2027: Not seen today and Undo, a day without a record, Add reason, and an addendum on a saved review',async()=>{
     // Monday 28 Dec 2026, 09:30 in Malta. One review, on Wed 23; nothing on Thu 24; a public holiday, a Saturday with a reason and a Sunday.
     const {page,ctx,db,errors}=await newPage({viewport:{width:1366,height:768},at:'2026-12-28T08:30:00Z',tweak:db=>{

@@ -106,12 +106,20 @@ body.jenc-open .main > .page:not(#page-jason-encounters){display:none!important}
 @media print{.jenc-add-plans{display:none!important}.jenc-teach-item{break-inside:avoid}}
 
 /* Keep padded ID and episode badges in separate, measured rows. */
-.jenc-head{align-items:flex-start}
+.jenc-head{align-items:center;gap:8px 16px;margin-bottom:12px}
 .jenc-head>div{min-width:0;max-width:100%}
-.jenc-head>div:first-child{flex:1 1 300px}
+/* The name, the ID, the ward and the post-op day on one line, the buttons at its end. */
+.jenc-who{flex:1 1 300px;display:flex;align-items:center;flex-wrap:wrap;gap:6px 14px}
+.jenc-head .jenc-page-title{flex:0 0 100%}
+.jenc-who .jenc-id{padding:4px 10px}.jenc-who .jenc-episode{padding:3px 10px}
+.jenc-who .jenc-ref-chips{margin-top:0}
+.jenc-version{justify-content:flex-start;gap:8px 14px;padding:8px 8px 8px 14px;margin:0 0 12px}
+.jenc-version-btns{margin-left:auto}
+#jenc-message .jenc-success{padding:8px 14px;margin:0 0 10px}
+@media screen{html.ws-embed .jenc-page-title{display:none}html.ws-embed #page-jason-encounters{max-width:none;margin:0;padding-bottom:0}html.ws-embed body.jenc-open .main{padding-bottom:12px!important}}
 .jenc-identity{line-height:1.5;overflow-wrap:anywhere}
 .jenc-id{display:inline-flex;align-items:center;max-width:100%;box-sizing:border-box;line-height:1.4}
-.jenc-header-meta{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;margin-top:10px}
+.jenc-header-meta{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;font-size:13.5px}
 .jenc-header-meta>span:empty{display:none}
 .jenc-header-meta .jenc-episode{display:inline-flex;align-items:center;box-sizing:border-box;max-width:100%;line-height:1.4;overflow-wrap:anywhere}
 .jenc-toolbar-right{justify-content:flex-end}
@@ -145,9 +153,17 @@ body.jenc-open .main > .page:not(#page-jason-encounters){display:none!important}
 #page-jason-encounters.jenc-has-prev{max-width:1560px}
 .jenc-split-side:empty{display:none}
 .jenc-split-side{position:sticky;top:var(--jenc-top,8px);z-index:20;margin:0 0 14px}
-#page-jason-encounters.jenc-wide:not(.jenc-prev-collapsed) .jenc-split{display:grid;grid-template-columns:minmax(0,1fr) clamp(340px,31%,460px);gap:18px;align-items:start}
-#page-jason-encounters.jenc-wide:not(.jenc-prev-collapsed) .jenc-split-side{grid-column:2;grid-row:1;margin:0}
-#page-jason-encounters.jenc-wide:not(.jenc-prev-collapsed) .jenc-split-main{grid-column:1;grid-row:1;min-width:0}
+/* The pane stands beside the whole page, from the patient's name down, so it is always whole on the screen. */
+@media screen{
+#page-jason-encounters.active.jenc-wide:not(.jenc-prev-collapsed){display:grid;grid-template-columns:minmax(0,1fr) clamp(340px,31%,460px);grid-template-rows:auto auto auto 1fr;column-gap:18px;align-items:start}
+#page-jason-encounters.jenc-wide:not(.jenc-prev-collapsed)>*{grid-column:1;min-width:0}
+#page-jason-encounters.jenc-wide:not(.jenc-prev-collapsed)>.jenc-head{grid-row:1}
+#page-jason-encounters.jenc-wide:not(.jenc-prev-collapsed)>#jenc-message{grid-row:2}
+#page-jason-encounters.jenc-wide:not(.jenc-prev-collapsed)>.jenc-version{grid-row:3}
+#page-jason-encounters.jenc-wide:not(.jenc-prev-collapsed)>.jenc-split{display:contents}
+#page-jason-encounters.jenc-wide:not(.jenc-prev-collapsed) .jenc-split-side{grid-column:2;grid-row:1/-1;margin:0}
+#page-jason-encounters.jenc-wide:not(.jenc-prev-collapsed) .jenc-split-main{grid-column:1;grid-row:4;min-width:0}
+}
 .jenc-prev{border:1px solid #bcd3df;border-radius:12px;background:#f7fbfd;box-shadow:0 8px 22px rgba(23,49,73,.12);overflow:hidden}
 #page-jason-encounters.jenc-wide:not(.jenc-prev-collapsed) .jenc-prev{display:flex;flex-direction:column;max-height:calc(100vh - var(--jenc-top,8px) - 14px);box-shadow:0 2px 10px rgba(23,49,73,.08)}
 .jenc-prev-head{all:unset;box-sizing:border-box;display:flex;flex-wrap:wrap;align-items:baseline;gap:3px 10px;width:100%;padding:10px 40px 10px 14px;min-height:46px;cursor:pointer;position:relative;background:#eef6fa;border-bottom:1px solid #d5e6ee;font:inherit;color:#15334d}
@@ -283,3 +299,22 @@ body.jenc-open .main > .page:not(#page-jason-encounters){display:none!important}
 .prf-add{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 6px}
 #app .prf-pick,.prf-pick{padding:9px 14px;min-height:42px;border:1.5px solid #dc2626;border-radius:10px;background:#fff;color:#b91c1c;font:inherit;font-weight:700;cursor:pointer}
 .prf-head{margin:16px 0 8px;font-size:15px;color:#334155}
+
+/* The saved report and the summary: one white page that uses the whole width, its title and day on one line. */
+#page-jason-encounters .jenc-document{line-height:1.6}
+@media screen{
+#page-jason-encounters .jenc-document{max-width:none;margin:0 0 14px;padding:16px 22px 18px;background:#fff;border:1px solid #dce7ed;border-radius:12px}
+#page-jason-encounters .jenc-document>header{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 16px;margin:0 0 14px}
+#page-jason-encounters .jenc-document>header>*{margin:0}
+#page-jason-encounters .jenc-document .jenc-report{line-height:1.6}
+#page-jason-encounters .jenc-document-stoma,#page-jason-encounters .jenc-document-general,#page-jason-encounters .jenc-document-support{margin:0 0 20px}
+#page-jason-encounters .jenc-document-stoma h4,#page-jason-encounters .jenc-document-general h4,#page-jason-encounters .jenc-document-support h4{font-size:18px;margin-bottom:10px;padding-bottom:5px}
+#page-jason-encounters .jenc-document-stoma h5{margin:16px 0 4px}
+#page-jason-encounters .jenc-document-field{margin:6px 0}
+#page-jason-encounters .jenc-document .jenc-signature{margin-top:18px;padding-top:10px}
+#page-jason-encounters .jenc-summary .jenc-summary-sec{margin:0 0 20px}
+#page-jason-encounters .jenc-actions{margin-bottom:2px}
+#page-jason-encounters .jenc-history-card{background:#fff;border:1px solid #dce7ed;border-radius:12px;padding:14px 22px 16px;margin:0 0 14px}
+#page-jason-encounters .jenc-history-report{max-width:none;margin-top:12px}
+}
+@media screen and (max-width:600px){#page-jason-encounters .jenc-document{padding:14px}.jenc-version-btns{margin-left:0}}
