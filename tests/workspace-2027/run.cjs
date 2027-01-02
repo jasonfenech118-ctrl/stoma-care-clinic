@@ -44,6 +44,7 @@ async function newPage(opt={}){
   const ctx=await (opt.browser||browser).newContext({viewport:opt.viewport||{width:1280,height:800},reducedMotion:opt.motion||'reduce',hasTouch:!!opt.touch,isMobile:!!opt.mobile,
     timezoneId:opt.timezone||'Europe/Malta',locale:opt.locale||'en-GB',acceptDownloads:!!opt.downloads});
   await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/,r=>{const u=r.request().url();if(/supabase-js/.test(u))return r.fulfill({path:STUB,contentType:'text/javascript'});return r.abort();});
+  if(!opt.closed)await require('../open-shared-pages.cjs')(ctx);   // closed: the old version closed, as it is live
   const db=fixtures(TODAY);
   if(opt.tweak)opt.tweak(db);   // extra synthetic records for one test
   const wrong=unknown(db);if(wrong.length)throw new Error('The made-up records use columns the real tables do not have: '+wrong.join(', '));
@@ -1695,6 +1696,39 @@ function startServer(){
     }
     const {page,ctx}=await newPage({at:BEFORE_LAUNCH});await openWs(page);
     assert(await page.isVisible('#ws-return'),'Return button still there before launch');await ctx.close();
+  });
+  await test('the old version is closed: every address of it opens 2027 at the same page or patient; what 2027 shows inside, its Handover tab and the emergency switch still work',async()=>{
+    for(const user of [OTHER,JASON])for(const [from,to] of [['?stay=1',/workspace-2027\.html(#|$)/],['?embed=1',/workspace-2027\.html(#|$)/],['?stay=1&look=2027',/workspace-2027\.html(#|$)/],['?stay=1#tab=patients',/workspace-2027\.html#page=patients$/],['?stay=1#patient=p5',/workspace-2027\.html#page=record(:|%3A)p5$/]]){
+      const {page,errors,ctx}=await newPage({user,closed:true});
+      await page.goto(CURRENT+from);await page.waitForURL(/workspace-2027\.html/,{timeout:15000});await page.waitForSelector('#v2-h1',{timeout:10000});
+      assert(to.test(page.url()),from+' → '+page.url());
+      if(/#/.test(from)){const f=await (await page.waitForSelector('iframe.v2-embed-frame',{timeout:15000})).contentFrame();
+        await until(()=>f.evaluate(()=>/Person05/.test(document.querySelector('.page.active')?.innerText||'')),15000,'the page shows inside 2027: '+from);
+        assert(/workspace-2027/.test(page.url()),'and stays there');}
+      eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'no page errors');await ctx.close();
+    }
+    // The two tools whose button was only in the old top bar: in 2027, under Administration.
+    for(const user of [JASON,OTHER]){
+      const t=await newPage({user,closed:true,at:AFTER_LAUNCH});await openWs(t.page);await go(t.page,'admin');
+      eq(await t.page.evaluate(()=>/Tools being tested/.test(document.getElementById('workspace').innerText)),user===JASON,'on Administration for an administrator only');
+      if(user===JASON){
+        await t.page.click('#workspace a:has-text("Open the tools")');
+        const f=await (await t.page.waitForSelector('iframe.v2-embed-frame',{timeout:15000})).contentFrame();
+        await f.waitForSelector('#page-tools.active #email-inbox-btn',{state:'visible',timeout:20000});
+        // Shown by the workspace itself to a member of a study; here as if it had been.
+        eq(await f.evaluate(()=>[document.getElementById('research-btn').parentElement.id,document.getElementById('research-btn').innerText||document.getElementById('research-btn').textContent]),['tools-body','🔬 Research workspace'],'the Research button');
+        if(SHOTS)await t.page.screenshot({path:path.join(SHOTS,'tools-2027.png')});
+        await f.click('#email-inbox-btn');await until(()=>f.evaluate(()=>/emails?/i.test(document.querySelector('.mo.open')?.innerText||'')),8000,'the Unfiled emails tray');
+      }
+      await t.ctx.close();
+    }
+    const {page,ctx}=await newPage({user:OTHER,closed:true});await page.goto(CURRENT+'?stay=1&look=2027#handover');
+    await until(()=>page.evaluate(()=>!!document.querySelector('#page-handover.active')),15000,'the Handover in a tab of its own');await page.waitForTimeout(1000);
+    assert(/index\.html/.test(page.url()),'which stays');await ctx.close();
+    // Emergency: 2027 switched off, and the clinic still has the app.
+    const off=fs.readFileSync(path.join(ROOT,'assets/roster-version.js'),'utf8').replace('const ENABLED=true;','const ENABLED=false;');
+    const e=await newPage({user:OTHER,closed:true});await e.page.route(/roster-version\.js/,r=>r.fulfill({body:off,contentType:'text/javascript'}));
+    await e.page.goto(CURRENT);await appShown(e.page);await e.page.waitForTimeout(1000);assert(!/workspace-2027/.test(e.page.url()),'the old version opens again');await e.ctx.close();
   });
   await test('launch: a page left open over 00:01 offers 2027 without jumping away',async()=>{
     const launch=Date.UTC(2026,11,31,23,1,0);

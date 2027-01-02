@@ -9,7 +9,7 @@ const list=(src,from)=>{const a=src.indexOf(from);assert.ok(a>=0,from);return vm
 const AREAS=list(app,'const AREAS='),GROUPS=list(html,'const TAB_GROUPS=');
 const LABEL=Object.fromEntries(SA.AREAS.flatMap(a=>a[2]));
 // Kept by Jason, or open to everybody who may sign in: no tick.
-const OWNER_ONLY=['audit-trail','login-audit','staff','vision'],ALWAYS=['admin','profile','help','manual','connect'];
+const OWNER_ONLY=['audit-trail','login-audit','staff','vision'],ALWAYS=['admin','profile','help','manual','tools','connect'];
 // Parts of a page that has a tick.
 const PARTS=['patient-record','discharge','appointment-outcomes','reports'];
 const plain=x=>JSON.parse(JSON.stringify(x));

@@ -17,7 +17,7 @@ const SHOTS=process.env.SHOTS;
   const browser=await chromium.launch(),errors=[];let checks=0;
   const ok=(v,m)=>{assert.ok(v,m);checks++;},eq=(a,b,m)=>{assert.deepEqual(a,b,m);checks++;};
   async function open({size={width:1300,height:850},auth={},ready=true}={}){
-    const ctx=await browser.newContext({viewport:size});
+    const ctx=await browser.newContext({viewport:size});await require('../../tests/open-shared-pages.cjs')(ctx);
     await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/,r=>{if(/supabase-js/.test(r.request().url()))return r.fulfill({path:path.join(ROOT,'tests/workspace-2027/sbstub.js'),contentType:'text/javascript'});return r.abort();});
     await ctx.route(/\/rest\/v1\//,r=>r.fulfill({status:401,contentType:'application/json',body:'{"code":"42501","message":"permission denied for table patients"}'}));
     await ctx.addInitScript(([db,auth])=>{window.__DB=db;window.__AUTH=auth;},[fixtures(TODAY),{user:NURSE,...auth}]);

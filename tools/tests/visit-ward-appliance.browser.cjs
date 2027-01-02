@@ -23,7 +23,7 @@ const JASON={id:'dd084e24-e851-4243-883d-f6404299585c',email:'jason.test@example
     db.clinical_records.push({id:'rw1',patient_id:'pw1',kind:'episode',record_date:'2025-12-20',is_current:false,discharge_date:'2025-12-30',
       appliances:JSON.stringify([{appliances:['Test Flange 57mm','Test Closed Bag 57mm'],accessories:['Test Belt'],changed_on:'2025-12-28'}])});
     db.appointments.push({id:'aw1',patient_id:'pw1',appt_date:TODAY,appt_slot:'09:30',assigned_to:null,bank_staff_id:null,status:'booked'});
-    const ctx=await browser.newContext({viewport:{width:1400,height:900}});
+    const ctx=await browser.newContext({viewport:{width:1400,height:900}});await require('../../tests/open-shared-pages.cjs')(ctx);
     await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/,r=>{if(/supabase-js/.test(r.request().url()))return r.fulfill({path:path.join(ROOT,'tests/workspace-2027/sbstub.js'),contentType:'text/javascript'});return r.abort();});
     await ctx.addInitScript(([db,user])=>{window.__DB=db;window.__AUTH={user};},[db,JASON]);
     const page=await ctx.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));

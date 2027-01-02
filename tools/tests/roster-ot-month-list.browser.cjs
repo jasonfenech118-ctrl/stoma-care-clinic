@@ -17,7 +17,7 @@ const JASON={id:'dd084e24-e851-4243-883d-f6404299585c',email:'jason.test@example
   const browser=await chromium.launch();let n=0;const ok=(c,m)=>{assert.ok(c,m);n++;};
   try{
     const db=fixtures(TODAY);
-    const ctx=await browser.newContext({viewport:{width:1400,height:900}});
+    const ctx=await browser.newContext({viewport:{width:1400,height:900}});await require('../../tests/open-shared-pages.cjs')(ctx);
     await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/,r=>{if(/supabase-js/.test(r.request().url()))return r.fulfill({path:path.join(ROOT,'tests/workspace-2027/sbstub.js'),contentType:'text/javascript'});return r.abort();});
     await ctx.addInitScript(([db,user])=>{window.__DB=db;window.__AUTH={user};},[db,JASON]);
     const page=await ctx.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
@@ -56,7 +56,7 @@ const JASON={id:'dd084e24-e851-4243-883d-f6404299585c',email:'jason.test@example
     // the same flag in user_metadata (which a nurse can edit) does nothing.
     // A regular nurse (not an administrator) also sees the whole month's lists,
     // but not the add forms or delete buttons.
-    {const c2=await browser.newContext({viewport:{width:1400,height:900}});
+    {const c2=await browser.newContext({viewport:{width:1400,height:900}});await require('../../tests/open-shared-pages.cjs')(c2);
       await c2.route(/^https?:\/\/(?!127\.0\.0\.1)/,r=>{if(/supabase-js/.test(r.request().url()))return r.fulfill({path:path.join(ROOT,'tests/workspace-2027/sbstub.js'),contentType:'text/javascript'});return r.abort();});
       await c2.addInitScript(([db,user])=>{window.__DB=db;window.__AUTH={user};},[fixtures(TODAY),{id:'00000000-0000-4000-8000-0000000000ab',email:'nurse.test@example.test',user_metadata:{full_name:'Test Nurse'}}]);
       const p2=await c2.newPage();

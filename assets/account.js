@@ -19,7 +19,7 @@ window.ClinicAccount=(()=>{
      verified sign-in email). The button appears on their profile pages only, and the switch is checked
      again with the server (the account id, never the name) at the moment it is
      pressed. The preferred version is remembered for the account; with 2027
-     preferred, signing in opens the preview (add ?stay=1 to stay here). The
+     preferred, signing in opens the preview (?stay=1 stays here only while the old version is open: RosterVersion.oldClosed). The
      preview page checks the account again itself and loads nothing for anyone
      else. Other nurses never see any of this. */
   let previewEpoch=0,redirectChecked=false;
@@ -75,7 +75,9 @@ window.ClinicAccount=(()=>{
   function maybeOpen2027(){
     if(redirectChecked)return;redirectChecked=true;
     if(!mayUse2027())return;
-    if(/[?&]((stay|embed)=1\b|phoneFrame=)/.test(location.search))return;
+    const q=location.search;
+    if(/[?&]phoneFrame=/.test(q)||/[?&]look=2027\b/.test(q)&&location.hash==='#handover')return;   // the phone apps; the Handover in its own tab
+    if(/[?&](stay|embed)=1\b/.test(q)&&(window.top!==window||!RV().oldClosed()))return;            // a page shown inside 2027
     if(!RV().prefers2027(user))return;
     if(location.hash==='#handover'){location.replace('index.html?stay=1&look=2027#handover');return true;}   // the Handover in a tab of its own
     const to=/^#(patient|tab)=([^&]+)/.exec(location.hash);

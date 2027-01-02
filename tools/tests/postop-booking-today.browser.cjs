@@ -41,7 +41,7 @@ const JASON={id:'dd084e24-e851-4243-883d-f6404299585c',email:'jason.test@example
     // Gozo / overseas / deceased recorded only as an extra status or a date → off.
     db.patients.push({...pat('pq09','Gozoextra'),extra_statuses:['discharged_gozo']},{...pat('pq10','Overseasdate'),relocated_overseas_date:iso(-1)},{...pat('pq11','Deaddate'),deceased_date:iso(-1)});
     db.clinical_records.push(ep('eq09','pq09'),ep('eq10','pq10'),ep('eq11','pq11'));
-    const ctx=await browser.newContext({viewport:{width:1400,height:900}});
+    const ctx=await browser.newContext({viewport:{width:1400,height:900}});await require('../../tests/open-shared-pages.cjs')(ctx);
     await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/,r=>{if(/supabase-js/.test(r.request().url()))return r.fulfill({path:path.join(ROOT,'tests/workspace-2027/sbstub.js'),contentType:'text/javascript'});return r.abort();});
     await ctx.addInitScript(([db,user])=>{window.__DB=db;window.__AUTH={user};},[db,JASON]);
     const page=await ctx.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',dl=>dl.accept());

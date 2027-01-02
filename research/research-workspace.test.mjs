@@ -49,7 +49,7 @@ async function open(who,W,H,extra){
   // (an account allowed to use the 2027 preview that has chosen it). Here every
   // synthetic study member is such a tester unless the test says otherwise.
   const tester=!(extra&&extra.notTesting);
-  await ctx.route(/assets\/roster-version\.js/,async r=>{const src=fs.readFileSync(path.join(ROOT,'assets/roster-version.js'),'utf8');
+  await ctx.route(/assets\/roster-version\.js/,async r=>{const src=fs.readFileSync(path.join(ROOT,'assets/roster-version.js'),'utf8').replace('const OLD_CLOSED=true;','const OLD_CLOSED=false;');
     r.fulfill({contentType:'text/javascript',body:tester?src.replace("user.id===JASON_ID","["+JSON.stringify(Object.values(USERS))+"].flat().includes(user.id)"):src});});
   await ctx.addInitScript(({u,tester})=>{try{localStorage.setItem('sr2027-pref:'+u,JSON.stringify({version:tester?'2027':'current',at:Date.now()}));}catch(e){}},{u:USERS[who],tester});
   const page=await ctx.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));

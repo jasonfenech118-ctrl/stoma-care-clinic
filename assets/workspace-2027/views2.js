@@ -303,6 +303,7 @@ window.WSViews2=(()=>{
         h('div',{class:'v2-toolbar'},btn('idCard','Open Staff access',()=>ctx.open('staff')),btn('plus','Add a staff member',()=>ctx.open('staff',{add:'1'})))):null,
       // The two audit pages open for the owner only.
       reports.length?box(ctx.isOwner?'Reports and audit':'Reports',h('div',{class:'v2-toolbar'},reports.map(x=>classicLink(ctx,...x)))):null,
+      ctx.isAdmin?box('Tools being tested',h('p',null,ctx.isOwner?'Unfiled emails and the Research workspace.':'Unfiled emails.'),h('div',{class:'v2-toolbar'},classicLink(ctx,'Open the tools','tools'))):null,
       box('This device',h('p',null,'Only your layout, theme and the ids of recently opened or starred patients are kept on this device (no clinical details).'),
         btn('trash','Clear recent and favourite patients',()=>{ctx.clearRecent();ctx.toast('Recent and favourite patients cleared on this device.');})))};
   }

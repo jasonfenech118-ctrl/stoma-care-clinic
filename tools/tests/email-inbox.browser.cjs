@@ -34,7 +34,7 @@ const eml=(id,subject,body)=>['From: "A Relative" <relative.test@example.com>','
     const f1=path.join(dir,'first.eml'),f2=path.join(dir,'second.eml');
     fs.writeFileSync(f1,eml('first-test','thanks','Thank you, the new bags fit well.\r\n\r\n> From: Stoma Care Clinic\r\n> Stoma Care Clinic reference: '+REF+'\r\n> Please keep this reference'));
     fs.writeFileSync(f2,eml('second-test','question','Is it normal that the skin is a little red?'));
-    const ctx=await browser.newContext({viewport:{width:1400,height:900}});
+    const ctx=await browser.newContext({viewport:{width:1400,height:900}});await require('../../tests/open-shared-pages.cjs')(ctx);
     await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/,r=>{if(/supabase-js/.test(r.request().url()))return r.fulfill({path:path.join(ROOT,'tests/workspace-2027/sbstub.js'),contentType:'text/javascript'});return r.abort();});
     await ctx.addInitScript(([db,user])=>{window.__DB=db;window.__AUTH={user};
       // The correspondence save, as the database function does it (simplified).

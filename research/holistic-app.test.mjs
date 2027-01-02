@@ -7,6 +7,7 @@ import http from 'node:http';
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import openSharedPages from '../tests/open-shared-pages.cjs';
 const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const PORT=Number(process.env.HS_TEST_PORT||8792),BASE='http://127.0.0.1:'+PORT;
 const server=spawn('python3',['-m','http.server',String(PORT),'--bind','127.0.0.1','--directory',ROOT],{stdio:'ignore'});
@@ -31,7 +32,7 @@ const db={patients:[
   clinic_orders:[{week_ending:D(0),status:'sent'}]};
 try{
   for(const [W,H] of [[1300,900],[390,844]]){
-    const ctx=await browser.newContext({viewport:{width:W,height:H}});
+    const ctx=await browser.newContext({viewport:{width:W,height:H}});await openSharedPages(ctx);
     await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/,r=>{if(/supabase-js/.test(r.request().url()))return r.fulfill({path:path.join(ROOT,'research/app-stub.js'),contentType:'text/javascript'});return r.abort();});
     // The new Holistic summary is being tested behind the Stoma Roster 2027
     // button: Jason's account, with 2027 chosen (testing mode), on ?stay=1.
@@ -75,7 +76,7 @@ try{
   }
   // Until the launch, everyone else — and Jason after "Return to the current version" — keeps the current summary.
   for(const who of [{id:'00000000-0000-4000-8000-0000000000aa',pref:null},{id:JASON_ID,pref:'current'}]){
-    const ctx=await browser.newContext({viewport:{width:1300,height:900}});
+    const ctx=await browser.newContext({viewport:{width:1300,height:900}});await openSharedPages(ctx);
     await ctx.clock.setFixedTime(new Date('2026-12-20T10:00:00Z'));
     await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/,r=>{if(/supabase-js/.test(r.request().url()))return r.fulfill({path:path.join(ROOT,'research/app-stub.js'),contentType:'text/javascript'});return r.abort();});
     await ctx.addInitScript(([d,w])=>{window.__DB=JSON.parse(JSON.stringify(d));window.__AUTH={user:{id:w.id,email:'someone@example.test',user_metadata:{full_name:'Test Nurse'}}};

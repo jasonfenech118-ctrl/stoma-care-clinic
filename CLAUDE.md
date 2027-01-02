@@ -2,6 +2,9 @@
 
 Single-page clinical web app. `index.html` is the app (one big inline `<script>`);
 helper modules live in `assets/` and are included from `index.html`.
+Nurses use `prototypes/workspace-2027.html`, which shows the pages of `index.html` inside it: never delete
+`index.html`. Opened on its own it goes to 2027 (`OLD_CLOSED` in `assets/roster-version.js`); tests open it with
+`tests/open-shared-pages.cjs`.
 
 ## Deploy
 - The live site is **GitHub Pages served from the `main` branch**

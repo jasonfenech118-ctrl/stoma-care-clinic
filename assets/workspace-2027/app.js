@@ -83,8 +83,8 @@
   // Quick actions that save open the editable page too.
   Object.assign(PAGE_LABEL,{appointments:'Daily Clinic',handover:'Handover',roster:'Monthly Roster',ordering:'Weekly MML'});
   Object.assign(PAGE_AREA,{appointments:'appointments',handover:'handover',roster:'calendar',ordering:'ordering',patients:'patients'});
-  Object.assign(PAGE_LABEL,{patients:'Patient Registry',bell:'Reminders',help:'Help'});
-  Object.assign(PAGE_AREA,{bell:'today',help:'today'});   // opened from the top bar, the bell and Today
+  Object.assign(PAGE_LABEL,{patients:'Patient Registry',bell:'Reminders',help:'Help',tools:'Tools being tested'});
+  Object.assign(PAGE_AREA,{bell:'today',help:'today',tools:'admin'});   // opened from the top bar, the bell and Today
   // Daily Clinic, Monthly Roster, Weekly MML and Patient Registry open the original pages with all their
   // features; the simpler 2027 summaries are kept only where a link asks for a specific date or section.
   const ORIGINAL_PAGE={appointments:'appointments',roster:'roster',inventory:'ordering',patients:'patients'};

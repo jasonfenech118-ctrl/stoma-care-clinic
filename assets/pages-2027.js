@@ -1,7 +1,8 @@
-/* Two pages that only Stoma Roster 2027 has (index.html?embed=1 in its frame), because the
+/* Three pages that only Stoma Roster 2027 has (index.html?embed=1 in its frame), because the
    top bar of the current version is out of sight there:
      bell   Reminders: the bell's own panel and the to-do panel, side by side
      help   Help (assets/manual.js)
+     tools  the two buttons of tools still being tested: Unfiled emails and the Research workspace
    Nothing is worked out again: the lists, the rules and the saving are those of index.html.
    Does nothing in the current version itself. */
 (function(){
@@ -14,6 +15,13 @@
   $('page-bell').append($('task-input-panel'),$('bell-panel'));
   $('task-input-panel').classList.add('open');$('bell-panel').classList.add('open');
   window.closeReminderPanel=window.closeTaskInputPanel=()=>{};
+
+  // Each button still shows or hides itself by who is signed in, and keeps its own number.
+  [['email-inbox-btn','📥 Unfiled emails'],['research-btn','🔬 Research workspace']].forEach(([id,label])=>{
+    const b=$(id);if(!b)return;
+    b.className='psm-btn'+(id==='email-inbox-btn'?' email-inbox-btn':'');b.querySelector('span').textContent=label;b.querySelector('span').removeAttribute('aria-hidden');b.removeAttribute('aria-label');
+    $('tools-body').append(b);
+  });
 
   // The to-do panel is drawn again after every reading: what is being typed there is kept.
   const BOXES=['pending-reminder-input','dated-reminder-input','dated-reminder-date'];

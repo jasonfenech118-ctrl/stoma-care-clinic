@@ -25,7 +25,7 @@ const ep=(n,status,pid,by)=>({id:'40000000-0000-4000-8000-00000000000'+n,ref:'CO
     const db=fixtures(iso(0));
     db.patients.push({id:'ph01',first_name:'Test',surname:'Hubone',id_card:'9001201T'},{id:'ph02',first_name:'Test',surname:'Hubtwo',id_card:'9001202T'});
     db.connect_episodes=[ep(1,'submitted','ph01'),ep(2,'awaiting_info','ph02'),ep(3,'resolved','ph01'),ep(4,'escalated','ph02')];
-    const ctx=await browser.newContext({viewport:{width:1400,height:900}});
+    const ctx=await browser.newContext({viewport:{width:1400,height:900}});await require('../../tests/open-shared-pages.cjs')(ctx);
     await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/,r=>/supabase-js/.test(r.request().url())?r.fulfill({path:path.join(ROOT,'tests/workspace-2027/sbstub.js'),contentType:'text/javascript'}):r.abort());
     await ctx.addInitScript(([db,user,role])=>{window.__DB=JSON.parse(sessionStorage.getItem('db')||'null')||db;window.__AUTH={user};window.__RPC={connect_me:()=>({data:{role,is_owner:true},error:null})};},[db,JASON,role]);
     const page=await ctx.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());

@@ -26,7 +26,7 @@ const ME={[JASON.id]:{role:'stoma_admin',is_owner:true,display_name:'Test Jason'
   await new Promise((res,rej)=>{const t0=Date.now();(function ping(){http.get(BASE+'/build.json',r=>{r.resume();res();}).on('error',()=>Date.now()-t0>10000?rej(new Error('no server')):setTimeout(ping,150));})();});
   const browser=await chromium.launch();let n=0;
   async function open(user,mode,hash,seed){
-    const ctx=await browser.newContext({viewport:{width:1300,height:900},acceptDownloads:true});
+    const ctx=await browser.newContext({viewport:{width:1300,height:900},acceptDownloads:true});await require('../../tests/open-shared-pages.cjs')(ctx);
     await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/,r=>/supabase-js/.test(r.request().url())?r.fulfill({path:path.join(ROOT,'tests/workspace-2027/sbstub.js'),contentType:'text/javascript'}):r.abort());
     await ctx.addInitScript(([d,user,me,mode])=>{window.__DB=d;window.__AUTH={user};
       if(mode)try{localStorage.setItem('scc-mode:'+user.id,mode);}catch(e){}

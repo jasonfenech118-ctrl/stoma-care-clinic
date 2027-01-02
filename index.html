@@ -51,12 +51,12 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <link rel="stylesheet" href="assets/account.css?v=2026.12.24-1118">
 <script src="assets/app-access.js?v=2026.10.18-579"></script>
 <script src="assets/update-register.js?v=2026.11.28-934"></script>
-<script src="assets/roster-version.js?v=2026.12.24-1123"></script>
-<script src="assets/staff-access.js?v=2026.12.24-1124"></script>
-<script src="assets/account.js?v=2026.12.24-1123"></script>
+<script src="assets/roster-version.js?v=2027.01.02-1149"></script>
+<script src="assets/staff-access.js?v=2027.01.02-1149"></script>
+<script src="assets/account.js?v=2027.01.02-1149"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.12.23-1104"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2027.01.02-1148"></script>
+<script src="assets/manual.js?v=2027.01.02-1149"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.12.23-1109"/>
 <script src="assets/audit-restore.js?v=2026.12.23-1109"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -78,15 +78,15 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <script defer src="assets/email-inbox.js?v=2026.12.10-1006"></script>
 <link rel="stylesheet" href="assets/deceased-registry.css?v=2026.10.09-497"/>
 <script src="assets/deceased-registry.js?v=2026.12.22-1098"></script>
-<link rel="stylesheet" href="assets/jason-encounters.css?v=2027.01.02-1148"/>
+<link rel="stylesheet" href="assets/jason-encounters.css?v=2027.01.02-1149"/>
 <link rel="stylesheet" href="assets/documentation-status.css?v=2026.10.10-507"/>
 <script src="assets/documentation-status.js?v=2026.10.18-579"></script>
 <script defer src="assets/encounter-notes.js?v=2026.12.24-1124"></script>
-<script defer src="assets/jason-encounters.js?v=2027.01.02-1148"></script>
+<script defer src="assets/jason-encounters.js?v=2027.01.02-1149"></script>
 <script defer src="assets/proofread.js?v=2026.12.02-966"></script>
 <link rel="stylesheet" href="assets/complication-flow.css?v=2026.12.24-1124"/>
 <script src="assets/complication-flow.js?v=2026.12.24-1124"></script>
-<script defer src="assets/visit-stoma-review.js?v=2027.01.02-1148"></script>
+<script defer src="assets/visit-stoma-review.js?v=2027.01.02-1149"></script>
 <style>
 /* The Help panel stays hidden even if assets/manual.css fails to load. */
 .manual-dock{display:none}body.manual-docked .manual-dock{display:flex}
@@ -2915,7 +2915,7 @@ html:not(.ws-embed) #page-handover.hv-manual #hv-table .hv-wb .hv-inp{font-size:
 <script defer src="assets/stoma-reasons.js?v=2026.12.28-1132"></script>
 <script defer src="assets/annual-report.js?v=2026.12.28-1136"></script>
 <link rel="stylesheet" href="assets/ws-embed.css?v=2026.12.24-1124" media="screen">
-<script src="assets/pages-2027.js?v=2026.12.23-1108" defer></script>
+<script src="assets/pages-2027.js?v=2027.01.02-1149" defer></script>
 <script src="assets/ws-embed.js?v=2026.12.28-1127" defer></script>
 </head>
 <body>
@@ -3714,6 +3714,7 @@ html:not(.ws-embed) #page-handover.hv-manual #hv-table .hv-wb .hv-inp{font-size:
     <!-- Stoma Roster 2027 only (assets/pages-2027.js): Reminders and Help -->
     <div class="page" id="page-bell"></div>
     <div class="page" id="page-help"><div id="help-body"></div></div>
+    <div class="page" id="page-tools"><div class="card"><p style="margin:0 0 14px;">These tools are still being tested. Only administrators and study members see them.</p><div id="tools-body" style="display:flex;gap:10px;flex-wrap:wrap;"></div></div></div>
 
     <div class="page" id="page-snapshots">
       <div class="phdr">
@@ -4401,7 +4402,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2027.01.02-1148';
+const APP_BUILD='2027.01.02-1149';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -4635,7 +4636,7 @@ const TAB_GROUPS=[
      {tab:'audit-trail',label:'Audit Trail',icon:'🧾',color:'#475569'}
    ]}
 ];
-const TAB_LABELS={'audit-trail':'Audit Trail','siting-book':'Book Siting Session',profile:'My Profile','login-audit':'App Access Audit',bell:'Reminders',help:'Help'};   // bell, help: Stoma Roster 2027 only (assets/pages-2027.js)
+const TAB_LABELS={'audit-trail':'Audit Trail','siting-book':'Book Siting Session',profile:'My Profile','login-audit':'App Access Audit',bell:'Reminders',help:'Help',tools:'Tools being tested'};   // bell, help: Stoma Roster 2027 only (assets/pages-2027.js)
 TAB_GROUPS.forEach(g=>g.pages.forEach(p=>{TAB_LABELS[p.tab]=p.label;}));
 /* The areas and pages this nurse may open (Staff access, assets/staff-access.js); an area with none is left out. */
 function openGroups(){

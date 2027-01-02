@@ -28,7 +28,7 @@ window.StaffAccess=(()=>{
   const NO_PATIENTS=['roster','overtime','daily-attendance','attendance-records','cod','ordering','esrf','printing-press','surgical-rotation','library'];
   const RECORDS='patient-records';   // goes with every page that shows patients: their records open from there
   const NOT_A_PAGE=['bell','phone','delete-patient'];
-  const ALWAYS=['admin','profile','help','manual','connect'];   // connect: CommCare communication has its own list of members
+  const ALWAYS=['admin','profile','help','manual','tools','connect'];   // connect: CommCare communication has its own list of members
   const PART_OF={'patient-record':RECORDS,'care-episode':RECORDS,'discharge-letters':RECORDS,'jason-encounters':RECORDS,discharge:RECORDS,reports:'data-analysis','appointment-outcomes':'appointments'};
   const KEYS=AREAS.flatMap(a=>a[2].map(p=>p[0]));
 

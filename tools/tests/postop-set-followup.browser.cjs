@@ -22,7 +22,7 @@ const JASON={id:'dd084e24-e851-4243-883d-f6404299585c',email:'jason.test@example
     const ep=(id,pid)=>({id,patient_id:pid,kind:'episode',record_date:iso(-18),discharge_date:DIS,is_current:false,postop_discharged_at:DIS+'T12:00:00Z',updated_at:DIS+'T12:00:00Z'});
     db.patients.push(pat('ps01','Setfollowup'),pat('ps02','Nocolumn'),pat('ps03','Stayslisted'));
     db.clinical_records.push(ep('es01','ps01'),ep('es02','ps02'),ep('es03','ps03'));
-    const ctx=await browser.newContext({viewport:{width:1400,height:900}});
+    const ctx=await browser.newContext({viewport:{width:1400,height:900}});await require('../../tests/open-shared-pages.cjs')(ctx);
     await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/,r=>{if(/supabase-js/.test(r.request().url()))return r.fulfill({path:path.join(ROOT,'tests/workspace-2027/sbstub.js'),contentType:'text/javascript'});return r.abort();});
     await ctx.addInitScript(([db,user])=>{window.__DB=db;window.__AUTH={user};},[db,JASON]);
     const page=await ctx.newPage();const errors=[],alerts=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',dl=>{alerts.push(dl.message());dl.accept();});

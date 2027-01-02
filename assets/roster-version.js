@@ -20,6 +20,9 @@ window.RosterVersion=(()=>{
   // everyone at once — the switch button disappears, nobody is redirected and
   // the 2027 page sends anyone back to the current version. Nothing else changes.
   const ENABLED=true;
+  // The old version (2026) is closed: from the launch, an address of its own (?stay=1, an old bookmark) opens 2027
+  // too. Its pages stay in index.html because 2027 shows them inside. Emergency: false (and publish) lets it open again.
+  const OLD_CLOSED=true;
   const JASON_ID='dd084e24-e851-4243-883d-f6404299585c';
   const PAGE_2027='prototypes/workspace-2027.html';
   // Launch for every nurse: 1 January 2027 at 00:01 Malta time (CET, UTC+1),
@@ -29,6 +32,7 @@ window.RosterVersion=(()=>{
   // Uses this device's clock. To postpone, change the date and publish.
   const LAUNCH_AT=Date.UTC(2026,11,31,23,1,0);
   const launched=now=>ENABLED&&(now==null?Date.now():now)>=LAUNCH_AT;
+  const oldClosed=()=>OLD_CLOSED&&launched();
   const key=uid=>'sr2027-pref:'+uid;
   // Jason's own account (server-verified id): the preview before launch, the
   // layout designer and the features still being tested.
@@ -106,5 +110,5 @@ window.RosterVersion=(()=>{
     return chosen?chosen==='2027':starts2027(user);
   }
   const testing=user=>isOwner(user)&&prefers2027(user);
-  return {ENABLED,JASON_ID,PAGE_2027,LAUNCH_AT,launched,isOwner,isPreviewer,isAllowed,prefers2027,testing,read,write,fromAccount,toAccount};
+  return {ENABLED,JASON_ID,PAGE_2027,LAUNCH_AT,launched,oldClosed,isOwner,isPreviewer,isAllowed,prefers2027,testing,read,write,fromAccount,toAccount};
 })();
