@@ -3097,6 +3097,97 @@ function startServer(){
     }
   });
 
+  for(const size of [{width:1440,height:900},{width:390,height:844}])await test('Registry: the Sex filter, alone and with Year and a status ('+size.width+' wide)',async()=>{
+    const {page,errors,ctx}=await newPage({viewport:size,tweak:db=>{db.patients=[['a','Female','2026'],['b','F','2026'],['c','female ','2025'],['d','Male','2026'],['e','m','2025'],['f',null,'2026'],['g','','2025']]
+      .map(([k,sex,y],i)=>({id:'sx'+k,first_name:'Test',surname:'Sex'+k,id_card:'82000'+i+'M',sex,stoma_type:'End Colostomy',surgery_date:y+'-03-01',followup_status:k==='b'?'reversed':'active',reversal_date:k==='b'?'2026-10-01':null}));}});
+    await page.goto(PAGE+'#page=patients');const f=await (await page.waitForSelector('iframe.v2-embed-frame',{timeout:15000})).contentFrame();
+    await until(()=>f.evaluate(()=>patientDirectoryRows.length===7).catch(()=>false),20000,'the registry');
+    const listed=()=>f.evaluate(()=>[...document.querySelectorAll('#pd-tbody tr')].map(r=>(r.textContent.match(/Sex([a-g])/)||[])[1]).filter(Boolean).sort().join(''));
+    const pick=async(id,v)=>{await f.selectOption('#'+id,v);return listed();};
+    await until(async()=>await listed()==='abcdefg',10000,'everybody');eq(await pick('pd-sex','Female'),'abc','however it was typed');
+    assert(/^3 of 7 /.test(await f.textContent('#pd-count')),'the count follows');
+    eq(await pick('pd-year','2026'),'ab','with the year');
+    if(SHOTS)await page.screenshot({path:path.join(SHOTS,'registry-sex-'+size.width+'.png')});
+    await f.click('#page-patients .pd-qf[data-qf="active"]');eq(await listed(),'a','and a status');
+    eq(await pick('pd-sex','Male'),'d','male');await f.click('#page-patients .pd-qf[data-qf="all"]');await pick('pd-year','all');
+    eq([await pick('pd-sex','Male'),await pick('pd-sex','Not recorded'),await pick('pd-sex','all')],['de','fg','abcdefg'],'nobody is lost');
+    eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'page errors');await ctx.close();
+  });
+
+  for(const size of [{width:1100,height:800},{width:390,height:844}])await test('Registry: the titles and the total stay on top while the list is scrolled, in every status ('+size.width+' wide)',async()=>{
+    const {page,errors,ctx}=await newPage({viewport:size,tweak:db=>{db.patients=Array.from({length:130},(_,i)=>({id:'fz'+i,first_name:'Test',surname:'Row'+String(i).padStart(3,'0'),id_card:(830000+i)+'M',sex:i%2?'Male':'Female',date_of_birth:'1950-02-03',stoma_type:'End Colostomy',surgery_date:'2026-03-01',
+      procedure_performed:'Laparotomy and a long made-up name',findings:'Made-up findings of a fair length',followup_status:i<50?'active':i<90?'deceased':'reversed',deceased_date:i>=50&&i<90?'2026-1'+(i%3)+'-05':null,reversal_date:i>=90?'2026-10-01':null}));}});
+    await page.goto(PAGE+'#page=patients');const f=await (await page.waitForSelector('iframe.v2-embed-frame',{timeout:15000})).contentFrame();
+    await until(()=>f.evaluate(()=>/^Total: 130 patients$/.test(document.getElementById('pd-total').textContent)).catch(()=>false),20000,'the total');
+    eq(await f.evaluate(()=>+getComputedStyle(document.getElementById('pd-total')).fontWeight>=700),true,'in bold');
+    await f.selectOption('#pd-sex','Male');eq(await f.textContent('#pd-total'),'Total: 65 patients','it follows the filters');await f.selectOption('#pd-sex','all');
+    // Where the frozen titles are, beside the real columns under them.
+    const look=()=>f.evaluate(()=>{const b=document.getElementById('pd-frozen');if(b.hidden)return null;
+      const t=[...b.querySelectorAll('th')].map(x=>x.getBoundingClientRect()),r=[...document.querySelectorAll('#pd-table thead th')].map(x=>x.getBoundingClientRect());
+      return {top:Math.round(b.firstElementChild.getBoundingClientRect().top),n:t.length===r.length,off:Math.max(...t.map((x,i)=>Math.abs(x.left-r[i].left)+Math.abs(x.width-r[i].width))),total:b.querySelector('.pd-total').textContent,same:b.querySelector('thead').textContent===document.querySelector('#pd-table thead').textContent};});
+    for(const [status,total] of [['all',130],['active',50],['deceased',40],['reversed',40]]){
+      await f.evaluate(()=>scrollTo(0,0));await f.click('#page-patients .pd-qf[data-qf="'+status+'"]');
+      await until(async()=>await look()===null,3000,'not doubled at the start: '+status);
+      await f.evaluate(()=>scrollTo(0,document.getElementById('pd-table').getBoundingClientRect().top+scrollY+600));
+      const l=await until(look,3000,'titles on top: '+status);
+      eq([l.top,l.n,l.off<1.5,l.total,l.same],[0,true,true,'Total: '+total+' patients',true],status+' '+JSON.stringify(l)+(l.off<1.5?'':await f.evaluate(()=>JSON.stringify([...document.querySelectorAll('#pd-frozen th,#pd-table thead th')].map(x=>[x.getBoundingClientRect().left,x.getBoundingClientRect().width].map(Math.round))))));
+      const wide=await f.evaluate(()=>{const b=document.getElementById('pd-scroll');b.scrollLeft=150;return b.scrollLeft;});
+      if(wide)await until(async()=>(await look()).off<1.5,2000,'they move sideways with the list: '+status);
+      if(SHOTS)await page.screenshot({path:path.join(SHOTS,'frozen-'+status+'-'+size.width+'.png')});
+      await f.evaluate(()=>{document.getElementById('pd-scroll').scrollLeft=0;});
+    }
+    // A title on top still sorts.
+    await f.evaluate(()=>scrollTo(0,0));await f.click('#page-patients .pd-qf[data-qf="all"]');await f.evaluate(()=>scrollTo(0,document.getElementById('pd-table').getBoundingClientRect().top+scrollY+400));
+    await until(look,3000,'on top');await f.click('#pd-frozen th:first-child');
+    await until(()=>f.evaluate(()=>/Row129/.test(document.querySelector('#pd-tbody tr').textContent)),3000,'sorted Z to A');
+    await f.evaluate(()=>scrollTo(0,document.body.scrollHeight));eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'page errors');await ctx.close();
+  });
+
+  await test('Registry: every outcome list shows the operation of the profile, without Findings',async()=>{
+    const OUT=[['deceased','deceased_date'],['reversed','reversal_date'],['discharged_gozo','discharged_gozo_date'],['relocated_overseas','relocated_overseas_date']];
+    const LONG='Neonatal made-up operation with a long description that must be readable in the list too';
+    const {page,errors,ctx}=await newPage({viewport:{width:1440,height:900},tweak:db=>{db.patients=OUT.flatMap(([status,day],i)=>{
+      const closed=status==='reversed'?{reversal_date:'2026-12-01'}:{};
+      const P=(n,o)=>({id:'op'+i+n,first_name:'Test',surname:'Op'+i+n,id_card:(840000+i*10+n)+'M',sex:'Female',date_of_birth:'1950-02-03',stoma_type:'End Colostomy',surgery_date:'2026-03-01',followup_status:status,[day]:'2026-12-01',...o});
+      return [P(0,{procedure_performed:'Made-up top field'}),P(1,{findings:'Made-up older field'}),
+        P(2,{surgery_date:null,stoma_type:null,extra_stomas:[{uid:'x'+i,type:'End colostomy',formed_date:'2026-03-01',...closed,operation:LONG}]}),
+        P(3,{extra_stomas:[{uid:'y'+i,type:'Loop ileostomy',formed_date:'2026-05-01',...closed,operation:'Made-up later stoma'},{uid:'z'+i,type:'End ileostomy',formed_date:'2026-03-01',...closed,operation:'Made-up same day'}]}),P(4,{})];});}});
+    await page.goto(PAGE+'#page=patients');const f=await (await page.waitForSelector('iframe.v2-embed-frame',{timeout:15000})).contentFrame();
+    await until(()=>f.evaluate(()=>/20 patients/.test(document.getElementById('pd-total').textContent)).catch(()=>false),20000,'the registry');
+    for(const [i,[status]] of OUT.entries()){
+      await f.evaluate(s=>{const b=document.querySelector('#page-patients .pd-qf[data-qf="'+s+'"]');if(b)b.click();else{const e=document.getElementById('pd-status');e.value=s;e.dispatchEvent(new Event('change',{bubbles:true}));}},status);
+      const seen=await until(()=>f.evaluate(()=>{const th=[...document.querySelectorAll('#pd-table thead th')].map(x=>x.textContent.replace(/[⇅▲▼]/g,'').trim()),at=th.indexOf('Operation Performed'),rows=[...document.querySelectorAll('#pd-tbody tr.pd-click-row')];
+        return at>0&&rows.length===5&&{find:th.some(t=>/Findings/.test(t)),cells:rows.every(r=>r.cells.length===th.length),
+          ops:Object.fromEntries(rows.map(r=>[r.textContent.match(/Op\d(\d)/)[1],r.cells[at].textContent.trim()])),wide:Math.max(...rows.map(r=>r.cells[at].querySelector('.pd-op')).filter(Boolean).map(e=>e.scrollHeight-e.clientHeight))};}),5000,'the list '+status);
+      eq(seen,{find:false,cells:true,ops:{0:'Made-up top field',1:'Made-up older field',2:LONG,3:'Made-up same day',4:'—'},wide:0},status);
+      if(SHOTS)await page.screenshot({path:path.join(SHOTS,'operation-'+status+'.png')});
+      if(!i){await f.fill('#pd-search','neonatal');await until(()=>f.evaluate(()=>document.querySelectorAll('#pd-tbody tr.pd-click-row').length===1),4000,'found by its operation');await f.fill('#pd-search','');}
+    }
+    eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'page errors');await ctx.close();
+  });
+
+  await test('New Patients and Operated Outside MDH: the operation of the profile, without a findings column',async()=>{
+    const {page,errors,ctx}=await newPage({viewport:{width:1440,height:900},tweak:db=>{db.patients=[false,true].flatMap((out,i)=>{
+      const P=(n,o)=>({id:'nw'+i+n,first_name:'Test',surname:'Nw'+i+n,id_card:(850000+i*10+n)+'M',sex:'Female',date_of_birth:'1950-02-03',stoma_type:'End Colostomy',surgery_date:'2026-03-01',followup_status:'active',operated_abroad:out,...o});
+      return [P(0,{procedure_performed:'Made-up operation',findings:'Made-up findings'}),P(1,{findings:'Made-up older field'}),
+        P(2,{surgery_date:null,stoma_type:null,extra_stomas:[{uid:'x'+i,type:'End colostomy',formed_date:'2026-03-01',operation:'Made-up on the stoma'}]}),
+        P(3,{initial_stomas:[{uid:'m'+i,type:'Loop ileostomy',operation:'Made-up on the second stoma'}]}),
+        P(4,{stoma_operation_history:[{uid:'e'+i,kind:'new',date:'2026-03-01',operation:'Made-up in the history'}]}),
+        P(5,{procedure_performed:'Made-up first',extra_refashionings:[{uid:'r'+i,type:'End colostomy',formed_date:'2026-06-01',operation:'Made-up refashioning'}]}),P(6,{})];});}});
+    for(const [i,tab] of ['new-patients','operated-outside-mdh'].entries()){
+      await page.goto('about:blank');await page.goto(PAGE+'#page='+tab);const f=await (await page.waitForSelector('iframe.v2-embed-frame',{timeout:15000})).contentFrame();
+      const body=i?'#np-outside-body':'#np-body';
+      const seen=await until(()=>f.evaluate(body=>{const th=[...document.querySelectorAll(body+' table.np thead th')].map(x=>x.textContent.trim()),rows=[...document.querySelectorAll(body+' table.np tbody tr')],at=th.indexOf('Operation Performed');
+        return rows.length===7&&{last:th.at(-1),cells:rows.every(r=>r.cells.length===th.length),ops:Object.fromEntries(rows.map(r=>[r.textContent.match(/Nw\d(\d)/)[1],r.cells[at].textContent.trim()]))};},body).catch(()=>false),20000,'the list '+tab);
+      eq([seen.last,seen.cells],['Stoma Type',true],'no findings or comments column');
+      const five=seen.ops[5];delete seen.ops[5];
+      eq(seen.ops,{0:'Made-up operation — Made-up findings',1:'Made-up older field',2:'Made-up on the stoma',3:'Made-up on the second stoma',4:'Made-up in the history',6:'—'},tab);
+      eq(/Made-up refashioning/.test(five)&&/Made-up first/.test(five),true,'a refashioning shows its own operation: '+five);
+      if(SHOTS)await page.screenshot({path:path.join(SHOTS,tab+'.png')});
+    }
+    eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'page errors');await ctx.close();
+  });
+
   for(const in2027 of [true,false])await test('Palliative care & referrals: recorded on the profile, listed in the Registry while the patient is active ('+(in2027?'2027':'current version')+')',async()=>{
     const ref=(profession,o)=>({id:'r-'+profession,profession,referred_on:'2026-11-02',referred_by:'Test Nurse',seen:false,seen_on:'',seen_by:'',...o}),PAL=ref('Palliative care',{seen:true,seen_on:'2026-11-05'});
     const {page,errors}=await newPage({user:in2027?JASON:OTHER,viewport:{width:1360,height:900},tweak:db=>{

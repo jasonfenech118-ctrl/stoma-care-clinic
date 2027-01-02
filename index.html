@@ -56,7 +56,7 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <script src="assets/account.js?v=2027.01.02-1149"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.12.23-1104"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2027.01.02-1149"></script>
+<script src="assets/manual.js?v=2027.01.02-1150"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.12.23-1109"/>
 <script src="assets/audit-restore.js?v=2026.12.23-1109"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -77,7 +77,7 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <script defer src="assets/email-correspondence.js?v=2026.12.10-1006"></script>
 <script defer src="assets/email-inbox.js?v=2026.12.10-1006"></script>
 <link rel="stylesheet" href="assets/deceased-registry.css?v=2026.10.09-497"/>
-<script src="assets/deceased-registry.js?v=2026.12.22-1098"></script>
+<script src="assets/deceased-registry.js?v=2027.01.02-1150"></script>
 <link rel="stylesheet" href="assets/jason-encounters.css?v=2027.01.02-1149"/>
 <link rel="stylesheet" href="assets/documentation-status.css?v=2026.10.10-507"/>
 <script src="assets/documentation-status.js?v=2026.10.18-579"></script>
@@ -1798,6 +1798,7 @@ table.np tr.np-abroad-row td.np-id{border-left:3px solid #c084fc;}
 .pd-pal-tag{display:inline-block;margin-left:6px;padding:2px 9px;border-radius:999px;background:#fae8ff;color:#86198f;border:1px solid #e3a6ea;font-size:11.5px;font-weight:700;vertical-align:middle;}
 .pd-dash{color:var(--muted);}
 .pd-arch-tag{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;background:#e5e7eb;color:#4b5563;font-size:9.5px;font-weight:800;vertical-align:middle;}
+.pd-op{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;width:250px;line-height:1.35;}
 .pd-text{display:inline-block;max-width:230px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom;}
 .pager{display:flex;align-items:center;justify-content:center;gap:12px;margin:12px 0 4px;flex-wrap:wrap;}
 .pager:empty{display:none;}
@@ -2205,6 +2206,15 @@ html.ws-embed .classic-only{display:none!important;}
 @media(max-width:640px){.ap-chk,.fg label.ap-chk{width:100%;gap:11px;padding:8px 6px;font-size:13px;}.ap-chk input{width:18px;height:18px;}.ap-panel{max-height:210px;}}
 /* Outcome rows use a calm tint, dark text and a strong left key. The status is
    still immediate, but names, dates and actions remain comfortable to read. */
+.pd-total{margin:4px 2px 10px;font-size:16px;font-weight:800;color:var(--navy);}.pd-total:empty{display:none;}
+/* The titles of the Registry list, kept on top while it is scrolled (freezeRegistryTitles). No height of its own. */
+#pd-frozen{position:sticky;top:138px;height:0;z-index:20;}html.ws-embed #pd-frozen{top:0;}
+#pd-frozen>div{position:absolute;left:0;right:0;top:0;background:var(--bg);box-shadow:0 4px 8px rgba(20,36,61,.12);}
+html.ws-embed #pd-frozen>div{background:#F5F7FB;}
+#pd-frozen .pd-total{margin:0;padding:8px 2px;}#pd-frozen .pd-frozen-head{overflow:hidden;}
+#pd-frozen th{box-sizing:border-box;}#pd-frozen th.pd-sortable{cursor:pointer;user-select:none;white-space:nowrap;}
+#pd-frozen .pd-sort-arrow{font-size:10px;opacity:.45;margin-left:2px;}#pd-frozen .pd-sorted .pd-sort-arrow{opacity:1;color:var(--teal);}
+@media print{#pd-frozen{display:none!important;}}
 #pd-table th.pd-sortable{cursor:pointer;user-select:none;white-space:nowrap;}
 #pd-table th.pd-sortable:hover{color:var(--teal);}
 #pd-table th .pd-sort-arrow{font-size:10px;opacity:.45;margin-left:2px;}
@@ -3516,6 +3526,8 @@ html:not(.ws-embed) #page-handover.hv-manual #hv-table .hv-wb .hv-inp{font-size:
         <select id="pd-stomagroup" onchange="renderPatientDirectory()"><option value="all">All stoma types</option><option value="Colostomy">Colostomy</option><option value="Ileostomy">Ileostomy</option><option value="Urostomy">Urostomy</option><option value="Other">Other / unspecified</option></select>
         <label for="pd-year">Year:</label>
         <select id="pd-year" onchange="renderPatientDirectory()" title="The year of the patient’s surgery date"><option value="all">All years</option></select>
+        <span style="display:inline-flex;align-items:center;gap:10px;"><label for="pd-sex">Sex:</label>
+        <select id="pd-sex" onchange="renderPatientDirectory()"><option value="all">All</option><option value="Female">Female</option><option value="Male">Male</option><option value="Not recorded">Not recorded</option></select></span>
         <label for="pd-age">Age:</label>
         <select id="pd-age" onchange="renderPatientDirectory()"><option value="all">All ages</option><option value="0-17">Under 18</option><option value="18-39">18–39</option><option value="40-59">40–59</option><option value="60-79">60–79</option><option value="80-200">80+</option></select>
         <label for="pd-sort">Sort:</label>
@@ -3525,7 +3537,9 @@ html:not(.ws-embed) #page-handover.hv-manual #hv-table .hv-wb .hv-inp{font-size:
       </div>
       <div id="pd-setup-note"></div>
       <div id="pd-deceased-controls" hidden></div>
-      <div style="overflow-x:auto;"><table class="dt" id="pd-table">
+      <div class="pd-total" id="pd-total" role="status"></div>
+      <div id="pd-frozen" aria-hidden="true" hidden><div><div class="pd-total"></div><div class="pd-frozen-head"><table class="dt"></table></div></div></div>
+      <div id="pd-scroll" style="overflow-x:auto;"><table class="dt" id="pd-table">
         <thead><tr><th>Patient</th><th>ID Card</th><th>Phone</th><th>Date of Birth</th><th>Age</th><th>Surgery Date</th><th>Stoma Type</th><th>Actions</th></tr></thead>
         <tbody id="pd-tbody"><tr><td colspan="8" class="empty">Loading patients…</td></tr></tbody>
       </table></div>
@@ -4402,7 +4416,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2027.01.02-1149';
+const APP_BUILD='2027.01.02-1150';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -15042,7 +15056,15 @@ function patientFormationRows(p){
       operation:p.procedure_performed||null,comments:p.findings||null,refashions:[]});
   parseStomas(p).forEach((s,i)=>add(s.uid||('new:'+(s.formed_date||('#'+i))),
     rowOf(s,{kind:'later',date:s.formed_date||null,
-      stoma_type:s.type||null,operation:s.row_operation||s.findings||null,comments:s.row_comments||null})));
+      stoma_type:s.type||null,operation:s.row_operation||s.operation||s.findings||s.comments||null,comments:s.row_comments||null})));
+  // Nothing written on the row itself: the operation of that day, wherever the record keeps it.
+  const onDay=d=>{try{
+    const day=String(d).slice(0,10);
+    return patientStomaList(p).filter(s=>String(s.formed_date||'').slice(0,10)===day).map(s=>s.operation||s.comments)
+      .concat(stomaOperationHistory(p).filter(e=>String(e?.date||'').slice(0,10)===day).map(e=>e.operation))
+      .map(x=>String(x||'').trim()).find(Boolean)||null;
+  }catch(e){return null;}};
+  rows.forEach(r=>{if(r.date&&!String(r.operation||r.comments||'').trim())r.operation=onDay(r.date);});
   // Later means formed after another one: stomas made at the patient's first operation are all
   // first stomas, wherever they were saved. An undated stoma may be the earlier one.
   const earliest=rows.some(r=>!r.date)?'':rows.map(r=>r.date).sort()[0];
@@ -15070,7 +15092,7 @@ function patientFormationRows(p){
       if(!host)host=byDate[0]||rows[0]||null;
     }
     if(host)host.refashions.push({date:r.formed_date||null,
-      operation:r.row_operation||r.findings||null,stoma_type:r.type||null,
+      operation:r.row_operation||r.operation||r.findings||null,stoma_type:r.type||null,
       comments:r.row_comments||r.reversal_notes||null});
   });
   return rows.filter(r=>r.date);
@@ -15157,20 +15179,17 @@ function renderNewPatients(outside=false){
       <div class="np-wrap"><table class="np">
         <thead><tr>
           <th>ID</th><th>Name</th><th>Address</th><th>Locality</th><th>Tel No</th><th>Consultant</th>
-          <th>Operation Date</th><th>Operation Performed</th><th>Stoma Type</th><th>Comments</th>
+          <th>Operation Date</th><th>Operation Performed</th><th>Stoma Type</th>
         </tr></thead>
         <tbody>${m.rows.map(r=>{
           // The book writes the name surname-first, so it stays that way here.
           const nm=`${r.surname||''} ${r.first_name||''}`.trim()||'Unnamed patient';
           const rowCls={deceased:'pd-row-deceased',reversed:'pd-row-reversed',
                         discharged_gozo:'pd-row-gozo',relocated_overseas:'pd-row-overseas'}[r.status]||'';
-          // The operation is often written into the comments rather than the
-          // dedicated field, so show that as the Operation Performed when the
-          // field itself is empty; the Comments column then only carries a
-          // genuinely separate note, not the same text twice.
-          const opText=String(r.operation??'').trim();
-          const opPerformed=opText||r.comments;
-          const opComment=opText?r.comments:'';
+          // One text, as on the patient profile: the operation, then what was
+          // written as findings or comments when that says something else.
+          const opText=String(r.operation??'').trim(),note=String(r.comments??'').trim();
+          const opPerformed=!note||opText.includes(note)?opText:!opText||note.includes(opText)?note:opText+' — '+note;
           /* A refashioning is the SAME stoma remade — never its own line. Each
              one is folded into this one row's "Operation Performed" cell, stacked
              ABOVE the first operation (latest at the very top, the first-performed
@@ -15219,8 +15238,7 @@ function renderNewPatients(outside=false){
             <td>${t(r.consultant)}</td>
             <td class="np-date">${r.date?htmlSafe(fmtShortDate(r.date)):dash}</td>
             <td>${refOps}<div class="np-op-first">${firstTag}${t(opPerformed)}</div>${outLocLine}</td>
-            <td>${t(r.stoma_type)}</td>
-            <td>${t(opComment)}</td></tr>`;
+            <td>${t(r.stoma_type)}</td></tr>`;
         }).join('')}</tbody>
       </table></div>`;
   }).join('');
@@ -15528,6 +15546,7 @@ function patientSortValue(p,col,type){
   if(col==='firstname')return `${p.first_name||''} ${p.surname||''}`.trim().toLowerCase();
   if(col==='surgery_date')return surgeryOf(p);
   if(col==='stoma_type')return String(p.stoma_type||(typeof registryStomaType==='function'?registryStomaType(p):'')||'').toLowerCase();
+  if(col==='procedure_performed')return registryOperationText(p).toLowerCase();
   // Computed columns sort numerically via a zero-padded key (blanks → bottom).
   if(col==='age_stoma')return padNumKey(ageYearsBetween(p.date_of_birth,surgeryOf(p)));
   if(col==='age_reversal')return padNumKey(ageYearsBetween(p.date_of_birth,p.reversal_date));
@@ -15588,6 +15607,18 @@ function registrySurgeryDate(p){
   try{const d=stomaTimeline(p).map(s=>s.formed).filter(Boolean).sort();if(d.length)return d[0];}catch(e){}
   return '';
 }
+// The operation as the patient profile shows it. Many records keep it on the
+// stoma itself, not in the top-level field: take the one of the surgery date
+// shown in the list, else the newest one recorded.
+function registryOperationText(p){
+  const own=patientOperationText(p);if(own)return own;
+  try{
+    const ops=patientStomaList(p).map(s=>({date:String(s.formed_date||'').slice(0,10),text:String(s.operation||s.comments||'').trim()}))
+      .concat(stomaOperationHistory(p).map(e=>({date:String(e?.date||'').slice(0,10),text:String(e?.operation||'').trim()}))).filter(o=>o.text);
+    const day=String(registrySurgeryDate(p)||'').slice(0,10);
+    return (ops.find(o=>day&&o.date===day)||ops.sort((a,b)=>b.date.localeCompare(a.date))[0]||{}).text||'';
+  }catch(e){return '';}
+}
 function registryStomaType(p){
   if(String(p?.stoma_type||'').trim())return String(p.stoma_type);
   try{const types=[...new Set(stomaTimeline(p).map(s=>String(s.type||'').trim()).filter(Boolean))];if(types.length)return types.join(', ');}catch(e){}
@@ -15605,10 +15636,10 @@ function configureDeceasedRegistry(){
   window.DeceasedRegistry?.configure({
     db:()=>SB,isDeceased:patientIsDeceased,formatDate:fmtShortDate,
     avatar:(p,nm)=>patientNameAvatarHTML(p,nm,(p.archived?'<span class="pd-arch-tag">Archived</span>':'')+extraStatusChipsHTML(p)+docStatusBadgeHTML(p),'sm'),
-    surgeryDate:registrySurgeryDate,stomaType:registryStomaType,
+    surgeryDate:registrySurgeryDate,stomaType:registryStomaType,operation:registryOperationText,
     rerender:renderPatientDirectory,refresh:loadPatientDirectory,
     pager:(total,size,page,onMove)=>renderPager('pd-pager',total,size,page,onMove),
-    onFilteredCount:total=>{const el=document.getElementById('pd-count');if(el)el.innerHTML=el.innerHTML.replace(/^\d+ of /,total+' of ');},
+    onFilteredCount:total=>{const t=document.getElementById('pd-total');if(t)t.textContent=`Total: ${total} patient${total===1?'':'s'}`;const el=document.getElementById('pd-count');if(el)el.innerHTML=el.innerHTML.replace(/^\d+ of /,total+' of ');},
     openPatient:openPatientRecord,openHistory:openFollowupHistory,restore:restorePatient,
     summary:deceasedArchiveHTML,audit:logAudit,
     auditName:async()=>{const u=await getCurrentUserForAudit();return (u&&(u.name||u.email))||'';},
@@ -15621,6 +15652,31 @@ function configureDeceasedRegistry(){
     }
   });
 }
+// The titles of the Registry list (and its total) stay on top while the list is scrolled. The list scrolls sideways
+// in a box of its own, where a title cannot stick, so a copy is shown once the real titles are out of sight.
+(function freezeRegistryTitles(){
+  const el=id=>document.getElementById(id),bar=el('pd-frozen'),box=el('pd-scroll'),table=el('pd-table');
+  if(!bar||!box||!table||!window.ResizeObserver)return;
+  const head=bar.querySelector('.pd-frozen-head'),copy=head.querySelector('table');let stale=true;
+  function place(){
+    const top=parseFloat(getComputedStyle(bar).top)||0,real=table.tHead.getBoundingClientRect(),all=table.getBoundingClientRect();
+    const on=real.height>0&&real.top<top&&all.bottom>top+2*real.height+40;
+    if(on&&stale){
+      const row=table.tHead.cloneNode(true),from=table.tHead.querySelectorAll('th');
+      row.querySelectorAll('th').forEach((th,i)=>{th.style.width=from[i].getBoundingClientRect().width+'px';});
+      copy.replaceChildren(row);copy.style.cssText='table-layout:fixed;border-collapse:separate;border-spacing:0;width:'+[...from].reduce((n,th)=>n+th.getBoundingClientRect().width,0)+'px';
+      bar.querySelector('.pd-total').textContent=el('pd-total').textContent;stale=false;
+    }
+    bar.hidden=!on;if(!on)return;
+    head.scrollLeft=box.scrollLeft;
+    // The stripe of a closed record moves the real columns a little.
+    if(!copy.style.marginLeft)copy.style.marginLeft=(table.tHead.querySelector('th').getBoundingClientRect().left-copy.querySelector('th').getBoundingClientRect().left)+'px';
+  }
+  const again=()=>{stale=true;place();};
+  window.addEventListener('scroll',place,{passive:true});box.addEventListener('scroll',place,{passive:true});window.addEventListener('resize',again);
+  new ResizeObserver(again).observe(table);
+  const seen=new MutationObserver(again);seen.observe(table.tHead,{childList:true,subtree:true});seen.observe(el('pd-total'),{childList:true});
+})();
 // The palliative care referral of a patient who is active now, or null.
 function patientPalliativeNow(p){
   return p.status==='active'&&!parseExtraStatuses(p).length&&window.JasonEncounters?.palliative?.(p)||null;
@@ -15647,9 +15703,10 @@ function renderPatientDirectory(){
   const docs=pick('pd-documentation','all');
   const locality=pick('pd-locality','all');
   const stomaGroup=pick('pd-stomagroup','all');
+  const sex=pick('pd-sex','all');
   const ageBand=pick('pd-age','all');
   const surgYear=pick('pd-year','all');
-  const pdKey=q+'|'+owner+'|'+status+'|'+docs+'|'+locality+'|'+stomaGroup+'|'+surgYear+'|'+ageBand+'|'+(pdIncompleteOnly?'inc':'')+'|'+pdSort.col+pdSort.dir;
+  const pdKey=q+'|'+owner+'|'+status+'|'+docs+'|'+locality+'|'+stomaGroup+'|'+surgYear+'|'+sex+'|'+ageBand+'|'+(pdIncompleteOnly?'inc':'')+'|'+pdSort.col+pdSort.dir;
   if(pdKey!==pdLastKey){pdPage=0;pdLastKey=pdKey;}
   // Keep the Sort dropdown showing the current order when it is a name sort.
   const sortSel=document.getElementById('pd-sort');
@@ -15680,6 +15737,7 @@ function renderPatientDirectory(){
     if(stomaGroup!=='all'&&(daStomaGroup(registryStomaType(p))||'Other')!==stomaGroup)return false;
     // Year: the year of the Surgery Date column ("No surgery date" = none yet).
     if(surgYear!=='all'){const y=pdSurgeryYear(p);if(surgYear==='none'?!!y:y!==surgYear)return false;}
+    if(sex!=='all'&&daSexLabel(p.sex)!==sex)return false;
     if(ageBand!=='all'){
       const yrs=ageYearsBetween(p.date_of_birth,TODAY);
       if(yrs==null)return false;
@@ -15687,7 +15745,7 @@ function renderPatientDirectory(){
       if(yrs<lo||yrs>hi)return false;
     }
     if(terms.length){
-      const hay=fixText(`${p.first_name||''} ${p.surname||''} ${p.id_card||''} ${p.phone_number||''} ${p.locality||''} ${p.stoma_type||''} ${p.procedure_performed||''} ${p.findings||''}`).toLowerCase();
+      const hay=fixText(`${p.first_name||''} ${p.surname||''} ${p.id_card||''} ${p.phone_number||''} ${p.locality||''} ${p.stoma_type||''} ${registryOperationText(p)}`).toLowerCase();
       if(!terms.every(t=>hay.includes(t)))return false;
     }
     return true;
@@ -15698,6 +15756,8 @@ function renderPatientDirectory(){
   if(countEl)countEl.innerHTML=`${rows.length} of ${patientDirectoryRows.length-(pdShowArchived?0:archivedCount)} patient${patientDirectoryRows.length!==1?'s':''}`
     +(incompleteCount?` · ${incompleteCount} incomplete`:'')
     +(archivedCount?` · <a href="#" onclick="event.preventDefault();togglePdArchived()" style="color:var(--teal);font-weight:700;">${pdShowArchived?'hide':'show'} ${archivedCount} archived</a>`:'');
+  const totalEl=document.getElementById('pd-total');
+  if(totalEl)totalEl.textContent=`Total: ${rows.length} patient${rows.length===1?'':'s'}`;
   const note=document.getElementById('pd-setup-note');
   if(note)note.innerHTML=!patientDatesAvailable
     ? '<div class="report-note" style="color:#9a3412;background:#fff7ed;border:1px solid #fed7aa;border-radius:8px;padding:9px 12px;">The clinical date, stoma type and sex columns are not in the database yet. Run <strong>sql/add-registry-columns.sql</strong> once in Supabase to enable them — the rest of the directory works without it.</div>'
@@ -15708,22 +15768,23 @@ function renderPatientDirectory(){
   }
   // For patients no longer in active recall — reversed, deceased, moved away —
   // a phone number is not what the nurse needs. Those views swap the Phone
-  // column for the clinical Operation Performed and Findings instead.
+  // column for the clinical Operation Performed instead.
   const outcomeView=['reversed','deceased','discharged_gozo','relocated_overseas'].includes(status);
-  // The Reversed list drops Operation / Findings / Actions and instead carries the
+  // The Reversed list drops Actions and instead carries the
   // reversal timeline: ages at stoma formation and at reversal, stoma-days until
   // reversed, and a (not-yet-used) Deceased date column for a future outcome.
   const reversedView=status==='reversed';
   const thead=document.querySelector('#pd-table thead tr');
   if(thead)thead.innerHTML=reversedView
-    ? pdSortableTh('Patient','name')+pdSortableTh('ID Card','id_card')+pdSortableTh('Date of Birth','date_of_birth','date')+pdSortableTh('Age at stoma','age_stoma')+pdSortableTh('Surgery Date','surgery_date','date')+pdSortableTh('Stoma Type','stoma_type')+pdSortableTh('Reversal Date','reversal_date','date')+pdSortableTh('Age at reversal','age_reversal')+pdSortableTh('Stoma days','stoma_days_reversed')+pdSortableTh('Deceased Date','reversed_deceased_date','date')
+    ? pdSortableTh('Patient','name')+pdSortableTh('ID Card','id_card')+pdSortableTh('Date of Birth','date_of_birth','date')+pdSortableTh('Age at stoma','age_stoma')+pdSortableTh('Surgery Date','surgery_date','date')+pdSortableTh('Stoma Type','stoma_type')+pdSortableTh('Operation Performed','procedure_performed')+pdSortableTh('Reversal Date','reversal_date','date')+pdSortableTh('Age at reversal','age_reversal')+pdSortableTh('Stoma days','stoma_days_reversed')+pdSortableTh('Deceased Date','reversed_deceased_date','date')
     : outcomeView
-    ? pdSortableTh('Patient','name')+pdSortableTh('ID Card','id_card')+pdSortableTh('Date of Birth','date_of_birth','date')+'<th>Age</th>'+pdSortableTh('Surgery Date','surgery_date','date')+pdSortableTh('Stoma Type','stoma_type')+pdSortableTh('Operation Performed','procedure_performed')+pdSortableTh('Findings','findings')+'<th>Actions</th>'
+    ? pdSortableTh('Patient','name')+pdSortableTh('ID Card','id_card')+pdSortableTh('Date of Birth','date_of_birth','date')+'<th>Age</th>'+pdSortableTh('Surgery Date','surgery_date','date')+pdSortableTh('Stoma Type','stoma_type')+pdSortableTh('Operation Performed','procedure_performed')+'<th>Actions</th>'
     : pdSortableTh('Patient','name')+pdSortableTh('ID Card','id_card')+pdSortableTh('Phone','phone_number')+pdSortableTh('Date of Birth','date_of_birth','date')+'<th>Age</th>'+pdSortableTh('Surgery Date','surgery_date','date')+pdSortableTh('Stoma Type','stoma_type')+'<th>Actions</th>';
-  const cols=reversedView?10:outcomeView?9:8;
+  const cols=reversedView?11:8;
   if(!rows.length){tbody.innerHTML=`<tr><td colspan="${cols}" class="empty">${palliativeView?'No active patient is under palliative care.':'No patients match these filters.'}</td></tr>`;renderPager('pd-pager',0,0,pdPage,()=>{});return;}
   const dcell=v=>v?htmlSafe(fmtShortDate(v)):'<span class="pd-dash">—</span>';
   const tcell=(v,n=28)=>{const t=String(v||'').trim();return t?`<span class="pd-text" title="${htmlSafe(t)}">${htmlSafe(t.length>n?t.slice(0,n-2)+'…':t)}</span>`:'<span class="pd-dash">—</span>';};
+  const opCell=p=>{const t=registryOperationText(p);return t?`<span class="pd-op" title="${htmlSafe(t)}">${htmlSafe(t)}</span>`:'<span class="pd-dash">—</span>';};
   // Page the filtered list so every patient is reachable without a giant table.
   const page=pageSlice(rows,pdPage,PD_PAGE_SIZE); pdPage=page.page;
   tbody.innerHTML=page.rows.map(p=>{
@@ -15749,9 +15810,9 @@ function renderPatientDirectory(){
       ? `<span class="pd-rip-date">${htmlSafe(fmtShortDate(ripDate))}</span> <button class="ncb-btn pd-rip-edit" onclick="openReversedDeceasedDate('${p.id}')">Edit</button>`
       : `<button class="ncb-btn pd-rip-set" onclick="openReversedDeceasedDate('${p.id}')">＋ Deceased date</button>`}</td>`:'';
     const middle=reversedView
-      ? `<td>${dcell(p.date_of_birth)}</td><td>${ageCellHTML(ageYearsBetween(p.date_of_birth,surgery))}</td><td>${dcell(surgery)}</td><td>${tcell(registryStomaType(p))}</td><td>${dcell(p.reversal_date)}</td><td>${ageCellHTML(ageYearsBetween(p.date_of_birth,p.reversal_date))}</td><td>${daysCellHTML(daysBetween(surgery,p.reversal_date))}</td>${ripCell}`
+      ? `<td>${dcell(p.date_of_birth)}</td><td>${ageCellHTML(ageYearsBetween(p.date_of_birth,surgery))}</td><td>${dcell(surgery)}</td><td>${tcell(registryStomaType(p))}</td><td>${opCell(p)}</td><td>${dcell(p.reversal_date)}</td><td>${ageCellHTML(ageYearsBetween(p.date_of_birth,p.reversal_date))}</td><td>${daysCellHTML(daysBetween(surgery,p.reversal_date))}</td>${ripCell}`
       : outcomeView
-      ? `<td>${dcell(p.date_of_birth)}</td><td>${ageCellHTML(ageYearsBetween(p.date_of_birth,TODAY))}</td><td>${dcell(surgery)}</td><td>${tcell(registryStomaType(p))}</td><td>${tcell(p.procedure_performed,32)}</td><td>${tcell(p.findings,40)}</td>`
+      ? `<td>${dcell(p.date_of_birth)}</td><td>${ageCellHTML(ageYearsBetween(p.date_of_birth,TODAY))}</td><td>${dcell(surgery)}</td><td>${tcell(registryStomaType(p))}</td><td>${opCell(p)}</td>`
       : `<td>${htmlSafe(p.phone_number||'—')}</td><td>${dcell(p.date_of_birth)}</td><td>${ageCellHTML(ageYearsBetween(p.date_of_birth,TODAY))}</td><td>${dcell(surgery)}</td><td>${tcell(registryStomaType(p))}</td>`;
     const restoreBtn=p.archived?`<button class="ncb-btn" style="background:#e8f5f4;color:#0d7377;" onclick="restorePatient('${p.id}','${jsSafe(nm)}')">Restore</button>`:'';
     const ripCross=ripDate?`<span class="pd-rip-cross" title="Deceased ${htmlSafe(fmtShortDate(ripDate))} — kept as reversed">✝</span>`:'';
