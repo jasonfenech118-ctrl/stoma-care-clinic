@@ -42,7 +42,7 @@
     {id:'vision',label:'Stoma Vision',mobileLabel:'Stoma Vision',icon:'camera',keys:'stoma vision camera photo picture image upload practice'}];
   const TITLES=Object.assign(Object.fromEntries(NAV.map(n=>[n.id,n.label])),{patient:'Patient',connect:'CommCare communication'});
   const LEDE={overview:'',patients:'Every patient, their stomas and follow-up status.',appointments:'Clinic day, awaiting appointments, cancellations, sitings.',
-    roster:'Shifts by month, week or day, with the same codes as the current roster.',inventory:'The weekly stores order catalogue and this week’s order.',analytics:'Defined metrics with filters and drill-down; predictive analytics inactive.',
+    roster:'Shifts by month, week or day, with the same codes as the current roster.',inventory:'The weekly stores order catalogue and this week’s order.',analytics:'',
     admin:'Your account, the reports and this device.',staff:'Tick what each person can open.',
     library:'Clinical references and licensed books, with private access where required.',vision:'Educational image assessment and matching clinical atlas references.',patient:''};
   // Old 2027 V1 links keep working.
@@ -415,9 +415,9 @@
   function build(entry){
     let view;
     try{view=routes[entry.id](Object.assign({},entry.params));}catch(e){view={el:h('p',{class:'ws-alert',role:'alert'},'This workspace could not be shown: '+e.message)};}
-    const title=entry.id==='page'?(entry.at?entry.at.title:pageLabel(entry.params.tab)):TITLES[entry.id];
+    const title=entry.id==='page'?(entry.at?entry.at.title:pageLabel(entry.params.tab)):view.title||TITLES[entry.id];
     // The title and the time the data was read. Back and Refresh data are in the top bar, the same on every page.
-    let head=null;
+    let head=view.head?h('div',{class:'ws-panel-nav'},view.head):null;
     if(entry.id==='patient'&&entry.params.pid){
       const on=ctx.isFav(entry.params.pid);
       const fav=h('button',{type:'button',class:'ws-btn ws-btn-sm v2-fav','aria-pressed':String(on),onclick:()=>{const now=ctx.toggleFav(entry.params.pid);fav.setAttribute('aria-pressed',String(now));fav.lastChild.textContent=now?'Favourite':'Add to favourites';toast(now?'Added to favourites (this account).':'Removed from favourites.');}},I('star'),h('span',null,on?'Favourite':'Add to favourites'));
@@ -425,7 +425,7 @@
     }
     const page=h('section',{class:'v2-page v2-enter','aria-labelledby':'v2-h1'},
       h('div',{class:'v2-pagehead'},h('h1',{id:'v2-h1',tabindex:'-1'},title),head),
-      (view.lede||LEDE[entry.id])?h('p',{class:'v2-lede'},view.lede||LEDE[entry.id]):null,
+      (view.lede??LEDE[entry.id])?h('p',{class:'v2-lede'},view.lede??LEDE[entry.id]):null,
       view.el);
     if(typeof view.dispose==='function')page._disposeView=view.dispose;
     return page;
@@ -503,6 +503,7 @@
       let there=false;try{there=!!mine.contentDocument.getElementById('app');}catch(e){}
       if(!there&&mine===inner.el)innerFailed();
     });
+    $('ws-frame-host').classList.remove('is-line');
     $('ws-frame-host').replaceChildren(mine);
   }
   // It could not be fetched (no connection): said only when a page is waiting for it. The next page asked for tries again.
@@ -526,6 +527,12 @@
     host.classList.remove('is-shown','is-loading');host.inert=true;host.setAttribute('aria-hidden','true');
   }
   const innerWait=on=>{$('ws-frame-host').classList.toggle('is-loading',!!on);};
+  // What a page with buttons of its own writes beside them: this title and the time the data was read.
+  function headline(){
+    if(inner.want||!innerShown())return;   // still opening: written once the page is there
+    const api=innerApi(),el=$('v2-h1');
+    if(api&&el)try{api.head(el.textContent,noteEl.textContent);}catch(e){console.error(e);}
+  }
   function showInner(entry){
     const host=$('ws-frame-host'),p=entry.params,was=entry.inner||{},tab=was.tab||p.tab;
     host.classList.add('is-shown');host.inert=false;host.removeAttribute('aria-hidden');innerWait(false);
@@ -556,6 +563,7 @@
     if(!w){api.adopt({serial:inner.serial});return;}   // it started again by itself (after a restore from the audit trail)
     inner.want=null;innerWait(false);
     if(!user||current!==w.entry){inner.entry=null;return;}
+    headline();
     let ok;
     try{
       // Started with this very page in its address: it is already there.
@@ -574,7 +582,7 @@
     const el=$('workspace').querySelector('h1');
     if(current!==entry||!el)return;
     if(el.textContent!==at.title)el.textContent=at.title;
-    document.title=at.title+' · Stoma Roster 2027';
+    document.title=at.title+' · Stoma Roster 2027';headline();
     history.replaceState(stateOf(entry),'',hashOf(entry));
   }
   function innerMoved(m){
@@ -905,6 +913,7 @@
     loadedAt=Date.now();changed=savedHere=false;
     const t=new Date().toLocaleTimeString('en-MT',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Malta'});
     noteEl.replaceChildren(WSIcons.svg('stomaPouch','v2-clinic-mark'),(RV.launched()?'Data loaded ':'Preview · data loaded ')+t);
+    headline();
   }
   /* ---------- Today keeps itself up to date ---------- */
   // While Today is on screen it is read again a few minutes after a change is
@@ -939,8 +948,20 @@
     }catch(e){liveChannel=null;}
   }
   function stopLive(){try{if(liveChannel&&SB&&SB.removeChannel)SB.removeChannel(liveChannel);}catch(e){}liveChannel=null;changed=false;}
+  /* A page of the current version with a list, a day or a report reads its records again where it is, and the
+     filters stay. A form, an order, a record or an Encounter is opened again, and what is typed is asked about first. */
   async function refreshData(){
-    if(!user||!await frameMayGo()||!user)return;
+    if(!user||going)return;
+    const api=innerShown()&&innerApi();
+    if(api){
+      const at=current;let r='';going=true;
+      try{r=await api.reread();}catch(e){console.error(e);}
+      going=false;
+      if(!user||current!==at)return;
+      if(r==='saving')return toast('Still saving — try again in a moment.');
+      if(r==='done'){freshData();refreshAlerts();return toast('Data refreshed.');}
+    }
+    if(!await frameMayGo()||!user)return;
     $('workspace').firstElementChild?._disposeView?.();
     freshData();dropInner();
     if(current){const keep=current;current=null;show(keep);}
@@ -973,7 +994,7 @@
     $('v2-search').addEventListener('click',()=>openPalette());
     $('v2-back').replaceChildren(I('back'),'Back');$('v2-back').addEventListener('click',goBack);
     $('v2-refresh').replaceChildren(I('refresh'),h('span',{class:'v2-btn-label'},'Refresh data'));$('v2-refresh').addEventListener('click',refreshData);
-    $('v2-theme').addEventListener('click',()=>{const t=document.documentElement.dataset.theme==='dark'?'light':'dark';localSet('sr2027-theme',t);applyTheme(t);toast(t==='dark'?'Dark theme.':'Light theme.');});
+    $('v2-theme').addEventListener('click',()=>{const t=document.documentElement.dataset.theme==='dark'?'light':'dark';localSet('sr2027-theme',t);applyTheme(t);headline();toast(t==='dark'?'Dark theme.':'Light theme.');});
     $('v2-help').addEventListener('click',()=>{closeOverlays();if(current&&current.id==='page'&&current.params.tab==='help'&&!current.at)return;open('page',{tab:'help'});});
     $('v2-alerts').addEventListener('click',toggleAlerts);
     setTimeout(checkNewer,8000);setInterval(checkNewer,5*60*1000);window.addEventListener('focus',checkNewer);

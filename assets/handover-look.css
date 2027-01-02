@@ -92,15 +92,19 @@
   html.ws-embed #page-handover #hv-table col:nth-child(6){width:112px!important;}
   html.ws-embed #page-handover #hv-table col:nth-child(8){width:118px!important;}
 }
+/* The buttons of a row ("Discharge patient", "No stoma performed") on one line each, so the rows are shorter. */
+@media screen and (min-width:1061px){
+  html.ws-embed #page-handover #hv-table col:nth-child(3){width:120px!important;}
+  html.ws-embed #page-handover #hv-table col:nth-child(8){width:160px!important;}
+}
 /* A laptop, or a page beside its menu: slimmer side columns leave the notes more room. */
-@media screen and (min-width:1061px) and (max-width:1250px){
+@media screen and (min-width:1061px) and (max-width:1320px){
   html.ws-embed #page-handover #hv-table col:nth-child(1){width:122px!important;}
   html.ws-embed #page-handover #hv-table col:nth-child(2){width:92px!important;}
   html.ws-embed #page-handover #hv-table col:nth-child(3){width:114px!important;}
   html.ws-embed #page-handover #hv-table col:nth-child(4){width:92px!important;}
-  html.ws-embed #page-handover #hv-table col:nth-child(6){width:102px!important;}
+  html.ws-embed #page-handover #hv-table col:nth-child(6){width:106px!important;}
   html.ws-embed #page-handover #hv-table col:nth-child(7){width:106px!important;}
-  html.ws-embed #page-handover #hv-table col:nth-child(8){width:112px!important;}
 }
 /* Fingers need more room than a mouse. */
 @media screen and (pointer:coarse){

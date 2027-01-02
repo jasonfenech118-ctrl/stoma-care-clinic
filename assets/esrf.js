@@ -173,10 +173,10 @@
 
   function itemsHTML(d){
     return d.items.map((it,i)=>`<tr>
-      <td><input type="text" list="esrf-codes" data-i="${i}" data-k="code" value="${esc(it.code)}" aria-label="Item code ${i+1}"></td>
-      <td><input type="text" data-i="${i}" data-k="desc" value="${esc(it.desc)}" aria-label="Item description ${i+1}"></td>
-      <td class="q"><input type="text" inputmode="numeric" data-i="${i}" data-k="qty" value="${esc(it.qty)}" aria-label="Quantity ${i+1}"></td>
-      <td><input type="text" data-i="${i}" data-k="reason" value="${esc(it.reason)}" aria-label="Reason ${i+1}"></td>
+      <td data-label="Item code"><input type="text" list="esrf-codes" data-i="${i}" data-k="code" value="${esc(it.code)}" aria-label="Item code ${i+1}"></td>
+      <td data-label="Item description"><input type="text" data-i="${i}" data-k="desc" value="${esc(it.desc)}" aria-label="Item description ${i+1}"></td>
+      <td class="q" data-label="Qty (APP)"><input type="text" inputmode="numeric" data-i="${i}" data-k="qty" value="${esc(it.qty)}" aria-label="Quantity ${i+1}"></td>
+      <td data-label="Reason for extra supply"><input type="text" data-i="${i}" data-k="reason" value="${esc(it.reason)}" aria-label="Reason ${i+1}"></td>
       <td class="x"><button type="button" class="esrf-del" data-del="${i}" title="Remove this line" aria-label="Remove line ${i+1}">✕</button></td>
     </tr>`).join('');
   }

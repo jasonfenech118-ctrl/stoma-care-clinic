@@ -105,10 +105,8 @@
         <label>Name and Surname Officer I/c (auto — signed-in nurse)<input type="text" id="pp-officer" value="${esc(d.officer)}"></label>
       </div>
       <p class="ord-note">Ordered <b>every third week of the month</b>. Fills the <b>original Printing Press Excel form</b> (Stoma Care, STO-01). <b>Send email</b> downloads an Outlook email draft to <b>${esc(MAIL_TO.join(' and '))}</b>, CC <b>${esc(MAIL_CC)}</b>, with the form <b>already attached</b> — open it from the browser’s downloads and press Send.</p>
-      <table class="ord-table pp-table"><thead><tr><th>Stock code</th><th>Item description</th><th>Demand</th></tr></thead><tbody>
-        ${ITEMS.map((it,i)=>`<tr><td class="c">${esc(it.code)}</td><td>${esc(it.desc)}</td>
-          <td class="q pp-q"><input type="text" data-i="${i}" value="${esc(d.demand[i])}" placeholder="e.g. 2 or 1 box" aria-label="Demand ${esc(it.desc)}"></td></tr>`).join('')}
-      </tbody></table>
+      ${root.ClinicOrdering.twoTables(ITEMS.map((it,i)=>`<tr><td class="c">${esc(it.code)}</td><td>${esc(it.desc)}</td>
+          <td class="q pp-q"><input type="text" data-i="${i}" value="${esc(d.demand[i])}" placeholder="e.g. 2 or 1 box" aria-label="Demand ${esc(it.desc)}"></td></tr>`),'<th>Stock code</th><th>Item description</th><th>Demand</th>','pp-table')}
       <p class="ord-subnote">Leave an item blank if it is not needed. Unit, quota and supply are left for the Printing Press. Draft not opening? <a href="#" id="pp-plain">Use a plain email and attach the downloaded Excel</a>.</p>`;
     body.querySelectorAll('input[data-i]').forEach(inp=>inp.addEventListener('input',()=>{state.draft.demand[+inp.dataset.i]=inp.value;save();}));
     const hb=(id,k)=>{const el=root.document.getElementById(id);if(el)el.addEventListener('input',()=>{state.draft[k]=el.value;save();});};

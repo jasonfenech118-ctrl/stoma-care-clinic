@@ -331,7 +331,8 @@ function startServer(){
       await expand('appointments');
       await item('awaiting').click();
       eq(await page.textContent('#v2-area-current'),'Appointments / Awaiting an appointment','current subpage shown');
-      await page.waitForSelector('details[open] > summary:has-text("Awaiting an appointment")');
+      await until(()=>page.evaluate(()=>/^Total: \d+ patients?/.test((document.querySelector('.ws-list .ws-total')||{}).textContent||'')),15000,'the list, with its total above it');
+      eq([await page.textContent('#v2-h1'),await page.locator('#workspace details').count()],['Awaiting an appointment',0],'the list on its own, under its own title');
       await page.goBack();
       eq(await page.textContent('#v2-area-current'),'Appointments / Daily Clinic','back restores location');
       await openMenu();await expand('surgical-rotation');await item('surgical-rotation').click();
@@ -530,10 +531,10 @@ function startServer(){
     eq(await page.evaluate(()=>document.activeElement.id),'v2-alerts','focus restored');
     await page.click('#v2-alerts');await page.click('.v2-alert-item:has-text("Possible double booking") >> text=Open →');
     await until(()=>page.evaluate(()=>WS2027._state().current==='appointments'),3000,'alert opens the appointments view');
-    const sec=page.locator('details[data-section="doubles"]');await sec.waitFor();
-    eq(await sec.getAttribute('open'),'','the double-booking list is open');
+    const sec=page.locator('#workspace .ws-list');await sec.waitFor();
+    eq([await page.textContent('#v2-h1'),await sec.locator('.ws-total').textContent()],['Possible double bookings','Total: 1 double booking'],'the double bookings are open');
     await until(()=>sec.evaluate(e=>{const r=e.getBoundingClientRect();return r.top>=0&&r.top<innerHeight;}),3000,'and in view');
-    const clash=sec.locator('.v2-clash');eq(await clash.count(),1,'one clash');
+    const clash=sec.locator('tbody tr');eq(await clash.count(),1,'one clash');
     const ct=await clash.textContent();
     assert(/10:00/.test(ct)&&/Test Nurse One/.test(ct)&&/Test Person11/.test(ct)&&/Test Person13/.test(ct),'names the time, nurse and both patients: '+ct);
     await clash.getByRole('button',{name:'Open that day’s Daily Clinic'}).click();
@@ -731,9 +732,12 @@ function startServer(){
     // A Handover note saves as its box is left: Refresh data pressed at once waits until it has arrived.
     f=await innerReady(page);let arrived=0;await ctx.route(/slow\.example\.test/,async r=>{await new Promise(x=>setTimeout(x,900));arrived=Date.now();await r.fulfill({status:204,body:'',headers:{'access-control-allow-origin':'*'}});});
     await menuPage(page,'handover');await innerShown(page,'handover');await f.waitForSelector('#hv-table textarea.hv-note');
-    await f.evaluate(()=>document.querySelector('#hv-table textarea.hv-note').addEventListener('change',()=>{fetch('https://slow.example.test/rest/v1/patients',{method:'POST',body:'{}'});}));
-    await f.click('#hv-table textarea.hv-note');await page.keyboard.type('Synthetic');const el=await page.$('#ws-frame-host iframe');await page.click('.v2-refresh');
-    await until(async()=>!await el.evaluate(e=>e.isConnected),6000,'refreshed');assert(arrived>0&&arrived<=Date.now(),'only after the note had arrived');eq(took(),[],'and it needs no question');
+    await f.evaluate(()=>{document.querySelector('#hv-table textarea.hv-note').addEventListener('change',()=>{window.__order=['typed'];fetch('https://slow.example.test/rest/v1/patients',{method:'POST',body:'{}'}).then(()=>window.__order.push('arrived'));});
+      const was=window.loadHandover;window.loadHandover=function(){(window.__order=window.__order||[]).push('read again');return was.apply(this,arguments);};});
+    await f.click('#hv-table textarea.hv-note');await page.keyboard.type('Synthetic');await page.click('.v2-refresh');
+    // (A live update of the clinic may read the list as well, at any time: Refresh data is the one after the note.)
+    await until(()=>f.evaluate(()=>/^typed,(read again,)?arrived,read again/.test((window.__order||[]).join())),8000,'the list is read again after the note had arrived');
+    assert(arrived>0&&await page.evaluate(()=>/Data refreshed/.test(document.getElementById('v2-island').textContent)),'and it says so');eq(took(),[],'and it needs no question');
     eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'page errors');await ctx.close();
   });
   await test('Stoma Care Connect inside 2027: a reply being typed is asked about before the page is left',async()=>{
@@ -932,9 +936,9 @@ function startServer(){
     // Why a clinic visit was cancelled, in the words of the current version.
     await page.evaluate(()=>WS2027._openSummary('appointments'));await page.waitForSelector('summary:has-text("Cancelled in the last 30 days")');
     await page.click('summary:has-text("Cancelled in the last 30 days")');
-    const cancelled=await page.locator('details:has(summary:has-text("Cancelled in the last 30 days")) li').allTextContents();
-    const why=name=>(cancelled.find(t=>t.includes(name))||'').split(' — ')[1];
-    eq([why('Person32'),why('Person33'),why('Person03')],['cancelled by the clinic · Staff unavailable','cancelled Reason not recorded','cancelled by the patient · Transport difficulty · Test note'],'who cancelled and why');
+    const cancelled=await page.locator('details:has(summary:has-text("Cancelled in the last 30 days")) tbody tr').evaluateAll(r=>r.map(x=>[...x.cells].map(c=>c.textContent.trim())));
+    const why=name=>(cancelled.find(t=>t[1].includes(name))||[]).at(-1);
+    eq([why('Person32'),why('Person33'),why('Person03')],['by the clinic · Staff unavailable','Reason not recorded','by the patient · Transport difficulty · Test note'],'who cancelled and why');
     // Analytics: stoma patients of the Registry, inpatients of the Handover, clinic visits without the tele follow-up.
     await go(page,'analytics');
     const metric=label=>page.locator('.ws-metric',{has:page.locator('h3',{hasText:new RegExp('^'+label+'$')})});
@@ -1084,7 +1088,8 @@ function startServer(){
     const awaiting=expectedFollowups(db,TODAY).length;
     assert(awaiting>0,'the fixtures have patients to book');
     assert(new RegExp('Awaiting an appointment \\('+awaiting+'\\)').test(t),'awaiting = '+awaiting);
-    assert(/due (January|February|March|April|May|June|July|August|September|October|November|December) \d{4}/.test(t),'review month written out');
+    const due=await page.locator('details:has(summary:has-text("Awaiting an appointment")) tbody tr td:nth-child(4)').allTextContents();
+    assert(due.length===awaiting&&due.every(x=>/(January|February|March|April|May|June|July|August|September|October|November|December) \d{4}/.test(x)),'review month written out: '+due.slice(0,3));
     assert(/2 appointments/.test(t),'today has 2 appointments');await ctx.close();
   });
   await test('patient profile: stomas, timeline, records, letters, link to the full record, favourite',async()=>{
@@ -2746,7 +2751,7 @@ function startServer(){
     const f=page.frameLocator('iframe.v2-embed-frame');
     await f.locator('#annual-report-print').waitFor({timeout:15000});
     eq(await f.locator('#annual-year').inputValue(),String(new Date().getFullYear()),'current year');
-    eq(await f.locator('.annual-refresh').isVisible(),false,'the frame Refresh data replaces the in-page Refresh');
+    eq(await f.locator('#page-annual-report .ws-refresh').evaluateAll(b=>b.filter(x=>x.offsetWidth).length),0,'Refresh data at the top replaces the Refresh of the page');
     assert(await f.locator('#annual-actions button:has-text("Print / PDF")').isVisible(),'Print / PDF kept');
     assert(await page.locator('.v2-refresh').isVisible(),'Refresh data beside Back');
     for(const sec of ['stomas','reviews','siting'])assert(await f.locator('[data-annual="'+sec+'"]').count()===1,sec+' table in 2027');
@@ -3179,11 +3184,11 @@ function startServer(){
       await page.evaluate(h=>{location.hash=h;},at);await until(()=>page.evaluate(()=>!document.getElementById('v2-back').hidden),8000,'Back shows '+at);await page.waitForTimeout(500);
       const l=await page.evaluate(()=>{const r=s=>document.querySelector(s).getBoundingClientRect(),mid=x=>(x.top+x.bottom)/2,near=(a,b)=>Math.abs(mid(a)-mid(b))<8,h=r('.v2-pagehead h1'),b=r('.v2-back'),f=r('.v2-refresh'),n=r('#ws-data-note'),s=r('#v2-search'),t=r('#v2-theme'),w=r('#v2-new'),top=r('.v2-top'),main=document.querySelector('main').getBoundingClientRect(),c=getComputedStyle(document.querySelector('.v2-back'));
         return {bar:[s,b,f,t,w].every(x=>near(x,b)),order:s.right<=b.left&&b.right<=f.left&&f.right<=t.left,tall:[b,f].every(x=>Math.round(x.height)===Math.round(t.height)),room:Math.round(s.width),inside:w.right<=innerWidth,
-          phone:near(b,f)&&b.top>=s.bottom&&document.querySelector('.v2-refresh .v2-btn-label').getBoundingClientRect().width>60,title:near(h,n)&&n.left>h.right&&n.left-h.right<=30,near:h.top-top.bottom<32,colour:c.backgroundColor,words:c.color,other:getComputedStyle(document.querySelector('.v2-refresh')).backgroundColor!==c.backgroundColor,
+          phone:[f,t,w].every(x=>near(x,b))&&b.right<=f.left&&b.width>=70&&s.top>=b.bottom&&s.width>=innerWidth-50&&s.height<52,title:near(h,n)&&n.left>h.right&&n.left-h.right<=30,near:h.top-top.bottom<32,colour:c.backgroundColor,words:c.color,other:getComputedStyle(document.querySelector('.v2-refresh')).backgroundColor!==c.backgroundColor,
           said:document.querySelector('.v2-refresh').getAttribute('aria-label'),one:[document.querySelectorAll('.v2-back').length,document.querySelectorAll('.v2-refresh').length,document.querySelectorAll('.v2-datanote').length].join(),
           note:/^Data loaded \d\d:\d\d$/.test(document.getElementById('ws-data-note').textContent),wide:document.documentElement.scrollWidth<=innerWidth,crumb:/Workspace \//.test(document.body.innerText)};});
       eq([l.title,l.near,l.colour,l.words,l.other,l.said,l.one,l.note,l.wide,l.crumb],[true,true,'rgb(194, 65, 12)','rgb(255, 255, 255)',true,'Refresh data','1,1,1',true,true,false],at+' '+JSON.stringify(l));
-      if(w<=400)eq(l.phone,true,'Back and Refresh data side by side under the search: '+at);
+      if(w<=400)eq(l.phone,true,'Back, Refresh data and the other buttons on one line, the search under them: '+at);
       else eq([l.bar,l.order,l.tall,l.inside,l.room>=(w>=1500?480:w>=1100?250:110)],[true,true,true,true,true],'search, Back, Refresh data, then the other buttons, on one line: '+at+' '+JSON.stringify(l));
       if(w>=1100&&at==='#page=patients')eq(await page.evaluate(()=>document.documentElement.scrollHeight<=innerHeight+1),true,'the page fits the screen: only the list scrolls');
       if(SHOTS)await page.screenshot({path:path.join(SHOTS,'head-'+at.replace(/\W/g,'')+'-'+w+'.png')});
@@ -5926,13 +5931,19 @@ const KIN='Sample Relative <b>, 22 A Very Long Avenue Name, Second Building Behi
   });
   await test('Staff access: the Appointments summary of 2027 shows only the lists that are ticked',async()=>{
     const {page,ctx,errors}=await newPage({user:added(['awaiting']),at:AFTER_LAUNCH});await openLimited(page);
+    await until(()=>page.evaluate(()=>/^Total: /.test((document.querySelector('.ws-list .ws-total')||{}).textContent||'')),15000,'the list opens');
+    eq([await page.textContent('#v2-h1'),await page.locator('.v2-pagehead button').count()],['Awaiting an appointment',0],'the waiting list on its own, with no button to a closed page');
+    assert(!/Book or change appointments|Open Follow-up Planning/.test(await wsText(page)),'no way to the closed pages');
+    // The ticks change while a list is on screen: one that is still ticked takes its place.
+    const tick=ticks=>page.evaluate(u=>{window.__AUTH.user=u;return WS2027._recheck();},added(ticks));
+    await tick(['cancelled','siting']);await until(async()=>await page.textContent('#v2-h1')==='Cancelled appointments',5000,'the list that is ticked now');
+    // The summary has the lists that are ticked, and is drawn again by itself when the ticks change.
     const lists=()=>until(()=>page.$$eval('#workspace .ws-section > summary',x=>x.map(s=>s.textContent.replace(/ \(.*/,''))).then(x=>x.length&&x),5000,'the lists');
-    eq(await lists(),['Awaiting an appointment'],'only the waiting list');assert(!/Book or change appointments|Open Follow-up Planning/.test(await wsText(page)),'no way to the closed pages');
-    // The ticks change while it is on screen: drawn again by itself.
-    for(const [ticks,want] of [[['cancelled','siting'],['Cancelled in the last 30 days','Siting sessions ahead']],
-        [['appointments','awaiting','cancelled','siting'],['Clinic day','Awaiting an appointment','Cancelled in the last 30 days','Possible double bookings','Siting sessions ahead']]]){
-      await page.evaluate(u=>{window.__AUTH.user=u;return WS2027._recheck();},added(ticks));
+    for(const [ticks,want] of [[['appointments','awaiting','cancelled','siting'],['Clinic day','Awaiting an appointment','Cancelled in the last 30 days','Possible double bookings','Siting sessions ahead']],
+        [['appointments','siting'],['Clinic day','Possible double bookings','Siting sessions ahead']],[['appointments','awaiting'],['Clinic day','Awaiting an appointment','Possible double bookings']]]){
+      await tick(ticks);if(ticks.length===4)await page.evaluate(()=>WS2027._openSummary('appointments'));
       let got;await until(async()=>(got=await lists()).join()===want.join(),5000,'the lists with '+ticks).catch(()=>{});eq(got,want,'the lists with '+ticks);
+      if(!ticks.includes('staff-audit'))assert(!/Open Follow-up Planning/.test(await wsText(page)),'no way to Follow-up Planning, which is closed');
     }
     eq(errors,[],'page errors');await ctx.close();
   });
@@ -6183,6 +6194,76 @@ const KIN='Sample Relative <b>, 22 A Very Long Avenue Name, Second Building Behi
     await two.page.evaluate(async()=>{await doLogout();window.__AUTH.user=JSON.parse(sessionStorage.getItem('__testUser'));document.getElementById('li-email').value='x@example.test';document.getElementById('li-pass').value='x';doLogin();});
     await two.page.waitForFunction(()=>!window.__before&&window.clinicStarted,null,{timeout:20000});
     eq(await two.page.evaluate(()=>document.querySelector('.page.active')?.id),'page-ordering','started again, on their page');await two.ctx.close();
+  });
+
+  /* ===== Every page is set out in the same order (build 1160) ===== */
+  // One title line with the page's own buttons beside it, one scroll bar, nothing off the side, nothing twice, no blank button.
+  const SIZES=[[1536,730],[1280,720],[860,900],[390,844]];
+  const layoutDb=db=>{const t=i=>db.patients.find(p=>p.id==='p'+i),W=['SAU2','SW2','Ortho 2','W/Land','ITU','MAU'];
+    for(let i=5;i<=10;i++){Object.assign(t(i),{followup_status:'active',deceased_date:null,reversal_date:null,is_inpatient:true,inpatient_ward:W[i-5],inpatient_bed:String(i),inpatient_since:addDay(TODAY,-3),surgery_date:addDay(TODAY,-3),inpatient_nurse_notes:'A made-up note that takes more than one line in the column of the appliance',discharge_letter:''});
+      db.clinical_records.push({id:'ly'+i,patient_id:'p'+i,kind:'episode',title:'Inpatient episode',record_date:addDay(TODAY,-3),is_current:true,discharge_date:null,created_at:addDay(TODAY,-3)+'T08:00:00Z'});}
+    db.clinic_orders=[{week_ending:TODAY,status:'sent'}];};
+  const allTabs=()=>{const source=fs.readFileSync(path.join(ROOT,'index.html'),'utf8'),spec=source.slice(source.indexOf('const TAB_GROUPS=['),source.indexOf('const TAB_LABELS='));
+    return [...new Set(vm.runInNewContext(spec+'; TAB_GROUPS').flatMap(g=>g.pages.map(p=>p.tab)))].filter(t=>!['help','bell','profile','phone','home','connect'].includes(t)).concat('overtime');};
+  for(const [w,hi] of SIZES)await test('every page is set out in the same order, in the whole window: one title line, one scroll bar, nothing cut off ('+w+' wide)',async()=>{
+    const bad=[],tabs=allTabs();assert(tabs.length>=28,'the pages of the app: '+tabs.length);
+    const visit=async(list,n)=>{
+      const {page,ctx,errors}=await newPage({viewport:{width:w,height:hi},tweak:layoutDb});await openWs(page);
+      for(const tab of list){
+        const before=errors.length;await page.evaluate(h=>{location.hash=h;},'#page='+tab);
+        const shown=await page.waitForSelector('#ws-frame-host.is-shown:not(.is-loading) iframe',{timeout:15000}).then(x=>x.contentFrame(),()=>null);
+        if(!shown){bad.push(tab+': did not open');continue;}
+        await innerReady(page);await until(()=>page.evaluate(t=>(document.querySelector('#ws-frame-host iframe').dataset.page||'')===t,tab),8000,tab).catch(()=>{});
+        await shown.waitForSelector('.page.active',{state:'attached',timeout:8000}).catch(()=>{});await page.waitForTimeout(650);
+        const outer=await page.evaluate(()=>{const h=document.querySelector('#v2-h1').getBoundingClientRect(),fr=document.querySelector('#ws-frame-host iframe').getBoundingClientRect(),d=document.documentElement;
+          return {side:d.scrollWidth-innerWidth,down:d.scrollHeight-innerHeight,line:document.getElementById('ws-frame-host').classList.contains('is-line'),title:document.querySelector('#v2-h1').textContent,h1:Math.round(h.height),top:Math.round(fr.top),headTop:Math.round(h.top)};});
+        const inner=await shown.evaluate(()=>{
+          const d=document.documentElement,p=document.querySelector('.page.active'),on=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.visibility==='visible'&&+s.opacity>0;};
+          const head=p.querySelector('.phdr,.ord-topbar'),buttons=[...p.querySelectorAll('button')].filter(on);
+          const rgb=c=>{const m=/rgba?\(([^)]+)\)/.exec(c);return m?m[1].split(',').map(Number):[255,255,255,0];};
+          const back=e=>{for(;e;e=e.parentElement){const c=rgb(getComputedStyle(e).backgroundColor);if(c.length<4||c[3]>.5)return c;if(getComputedStyle(e).backgroundImage!=='none')return null;}return [255,255,255];};
+          const lum=c=>{const f=c.slice(0,3).map(v=>{v/=255;return v<=.03928?v/12.92:Math.pow((v+.055)/1.055,2.4);});return .2126*f[0]+.7152*f[1]+.0722*f[2];};
+          const ratio=(a,b)=>{const x=lum(a),y=lum(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);};
+          const blank=buttons.filter(b=>{const t=b.textContent.trim();if(!t||b.querySelector('svg,img')&&!/\w/.test(t))return false;const bg=back(b);return bg&&ratio(rgb(getComputedStyle(b).color),bg)<2;}).map(b=>b.textContent.trim().slice(0,24));
+          const inHead=head?[...head.querySelectorAll('button')].filter(on):[],names=inHead.map(b=>b.textContent.replace(/\s+/g,' ').trim()).filter(x=>/[a-z]{4}/i.test(x));
+          const mids=inHead.map(b=>{const r=b.getBoundingClientRect();return Math.round((r.top+r.bottom)/2);});
+          const off=[...p.querySelectorAll('button,input,select,textarea')].filter(on).filter(e=>{const r=e.getBoundingClientRect();if(r.left>=-1&&r.right<=innerWidth+1)return false;
+            for(let x=e.parentElement;x&&x!==p;x=x.parentElement){const o=getComputedStyle(x).overflowX;if((o==='auto'||o==='scroll')&&x.scrollWidth>x.clientWidth+1)return false;}return true;}).map(e=>(e.textContent||e.id||e.type||'').trim().slice(0,24));
+          return {side:d.scrollWidth-d.clientWidth,page:p.id,blank,off,head:head&&on(head)?Math.round(head.getBoundingClientRect().height):0,
+            refresh:buttons.filter(b=>/^(↻|⟳)?\s*Refresh( data)?$/i.test(b.textContent.trim())).length,twice:names.filter((x,i)=>names.indexOf(x)!==i),lines:new Set(mids.map(m=>Math.round(m/12))).size};}).catch(e=>({error:String(e).slice(0,120)}));
+        const wrong=[];
+        if(inner.error)wrong.push(inner.error);
+        if(outer.side>0||inner.side>2)wrong.push('sideways '+outer.side+'/'+inner.side);
+        if(w>=761&&outer.down>1)wrong.push('a second scroll bar: '+outer.down);
+        if(w>=1200&&outer.line&&outer.headTop<outer.top-4)wrong.push('the title is not on the line of its buttons');
+        if(w>=1536&&inner.head>60)wrong.push('the title line is '+inner.head+' high');
+        if(w>=1536&&inner.lines>1)wrong.push('the buttons of the title line are on '+inner.lines+' lines');
+        if((inner.blank||[]).length)wrong.push('words that cannot be read: '+inner.blank);
+        if((inner.off||[]).length)wrong.push('off the screen: '+inner.off.slice(0,4));
+        if(inner.refresh)wrong.push('a second Refresh');
+        if((inner.twice||[]).length)wrong.push('twice: '+inner.twice);
+        if(errors.length>before)wrong.push('error '+errors.slice(before));
+        if(wrong.length)bad.push(tab+': '+wrong.join('; '));
+      }
+      await ctx.close();
+    };
+    // Three windows side by side: nearly all of the time goes on waiting for each page to fill in.
+    await Promise.all([0,1,2].map(k=>visit(tabs.filter((_,i)=>i%3===k),k)));
+    eq(bad.sort(),[],'pages to put in order');
+  });
+  await test('Monthly Roster: the whole month is on the screen of a computer; on a phone the names stay and the buttons of the day’s patients can be reached',async()=>{
+    for(const [w,hi] of [[1536,730],[1280,720]]){
+      const {page,ctx}=await newPage({viewport:{width:w,height:hi},tweak:layoutDb});await openWs(page);await menuPage(page,'roster');const f=await innerReady(page);await innerShown(page,'roster');await f.waitForSelector('.rt .td-name');
+      const r=await f.evaluate(()=>{const x=document.querySelector('.rt').closest('.roster-wrap')||document.querySelector('.rt').parentElement,last=[...document.querySelectorAll('.rt thead tr:first-child th,.rt thead th')].map(e=>e.getBoundingClientRect().right);
+        return {wide:x.scrollWidth-x.clientWidth,last:Math.round(Math.max(...last)),inner:innerWidth,names:[...document.querySelectorAll('.rt .td-name')].slice(0,3).map(e=>e.textContent.trim()),role:getComputedStyle(document.querySelector('.rt .td-name[data-role]'),'::after').content};});
+      assert(r.wide<=1&&r.last<=r.inner,w+' px: every day of the month is on the screen: '+JSON.stringify(r));assert(/Nurse|Manager/.test(r.role),'the role is under the name: '+r.role);await ctx.close();
+    }
+    const {page,ctx}=await newPage({viewport:{width:390,height:844},tweak:layoutDb});await openWs(page);await menuPage(page,'roster');const f=await innerReady(page);await innerShown(page,'roster');await f.waitForSelector('.rt .td-name');
+    await f.evaluate(()=>{const b=document.querySelector('.rt').closest('.roster-wrap')||document.querySelector('.rt').parentElement;b.scrollLeft=300;});await page.waitForTimeout(150);
+    assert(await f.evaluate(()=>{const r=document.querySelector('.rt tbody .td-name').getBoundingClientRect();return r.left>=-1&&r.right>60;}),'the names stay in view');
+    await f.waitForSelector('.pt-row',{timeout:10000}).catch(()=>{});
+    const out=await f.evaluate(()=>[...document.querySelectorAll('.pt-row button,.pt-row .pt-nurse')].filter(e=>e.offsetWidth).filter(e=>{const r=e.getBoundingClientRect();return r.left<-1||r.right>innerWidth+1;}).length);eq(out,0,'nothing of the day’s patients runs off the screen');
+    await ctx.close();
   });
   await browser.close();if(british)await british.close();server.kill();
   const failed=results.filter(r=>!r.ok);

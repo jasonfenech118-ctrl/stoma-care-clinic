@@ -1,0 +1,454 @@
+/* Where things stand on the pages of index.html (colours and buttons: ws-embed.css).
+   Every page reads from top to bottom in the same order: the title line (title, time, the day or the
+   month, the page's own buttons), the number boxes across the page, the chips, one row of filters with
+   the name above each box and the total in bold at its end, then the table. */
+
+/* ---- 1. Pieces the pages are built with, also when a page is opened on its own ---- */
+.pg-picks,.pg-picks.appt-date-row{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;margin:0;}
+.pg-picks label{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:600;white-space:nowrap;color:var(--muted);}
+.pg-picks :is(input,select),.mnav input{height:38px;box-sizing:border-box;padding:0 10px;border:1px solid var(--border);border-radius:9px;
+  background:#fff;color:#17263D;font-family:inherit;font-size:14px;font-weight:600;}
+.pg-day{display:inline-flex;align-items:center;gap:5px;}
+.pg-arrow{width:38px;min-width:38px;height:38px;min-height:38px;padding:0;border:1px solid var(--border);border-radius:9px;background:#fff;
+  color:var(--navy);font-family:inherit;font-size:15px;font-weight:700;cursor:pointer;}
+.pg-foot{margin:14px 4px 0;font-size:13px;line-height:1.55;color:var(--muted);}
+.pg-foot p{margin:0 0 3px;}
+.pg-link{padding:0;border:0;background:none;color:#5b46ab;font:inherit;font-weight:600;text-decoration:underline;cursor:pointer;}
+.hv-size{display:inline-flex;}
+.hv-size .btn-add{min-width:42px;margin:0;border-radius:0;}
+.hv-size .btn-add:first-child{border-radius:10px 0 0 10px;}
+.hv-size .btn-add:last-child{border-radius:0 10px 10px 0;}
+.hv-size #hv-font-value{min-width:62px;}
+.dc-sheet{overflow:hidden;border:1px solid var(--border);border-radius:14px;background:#fff;}
+.dc-count{font-size:14px;color:var(--muted);white-space:nowrap;}
+#page-appointments .phdr .btn-add{font-size:14px;}
+.patient-search-row .ps-clear{background:#edf1f5;color:var(--navy);}
+.da-dayline{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 14px;margin:12px 2px;}
+.da-dayline h3{margin:0;font-size:18px;color:var(--navy);}
+.pd-bar{align-items:flex-end;gap:8px 10px;}
+.pd-bar>.pd-f{flex:0 1 210px;}
+.pd-bar>.pd-wide{flex:1 1 260px;max-width:620px;}
+.pd-bar :is(input,select){width:100%;min-width:0;height:38px;box-sizing:border-box;padding:0 10px;text-overflow:ellipsis;}
+.pd-bar>button{flex:0 0 auto;min-height:38px;}
+.pd-bar>.pd-total{margin:0 2px 0 auto;line-height:38px;white-space:nowrap;}
+.sit-for-wrap .sit-for-opt{display:inline-flex;margin:0;}
+.sit-for-wrap .sit-for-opt input{flex:0 0 18px;width:18px;height:18px;margin:0;}
+@media(max-width:700px){
+  .pd-bar>.pd-f{flex:1 1 calc(50% - 5px);max-width:none;}
+  .pd-bar>.pd-wide{flex-basis:100%;}
+  .pd-bar>.pd-total{flex:1 1 100%;margin:0 2px;line-height:1.4;white-space:normal;}
+}
+
+/* ---- 2. The title line ---- */
+/* Nothing to press in the header: no empty line under the title. */
+html.ws-embed:not(.ws-own-tab) #app .phdr:has(>.page-actions>.ws-refresh:only-child),
+html.ws-embed:not(.ws-own-tab) #app .phdr:has(>.ws-refresh:last-child),
+html.ws-embed #app .phdr:has(>.classic-only:last-child){display:none;}
+html.ws-embed #app .pg-picks{justify-content:flex-start;}
+html.ws-embed #app :is(.phdr,.ord-topbar) .btn-add,html.ws-embed #app .jump-section input{font-size:13px;}
+html.ws-embed #app #page-appointments .phdr .btn-add{font-size:14px;}
+@media(min-width:900px){html.ws-line #app .pg-picks{justify-content:flex-end;}}
+@media(max-width:899px){
+  html.ws-embed #app :is(.phdr,.ord-topbar) .btn-add{padding-left:11px;padding-right:11px;font-size:12.5px;}
+  html.ws-embed #app .phdr .hv-size .btn-add:not(#hv-font-value){min-width:36px;padding-left:8px;padding-right:8px;}
+  html.ws-embed #app .phdr .hv-size #hv-font-value{min-width:52px;padding-left:6px;padding-right:6px;}
+  html.ws-embed #app .phdr .pg-picks{gap:8px;}
+}
+html.ws-embed #app :is(.pg-picks :is(input,select,.da-button),.pg-arrow,.mnav :is(button,input)){height:38px;min-height:38px;border:1px solid #D5DCE7;border-radius:10px;}
+html.ws-embed #app :is(.pg-arrow,.mnav button,.pg-picks .da-button){background:#fff;color:#17263D;font-size:13px;font-weight:600;}
+html.ws-embed #app :is(.pg-arrow,.mnav button,.pg-picks .da-button):hover{background:#F0F3F8;border-color:#c9d1df;}
+html.ws-embed #app .pg-arrow{padding:0;font-size:15px;}
+html.ws-embed #app .pg-picks .da-send{background:#7864C5;border-color:#7864C5;color:#fff;}
+html.ws-embed #app .pg-picks .da-send:hover{background:#6a56b8;border-color:#6a56b8;}
+html.ws-embed #app .phdr .mnav{margin:0;padding:0;gap:8px;}
+html.ws-embed #app .mlbl{min-width:150px;text-align:center;font-size:18px;}
+html.ws-embed #app .jump-section{margin-left:6px;padding-left:14px;}
+html.ws-embed #app .jump-section label{font-size:13px;letter-spacing:0;text-transform:none;}
+html.ws-embed #app .phdr div.hv-size[role=group]>.btn-add{min-height:38px;border:1px solid #E1E6EF!important;background:#fff!important;color:#17263D!important;}
+html.ws-embed #app .phdr div.hv-size[role=group]>.btn-add:hover{background:#F0F3F8!important;}
+html.ws-embed #app .phdr div.hv-size[role=group]>.btn-add+.btn-add{margin-left:-1px;}
+
+/* ---- 3. Number boxes: across the whole page, one line of them ---- */
+html.ws-embed #app .srow{grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:0 0 12px;}
+html.ws-embed #app .sbox{padding:12px 16px;}
+html.ws-embed #app .sbox .sv{margin:2px 0;font-size:26px;}
+html.ws-embed #app .sbox .ss{font-size:12px;}
+html.ws-embed #app .da-summary{gap:12px;margin:0 0 12px;}
+html.ws-embed #app .da-stat{padding:12px 16px;}
+html.ws-embed #app .annual-kpis:not(.annual-top){gap:12px;margin-bottom:12px;}
+
+/* ---- 4. Filters ---- */
+html.ws-embed .pd-toolbar{border-color:#E1E6EF;border-radius:16px;box-shadow:0 4px 18px rgba(20,36,61,.06);}
+:where(html.ws-embed) select{background-color:#fff;}
+
+/* ---- 5. Ward-style lists (Siting, Performed, Cancelled, Postop, Temporary, Archive): as the Handover ---- */
+@media(min-width:641px){
+  html.ws-embed #app .roster-wrap:has(>.hv-xl:not(#hv-table)){border:1px solid #E1E6EF;border-radius:16px;background:#fff;box-shadow:0 4px 18px rgba(20,36,61,.06);}
+  html.ws-embed #app .hv-xl:not(#hv-table){border:0;border-collapse:separate;border-spacing:0;box-shadow:none;background:transparent;font-size:14px;color:#17263D;}
+  html.ws-embed #app .hv-xl:not(#hv-table) thead tr:not(.hv-bannerrow) th{padding:10px 8px;border:0;border-bottom:1px solid #D5DCE7;background:#F0F3F8;color:#55627A;
+    font-size:11.5px;font-weight:700;letter-spacing:.04em;line-height:1.3;}
+  html.ws-embed #app .hv-xl:not(#hv-table) tbody td{padding:8px;border:0;border-bottom:1px solid #E1E6EF;line-height:1.4;}
+  html.ws-embed #app .hv-xl:not(#hv-table) tbody tr:last-child td{border-bottom:0;}
+  html.ws-embed #app .hv-xl:not(#hv-table) :is(thead,tbody) tr:not(.hv-bannerrow) :is(th,td):first-child{padding-left:16px;}
+  /* Each column as wide as what is in it, so a date or a name stays on one line. */
+  html.ws-embed #app .hv-xl:not(#hv-table,#postop-table,#temporary-table){table-layout:auto;}
+  html.ws-embed #app .hv-xl:not(#hv-table,#postop-table,#temporary-table) col{width:auto!important;}
+  html.ws-embed #app .hv-xl:not(#hv-table) :is(th,td){overflow-wrap:break-word;word-break:normal;}
+  html.ws-embed #app .hv-xl:not(#hv-table) td:is([data-label$="date"],[data-label="Time"],[data-label="ID number"],[data-label="Surgery"],[data-label="Appointment"]){white-space:nowrap;}
+}
+html.ws-embed #app .hv-xl:not(#hv-table) td[data-label="ID number"]{font-family:inherit!important;font-size:13.5px!important;font-weight:600;font-variant-numeric:tabular-nums;}
+html.ws-embed #app .hv-xl:not(#hv-table) .hv-bannerrow th{padding:10px 16px;border-width:0 0 1px;border-color:#E1E6EF;text-align:left;}
+/* The title is at the top of the page already: the band keeps its colour and says how many. */
+html.ws-embed #app .hv-xl:not(#hv-table) .hv-date{display:none;}
+html.ws-embed #app .hv-xl:not(#hv-table) .hv-count{margin:0;font-size:16px;font-weight:800;color:#17263D;}
+html.ws-embed #app .hv-xl:not(#hv-table) .followup-actions .ncb-btn{min-height:32px;padding:6px 11px;border-radius:9px;font-size:12.5px;}
+@media(min-width:901px){
+  html.ws-embed #app .hv-xl:not(#hv-table) .followup-actions{flex-flow:row nowrap;justify-content:flex-end;gap:6px;}
+  html.ws-embed #app .hv-xl:not(#hv-table) .followup-actions .ncb-btn{flex:0 0 auto;}
+  html.ws-embed #app .hv-xl:not(#hv-table) .hv-actions-cell{width:1%;padding-right:14px;white-space:nowrap;}
+}
+/* Postop: what can be done for the patient, side by side and easy to press. */
+html.ws-embed #postop-table .postop-revert{margin:6px 6px 0 0;padding:6px 11px;border-color:#E1E6EF;border-radius:9px;background:#fff;font-size:12.5px;}
+html.ws-embed #postop-table .postop-revert:hover{background:#F7F5FC;border-color:#c9bdec;}
+
+/* ---- 6. Page by page ---- */
+/* Daily Clinic */
+html.ws-embed #page-appointments .hban{margin-bottom:10px;padding:8px 14px;border-radius:12px;}
+html.ws-embed #app #page-appointments .patient-search-card{margin-bottom:12px;padding:10px 12px;}
+html.ws-embed #page-appointments .ps-hint{display:none;}
+html.ws-embed #page-appointments .patient-search-results:has(>.ps-hint:only-child){margin:0;}
+html.ws-embed #page-appointments .dc-sheet{border-color:#E1E6EF;border-radius:16px;box-shadow:0 4px 18px rgba(20,36,61,.06);}
+html.ws-embed #page-appointments .dc-count{color:#5F6C82;}
+
+/* Follow-up Planning */
+html.ws-embed #page-staff-audit{max-width:none;}
+html.ws-embed #page-staff-audit .followup-owner-grid{gap:8px;margin-bottom:12px;}
+html.ws-embed #page-staff-audit .followup-owner-card{padding:10px 14px;}
+html.ws-embed #page-staff-audit .followup-owner-card .owner-name{margin-bottom:2px;}
+html.ws-embed #page-staff-audit .followup-owner-card .owner-count{font-size:12px;}
+html.ws-embed #page-staff-audit .srow{margin:0 0 12px;}
+html.ws-embed #page-staff-audit .sbox{padding:12px 16px;}
+html.ws-embed #page-staff-audit .sbox .sv{margin:2px 0;font-size:26px;}
+html.ws-embed #page-staff-audit .card{margin-bottom:14px;padding:16px 18px;}
+html.ws-embed #app #page-staff-audit .fp-secondary{color:#17263D;}   /* white words on a white button before */
+html.ws-embed #page-staff-audit .pg-picks #followup-month{height:38px;padding:0 12px;}
+
+/* Overtime Follow-ups: the month, the day, and who is to be booked, side by side */
+html.ws-embed #otf-root{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;}
+html.ws-embed .otf-owner-bar{margin-bottom:12px;}
+html.ws-embed #otf-root .otf-cal{max-width:none;margin:0;border-color:#E1E6EF;border-radius:16px;}
+html.ws-embed #otf-root .otf-bookcal{gap:12px;}
+html.ws-embed #otf-root :is(#otf-left,#otf-right){border-color:#E1E6EF;border-radius:16px;}
+@media(min-width:960px){
+  html.ws-embed #otf-root:has(>.otf-cal){grid-template-columns:300px minmax(0,1fr);align-items:start;}
+}
+@media(min-width:621px) and (max-width:959px){html.ws-embed #otf-root .otf-cal{width:340px;box-sizing:border-box;}}
+
+/* Monthly Roster: the role under the name, the names always in view, and on a computer the whole month on one screen */
+html.ws-embed #app .rt :is(.th-role,.td-role){display:none;}
+html.ws-embed #app .rt .td-name[data-role]::after{content:attr(data-role);display:block;margin-top:1px;font-size:11px;font-weight:500;color:#5F6C82;}
+html.ws-embed #app .rt :is(.th-name,.td-name){min-width:0;padding-left:14px;padding-right:10px;}
+html.ws-embed #app .rt tbody .td-name{padding-top:5px;padding-bottom:5px;line-height:1.25;}
+@media(min-width:901px){
+  html.ws-embed #app .rt thead th:not(.th-name){padding:5px 1px;}
+  html.ws-embed #app .rt tbody td:not(.td-name){padding:4px 2px;}
+  html.ws-embed #app .rt .dchip{width:100%;min-width:24px;max-width:34px;}
+  html.ws-embed #app .rt .dchip.cod-chip{min-width:38px;max-width:54px;height:38px;padding:3px 2px;}
+  html.ws-embed #app .rt .cod-vice{min-width:0;padding:2px 3px;}
+}
+@media(min-width:901px) and (max-width:1149px){
+  html.ws-embed #app .rt tbody td:not(.td-name){padding:4px 1px;}
+  html.ws-embed #app .rt .dchip{min-width:21px;border-radius:5px;font-size:9.5px;}
+  html.ws-embed #app .rt .dchip.cod-chip{min-width:34px;padding:3px 0;}
+  html.ws-embed #app .rt :is(.th-name,.td-name){padding-left:10px;padding-right:6px;}
+}
+html.ws-embed #app .rt :is(.th-name,.td-name){position:sticky;left:0;z-index:2;}
+html.ws-embed #app .rt .th-name{z-index:11;}
+html.ws-embed #app .rt tbody .td-name{background:#fff;}
+
+/* Overtime & Time in Lieu: overtime at the left, time in lieu at the right, each with its own list under it */
+@media(min-width:1100px){
+  html.ws-embed.ws-view-ottil #app #page-roster.active{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 16px;align-items:start;}
+  html.ws-embed.ws-view-ottil #page-roster>.phdr{grid-column:1/-1;grid-row:1;}
+  html.ws-embed.ws-view-ottil #roster-ot-bar{grid-area:2/1;}html.ws-embed.ws-view-ottil #roster-til-bar{grid-area:2/2;}
+  html.ws-embed.ws-view-ottil #roster-ot-list{grid-area:3/1;}html.ws-embed.ws-view-ottil #roster-til-list{grid-area:3/2;}
+  html.ws-embed.ws-view-ottil #app .ot-bar{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1.25fr) minmax(0,1fr) minmax(0,1fr);align-items:end;}
+  html.ws-embed.ws-view-ottil .ot-field input{width:100%!important;box-sizing:border-box;}
+  html.ws-embed.ws-view-ottil .ot-bar .info-note{grid-area:2/1/auto/3;}
+  html.ws-embed.ws-view-ottil .ot-bar .btn-ot{grid-area:2/3/auto/-1;justify-self:end;}
+  html.ws-embed.ws-view-ottil .ot-bar .btn-til-off{grid-area:2/3;margin:0;}html.ws-embed.ws-view-ottil .ot-bar .btn-til-in{grid-area:2/4;margin:0;}
+  html.ws-embed.ws-view-ottil .ot-table :is(th,td){padding-left:10px;padding-right:10px;}
+}
+html.ws-embed.ws-view-ottil #app #page-roster .ot-bar{margin:0 0 12px;border-color:#E1E6EF!important;}
+html.ws-embed.ws-view-ottil .ot-bar .info-note{padding:0;font-size:12px;line-height:1.4;}
+html.ws-embed.ws-view-ottil :is(.ot-list-wrap,.til-list-wrap){margin-top:0;border-color:#E1E6EF;border-radius:16px;}
+html.ws-embed.ws-view-ottil .ot-field label{white-space:nowrap;}
+/* Dark words on gold: white could hardly be read */
+html.ws-embed #app :is(.btn-ot,.ot-list-hdr,.pt-snap-nav button:last-of-type){color:#2b1d00!important;}
+html.ws-embed.ws-view-ottil .ot-table td:nth-child(2){white-space:nowrap;}
+
+/* Daily Attendance, Attendance Records */
+html.ws-embed .da-dayline{margin:0 2px 10px;}
+
+/* New Patients, Operated Outside MDH: the columns in the same place in every month */
+html.ws-embed .np-wrap{background:#fff;}
+@media(min-width:900px){
+  html.ws-embed table.np{min-width:0;}
+  html.ws-embed table.np :is(th,td){padding-left:9px;padding-right:9px;}
+  html.ws-embed table.np .np-addr{min-width:120px;}
+}
+@media(min-width:1150px){
+  html.ws-embed table.np{table-layout:fixed;}
+  html.ws-embed table.np td{overflow-wrap:break-word;}
+  html.ws-embed table.np :is(.np-name,.np-addr){min-width:0;white-space:normal;}
+  html.ws-embed table.np th:nth-child(1){width:7.5%;}html.ws-embed table.np th:nth-child(2){width:16%;}
+  html.ws-embed table.np th:nth-child(3){width:14%;}html.ws-embed table.np th:nth-child(4){width:9%;}
+  html.ws-embed table.np th:nth-child(5){width:8%;}html.ws-embed table.np th:nth-child(6){width:9.5%;}
+  html.ws-embed table.np th:nth-child(7){width:10%;}html.ws-embed table.np th:nth-child(9){width:9.5%;}
+}
+
+/* Patient Registry, Audit Trail: the list in a card, as the others */
+html.ws-embed #pd-scroll,html.ws-embed #page-audit-trail div:has(>.audit-table){border-radius:16px;background:#fff;box-shadow:0 0 0 1px #E1E6EF,0 4px 18px rgba(20,36,61,.06);}
+
+/* Fistulas & Bagging: the list in a card, a name on one line, and the buttons of a row as large as on the other lists */
+html.ws-embed #page-fistulas div:has(>.fis-table){border:1px solid #E1E6EF;border-radius:16px;background:#fff;box-shadow:0 4px 18px rgba(20,36,61,.06);}
+html.ws-embed #app .fis-actions{width:max-content;max-width:290px;}
+html.ws-embed #app .fis-actions .ncb-btn{min-height:32px;padding:5px 11px;border-radius:9px;font-size:12.5px;}
+html.ws-embed .fis-table :is(td:first-child strong,td[data-label="Firm"],td[data-label="ID card"]){white-space:nowrap;}
+
+/* DNTU: both choices on one line */
+html.ws-embed #page-dntu-policy .dntu-controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin-bottom:12px;padding:10px 14px;}
+html.ws-embed #page-dntu-policy .dntu-control-title{margin:0;}
+html.ws-embed #page-dntu-policy .dntu-btn-row{margin:0 12px 0 0!important;}
+html.ws-embed #page-dntu-policy .dntu-controls .dntu-note{flex:1 1 220px;margin:0;font-size:12px;}
+
+/* Data Analysis: the first two charts side by side */
+html.ws-embed #page-data-analysis .da-subtabs:has(>:only-child){display:none;}
+@media(min-width:900px){
+  html.ws-embed #page-data-analysis .report-grid{grid-template-columns:minmax(0,1fr) minmax(0,2fr);}
+  html.ws-embed #page-data-analysis .report-card.wide{grid-column:auto;}
+  html.ws-embed #page-data-analysis .report-card.wide:nth-child(3){grid-column:1/-1;}
+}
+
+/* Annual Report: the period and the filters in one row, the name above each box */
+html.ws-embed #annual-filters:not([hidden]){display:flex;align-items:flex-end;gap:8px 12px;padding:10px 14px;border-color:#E1E6EF;border-radius:16px;box-shadow:0 4px 18px rgba(20,36,61,.06);}
+html.ws-embed #annual-filters .ar-pick{display:grid;grid-auto-flow:column;grid-template-rows:auto auto;gap:4px 6px;min-width:0;}
+html.ws-embed #annual-filters .ar-pick label{grid-column:1/-1;margin-left:2px;font-size:12px;}
+html.ws-embed #annual-filters .ar-pick select{grid-row:2;min-width:0;min-height:38px;max-width:190px;padding:0 8px;}
+
+/* Orders: the whole width, and the page's title only once */
+html.ws-embed #app .ordering-wrap{max-width:none;}
+html.ws-embed .ord-topbar>h2{display:none;}
+html.ws-embed .ord-table{border:1px solid #E1E6EF;border-collapse:separate;border-spacing:0;border-radius:14px;background:#fff;box-shadow:0 4px 18px rgba(20,36,61,.06);font-size:13px;}
+html.ws-embed .ord-table thead th{top:var(--ws-line-h,0px);background:#F0F3F8;color:#55627A;font-size:11.5px;letter-spacing:.04em;}
+html.ws-embed .ord-table thead th:first-child{border-top-left-radius:13px;}html.ws-embed .ord-table thead th:last-child{border-top-right-radius:13px;}
+html.ws-embed .ord-table tbody tr{background:none;}
+html.ws-embed .ord-table tbody tr:last-child td{border-bottom:0;}
+html.ws-embed .ord-table :is(th,td):first-child{padding-left:14px;}
+@media(max-width:560px){html.ws-embed .ord-table :is(th,td):first-child{padding-left:10px;}html.ws-embed .esrf-table td:first-child{padding-left:0;}}
+html.ws-embed .ord-head-grid label{font-size:12.5px;font-weight:600;color:#55627A;}
+html.ws-embed .ord-note{font-size:12.5px;}
+@media(max-width:1099px){
+  html.ws-embed .ord-cols .ord-table:first-child{border-bottom:0;border-radius:14px 14px 0 0;}
+  html.ws-embed .ord-cols .ord-table:first-child tbody tr:last-child td{border-bottom:1px solid #eef2f6;}
+  html.ws-embed .ord-cols .ord-table+.ord-table{border-top:0;border-radius:0 0 14px 14px;}
+}
+
+/* Surgical Rotation: the page's title only once; one line for the new Excel file */
+html.ws-embed:not(.ws-own-tab) body:not(.sr-phone-only) .sr-shell{max-width:none;padding:0;}
+html.ws-embed body:not(.sr-phone-only) .sr-shell>:is(.sr-heading,.sr-heading+p){display:none;}
+html.ws-embed body:not(.sr-phone-only) .sr-tools{margin-top:0;padding:12px 14px;border-color:#E1E6EF;border-radius:16px;box-shadow:0 4px 18px rgba(20,36,61,.06);}
+html.ws-embed body:not(.sr-phone-only) .sr-tools label{font-size:12.5px;font-weight:600;color:#55627A;}
+html.ws-embed body:not(.sr-phone-only) .sr-tools :is(input,select,button){min-height:40px;padding-top:7px;padding-bottom:7px;font-size:14px;}
+html.ws-embed #app .sr-tools #sr-clear{border:1px solid #E1E6EF;background:#fff;color:#17263D;}
+html.ws-embed #app .sr-tools #sr-clear:hover{background:#F0F3F8;}
+@media(min-width:760px){html.ws-embed #sr-result-count{flex:0 0 auto;margin-left:auto;line-height:40px;font-weight:800;color:#17263D;}}
+
+/* Needs Checking: the explanation in plain type */
+html.ws-embed #page-duplicates #dup-body>.registry-lookup-note{font-weight:400;font-size:13px;}
+
+/* Map: the colours and the whole map on one screen */
+html.ws-embed #page-registry-map .report-card[data-rmap-card]{display:flex;flex-wrap:wrap;align-items:center;gap:4px 22px;margin:0;padding:12px 16px 14px;}
+html.ws-embed #page-registry-map [data-rmap-card]>:is(h3,.report-note,.rmap-legend,.rmap-hover){margin:0;}
+html.ws-embed #page-registry-map [data-rmap-card]>.rmap-hover{flex:1 1 100%;}
+html.ws-embed #page-registry-map [data-rmap-card]>.rmap-wrap{flex:1 1 100%;}
+@media(min-width:900px){html.ws-embed #rmap-svg{max-height:max(380px,calc(100vh - 190px));}}
+
+/* Help: lined up with the title */
+html.ws-embed #page-help .man-shell{max-width:none;margin:0;padding-left:0;padding-right:0;}
+
+/* Patient record: no white sheet behind the cards; the name, the ID and the buttons on one line */
+html.ws-embed #page-patient-record .pd-page{padding:0;background:transparent;min-height:0;}
+html.ws-embed #page-patient-record .psm-identity-row{flex-wrap:wrap;align-items:center;gap:8px 10px;}
+html.ws-embed #page-patient-record .psm-name{font-size:24px;}
+html.ws-embed #page-patient-record .psm-id{padding:5px 10px;}
+html.ws-embed #page-patient-record .psm-id strong{font-size:18px;}
+@media(min-width:701px){html.ws-embed #page-patient-record .pd-home-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;}}
+
+/* The new patient after a siting: laid out as Add Patient, and Copy ID as large as its words */
+.fg>div>[data-id-input]{flex:0 0 auto;padding-left:16px;padding-right:16px;}
+html.ws-embed #siting-body .ap-card.pf-newop{max-width:none;margin:0;border-color:#E1E6EF;border-radius:16px;box-shadow:0 4px 18px rgba(20,36,61,.06);scroll-margin-top:8px;}
+html.ws-embed #siting-body .pf-newop>.registry-lookup-note{font-size:13px;font-weight:400;line-height:1.5;}
+html.ws-embed #siting-body .pf-step{flex:0 1 230px;padding:7px 12px;}
+html.ws-embed #siting-body #sop-pane-2>.stoma-row{margin:0;padding:0;border:0;background:none;box-shadow:none;}
+@media(min-width:900px){
+  html.ws-embed #siting-body .pf-newop .edit-seen-grid{grid-template-columns:repeat(3,minmax(0,1fr));align-items:start;gap:12px 16px;grid-auto-flow:row dense;}
+  html.ws-embed #siting-body .pf-newop .fg:is(:has(#sop-idcard),:has(#sop-reason)){grid-column:auto!important;}
+  html.ws-embed #siting-body .pf-newop .fg:is(:has(>#sop-address),:has(>#sop-procedure)){grid-column:span 2!important;}
+}
+
+html.ws-embed #page-patient-record .psm-identity-row>*{margin:0;}
+
+/* My Profile, App Access Audit: the title only once, lined up with it */
+html.ws-embed .account-card{margin:0;padding:18px 20px;}
+html.ws-embed .account-card>h2{display:none;}
+html.ws-embed #roster-2027-switch{display:none!important;}   /* 2027 is open already */
+html.ws-embed #page-login-audit .account-card{max-width:none;}
+
+/* Book Siting Session: laid out as Add Patient, three boxes to a line */
+html.ws-embed .sit-book-card{max-width:none;border-color:#E1E6EF;border-radius:16px;box-shadow:0 4px 18px rgba(20,36,61,.06);}
+@media(min-width:900px){
+  html.ws-embed #siting-book-body .edit-seen-grid{grid-template-columns:repeat(3,minmax(0,1fr));align-items:start;gap:12px 16px;}
+  html.ws-embed #siting-book-body .edit-seen-grid>*{margin:0;}
+  html.ws-embed #siting-book-body #sit-registry:empty{display:none;}
+  html.ws-embed #siting-book-body .fg:is(:has(#sit-for),:has(#sit-date)){grid-column:auto!important;}
+  html.ws-embed #siting-book-body .fg:has(#sit-operation){grid-column:span 2!important;}
+  html.ws-embed #siting-book-body .mact{justify-content:space-between;}
+  html.ws-embed #siting-book-body .mact>button{flex:0 0 auto;min-width:130px;}
+}
+
+/* ---- 7. Half a screen (beside CPAS), a tablet upright, a phone ---- */
+/* New Patients, Operated Outside MDH: each patient on a few short lines instead of a table that runs off the screen */
+@media(max-width:899px){
+  html.ws-embed table.np{display:block;min-width:0;}
+  html.ws-embed table.np thead{display:none;}
+  html.ws-embed table.np tbody{display:block;}
+  html.ws-embed table.np tr{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr) minmax(0,1.2fr);gap:2px 14px;padding:10px 14px;border-bottom:1px solid #EDF0F5;}
+  html.ws-embed table.np tr:last-child{border-bottom:0;}
+  html.ws-embed table.np td{display:block;min-width:0;padding:0;border:0!important;background:none!important;font-size:13px;line-height:1.4;overflow-wrap:break-word;}
+  html.ws-embed table.np td:has(>.np-dash:only-child){display:none;}
+  html.ws-embed table.np td:nth-child(2){grid-area:1/1;white-space:normal;}html.ws-embed table.np td:nth-child(1){grid-area:2/1;}
+  html.ws-embed table.np td:nth-child(4){grid-area:3/1;}html.ws-embed table.np td:nth-child(3){grid-area:4/1;min-width:0;}
+  html.ws-embed table.np td:nth-child(7){grid-area:1/2;}html.ws-embed table.np td:nth-child(9){grid-area:2/2;}
+  html.ws-embed table.np td:nth-child(6){grid-area:3/2;}html.ws-embed table.np td:nth-child(5){grid-area:4/2;}
+  html.ws-embed table.np td:nth-child(8){grid-area:1/3/5/4;}
+}
+@media(max-width:479px){
+  html.ws-embed table.np tr{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);}
+  html.ws-embed table.np td:nth-child(8){grid-area:5/1/6/3;}
+}
+/* Fistulas & Bagging: the same, with the buttons of the patient on a line of their own */
+@media(max-width:899px){
+  html.ws-embed .fis-table,html.ws-embed .fis-table tbody{display:block;}
+  html.ws-embed .fis-table thead{display:none;}
+  html.ws-embed .fis-table tr{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1.2fr) minmax(0,.9fr);gap:2px 14px;padding:12px 14px;border-bottom:1px solid #EDF0F5;}
+  html.ws-embed .fis-table tr:last-child{border-bottom:0;}
+  html.ws-embed #app .fis-table td{display:block;min-width:0;padding:0;border:0;}
+  html.ws-embed .fis-table td:nth-child(1){grid-area:1/1;}html.ws-embed .fis-table td:nth-child(2){grid-area:2/1;}html.ws-embed .fis-table td:nth-child(3){grid-area:3/1;}
+  html.ws-embed .fis-table td:nth-child(4){grid-area:1/2/4/3;}html.ws-embed .fis-table td:nth-child(6){grid-area:1/3;}html.ws-embed .fis-table td:nth-child(5){grid-area:2/3/4/4;}
+  html.ws-embed .fis-table td:is(:nth-child(7),[colspan]){grid-area:4/1/5/-1;}
+  html.ws-embed #app .fis-actions{width:auto;max-width:none;margin-top:8px;}
+}
+@media(max-width:479px){
+  html.ws-embed .fis-table tr{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);}
+  html.ws-embed .fis-table td:nth-child(4){grid-area:4/1/5/3;}html.ws-embed .fis-table td:nth-child(6){grid-area:1/2;}html.ws-embed .fis-table td:nth-child(5){grid-area:2/2/4/3;}
+  html.ws-embed .fis-table td:is(:nth-child(7),[colspan]){grid-area:5/1/6/-1;}
+  html.ws-embed #app .fis-actions .ncb-btn{min-height:40px;}
+}
+/* Roster: smaller boxes, so more days are in view beside the names */
+@media(max-width:900px) and (pointer:fine){
+  html.ws-embed #app .rt tbody td:not(.td-name){padding:4px 2px;}
+  html.ws-embed #app .rt .dchip:not(.cod-chip){width:30px;height:28px;}
+}
+/* Needs Checking, DNTU: the buttons of a row stay in view; the rest of the details is one press away */
+@media(max-width:760px){
+  html.ws-embed #dup-body .dt :is(th,td):is(:nth-child(3),:nth-child(6)){display:none;}
+  html.ws-embed #app :is(#dup-body,#page-dntu-policy) .dt :is(th,td){padding-left:7px;padding-right:7px;}
+  html.ws-embed #dup-body .dt td:is(:nth-child(4),:nth-child(5)){white-space:nowrap;}
+  html.ws-embed #page-dntu-policy .dt td:nth-child(5){white-space:nowrap;}
+}
+/* Postop: the buttons under the notes, not squeezed beside them */
+@media(max-width:640px){
+  html.ws-embed #app #postop-table td[data-label="Appliance + notes"]{display:block;}
+  html.ws-embed #app #postop-table td[data-label="Appliance + notes"]::before{display:block;max-width:none;margin-bottom:3px;}
+}
+/* Siting Session forms: two boxes to a line */
+@media(min-width:520px) and (max-width:899px){
+  html.ws-embed :is(#siting-book-body,#siting-body .pf-newop) .edit-seen-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;gap:10px 14px;}
+  html.ws-embed :is(#siting-book-body,#siting-body .pf-newop) .edit-seen-grid>*{margin:0;}
+  html.ws-embed #siting-body .pf-newop .edit-seen-grid{grid-auto-flow:row dense;}
+  html.ws-embed #siting-book-body #sit-registry:empty{display:none;}
+  html.ws-embed #siting-book-body .fg:has(#sit-date){grid-column:1!important;}
+}
+@media(max-width:720px){
+  html.ws-embed .da-sheet td>:is(.da-duty,.da-row-save){justify-self:start;}
+  html.ws-embed .da-records td:last-child{grid-column:1/-1;grid-template-columns:auto auto 1fr;}html.ws-embed .da-records td:last-child::before{content:none;}
+  /* Roster, the patients of a day: the nurse, the result and the buttons go under the name instead of off the screen */
+  html.ws-embed .pt-row{flex-wrap:wrap;gap:8px 12px;}html.ws-embed .pt-row>div:last-child{margin-left:auto;}
+  html.ws-embed .pt-snap-nav{flex-wrap:wrap;}html.ws-embed .pt-snap-nav button{white-space:nowrap;}
+  /* Change of Duty: who and the two days on one line, then the notes and the button */
+  html.ws-embed .cod-form{grid-template-columns:repeat(3,minmax(0,1fr));}
+  html.ws-embed .cod-form>div{min-width:0;}html.ws-embed .cod-form>div:nth-child(4){grid-column:1/3;}
+}
+@media(min-width:480px) and (max-width:899px){html.ws-embed #app .annual-kpis.annual-top{grid-template-columns:repeat(4,minmax(0,1fr));overflow:visible;}}
+@media(min-width:480px) and (max-width:720px){
+  /* Patient Registry: five number boxes and five filters to a line */
+  html.ws-embed #app .pd-summary{grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;}
+  html.ws-embed #app .pd-summary .annual-kpi{padding:7px 8px;}
+  html.ws-embed .pd-one-row{grid-template-columns:repeat(5,minmax(0,1fr));}
+  html.ws-embed .pd-one-row>.pd-f:first-child{grid-column:span 3;}
+  /* Attendance: a person on two lines */
+  html.ws-embed #app .da-summary{grid-template-columns:repeat(auto-fit,minmax(100px,1fr));}
+  html.ws-embed :is(.da-sheet,.da-records) tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);}
+  html.ws-embed :is(.da-sheet,.da-records) td{grid-template-columns:92px minmax(0,1fr);}
+  html.ws-embed #annual-body .annual-table :is(th,td){padding-left:5px;padding-right:5px;}
+  html.ws-embed body:not(.sr-phone-only) .sr-tools label{flex:1 1 200px;}
+  html.ws-embed #app .ot-table :is(th,td){padding-left:8px;padding-right:8px;}
+}
+/* The cards of the ward lists: two fields to a line, in the same order as the columns */
+@media(min-width:480px) and (max-width:640px){
+  html.ws-embed #app .hv-xl tbody tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);}
+  html.ws-embed #app .hv-xl tbody td:is(.hv-actions-cell,.hv-appl-cell,[data-label="Appliance + notes"],[colspan]){grid-column:1/-1;}
+  html.ws-embed #app .hv-xl tbody td::before{flex:0 0 92px;}
+  html.ws-embed #app #hv-table tbody td.hv-wb+td{margin:0 0 4px;border-bottom:1px solid #E1E6EF;}
+}
+/* A phone */
+@media(max-width:479px){
+  html.ws-embed #app #page-handover .phdr>div:last-child{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;width:100%;}
+  html.ws-embed #app #page-handover .phdr>div:last-child>*{width:100%;min-width:0;margin:0;justify-content:center;padding-left:6px;padding-right:6px;}
+  html.ws-embed #app #page-handover .phdr>.page-actions>.hv-size{padding:0;}html.ws-embed #app #page-handover .hv-size .btn-add{flex:1 1 0;}
+  html.ws-embed #app .phdr .mnav{gap:6px;}
+  html.ws-embed #app .mnav button{padding:6px 10px;white-space:nowrap;}
+  html.ws-embed #app .mlbl{min-width:0;flex:1 1 auto;font-size:16px;letter-spacing:-.2px;}
+  html.ws-embed #app .phdr .jump-section{flex-wrap:nowrap;margin:0;padding:0;border:0;}
+  html.ws-embed #app .jump-section input[type=date]{flex:1 1 0;width:0;min-width:0;padding:0 6px;font-size:13px;}
+  html.ws-embed .pt-snap-nav span:first-of-type{order:-1;flex:1 1 100%;}
+  html.ws-embed #app .phdr .pg-picks{gap:8px 10px;}
+  html.ws-embed #app .pg-picks label{gap:5px;}html.ws-embed #app .pg-picks select{padding:0 4px;}
+  html.ws-embed #app .da-summary{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;}
+  html.ws-embed #app .da-stat{flex-direction:column;align-items:flex-start;gap:4px;padding:10px 12px;}
+  html.ws-embed .cod-form{grid-template-columns:repeat(2,minmax(0,1fr));}
+  html.ws-embed .cod-form>:is(div:first-child,div:nth-child(4),button){grid-column:1/-1;}
+  html.ws-embed .pp-table td.pp-q input{padding-left:6px;padding-right:6px;}
+  /* Short cards instead of a table that runs off the screen */
+  html.ws-embed #app :is(.cod-table,.ot-table,.audit-table,#dup-body .dt,#page-dntu-policy .dt),
+  html.ws-embed #app :is(.cod-table,.ot-table,.audit-table,#dup-body .dt,#page-dntu-policy .dt) tbody{display:block;width:100%;min-width:0;}
+  html.ws-embed #app :is(.cod-table,.ot-table,.audit-table,#dup-body .dt,#page-dntu-policy .dt) thead{display:none;}
+  html.ws-embed #app :is(.cod-table,.ot-table,.audit-table,#dup-body .dt,#page-dntu-policy .dt) tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:12px 14px;border-bottom:1px solid #EDF0F5;}
+  html.ws-embed #app :is(.cod-table,.ot-table,.audit-table,#dup-body .dt,#page-dntu-policy .dt) tr:last-child{border-bottom:0;}
+  html.ws-embed #app :is(.cod-table,.ot-table,.audit-table,#dup-body .dt,#page-dntu-policy .dt) td{display:block;min-width:0;padding:0;border:0;}
+  html.ws-embed #app :is(.cod-table,.ot-table,.audit-table,#dup-body .dt,#page-dntu-policy .dt) td[colspan]{grid-column:1/-1;padding:10px 0;}
+  html.ws-embed #app .cod-table td:nth-child(5){grid-area:1/2;}html.ws-embed #app .cod-table td:nth-child(2){grid-area:2/1;}html.ws-embed #app .cod-table td:nth-child(3){grid-area:2/2;}html.ws-embed #app .cod-table td:nth-child(4){grid-area:3/1/4/-1;}
+  html.ws-embed #app .cod-table td:nth-child(2)::before{content:'Off ';}html.ws-embed #app .cod-table td:nth-child(3)::before{content:'Worked ';}html.ws-embed #app .cod-table td:nth-child(5)::before{content:'Recorded ';}
+  html.ws-embed #app .ot-table tr{grid-template-columns:minmax(0,1fr) auto auto auto;gap:4px 8px;}
+  html.ws-embed #app .ot-table tr td{background:none;}html.ws-embed #app .ot-table .ot-row-sel{background:#fff8e1;}html.ws-embed #app .ot-table .til-row-sel{background:#eef2ff;}
+  html.ws-embed #app #roster-ot-list td:nth-child(1):not([colspan]){grid-area:1/1/2/4;}html.ws-embed #app #roster-ot-list td:nth-child(5){grid-area:1/4;}html.ws-embed #app #roster-ot-list td:nth-child(2){grid-area:2/1;}html.ws-embed #app #roster-ot-list td:nth-child(3){grid-area:2/2;}html.ws-embed #app #roster-ot-list td:nth-child(4){grid-area:2/3;}html.ws-embed #app #roster-ot-list td:nth-child(6){grid-area:2/4;justify-self:end;}
+  html.ws-embed #app #roster-til-list td:nth-child(3){grid-area:1/2/2/4;}html.ws-embed #app #roster-til-list td:nth-child(6){grid-area:1/4;}html.ws-embed #app #roster-til-list td:nth-child(2){grid-area:2/1;}html.ws-embed #app #roster-til-list td:nth-child(4){grid-area:2/2;}html.ws-embed #app #roster-til-list td:nth-child(5){grid-area:2/3;}html.ws-embed #app #roster-til-list td:nth-child(7){grid-area:2/4;justify-self:end;}
+  html.ws-embed #app :is(#roster-ot-list td:nth-child(4),#roster-til-list td:nth-child(5))::before{content:'– ';}
+  html.ws-embed #app #page-dntu-policy .dt td:nth-child(4){grid-area:1/2;}html.ws-embed #app #page-dntu-policy .dt td:nth-child(2){grid-area:2/1;}html.ws-embed #app #page-dntu-policy .dt td:nth-child(3){grid-area:2/2;}html.ws-embed #app #page-dntu-policy .dt td:nth-child(5){grid-area:3/1;}html.ws-embed #app #page-dntu-policy .dt td:nth-child(5)::before{content:'Last DNTU ';}
+  html.ws-embed #app #dup-body .dt td:nth-child(2){grid-area:1/1;font-weight:700;}html.ws-embed #app #dup-body .dt td:nth-child(7){grid-area:1/2;}html.ws-embed #app #dup-body .dt td:nth-child(1){grid-area:2/1;}html.ws-embed #app #dup-body .dt td:nth-child(4){grid-area:2/2;}html.ws-embed #app #dup-body .dt td:nth-child(5){grid-area:3/1;}html.ws-embed #app #dup-body .dt td:nth-child(8){grid-area:4/1/5/-1;}
+  html.ws-embed #app #dup-body .dt td:is(:nth-child(3),:nth-child(6)){display:none;}
+  html.ws-embed #app #page-dntu-policy .dt td:nth-child(3)::before{content:'Tel. ';}
+  html.ws-embed #app #dup-body .dt td:nth-child(4)::before{content:'Born ';}html.ws-embed #app #dup-body .dt td:nth-child(5)::before{content:'Surgery ';}html.ws-embed #app #dup-body .followup-actions{flex-flow:row wrap;margin-top:6px;}
+  html.ws-embed #app .audit-table td:is(:nth-child(3),:nth-child(4)){grid-column:1/-1;}
+}

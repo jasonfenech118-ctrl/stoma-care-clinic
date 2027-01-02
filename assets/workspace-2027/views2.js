@@ -279,13 +279,13 @@ window.WSViews2=(()=>{
   /* ---------- Analytics ---------- */
   function analytics(ctx,state){
     const st=Object.assign({mode:'intelligence'},state||{});
-    const body=h('div');
+    const body=h('div'),bar=h('div',{class:'v2-toolbar'});
     const modes=[['intelligence','Clinical intelligence'],['service','Service activity']];
     const seg=h('div',{class:'v2-seg',role:'group','aria-label':'Analytics view'},modes.map(([id,l])=>h('button',{type:'button','aria-pressed':String(st.mode===id),onclick:()=>{st.mode=id;seg.querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',String(modes[i][0]===id)));draw();}},l)));
     let inner=null;
-    function draw(){inner=V.VIEWS[st.mode](ctx,st.mode==='intelligence'?st.inner:null);st.inner=st.mode==='intelligence'?inner.state:st.inner;body.replaceChildren(inner.el);}
+    function draw(){inner=V.VIEWS[st.mode](ctx,st.mode==='intelligence'?st.inner:null);st.inner=st.mode==='intelligence'?inner.state:st.inner;bar.replaceChildren(seg,...(inner.tools?[inner.tools]:[]));body.replaceChildren(inner.el);}
     draw();
-    return {state:st,el:h('div',null,h('div',{class:'v2-toolbar'},seg),body)};
+    return {state:st,el:h('div',null,bar,body)};
   }
 
   /* ---------- Administration ---------- */

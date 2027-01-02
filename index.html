@@ -12,7 +12,9 @@ if(/[?&]embed=1(&|$)/.test(location.search)&&window.top!==window){document.docum
 <style>
 html.ws-embed .topbar,html.ws-embed .tabs,html.ws-embed .subtabs,html.ws-embed .mob-drawer,html.ws-embed .mob-drawer-overlay,
 html.ws-embed #sr-testing-banner,html.ws-embed #new-build-bar,html.ws-embed .page>.phdr>div:first-child{display:none!important;}
-html.ws-embed .page>.phdr{justify-content:flex-end;}
+html.ws-embed .page>.phdr{justify-content:flex-start;}
+/* Inside 2027 one Refresh data, in the top bar, reads the page on screen again. */
+html.ws-embed:not(.ws-own-tab) .ws-refresh{display:none!important;}
 #dc-print-btn.dc-print-ready{outline:3px solid #7864C5!important;outline-offset:3px;box-shadow:0 0 0 7px rgba(120,100,197,.28)!important}
 html.ws-embed body{background:#F5F7FB;color:#17263D;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;}
 html.ws-embed .main{padding:14px 18px 32px!important;}
@@ -54,9 +56,9 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <script src="assets/roster-version.js?v=2027.01.02-1149"></script>
 <script src="assets/staff-access.js?v=2027.01.02-1149"></script>
 <script src="assets/account.js?v=2027.01.02-1149"></script>
-<link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
-<link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.12.23-1104"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2027.01.02-1159"></script>
+<link rel="stylesheet" href="assets/surgical-rotation.css?v=2027.01.02-1160"><script src="assets/surgical-rotation.js?v=2027.01.02-1160"></script>
+<link rel="stylesheet" href="assets/ordering.css?v=2027.01.02-1160"><script src="assets/ordering.js?v=2027.01.02-1160"></script><script src="assets/esrf.js?v=2027.01.02-1160"></script><script src="assets/printing-press.js?v=2027.01.02-1160"></script>
+<script src="assets/manual.js?v=2027.01.02-1160"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.12.23-1109"/>
 <script src="assets/audit-restore.js?v=2026.12.23-1109"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -1003,8 +1005,8 @@ html:not(.ws-embed) #page-add-patient .ap-card{max-width:980px;}   /* clear of t
 #page-add-patient .ap-idrow input{flex:1 1 110px;min-width:0;}
 #page-add-patient .ap-idrow button{flex:none;min-height:0;padding:0 14px;white-space:nowrap;}
 #page-add-patient #ap-dup-note{grid-column:1 / -1;margin:0;font-size:13px;}
-#page-add-patient .pf-nav .btn-cancel{flex:none;padding:10px 16px;}
-#page-add-patient .pf-nav-where{display:none;}
+#page-add-patient .pf-nav .btn-cancel,.pf-newop .pf-nav .btn-cancel{flex:none;padding:10px 16px;}
+#page-add-patient .pf-nav-where,.pf-newop .pf-nav-where{display:none;}
 #page-add-patient #ap-pane-2 .stoma-row{border:0;background:none;padding:0;margin:0;box-shadow:none;}
 #ap-error:not(:empty){margin-top:12px;}#ap-error .registry-lookup-note{margin:0;font-size:13px;}
 @media(min-width:520px) and (max-width:959px){#page-add-patient .edit-seen-grid{grid-template-columns:1fr 1fr;}
@@ -1032,8 +1034,6 @@ html:not(.ws-embed) #page-add-patient .ap-card{max-width:980px;}   /* clear of t
 .annual-kpis.annual-top .annual-kpi{padding:9px 10px;min-width:0;border-top-width:4px!important;background:color-mix(in srgb,var(--acc,#64748b) 7%,#fff);}
 .annual-kpis.annual-top .ak-label{color:var(--acc,var(--muted));}
 .annual-kpis.annual-top .ak-value{font-size:22px;}
-/* In 2027 the frame's own Refresh data button reloads the report. */
-html.ws-embed #page-annual-report .annual-refresh{display:none!important;}
 .annual-h3{font-size:14px;color:var(--teal);font-weight:800;margin:20px 0 8px;}
 .annual-legend{margin:4px 0 2px;font-size:11px;color:var(--navy);}
 .annual-leg{margin-right:16px;white-space:nowrap;}
@@ -2960,7 +2960,7 @@ html:not(.ws-embed) #page-handover.hv-manual #hv-table .hv-wb .hv-inp{font-size:
 }
 </style>
 <link rel="stylesheet" href="assets/clinic-visuals.css?v=2026.12.23-1113" media="screen">
-<link rel="stylesheet" href="assets/handover-look.css?v=2026.12.22-1099"/>
+<link rel="stylesheet" href="assets/handover-look.css?v=2027.01.02-1160"/>
 <script defer src="assets/handover-sheet-2027.js?v=2026.12.22-1099"></script>
 <!-- The discharge steps of Stoma Roster 2027; the current version keeps its own discharge window. -->
 <link rel="stylesheet" href="assets/discharge-steps.css?v=2026.12.22-1100"/>
@@ -2977,9 +2977,10 @@ html:not(.ws-embed) #page-handover.hv-manual #hv-table .hv-wb .hv-inp{font-size:
 <script defer src="assets/annual-powerbi.js?v=2026.12.28-1136"></script>
 <script defer src="assets/stoma-reasons.js?v=2026.12.28-1132"></script>
 <script defer src="assets/annual-report.js?v=2026.12.28-1136"></script>
-<link rel="stylesheet" href="assets/ws-embed.css?v=2027.01.02-1159" media="screen">
+<link rel="stylesheet" href="assets/ws-embed.css?v=2027.01.02-1160" media="screen">
+<link rel="stylesheet" href="assets/pages-2027.css?v=2027.01.02-1160" media="screen">
 <script src="assets/pages-2027.js?v=2027.01.02-1149" defer></script>
-<script src="assets/ws-embed.js?v=2026.12.28-1127" defer></script>
+<script src="assets/ws-embed.js?v=2027.01.02-1160" defer></script>
 </head>
 <body>
 
@@ -3080,7 +3081,7 @@ html:not(.ws-embed) #page-handover.hv-manual #hv-table .hv-wb .hv-inp{font-size:
   <section class="page" id="page-login-audit">
     <div class="account-card"><h2>App Access Audit</h2>
       <p>App visits are recorded even when nurses stay signed in. Returning after 15 minutes of inactivity starts a new visit. Last activity updates at most once a minute during use; times are shown in Malta time. Records are retained for 90 days.</p>
-      <button type="button" onclick="ClinicAccount.audit()">Refresh</button>
+      <button type="button" class="ws-refresh" onclick="ClinicAccount.audit()">Refresh</button>
       <p class="account-status" id="login-audit-status" role="status"></p>
       <table><thead><tr><th scope="col">Nurse</th><th scope="col">Account</th><th scope="col">App accessed (Malta)</th><th scope="col">Last activity (Malta)</th></tr></thead><tbody id="login-audit-rows"></tbody></table>
       <button id="login-audit-prev" type="button" disabled onclick="ClinicAccount.audit(-50)">Previous</button>
@@ -3098,7 +3099,22 @@ html:not(.ws-embed) #page-handover.hv-manual #hv-table .hv-wb .hv-inp{font-size:
     <!-- Government Printing Press order -->
     <div class="page" id="page-printing-press"><div class="ordering-wrap" id="pp-body"></div></div>
     <div class="page active" id="page-roster">
-      <div class="phdr"><div><h2><span class="page-heading-icon" aria-hidden="true">🗓</span><span>Monthly Roster</span></h2><p>Click any day cell to update</p></div></div>
+      <div class="phdr"><div><h2><span class="page-heading-icon" aria-hidden="true">🗓</span><span>Monthly Roster</span></h2><p>Click any day cell to update</p></div>
+        <!-- MONTH NAV + JUMP TO DATE -->
+        <div class="mnav">
+          <button onclick="changeMonth(-1)">← Prev</button>
+          <div class="mlbl" id="mlbl"></div>
+          <button onclick="changeMonth(1)">Next →</button>
+          <button onclick="goToday()" style="color:var(--teal);border-color:var(--teal);">Today</button>
+          <div class="jump-section">
+            <label for="jump-date">Jump to:</label>
+            <button class="jump-arrow" onclick="jumpChangeDay(-1)" aria-label="The day before">←</button>
+            <input type="date" id="jump-date" onchange="jumpToDate()"/>
+            <button class="jump-arrow" onclick="jumpChangeDay(1)" aria-label="The next day">→</button>
+            <button class="jump-clear" onclick="clearJumpDate()">✕ Clear</button>
+          </div>
+        </div>
+      </div>
       <div class="legend">
         <strong style="font-size:11px;color:var(--navy);margin-right:4px;">Legend:</strong>
         <div class="leg"><div class="ld dc-D">D</div>Day</div>
@@ -3118,11 +3134,11 @@ html:not(.ws-embed) #page-handover.hv-manual #hv-table .hv-wb .hv-inp{font-size:
       <div class="ot-bar" id="roster-ot-bar">
         <div class="ot-field"><label>Nurse Name</label><input type="text" id="ot-name" placeholder="Full name" style="width:180px;"/></div>
         <div class="ot-field"><label>Date</label><input type="date" id="ot-date" style="width:150px;"/></div>
-        <div class="ot-field"><label>Start (always 07:00)</label><input type="time" id="ot-start" value="07:00" readonly style="width:110px;background:#f8fafc;"/></div>
+        <div class="ot-field"><label>Start (fixed)</label><input type="time" id="ot-start" value="07:00" readonly title="Overtime always starts at 07:00" style="width:110px;background:#f8fafc;"/></div>
         <div class="ot-field"><label>Working Until</label><input type="time" id="ot-end" style="width:110px;"/></div>
         <button class="btn-ot" onclick="addOT()">+ Add OT Nurse</button>
+        <div class="info-note" id="roster-ot-note">ℹ️ Enter any nurse name — new names added automatically</div>
       </div>
-      <div class="info-note" id="roster-ot-note">ℹ️ Enter any nurse name — new names added automatically</div>
       <!-- TIL BAR -->
       <div class="ot-bar" id="roster-til-bar" style="border-color:var(--teal);">
         <div class="ot-field"><label>Staff Name</label><input type="text" id="til-name" placeholder="Full name" style="width:180px;"/></div>
@@ -3131,21 +3147,7 @@ html:not(.ws-embed) #page-handover.hv-manual #hv-table .hv-wb .hv-inp{font-size:
         <div class="ot-field"><label>Until</label><input type="time" id="til-until" style="width:110px;"/></div>
         <button class="btn-til-off" onclick="addTIL('off')">+ TIL Off</button>
         <button class="btn-til-in" onclick="addTIL('in')">+ TIL In</button>
-      </div>
-      <div class="info-note" id="roster-til-note">ℹ️ Any staff name — not limited to core staff</div>
-      <!-- MONTH NAV + JUMP TO DATE -->
-      <div class="mnav">
-        <button onclick="changeMonth(-1)">← Prev</button>
-        <div class="mlbl" id="mlbl"></div>
-        <button onclick="changeMonth(1)">Next →</button>
-        <button onclick="goToday()" style="color:var(--teal);border-color:var(--teal);">Today</button>
-        <div class="jump-section">
-          <label>Jump to:</label>
-          <button class="jump-arrow" onclick="jumpChangeDay(-1)">←</button>
-          <input type="date" id="jump-date" onchange="jumpToDate()"/>
-          <button class="jump-arrow" onclick="jumpChangeDay(1)">→</button>
-          <button class="jump-clear" onclick="clearJumpDate()">✕ Clear</button>
-        </div>
+        <div class="info-note" id="roster-til-note">ℹ️ Any staff name — not limited to core staff</div>
       </div>
       <div class="roster-wrap"><table class="rt" id="rt"></table></div>
       <!-- OT LIST -->
@@ -3183,40 +3185,37 @@ html:not(.ws-embed) #page-handover.hv-manual #hv-table .hv-wb .hv-inp{font-size:
     <div class="page" id="page-daily-attendance">
       <div class="phdr">
         <div><h2><span class="page-heading-icon" aria-hidden="true">✅</span><span>Daily Attendance</span></h2><p>Record actual staff attendance against the planned duty</p></div>
-        <button class="da-button" onclick="dailyAttendanceOpenRoster()">Open Monthly Roster</button>
-      </div>
-      <div class="da-workflow-note">
-        <span>The sheet is created from the roster, duty changes, overtime and leave. Attendance saves automatically.</span>
-        <span class="da-autosave" id="da-autosave" role="status">Loading…</span>
-      </div>
-      <div class="da-toolbar">
-        <label for="da-date">Attendance date</label>
-        <div class="da-day-controls" id="da-day-controls">
-          <button class="da-button" onclick="DailyAttendance.changeDay(-1)" aria-label="Previous day">←</button>
-          <input type="date" id="da-date" onchange="loadDailyAttendance()" aria-describedby="da-help">
-          <button class="da-button" onclick="DailyAttendance.changeDay(1)" aria-label="Next day">→</button>
+        <div class="page-actions pg-picks">
+          <div class="da-day-controls pg-day" id="da-day-controls">
+            <button class="da-button pg-arrow" onclick="DailyAttendance.changeDay(-1)" aria-label="Previous day">←</button>
+            <input type="date" id="da-date" aria-label="Attendance date" onchange="loadDailyAttendance()" aria-describedby="da-help">
+            <button class="da-button pg-arrow" onclick="DailyAttendance.changeDay(1)" aria-label="Next day">→</button>
+          </div>
+          <button class="da-button" id="da-today-btn" onclick="DailyAttendance.today()">Today</button>
+          <button class="da-button ws-refresh" onclick="loadDailyAttendance()">Refresh</button>
+          <button class="da-button" onclick="downloadDailyAttendancePdf()">⤓ Download PDF</button>
+          <button class="da-button da-send" onclick="emailDailyAttendanceToHR(this)">✉ Send to Nurse HR</button>
         </div>
-        <button class="da-button" id="da-today-btn" onclick="DailyAttendance.today()">Today</button>
-        <button class="da-button" onclick="loadDailyAttendance()">Refresh</button>
-        <button class="da-button" style="background:var(--navy);color:#fff;border-color:var(--navy);" onclick="downloadDailyAttendancePdf()">⤓ Download daily attendance (PDF)</button>
-        <button class="da-button" style="background:#0d5c66;color:#fff;border-color:#0d5c66;" onclick="emailDailyAttendanceToHR(this)">✉ Send to Nurse HR</button>
       </div>
-      <p class="da-help">On a phone, choose Outlook from the share sheet and check To and Cc before sending. On a computer, attach the downloaded PDF to the Outlook draft.</p>
-      <h3 id="da-date-label"></h3>
-      <p class="da-help" id="da-help">Use Attendance to confirm who actually attended. The planned duty stays visible as the reference.</p>
+      <div class="da-dayline"><h3 id="da-date-label"></h3><span class="da-autosave" id="da-autosave" role="status">Loading…</span></div>
       <div id="da-holiday" hidden></div>
       <div class="da-summary" id="da-summary"></div>
       <div id="da-results" aria-live="polite"></div>
+      <div class="pg-foot">
+        <p id="da-help">Use Attendance to confirm who actually attended; the planned duty stays beside it. It is saved as you choose.</p>
+        <p>The sheet is made from the roster, duty changes, overtime and leave. <button type="button" class="pg-link" onclick="dailyAttendanceOpenRoster()">Open Monthly Roster</button></p>
+        <p>Send to Nurse HR: on a phone, choose Outlook and check To and Cc before sending. On a computer, attach the downloaded PDF to the Outlook draft.</p>
+      </div>
     </div>
 
     <!-- SAVED STAFF ATTENDANCE -->
     <div class="page" id="page-attendance-records">
-      <div class="phdr"><div><h2><span class="page-heading-icon" aria-hidden="true">📚</span><span>Attendance Records</span></h2><p>Automatically saved daily staff attendance sheets</p></div></div>
-      <div class="da-toolbar">
-        <label for="ar-date">Find a date</label>
-        <input type="date" id="ar-date" onchange="loadAttendanceRecords()">
-        <button class="da-button" onclick="DailyAttendance.clearRecordFilter()">Show all</button>
-        <button class="da-button" onclick="loadAttendanceRecords()">Refresh</button>
+      <div class="phdr"><div><h2><span class="page-heading-icon" aria-hidden="true">📚</span><span>Attendance Records</span></h2><p>Automatically saved daily staff attendance sheets</p></div>
+        <div class="page-actions pg-picks">
+          <label>Find a date <input type="date" id="ar-date" onchange="loadAttendanceRecords()"></label>
+          <button class="da-button" onclick="DailyAttendance.clearRecordFilter()">Show all</button>
+          <button class="da-button ws-refresh" onclick="loadAttendanceRecords()">Refresh</button>
+        </div>
       </div>
       <div class="da-summary" id="ar-summary"></div>
       <div id="ar-results" aria-live="polite"></div>
@@ -3224,38 +3223,26 @@ html:not(.ws-embed) #page-handover.hv-manual #hv-table .hv-wb .hv-inp{font-size:
 
     <!-- APPOINTMENTS — MULTI-COLUMN -->
     <div class="page" id="page-appointments">
-      <div class="phdr"><div><h2><span class="page-heading-icon" aria-hidden="true">🕘</span><span>Patient Appointments</span></h2><p>08:30 – 13:30 · 30 min slots · One column per nurse working</p></div></div>
+      <div class="phdr">
+        <div><h2><span class="page-heading-icon" aria-hidden="true">🕘</span><span>Patient Appointments</span></h2><p>08:30 – 13:30 · 30 min slots · One column per nurse working</p></div>
+        <div class="page-actions pg-picks appt-date-row">
+          <span class="pg-day"><button type="button" class="pg-arrow" onclick="apptChangeDay(-1)" aria-label="The day before">←</button><input type="date" id="appt-date" aria-label="Date" onchange="loadAppts()"/><button type="button" class="pg-arrow" onclick="apptChangeDay(1)" aria-label="The next day">→</button></span>
+          <span class="sbadge" id="sbadge"></span>
+          <span class="dc-count" id="appt-slot-summary"></span>
+          <button type="button" class="btn-add" onclick="openClinicChanges()" title="List the appliance & accessory changes made on the chosen day, set quantities, and print a pharmacy dispensary note">📋 Changes</button>
+          <button type="button" class="btn-add" id="dc-print-btn" onclick="printDailyClinic()" title="Print the day's clinic list: every slot, nurse and booked patient">🖨 Print</button>
+        </div>
+      </div>
       <div id="hban-appt"></div>
-      <div class="appt-date-row">
-        <label>Date:</label>
-        <button onclick="apptChangeDay(-1)" style="padding:6px 12px;border:1.5px solid var(--border);border-radius:7px;background:white;font-size:13px;font-weight:700;cursor:pointer;color:var(--navy);">←</button>
-        <input type="date" id="appt-date" onchange="loadAppts()"/>
-        <button onclick="apptChangeDay(1)" style="padding:6px 12px;border:1.5px solid var(--border);border-radius:7px;background:white;font-size:13px;font-weight:700;cursor:pointer;color:var(--navy);">→</button>
-        <span class="sbadge" id="sbadge"></span>
-      </div>
       <div class="patient-search-card">
-        <div class="patient-search-head">
-          <strong>🔎 Search Patient &amp; Rebook</strong>
-          <span class="dntu-note">Search by ID card, name, surname, or phone. ID card is the main patient registry key and history is preserved.</span>
-        </div>
         <div class="patient-search-row">
-          <input type="text" id="patient-rebook-search" placeholder="Search existing patient by ID card, name, surname, or phone..." onkeydown="if(event.key==='Enter')searchPatientsForRebook()"/>
+          <input type="text" id="patient-rebook-search" aria-label="Search a patient to book again" placeholder="Search a patient to book again: ID card, name, surname or phone…" onkeydown="if(event.key==='Enter')searchPatientsForRebook()"/>
           <button onclick="searchPatientsForRebook()">Search</button>
-          <button onclick="clearPatientRebookSearch()" style="background:#edf1f5;color:var(--navy);">Clear</button>
+          <button class="ps-clear" onclick="clearPatientRebookSearch()">Clear</button>
         </div>
-        <div class="patient-search-results" id="patient-rebook-results"><div class="patient-search-empty">Enter at least 2 characters to search.</div></div>
+        <div class="patient-search-results" id="patient-rebook-results"><div class="patient-search-empty ps-hint">Enter at least 2 characters to search.</div></div>
       </div>
-      <div style="background:white;border-radius:12px;border:1px solid #dde3ea;overflow:hidden;">
-        <div style="background:#1a2e4a;color:white;padding:14px 18px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
-          <strong style="font-size:18px;">Daily Clinic - 11 Slots</strong>
-          <span style="display:flex;align-items:center;gap:10px;">
-            <button type="button" onclick="openClinicChanges()" title="List the appliance & accessory changes made on the chosen day, set quantities, and print a pharmacy dispensary note" style="font:700 14px/1 Arial,sans-serif;padding:8px 14px;border:1px solid #0d7377;background:#0d7377;color:#fff;border-radius:7px;cursor:pointer;">📋 Changes</button>
-            <button type="button" id="dc-print-btn" onclick="printDailyClinic()" title="Print the day's clinic list: every slot, nurse and booked patient" style="font:700 14px/1 Arial,sans-serif;padding:8px 14px;border:1px solid #fff;background:#fff;color:#1a2e4a;border-radius:7px;cursor:pointer;">🖨 Print</button>
-            <span id="appt-slot-summary" style="font-size:14px;opacity:.85;"></span>
-          </span>
-        </div>
-        <div id="slots-container"></div>
-      </div>
+      <div class="dc-sheet"><div id="slots-container"></div></div>
     </div>
 
     <!-- BOOKING REMINDERS -->
@@ -3338,10 +3325,10 @@ html:not(.ws-embed) #page-handover.hv-manual #hv-table .hv-wb .hv-inp{font-size:
     <div class="page" id="page-ot-followup">
       <div class="phdr">
         <div><h2><span class="page-heading-icon" aria-hidden="true">⏱️</span><span>Overtime Follow-ups</span></h2><p>Book due follow-ups into an overtime / TIL clinic — pick a date, then drag a patient onto a non-core nurse’s slot.</p></div>
-        <div class="page-actions" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
-          <label style="font-size:12px;color:var(--muted);font-weight:700;display:flex;align-items:center;gap:6px;">Date <input type="date" id="otf-date" onchange="loadOtFollowup()" style="font-family:inherit;padding:6px 9px;border:1px solid var(--border);border-radius:8px;"/></label>
-          <label style="font-size:12px;color:var(--muted);font-weight:700;display:flex;align-items:center;gap:6px;">Year <select id="otf-year" onchange="otfFilterChanged()" style="font-family:inherit;padding:6px 9px;border:1px solid var(--border);border-radius:8px;"></select></label>
-          <label class="otf-month-label" style="font-size:12px;font-weight:900;display:flex;align-items:center;gap:6px;">Due month <select id="otf-month" onchange="otfFilterChanged()"></select></label>
+        <div class="page-actions pg-picks">
+          <label>Date <input type="date" id="otf-date" onchange="loadOtFollowup()"/></label>
+          <label>Year <select id="otf-year" onchange="otfFilterChanged()"></select></label>
+          <label class="otf-month-label">Due month <select id="otf-month" onchange="otfFilterChanged()"></select></label>
         </div>
       </div>
       <div id="otf-owners" class="otf-owner-bar"></div>
@@ -3351,26 +3338,23 @@ html:not(.ws-embed) #page-handover.hv-manual #hv-table .hv-wb .hv-inp{font-size:
     <div class="page" id="page-staff-audit">
       <div class="phdr">
         <div><div class="fp-eyebrow">Stoma Care Clinic / Follow-up centre</div><h2><span class="page-heading-icon" aria-hidden="true">🔁</span><span>Follow-up Planning</span></h2><p>Plan the month. Find a clinic slot. Keep every follow-up in view.</p></div>
-        <div class="fp-header-note">Choose a nurse and due month to review availability and organise bookings.</div>
+        <div class="page-actions pg-picks">
+          <label>Year <select id="followup-year" onchange="loadStaffAudit()">
+            <option value="2026">2026</option>
+            <option value="2027">2027</option>
+            <option value="2028">2028</option>
+          </select></label>
+          <label class="fu-month-label">Due month <select id="followup-month" onchange="loadStaffAudit()">
+            <option value="">All due months</option>
+            <option value="1">January</option><option value="2">February</option><option value="3">March</option>
+            <option value="4">April</option><option value="5">May</option><option value="6">June</option>
+            <option value="7">July</option><option value="8">August</option><option value="9">September</option>
+            <option value="10">October</option><option value="11">November</option><option value="12">December</option>
+          </select></label>
+          <select id="followup-status" hidden><option value="active" selected>Active Follow-ups</option></select>
+        </div>
       </div>
       <div class="followup-owner-grid" id="followup-owner-grid"></div>
-      <div class="followup-toolbar">
-        <label>Follow-up Year:</label>
-        <select id="followup-year" onchange="loadStaffAudit()">
-          <option value="2026">2026</option>
-          <option value="2027">2027</option>
-          <option value="2028">2028</option>
-        </select>
-        <label class="fu-month-label">Due Month:</label>
-        <select id="followup-month" onchange="loadStaffAudit()">
-          <option value="">All Due Months</option>
-          <option value="1">January</option><option value="2">February</option><option value="3">March</option>
-          <option value="4">April</option><option value="5">May</option><option value="6">June</option>
-          <option value="7">July</option><option value="8">August</option><option value="9">September</option>
-          <option value="10">October</option><option value="11">November</option><option value="12">December</option>
-        </select>
-        <select id="followup-status" hidden><option value="active" selected>Active Follow-ups</option></select>
-      </div>
       <div class="srow" id="followup-stats"></div>
       <!-- Administrator-only private worklist. Adding a patient assigns the
            selected nurse and due month using their existing clinical record. -->
@@ -3390,7 +3374,7 @@ html:not(.ws-embed) #page-handover.hv-manual #hv-table .hv-wb .hv-inp{font-size:
             <button class="btn-add fp-secondary" id="bc-flex-btn" onclick="bcToggleFlex()" style="padding:7px 12px;background:#7c3aed;">🕒 Flexible &amp; DNTU</button>
             <button class="btn-add fp-secondary" onclick="printBookingList()" style="padding:7px 12px;background:#475569;">Print patient list</button>
             <button class="btn-add fp-secondary" onclick="openBookedBirdsEye()" style="padding:7px 12px;background:#475569;">Bird’s-eye view</button>
-            <button class="btn-add" onclick="loadBookingCalendar()" style="padding:7px 14px;">Refresh</button>
+            <button class="btn-add ws-refresh" onclick="loadBookingCalendar()" style="padding:7px 14px;">Refresh</button>
           </div>
         </div>
         <div id="bookcal-root"><div class="report-note">Loading booking calendar…</div></div>
@@ -3417,14 +3401,14 @@ html:not(.ws-embed) #page-handover.hv-manual #hv-table .hv-wb .hv-inp{font-size:
       <div class="phdr"><div><h2><span class="page-heading-icon" aria-hidden="true">🚫</span><span>DNTU</span></h2><p>Patient-grouped Did Not Turn Up tracking</p></div></div>
       <div class="srow" id="dntu-stats"></div>
       <div class="dntu-controls">
-        <div class="dntu-control-title">DNTU selection</div>
+        <div class="dntu-control-title">DNTU</div>
         <div class="dntu-btn-row">
           <button id="dntu-filter-1" class="dntu-btn active" onclick="setDntuFilter('1')">1 DNTU</button>
           <button id="dntu-filter-2" class="dntu-btn" onclick="setDntuFilter('2')">2 DNTU</button>
           <button id="dntu-filter-3" class="dntu-btn" onclick="setDntuFilter('3')">3 DNTU</button>
         </div>
-        <div class="dntu-control-title">Follow-up owner filters</div>
-        <div class="dntu-btn-row" style="margin-bottom:4px;">
+        <div class="dntu-control-title">Owner</div>
+        <div class="dntu-btn-row">
           <button id="dntu-owner-jason" class="dntu-btn" onclick="setDntuOwner('Jason')">Jason</button>
           <button id="dntu-owner-lorraine" class="dntu-btn" onclick="setDntuOwner('Lorraine')">Lorraine</button>
           <button id="dntu-owner-jacqueline" class="dntu-btn" onclick="setDntuOwner('Jacqueline')">Jacqueline</button>
@@ -3444,23 +3428,22 @@ html:not(.ws-embed) #page-handover.hv-manual #hv-table .hv-wb .hv-inp{font-size:
     <div class="page" id="page-audit-trail">
       <div class="phdr">
         <div><h2><span class="page-heading-icon" aria-hidden="true">🧾</span><span>Audit Trail</span></h2><p>Every change to a patient record or the roster — who made it, when, and what changed. Entries older than 90 days are permanently deleted automatically each day. Patient records and saved report versions remain.</p></div>
-        <button class="btn-add" onclick="loadAuditTrail()">Refresh</button>
+        <button class="btn-add ws-refresh" onclick="loadAuditTrail()">Refresh</button>
       </div>
-      <p class="report-note" style="margin:0 0 12px;"><strong>90-day retention.</strong> Old audit entries expire at the next daily cleanup. You can also delete individual entries, a month or a year manually. An erased audit entry cannot be recovered from this trail.</p>
       <div class="pd-quickfilters" id="audit-filters">
         <button class="pd-qf active" data-af="all" onclick="setAuditFilter('all')">All changes</button>
         <button class="pd-qf" data-af="create" onclick="setAuditFilter('create')">Added</button>
         <button class="pd-qf" data-af="update" onclick="setAuditFilter('update')">Edited</button>
         <button class="pd-qf" data-af="delete" onclick="setAuditFilter('delete')">Deleted</button>
       </div>
-      <div class="pd-toolbar">
-        <label>Month / year:</label>
-        <select id="audit-month" onchange="setAuditMonth(this.value)"><option value="all">All months</option></select>
+      <div class="pd-toolbar pd-bar">
+        <div class="pd-f pd-wide"><label for="audit-search">Search</label><input type="text" id="audit-search" placeholder="Patient, nurse or what changed…" oninput="renderAuditTrail()"/></div>
+        <div class="pd-f"><label for="audit-month">Month or year</label><select id="audit-month" onchange="setAuditMonth(this.value)"><option value="all">All months</option></select></div>
         <button class="ncb-btn" id="audit-del-month" style="background:#fdecea;color:#b42318;display:none;" onclick="deleteAuditMonth()">🗑 Delete this month’s log</button>
-        <input type="text" id="audit-search" placeholder="Search patient, nurse or what changed…" oninput="renderAuditTrail()"/>
-        <span class="pd-count" id="audit-count"></span>
+        <div class="pd-total" id="audit-count" role="status"></div>
       </div>
       <div id="audit-body"><div class="report-note">Loading the audit trail…</div></div>
+      <p class="pg-foot"><strong>Kept for 90 days.</strong> Older entries are deleted every day. You can also delete one entry, a month or a year; an entry that was deleted cannot be brought back.</p>
     </div>
 
     <!-- REPORTS & CHARTS -->
@@ -3529,16 +3512,16 @@ html:not(.ws-embed) #page-handover.hv-manual #hv-table .hv-wb .hv-inp{font-size:
       <div class="phdr">
         <div><h2><span class="page-heading-icon" aria-hidden="true">📄</span><span>Annual Report</span></h2><p>Stomas formed, outpatient reviews and stoma sitings, by month or by year</p></div>
         <div class="page-actions" id="annual-actions" style="display:none;">
-          <span class="ar-pick"><label for="annual-by">Show by</label><select id="annual-by" data-when="by"><option value="month">Month</option><option value="year">Year</option></select></span>
-          <span class="ar-pick"><label for="annual-from-month">From</label><select id="annual-from-month" data-when="from-month"></select><select id="annual-year" data-when="from-year" aria-label="From year"></select></span>
-          <span class="ar-pick"><label for="annual-to-month">To</label><select id="annual-to-month" data-when="to-month"></select><select id="annual-to-year" data-when="to-year" aria-label="To year"></select></span>
-          <button class="btn-add annual-refresh" onclick="loadAnnualReport()">Refresh</button>
+          <button class="btn-add ws-refresh" onclick="loadAnnualReport()">Refresh</button>
           <button class="btn-add" onclick="printAnnualReport()" style="background:var(--navy);">🖨 Print / PDF</button>
           <button type="button" class="btn-add" id="annual-saved" style="background:#0b6b46;">📁 My annual report</button>
           <button type="button" class="btn-add" id="annual-powerbi" style="background:#7a5b00;">⬇ Power BI</button>
         </div>
       </div>
-      <div id="annual-filters" role="group" aria-label="Filters" hidden>
+      <div id="annual-filters" role="group" aria-label="Period and filters" hidden>
+        <span class="ar-pick"><label for="annual-by">Show by</label><select id="annual-by" data-when="by"><option value="month">Month</option><option value="year">Year</option></select></span>
+        <span class="ar-pick"><label for="annual-from-month">From</label><select id="annual-from-month" data-when="from-month"></select><select id="annual-year" data-when="from-year" aria-label="From year"></select></span>
+        <span class="ar-pick"><label for="annual-to-month">To</label><select id="annual-to-month" data-when="to-month"></select><select id="annual-to-year" data-when="to-year" aria-label="To year"></select></span>
         <span class="ar-pick"><label for="annual-sex">Sex</label><select id="annual-sex" data-when="filter"></select></span>
         <span class="ar-pick"><label for="annual-age">Age</label><select id="annual-age" data-when="filter"></select></span>
         <span class="ar-pick"><label for="annual-type">Stoma type</label><select id="annual-type" data-when="filter"></select></span>
@@ -3593,19 +3576,17 @@ html:not(.ws-embed) #page-handover.hv-manual #hv-table .hv-wb .hv-inp{font-size:
         <div><h2><span class="page-heading-icon" aria-hidden="true">🆕</span><span>New Patients</span></h2><p>Every stoma formed at MDH, month by month, newest first — the annual register book as it is written</p></div>
         <div class="page-actions" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
           <button class="btn-add" onclick="printNewPatients()" style="background:#0369a1;">🖨 Print / PDF</button>
-          <button class="btn-add" onclick="loadNewPatients()">Refresh</button>
+          <button class="btn-add ws-refresh" onclick="loadNewPatients()">Refresh</button>
         </div>
       </div>
-      <div class="pd-toolbar">
-        <input type="text" id="np-search" placeholder="Search by name, ID card, consultant, operation or address…" oninput="renderNewPatients()"/>
-        <label>Year:</label>
-        <select id="np-year" onchange="renderNewPatients()"><option value="all">All years</option></select>
-        <label>Show:</label>
-        <select id="np-kind" onchange="renderNewPatients()">
+      <div class="pd-toolbar pd-bar">
+        <div class="pd-f pd-wide"><label for="np-search">Search</label><input type="text" id="np-search" placeholder="Name, ID card, consultant, operation or address…" oninput="renderNewPatients()"/></div>
+        <div class="pd-f"><label for="np-year">Year</label><select id="np-year" onchange="renderNewPatients()"><option value="all">All years</option></select></div>
+        <div class="pd-f"><label for="np-kind">Show</label><select id="np-kind" onchange="renderNewPatients()">
           <option value="all">Every stoma formed</option>
           <option value="first">First stoma only — new patients</option>
-        </select>
-        <span class="pd-count" id="np-count"></span>
+        </select></div>
+        <div class="pd-total" id="np-count" role="status"></div>
       </div>
       <div id="np-body"><div class="report-note">Loading the register…</div></div>
     </div>
@@ -3617,19 +3598,17 @@ html:not(.ws-embed) #page-handover.hv-manual #hv-table .hv-wb .hv-inp{font-size:
         <div class="page-actions" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
           <button class="btn-add" onclick="openAbroadQuickAdd()" style="background:#7c3aed;">➕ Operated Outside MDH</button>
           <button class="btn-add" onclick="printNewPatients(true)" style="background:#0369a1;">🖨 Print / PDF</button>
-          <button class="btn-add" onclick="loadNewPatients(true)">Refresh</button>
+          <button class="btn-add ws-refresh" onclick="loadNewPatients(true)">Refresh</button>
         </div>
       </div>
-      <div class="pd-toolbar">
-        <input type="text" id="np-outside-search" placeholder="Search by name, ID card, consultant, operation or address…" oninput="renderNewPatients(true)"/>
-        <label>Year:</label>
-        <select id="np-outside-year" onchange="renderNewPatients(true)"><option value="all">All years</option></select>
-        <label>Show:</label>
-        <select id="np-outside-kind" onchange="renderNewPatients(true)">
+      <div class="pd-toolbar pd-bar">
+        <div class="pd-f pd-wide"><label for="np-outside-search">Search</label><input type="text" id="np-outside-search" placeholder="Name, ID card, consultant, operation or address…" oninput="renderNewPatients(true)"/></div>
+        <div class="pd-f"><label for="np-outside-year">Year</label><select id="np-outside-year" onchange="renderNewPatients(true)"><option value="all">All years</option></select></div>
+        <div class="pd-f"><label for="np-outside-kind">Show</label><select id="np-outside-kind" onchange="renderNewPatients(true)">
           <option value="all">Every stoma formed</option>
           <option value="first">First stoma only — new patients</option>
-        </select>
-        <span class="pd-count" id="np-outside-count"></span>
+        </select></div>
+        <div class="pd-total" id="np-outside-count" role="status"></div>
       </div>
       <div id="np-outside-body"><div class="report-note">Loading the register…</div></div>
     </div>
@@ -3661,7 +3640,7 @@ html:not(.ws-embed) #page-handover.hv-manual #hv-table .hv-wb .hv-inp{font-size:
         <div><h2><span class="page-heading-icon" aria-hidden="true">📊</span><span>Data Analysis</span></h2><p>What the registry as a whole says — caseload, stoma years, ages, outcomes and gaps in the record</p></div>
         <div class="page-actions" style="display:flex;gap:8px;align-items:center;">
           <button class="btn-add" onclick="openDataAnalysisPrintModal()" style="background:#0369a1;">🖨 Print / PDF</button>
-          <button class="btn-add" onclick="loadDataAnalysis()">Refresh</button>
+          <button class="btn-add ws-refresh" onclick="loadDataAnalysis()">Refresh</button>
         </div>
       </div>
       <div id="da-body"><div class="report-note">Loading the registry…</div></div>
@@ -3684,7 +3663,7 @@ html:not(.ws-embed) #page-handover.hv-manual #hv-table .hv-wb .hv-inp{font-size:
         <div><h2><span class="page-heading-icon" aria-hidden="true">🗺</span><span>Map</span></h2><p>Where the caseload sits — colostomy patients in every Maltese local council</p></div>
         <div class="page-actions" style="display:flex;gap:8px;align-items:center;">
           <button class="btn-add" onclick="printRegistryMap()" style="background:#0369a1;">🖨 Print / PDF</button>
-          <button class="btn-add" onclick="loadRegistryMap()">Refresh</button>
+          <button class="btn-add ws-refresh" onclick="loadRegistryMap()">Refresh</button>
         </div>
       </div>
       <div id="rmap-body"><div class="report-note">Loading the registry…</div></div>
@@ -3696,7 +3675,7 @@ html:not(.ws-embed) #page-handover.hv-manual #hv-table .hv-wb .hv-inp{font-size:
         <div><h2><span class="page-heading-icon" aria-hidden="true">🔍</span><span>Needs Checking</span></h2><p>Patients that look like they might be the same person entered twice — check each and merge or correct by hand</p></div>
         <div class="page-actions" style="display:flex;gap:8px;align-items:center;">
           <button class="btn-add" onclick="printDuplicates()" style="background:#0369a1;">🖨 Print / PDF</button>
-          <button class="btn-add" onclick="loadDuplicates()">Refresh</button>
+          <button class="btn-add ws-refresh" onclick="loadDuplicates()">Refresh</button>
         </div>
       </div>
       <div id="dup-body"><div class="report-note">Loading the registry…</div></div>
@@ -3708,14 +3687,14 @@ html:not(.ws-embed) #page-handover.hv-manual #hv-table .hv-wb .hv-inp{font-size:
         <div><h2><span class="page-heading-icon" aria-hidden="true">🩹</span><span>Fistulas & Bagging Advice</span></h2><p>Patients with no stoma: a fistula, or a drain or wound we were asked to assess and advise a bag for. Open and closed cases with their episodes and encounters. No nurse owner and no due month; kept out of the stoma registry, follow-up planning and reports.</p></div>
         <div class="page-actions" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
           <button class="btn-add" onclick="openFistulaPatientModal()" style="background:#7c3aed;">＋ Add patient</button>
-          <button class="btn-add" onclick="loadFistulaPatients()">Refresh</button>
+          <button class="btn-add ws-refresh" onclick="loadFistulaPatients()">Refresh</button>
         </div>
       </div>
       <div class="pd-quickfilters" id="fis-tiles"></div>
-      <div class="pd-toolbar">
-        <input type="text" id="fis-search" placeholder="Search by name, ID card, firm, operation or findings…" oninput="renderFistulaPatients()"/>
-        <select id="fis-kind" onchange="renderFistulaPatients()" aria-label="Type"><option value="all">Fistulas &amp; bagging advice</option><option value="fistula">Fistulas only</option><option value="bagging">Bagging advice only</option></select>
-        <span class="pd-count" id="fis-count"></span>
+      <div class="pd-toolbar pd-bar">
+        <div class="pd-f pd-wide"><label for="fis-search">Search</label><input type="text" id="fis-search" placeholder="Name, ID card, firm, operation or findings…" oninput="renderFistulaPatients()"/></div>
+        <div class="pd-f"><label for="fis-kind">Type</label><select id="fis-kind" onchange="renderFistulaPatients()"><option value="all">Fistulas &amp; bagging advice</option><option value="fistula">Fistulas only</option><option value="bagging">Bagging advice only</option></select></div>
+        <div class="pd-total" id="fis-count" role="status"></div>
       </div>
       <div id="fis-body"><div class="report-note">Loading fistula patients…</div></div>
     </div>
@@ -3726,14 +3705,13 @@ html:not(.ws-embed) #page-handover.hv-manual #hv-table .hv-wb .hv-inp{font-size:
         <div class="page-actions" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
           <button class="btn-add" id="hv-newtab" onclick="openHandoverInNewTab()" style="background:var(--navy);">↗ Open handover page</button>
           <button class="btn-add" id="hv-temp-add" onclick="window.HandoverTemporary&&HandoverTemporary.open()" style="background:#b45309;" title="An inpatient who is not in the Patient Registry: on the Handover only">➕ Temporary patient</button>
-          <div role="group" aria-label="Handover font size" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+          <div class="hv-size" role="group" aria-label="Handover font size">
             <button class="btn-add" aria-label="Decrease handover font size" onclick="changeHandoverFont(-1)">A−</button>
-            <output id="hv-font-value" aria-live="polite">Auto</output>
+            <button class="btn-add" id="hv-font-value" aria-live="polite" title="The size of the letters. Press to go back to the automatic size." onclick="setHandoverFont(null)">Auto</button>
             <button class="btn-add" aria-label="Increase handover font size" onclick="changeHandoverFont(1)">A+</button>
-            <button class="btn-add" onclick="setHandoverFont(null)">Auto</button>
           </div>
           <button class="btn-add" onclick="printHandover()" style="background:#0369a1;">🖨 Print / PDF</button>
-          <button class="btn-add" onclick="loadHandover()">Refresh</button>
+          <button class="btn-add ws-refresh" onclick="loadHandover()">Refresh</button>
         </div>
       </div>
       <div id="hv-undo"></div>
@@ -3746,7 +3724,7 @@ html:not(.ws-embed) #page-handover.hv-manual #hv-table .hv-wb .hv-inp{font-size:
         <div class="page-actions" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
           <button class="btn-add" onclick="openAddPostopDischarge()" style="background:#0d7377;" title="A patient discharged by mistake (e.g. as an old case)? Search for them and add their last admission to this list.">➕ Add postop discharge</button>
           <button class="btn-add" onclick="printPostopDischarges()" style="background:#0369a1;">🖨 Print / PDF</button>
-          <button class="btn-add" onclick="loadPostopDischarges()">Refresh</button>
+          <button class="btn-add ws-refresh" onclick="loadPostopDischarges()">Refresh</button>
         </div>
       </div>
       <div id="postop-body"><div class="report-note">Loading the postop discharge list…</div></div>
@@ -3757,11 +3735,11 @@ html:not(.ws-embed) #page-handover.hv-manual #hv-table .hv-wb .hv-inp{font-size:
       <div class="phdr">
         <div><h2><span class="page-heading-icon" aria-hidden="true">⏳</span><span>Temporary Patients</span></h2><p>Inpatients added to the Handover as temporary, kept here apart from the Patient Registry</p></div>
         <div class="page-actions" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-          <button class="btn-add" onclick="window.HandoverTemporary&&HandoverTemporary.page()">Refresh</button>
+          <button class="btn-add ws-refresh" onclick="window.HandoverTemporary&&HandoverTemporary.page()">Refresh</button>
         </div>
       </div>
-      <div class="pd-toolbar" id="temporary-toolbar" hidden>
-        <input type="text" id="temporary-search" aria-label="Search the temporary patients" placeholder="Search by name, ID card, ward, note or nurse…" oninput="HandoverTemporary.draw()"/>
+      <div class="pd-toolbar pd-bar" id="temporary-toolbar" hidden>
+        <div class="pd-f pd-wide"><label for="temporary-search">Search</label><input type="text" id="temporary-search" placeholder="Name, ID card, ward, note or nurse…" oninput="HandoverTemporary.draw()"/></div>
       </div>
       <div id="temporary-body"><div class="report-note">Loading the temporary patients…</div></div>
     </div>
@@ -3776,14 +3754,13 @@ html:not(.ws-embed) #page-handover.hv-manual #hv-table .hv-wb .hv-inp{font-size:
         <div><h2><span class="page-heading-icon" aria-hidden="true">💾</span><span>Archived Handover</span></h2><p>A read-only copy of the handover sheet, saved automatically at 4&nbsp;pm each day and kept for reference — open any day in a new tab. Saved as lightweight data (a few KB), not a picture.</p></div>
         <div class="page-actions" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
           <button class="btn-add" onclick="captureHandoverSnapshot({manual:true})" style="background:#1baf7a;">💾 Save now</button>
-          <button class="btn-add" onclick="loadHandoverSnapshots()">Refresh</button>
+          <button class="btn-add ws-refresh" onclick="loadHandoverSnapshots()">Refresh</button>
         </div>
       </div>
-      <div class="pd-toolbar" id="snapshots-toolbar" hidden>
-        <label>Jump to a date:</label>
-        <input type="date" id="snapf-date" onchange="renderHandoverSnapshots()"/>
-        <input type="text" id="snapf-search" placeholder="Search by date — e.g. September, 08/09, 2026…" oninput="renderHandoverSnapshots()" style="min-width:240px;"/>
-        <button class="btn-add" style="background:#eef0f3;color:#4b5563;" onclick="clearSnapshotFilter()">Clear</button>
+      <div class="pd-toolbar pd-bar" id="snapshots-toolbar" hidden>
+        <div class="pd-f"><label for="snapf-date">Date</label><input type="date" id="snapf-date" onchange="renderHandoverSnapshots()"/></div>
+        <div class="pd-f pd-wide"><label for="snapf-search">Search</label><input type="text" id="snapf-search" placeholder="A month, a day or a year: September, 08/09, 2026…" oninput="renderHandoverSnapshots()"/></div>
+        <button type="button" class="btn-cancel" onclick="clearSnapshotFilter()">Clear</button>
       </div>
       <div id="snapshots-body"><div class="report-note">Loading snapshots…</div></div>
     </div>
@@ -3800,7 +3777,7 @@ html:not(.ws-embed) #page-handover.hv-manual #hv-table .hv-wb .hv-inp{font-size:
         <div><h2><span class="page-heading-icon" aria-hidden="true">📍</span><span>Siting Session</span></h2></div>
         <div class="page-actions classic-only" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
           <button class="btn-add" onclick="openSitingBooking()" style="background:#1baf7a;">＋ Book siting session</button>
-          <button class="btn-add" onclick="loadSitingSessions()">Refresh</button>
+          <button class="btn-add ws-refresh" onclick="loadSitingSessions()">Refresh</button>
         </div>
       </div>
       <div id="siting-body"><div class="report-note">Loading siting sessions…</div></div>
@@ -3818,7 +3795,7 @@ html:not(.ws-embed) #page-handover.hv-manual #hv-table .hv-wb .hv-inp{font-size:
       <div class="phdr">
         <div><h2><span class="page-heading-icon" aria-hidden="true">📋</span><span>No Stomas Performed</span></h2><p>Operations performed where no stoma was formed — kept separate from the patient registry</p></div>
         <div class="page-actions" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-          <button class="btn-add" onclick="loadNoStomaOps()">Refresh</button>
+          <button class="btn-add ws-refresh" onclick="loadNoStomaOps()">Refresh</button>
         </div>
       </div>
       <div id="nostoma-body"><div class="report-note">Loading…</div></div>
@@ -3827,7 +3804,7 @@ html:not(.ws-embed) #page-handover.hv-manual #hv-table .hv-wb .hv-inp{font-size:
       <div class="phdr">
         <div><h2><span class="page-heading-icon" aria-hidden="true">🩺</span><span>Performed Stoma</span></h2></div>
         <div class="page-actions" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-          <button class="btn-add" onclick="loadStomaPerformed()">Refresh</button>
+          <button class="btn-add ws-refresh" onclick="loadStomaPerformed()">Refresh</button>
         </div>
       </div>
       <div id="stomaperformed-body"><div class="report-note">Loading…</div></div>
@@ -3837,19 +3814,17 @@ html:not(.ws-embed) #page-handover.hv-manual #hv-table .hv-wb .hv-inp{font-size:
       <div class="phdr">
         <div><h2><span class="page-heading-icon" aria-hidden="true">🚫</span><span>Cancelled Stoma Appointments</span></h2><p>Cancelled pre-operative siting appointments and their recorded reasons</p></div>
         <div class="page-actions">
-          <button class="btn-add" onclick="loadCancelledSitingSessions()">Refresh</button>
+          <button class="btn-add ws-refresh" onclick="loadCancelledSitingSessions()">Refresh</button>
         </div>
       </div>
-      <div class="pd-toolbar">
-        <label for="siting-cancelled-search">Search:</label>
-        <input type="search" id="siting-cancelled-search" placeholder="Patient name or ID card…" oninput="renderCancelledSitingSessions()"/>
-        <label for="siting-cancelled-reason">Reason:</label>
-        <select id="siting-cancelled-reason" onchange="renderCancelledSitingSessions()">
+      <div class="pd-toolbar pd-bar">
+        <div class="pd-f pd-wide"><label for="siting-cancelled-search">Search</label><input type="search" id="siting-cancelled-search" placeholder="Patient name or ID card…" oninput="renderCancelledSitingSessions()"/></div>
+        <div class="pd-f"><label for="siting-cancelled-reason">Reason</label><select id="siting-cancelled-reason" onchange="renderCancelledSitingSessions()">
           <option value="all">All reasons</option>
           <option value="patient">Due to the patient</option>
           <option value="hospital">Hospital complication</option>
           <option value="unrecorded">Not recorded</option>
-        </select>
+        </select></div>
       </div>
       <div id="siting-cancelled-body"><div class="report-note">Loading cancelled appointments…</div></div>
     </div>
@@ -4457,7 +4432,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2027.01.02-1159';
+const APP_BUILD='2027.01.02-1160';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -5584,7 +5559,7 @@ async function renderRoster(){
   const ROSTER_ORDER=['jacqueline sammut','jason fenech','tracey galea','lorraine stivala','erika psaila'];
   const rrank=n=>{const i=ROSTER_ORDER.indexOf(String(n||'').trim().toLowerCase().replace(/\s+/g,' '));return i<0?ROSTER_ORDER.length:i;};
   for(const st of [...staffList].sort((a,b)=>rrank(a.full_name)-rrank(b.full_name))){
-    html+=`<tr><td class="td-name">${htmlSafe(st.full_name)}${isProvisionalStaff(st.full_name)?'<span class="prov-chip">provisional</span>':''}</td><td class="td-role">${htmlSafe(st.role||'')}</td>`;
+    html+=`<tr><td class="td-name" data-role="${htmlSafe(st.role||'')}">${htmlSafe(st.full_name)}${isProvisionalStaff(st.full_name)?'<span class="prov-chip">provisional</span>':''}</td><td class="td-role">${htmlSafe(st.role||'')}</td>`;
     for(let d=1;d<=days;d++){
       const dt=new Date(y,m,d),ds=fmt(dt),dow=dt.getDay();
       const hol=isHol(ds),isT=ds===TODAY,isSun=dow===0,isSel=selectedJumpDate&&ds===selectedJumpDate;
@@ -5623,7 +5598,7 @@ async function renderRoster(){
     html+=`<tr class="sr"><td colspan="${days+2}">Overtime Staff</td></tr>`;
     const byS={};bd.forEach(b=>{const n=b.bank_staff.full_name;if(!byS[n])byS[n]={};byS[n][b.work_date]=b;});
     for(const[name,dates] of Object.entries(byS)){
-      html+=`<tr><td class="td-name">${name}</td><td class="td-role">OT Nurse</td>`;
+      html+=`<tr><td class="td-name" data-role="OT Nurse">${name}</td><td class="td-role">OT Nurse</td>`;
       for(let d=1;d<=days;d++){
         const dt=new Date(y,m,d),ds=fmt(dt),dow=dt.getDay();
         const hol=isHol(ds),isT=ds===TODAY,isSun=dow===0,isSel=selectedJumpDate&&ds===selectedJumpDate;
@@ -5641,7 +5616,7 @@ async function renderRoster(){
     html+=`<tr class="sr"><td colspan="${days+2}">TIL Staff</td></tr>`;
     const byTIL={};rosterTILRows.forEach(t=>{const n=t.display_name||t.staff?.full_name||t.bank_staff?.full_name||'Unknown';const dtKey=t.work_date||t.start_date;if(!byTIL[n])byTIL[n]={};byTIL[n][dtKey]=t;});
     for(const[name,dates] of Object.entries(byTIL)){
-      html+=`<tr><td class="td-name">${htmlSafe(name)}</td><td class="td-role">TIL</td>`;
+      html+=`<tr><td class="td-name" data-role="TIL">${htmlSafe(name)}</td><td class="td-role">TIL</td>`;
       for(let d=1;d<=days;d++){
         const dt=new Date(y,m,d),ds=fmt(dt),dow=dt.getDay();
         const hol=isHol(ds),isT=ds===TODAY,isSun=dow===0,isSel=selectedJumpDate&&ds===selectedJumpDate;
@@ -5720,7 +5695,7 @@ async function renderTILList(data,markDate){
     const hrs=calcHourLabel(startT,untilT);
     const nm=r.display_name||r.staff?.full_name||r.bank_staff?.full_name||'Unknown';
     const delAction=(r.source==='bank_til'||r.source==='core_bank_til')?`delBankTIL('${r.id}')`:`delTIL('${r.id}')`;
-    return`<tr class="${markDate&&dateKey===markDate?'til-row-sel':''}"><td><strong>${htmlSafe(nm)}</strong>${isCore?'<span style="margin-left:6px;padding:2px 7px;border-radius:10px;background:#e8f5f4;color:#0d7377;font-size:10px;font-weight:800;">Core staff TIL</span>':''}</td><td>${dayLabel}</td><td><span class="til-badge" style="${typeCls}padding:3px 10px;border-radius:12px;font-size:11px;font-weight:700;">${badgeLabel}</span></td><td>${startT}</td><td>${untilT}</td><td><span class="til-badge">${hrs}</span></td><td>${canManageRosterOTTIL()?`<button title="Delete" onclick="${delAction}" style="padding:4px 8px;border-radius:6px;font-size:10px;font-weight:700;cursor:pointer;border:none;background:#f8d7da;color:#721c24;">🗑</button>`:''}</td></tr>`;
+    return`<tr class="${markDate&&dateKey===markDate?'til-row-sel':''}"><td><strong>${htmlSafe(nm)}</strong></td><td>${dayLabel}</td><td><span class="til-badge" style="${typeCls}padding:3px 10px;border-radius:12px;font-size:11px;font-weight:700;white-space:nowrap;">${badgeLabel}</span></td><td>${startT}</td><td>${untilT}</td><td><span class="til-badge">${hrs}</span></td><td>${canManageRosterOTTIL()?`<button title="Delete" onclick="${delAction}" style="padding:4px 8px;border-radius:6px;font-size:10px;font-weight:700;cursor:pointer;border:none;background:#f8d7da;color:#721c24;">🗑</button>`:''}</td></tr>`;
   }).join('');
 }
 
@@ -9590,7 +9565,7 @@ function clearPatientRebookSearch(){
   const input=document.getElementById('patient-rebook-search');
   const box=document.getElementById('patient-rebook-results');
   if(input)input.value='';
-  if(box)box.innerHTML='<div class="patient-search-empty">Enter at least 2 characters to search.</div>';
+  if(box)box.innerHTML='<div class="patient-search-empty ps-hint">Enter at least 2 characters to search.</div>';
 }
 /* Days worth offering when rebooking: the whole due month plus the two months
    after it, so a full month can be skipped over when it is already full.
@@ -17539,7 +17514,7 @@ function pfShowStep(prefix,n,stay){
   if(n===PF_STEPS.length){onPatientFormOutcome(prefix);pfRenderReview(prefix);}
   // Bring the top of the form back into view — on a long stoma step the nav
   // buttons sit far below the fields the next step opens with.
-  if(!stay)(wiz.closest('.mb')||wiz.closest('#page-add-patient .ap-card')||wiz).scrollIntoView?.({block:'start',behavior:'smooth'});
+  if(!stay)(wiz.closest('.mb')||wiz.closest('#page-add-patient .ap-card,#siting-body .ap-card')||wiz).scrollIntoView?.({block:'start',behavior:'smooth'});
 }
 function pfStep(prefix,dir){
   const cur=pfCurrentStep(prefix);
@@ -24744,6 +24719,14 @@ async function executeDeletePatient(patientId,name){
   if(document.getElementById('page-update-register')?.classList.contains('active')&&window.UpdateRegister?.refresh)UpdateRegister.refresh();
 }
 
+/* One row of buttons under the form: Clear form or Cancel on the left, away from Back, Next and the button that saves. */
+function patientFormButtons(body,prefix){
+  const nav=body.querySelector('.pf-nav'),acts=body.querySelector('.ap-actions');
+  nav.before(document.getElementById(prefix+'-error'));
+  nav.prepend(acts.querySelector('.btn-cancel'));
+  nav.querySelector('.pf-nav-btns').append(document.getElementById(prefix+'-savebtn'));
+  acts.remove();
+}
 /* ---- add a new patient ---- */
 function renderAddPatientForm(){
   const body=document.getElementById('ap-body');
@@ -24757,12 +24740,7 @@ function renderAddPatientForm(){
         <button class="btn-save" id="ap-savebtn" onclick="saveNewPatient()" hidden>Add Patient</button>
       </div>
     </div>`;
-  // One row of buttons under the form: Clear form on the left, away from Back, Next and Add Patient.
-  const nav=body.querySelector('.pf-nav'),acts=body.querySelector('.ap-actions');
-  nav.before(document.getElementById('ap-error'));
-  nav.prepend(acts.querySelector('.btn-cancel'));
-  nav.querySelector('.pf-nav-btns').append(document.getElementById('ap-savebtn'));
-  acts.remove();
+  patientFormButtons(body,'ap');
   // Initial registration has one patient page and one first-stoma page. Later
   // stomas and refashionings get their own modal after this record is created.
   const pane=document.getElementById('ap-pane-2');
@@ -28732,6 +28710,7 @@ function renderSitingStomaForm(){
       <button class="btn-cancel" onclick="cancelSitingStomaForm()">Cancel</button>
       <button class="btn-save" id="sop-savebtn" onclick="saveSitingStomaPatient()" hidden>Add patient &amp; put on Handover</button>
     </div></div>`;
+  patientFormButtons(body,'sop');
   renumberStomaRows('sop');
   window.AnnualReport?.reasonFromSiting('sop-reason',sitingStomaCtx.session);
   onPatientFormOutcome('sop');

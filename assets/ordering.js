@@ -287,17 +287,20 @@
       <label>Remarks<input type="text" id="ord-remarks" value="${esc(h.remarks||'')}"></label>
     </div>`;
   }
+  // A long list in two tables: one under the other, or side by side where there is room (ordering.css).
+  const twoTables=(rows,head,cls='')=>{const half=Math.ceil(rows.length/2),cols=head.match(/<th/g).map(()=>'<col>').join('');
+    return '<div class="ord-cols">'+[rows.slice(0,half),rows.slice(half)].map(r=>`<table class="ord-table ${cls}"><colgroup>${cols}</colgroup><thead><tr>${head}</tr></thead><tbody>${r.join('')}</tbody></table>`).join('')+'</div>';};
   // The two forms are filled in as ONE list on screen (disposables then cleaning).
   // Each input keeps its data-part so Save / Send still export the two separate
   // Excel files. Hidden standing items stay off the list but on the exports.
   function combinedListHTML(o){
-    const r1=PART1.map((it,i)=>PART1_FORM_HIDDEN.has(it.code)?'':`<tr><td class="c">${esc(it.code)}</td><td>${esc(it.desc)}</td><td class="n">${esc(it.topup)}</td>
-      <td class="q"><input type="number" min="0" inputmode="numeric" data-part="1" data-i="${i}" value="${esc(o.part1[i])}" aria-label="Order quantity ${esc(it.desc)}"></td></tr>`).join('');
-    const r2=PART2.map((it,i)=>isPart2Hidden(it)?'':`<tr><td class="c">${esc(it.code)}</td><td>${esc(it.desc)}</td><td class="u">${esc(it.unit)}</td>
-      <td class="q"><input type="number" min="0" inputmode="numeric" data-part="2" data-i="${i}" value="${esc(o.part2[i])}" aria-label="Order quantity ${esc(it.desc)}"></td></tr>`).join('');
+    const r1=PART1.flatMap((it,i)=>PART1_FORM_HIDDEN.has(it.code)?[]:`<tr><td class="c">${esc(it.code)}</td><td>${esc(it.desc)}</td><td class="n">${esc(it.topup)}</td>
+      <td class="q"><input type="number" min="0" inputmode="numeric" data-part="1" data-i="${i}" value="${esc(o.part1[i])}" aria-label="Order quantity ${esc(it.desc)}"></td></tr>`);
+    const r2=PART2.flatMap((it,i)=>isPart2Hidden(it)?[]:`<tr><td class="c">${esc(it.code)}</td><td>${esc(it.desc)}</td><td class="u">${esc(it.unit)}</td>
+      <td class="q"><input type="number" min="0" inputmode="numeric" data-part="2" data-i="${i}" value="${esc(o.part2[i])}" aria-label="Order quantity ${esc(it.desc)}"></td></tr>`);
     const total=part1FormVisibleCount()+part2FormVisibleCount();
     return `<div class="ord-list-head"><h3>Items to order <span class="ord-count">${total} items</span></h3></div>
-      <table class="ord-table"><thead><tr><th>Code</th><th>Item Description</th><th>Top-up / Unit</th><th>Order qty</th></tr></thead><tbody>${r1}${r2}</tbody></table>
+      ${twoTables([...r1,...r2],'<th>Code</th><th>Item Description</th><th>Top-up / Unit</th><th>Order qty</th>')}
       <p class="ord-subnote">Standing items the clinic does not order by hand (some disposables, and bulk / domestic cleaning items) are kept on the printed and emailed order but are not listed here to fill in. Save or Send still produces the two separate Excel files.</p>`;
   }
   function render(){
@@ -395,7 +398,8 @@
     buildPart1Aoa,buildPart2Aoa,part1FileName,part2FileName,mailSubject,mailBody,
     PART1,PART2,FORM_META,ORDER_TO,ORDER_CC,
     PART1_FORM_HIDDEN_CODES:[...PART1_FORM_HIDDEN],part1FormVisibleCount,
-    isPart2Hidden,part2FormVisibleCount
+    isPart2Hidden,part2FormVisibleCount,
+    twoTables   // the Printing Press list is drawn the same way
   };
   if(typeof module==='object'&&module.exports)module.exports=api;
   else root.ClinicOrdering=api;

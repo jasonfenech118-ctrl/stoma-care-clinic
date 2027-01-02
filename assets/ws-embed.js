@@ -17,7 +17,9 @@
    3. Windows: when one opens, the 2027 page scrolls just enough to show this whole
       frame, so its buttons are never below the screen or behind the phone's bottom bar.
    4. One page kept open: 2027 changes pages inside this frame (window.wsEmbed) as the
-      current version does, instead of loading the whole app again for every page. */
+      current version does, instead of loading the whole app again for every page.
+   5. One line at the top: on a computer a page with buttons of its own writes its title
+      beside them, in the place of the title of the 2027 page around it. */
 (function(){
   'use strict';
   const root=document.documentElement;
@@ -151,7 +153,7 @@
     else if(node.tagName==='LINK'&&node.rel==='stylesheet'){if(node.sheet)remapSheet(node.sheet);else node.addEventListener('load',()=>remapSheet(node.sheet),{once:true});}
     else node.querySelectorAll('style').forEach(s=>remapSheet(s.sheet));
   }
-  let mo=null;
+  let mo=null,redrawn=null;   // redrawn: section 5 looks again after the page was drawn
   function handle(recs){
     for(const r of recs){
       if(r.type==='childList')r.addedNodes.forEach(n=>{styleTree(n);iconTree(n);});
@@ -159,6 +161,7 @@
       else if(r.type==='characterData')iconText(r.target);
     }
     mo.takeRecords();   // only this function's own changes are pending here
+    if(redrawn)redrawn();
   }
   function start(){
     allSheets();
@@ -411,6 +414,24 @@
     if(name==='patient-record')openRecord(patientRecordTargetId);
     else if(name&&!SUB[name]&&!FORMS.includes(name)&&name!=='ordering'&&!stomaForm()&&!changed($('page-'+name)))Promise.resolve(openTab(name,{fromBack:true})).catch(e=>console.error(e));
   }
+  /* Refresh data: a list, a day or a report on screen reads its records again where it is, with its
+     filters, its day and its place. 'done'; 'saving'; or '' when the whole page has to be opened again
+     (a form, an order, a record, an Encounter, an open window, something typed and not saved). */
+  const LISTS=['appointments','staff-audit','ot-followup','daily-attendance','attendance-records','siting','siting-cancelled','stomaperformed','nostoma',
+    'handover','postop','temporary','snapshots','patients','new-patients','operated-outside-mdh','duplicates','fistulas','dntu-policy',
+    'data-analysis','registry-map','annual-report','audit-trail','login-audit','surgical-rotation'];
+  async function reread(){
+    const name=activePage(),busy=()=>isOpen('mo')||isOpen('mo2')||!!document.querySelector('dialog[open]')||document.body.classList.contains('jenc-open')||!!stomaForm()||windowTyped()||pageTyped(true);
+    if(!LISTS.includes(name)||busy())return '';
+    const a=document.activeElement;if(a&&a!==document.body&&a.blur)a.blur();   // a field that saves when it is left saves now
+    if(!await settled())return 'saving';
+    if(activePage()!==name||busy())return '';
+    try{sbReadCache.clear();}catch(e){}
+    const y=window.scrollY;
+    Promise.resolve(openTab(name,{fromBack:true})).catch(e=>console.error(e));
+    scrollBackTo(y);
+    return 'done';
+  }
   // A window that closes takes what was typed in it with it.
   [['closeModal','mb'],['closeMo','mb'],['closeMo2','mb2']].forEach(([fn,id])=>{
     const close=window[fn];if(typeof close==='function')window[fn]=function(){forms.delete($(id));return close.apply(this,arguments);};
@@ -440,9 +461,37 @@
   document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&String(e.key).toLowerCase()==='k'){e.preventDefault();say({type:'search-open'});}});
   // Jason changed what this account may open: the outer page has checked it, and leaves a page that is closed now.
   function access(user){if(window.StaffAccess&&StaffAccess.set(user))staffAccessChanged();}
-  window.wsEmbed={get ready(){return ready;},show,adopt,back,leave,wake,view,settled,access,typed:()=>windowTyped()||pageTyped(true)};
 
-  const pages=new MutationObserver(()=>{watchPages();tell();});
+  /* ---------- 5. one line at the top ---------- */
+  // On a computer 2027 lays this page over its own title (class is-line on the box around the frame).
+  // The page's header then shows that title and the time the data was read, with the page's buttons
+  // beside them, and stays at the top while the page scrolls. A page without buttons of its own, and
+  // a phone, keep the title above the page.
+  const HEADER='.phdr,.ord-topbar',box=window.frameElement&&window.frameElement.parentElement;
+  const words=s=>'"'+String(s||'').replace(/["\\]/g,'\\$&').replace(/\s+/g,' ')+'"';
+  let headEl=null,headPage=null;
+  const size=window.ResizeObserver?new ResizeObserver(()=>line()):null;
+  function line(){
+    if(!box||box.id!=='ws-frame-host')return;
+    const page=document.querySelector('.page.active'),el=page&&page.querySelector(HEADER);
+    if(el!==headEl||page!==headPage){if(size){if(headEl)size.unobserve(headEl);if(el)size.observe(el);}headEl=el||null;headPage=page;}
+    let on=false;
+    try{on=!!el&&window.parent.matchMedia('(min-width:761px)').matches&&[...el.children].some((c,i)=>i>0&&c.offsetWidth>0&&c.offsetHeight>0);}catch(e){}
+    if(on!==root.classList.contains('ws-line'))root.classList.toggle('ws-line',on);
+    if(on!==box.classList.contains('is-line'))box.classList.toggle('is-line',on);
+    const h=on&&getComputedStyle(el).position==='sticky'?el.offsetHeight+'px':'0px';
+    if(root.style.getPropertyValue('--ws-line-h')!==h)root.style.setProperty('--ws-line-h',h);
+  }
+  redrawn=()=>{if(!headEl||!headEl.isConnected||!headPage.classList.contains('active'))line();};
+  window.addEventListener('resize',()=>line());
+  function head(title,note){
+    root.style.setProperty('--ws-title',words(title));root.style.setProperty('--ws-note',words(note));
+    try{root.classList.toggle('ws-line-dark',window.parent.document.documentElement.dataset.theme==='dark');}catch(e){}
+    line();
+  }
+  window.wsEmbed={get ready(){return ready;},show,adopt,back,leave,wake,view,settled,access,reread,head,typed:()=>windowTyped()||pageTyped(true)};
+
+  const pages=new MutationObserver(()=>{watchPages();line();tell();});
   const watched=new WeakSet();
   function watchPages(){document.querySelectorAll('.page').forEach(p=>{if(!watched.has(p)){watched.add(p);pages.observe(p,{attributes:true,attributeFilter:['class']});}});}
   function begun(){ready=true;tell();say({type:'page-ready'});}
