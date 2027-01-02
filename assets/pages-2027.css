@@ -330,6 +330,7 @@ html.ws-embed #app .page:not(#page-handover,#page-appointments,#page-jason-encou
 html.ws-embed #app .otf-cal-nav{width:30px;padding:0;}
 html.ws-embed #app .hv-id-copy{justify-content:center;}
 html.ws-embed #app #page-patient-record .psm-btn{border-radius:10px;}
+html.ws-embed #app #page-patient-record .pd-pathway-table tbody tr{border-bottom:1px solid #E6EAF1;}html.ws-embed #app #page-patient-record .pd-pathway-table tbody tr:nth-child(even){background:#F3F6FA;}
 html.ws-embed #sit-slot-avail .sit-pick{min-height:26px;padding:2px 12px!important;border-radius:8px!important;font-size:12px!important;}
 
 html.ws-embed #app input:placeholder-shown{text-overflow:ellipsis;}
@@ -500,6 +501,7 @@ html.ws-embed #app .page>:is(.ord-note,.report-note,.registry-lookup-note),html.
   html.ws-embed #app .phdr .jump-section{flex-wrap:nowrap;margin:0;padding:0;border:0;}
   html.ws-embed #app .jump-section input[type=date]{flex:1 1 0;width:0;min-width:0;padding:0 6px;font-size:13px;}
   html.ws-embed .pt-snap-nav span:first-of-type{order:-1;flex:1 1 100%;}
+  html.ws-embed #app .pd-search .pd-search-q{flex:1 1 100%;}html.ws-embed #app .pd-search .pd-search-type{flex:1 1 0;width:0;min-width:0;}
   html.ws-embed #app .phdr .pg-picks{gap:8px 10px;}
   html.ws-embed #app .pg-picks label{gap:5px;}html.ws-embed #app .pg-picks select{padding:0 4px;}
   html.ws-embed #app .da-summary{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;}

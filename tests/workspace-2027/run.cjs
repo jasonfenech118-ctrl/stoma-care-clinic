@@ -3867,6 +3867,7 @@ const KIN='Sample Relative <b>, 22 A Very Long Avenue Name, Second Building Behi
     await f.evaluate(()=>openPatientRecord('of2'));const row='#page-patient-record .pd-notseen';await f.waitForSelector(row,{state:'attached',timeout:20000});
     const line=await f.$eval(row,e=>{const tr=e.closest('tr,.pd-row,article,li')||e.parentElement;return [e.textContent.replace(/\s+/g,' ').replace(/'/g,'\u2019').trim(),/Open admission/.test(tr.textContent)];});
     assert(all.every(d=>{const [when,why]=d.split('|');return new RegExp(when+'(?: \\d{4})? — '+why.replace(/[()]/g,'.')).test(line[0]);}),'the days and why: '+line[0]);eq([line[1],await f.$$eval(row,x=>x.length)],[true,1],'one row for the admission');
+    eq(await f.evaluate(()=>{const d=document.getElementById('pd-search-type').closest('details');if(d)d.open=true;const [q,t,o]=['pd-search-q','pd-search-type','pd-sort'].map(id=>document.getElementById(id).getBoundingClientRect());return [q.width>200,t.width>100,o.width>100,Math.abs(t.top-o.top)<2,innerWidth>480===(Math.abs(q.top-t.top)<6)];}),[true,true,true,true,true],'the search of the profile: one line on a computer, two on a phone');
     if(SHOTS){await f.evaluate(()=>{const e=document.querySelector('.pd-notseen');for(let d=e.closest('details');d;d=d.parentElement.closest('details'))d.open=true;e.scrollIntoView({block:'center'});});await page.waitForTimeout(300);await shot(page,'off-profile-'+day+(size.mobile?'-phone':''));}
     eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'no page errors');await ctx.close();
   });
