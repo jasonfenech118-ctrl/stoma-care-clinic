@@ -19,7 +19,7 @@
     return rows.slice().sort((a,b)=>{
         const ak=groupKey(a),bk=groupKey(b);
         return (ak===bk?0:ak==='unknown'?1:bk==='unknown'?-1:bk.localeCompare(ak))
-          ||String(a.surname||'').localeCompare(String(b.surname||''))||String(a.first_name||'').localeCompare(String(b.first_name||''))||String(a.id).localeCompare(String(b.id));
+          ||(config.compare?config.compare(a,b):0)||String(a.surname||'').localeCompare(String(b.surname||''))||String(a.first_name||'').localeCompare(String(b.first_name||''))||String(a.id).localeCompare(String(b.id));
       });
   }
   function filterRows(rows){
@@ -101,7 +101,7 @@
     const daysCell=(from,to)=>{const d=(window.daysBetween||(()=>null))(from,to);return d==null?'<span class="pd-dash">—</span>':esc(Number(d).toLocaleString('en-GB'));};
     body.innerHTML=[...groups(pageRows)].map(([key,patients])=>`<tr class="pd-deceased-group"><td class="pd-deceased-checkbox"><input type="checkbox" data-group="${esc(key)}" aria-label="Select ${esc(groupLabel(key))}"${state.busy?' disabled':''}></td><th colspan="11" scope="rowgroup">${esc(groupLabel(key))}<span>${allGroups.get(key).length} patient${allGroups.get(key).length===1?'':'s'}${allGroups.get(key).length!==patients.length?' · continued across pages':''}</span></th></tr>`+patients.map(p=>`<tr class="pd-click-row pd-row-deceased pd-row-complete${p.archived?' pd-row-archived':''}" data-patient="${esc(p.id)}" title="Click to open patient card">
       <td class="pd-deceased-checkbox"><input type="checkbox" data-select="${esc(p.id)}" aria-label="Select ${esc(name(p))}"${state.selected.has(String(p.id))?' checked':''}${state.busy?' disabled':''}></td>
-      <td>${config.avatar(p,name(p))}</td><td class="pd-deceased-id">${cell(p.id_card)}</td><td>${dateCell(deathDate(p))}</td><td>${ageCell(p.date_of_birth,deathDate(p))}</td><td>${dateCell(p.date_of_birth)}</td><td>${dateCell(config.surgeryDate(p))}</td><td>${ageCell(p.date_of_birth,config.surgeryDate(p))}</td><td>${daysCell(config.surgeryDate(p),deathDate(p))}</td><td>${cell(config.stomaType(p),28)}</td><td>${opCell(config.operation?config.operation(p):p.procedure_performed)}</td>
+      <td>${config.avatar(p,config.listName?config.listName(p):name(p))}</td><td class="pd-deceased-id">${cell(p.id_card)}</td><td>${dateCell(deathDate(p))}</td><td>${ageCell(p.date_of_birth,deathDate(p))}</td><td>${dateCell(p.date_of_birth)}</td><td>${dateCell(config.surgeryDate(p))}</td><td>${ageCell(p.date_of_birth,config.surgeryDate(p))}</td><td>${daysCell(config.surgeryDate(p),deathDate(p))}</td><td>${cell(config.stomaType(p),28)}</td><td>${opCell(config.operation?config.operation(p):p.procedure_performed)}</td>
       <td><div class="pd-actions"><button type="button" class="ncb-btn" data-action="history">History</button>${p.minimised_at?'<span class="pd-deceased-done">✓ Minimised</span><button type="button" class="ncb-btn" data-action="summary">View saved summary</button>':`<button type="button" class="ncb-btn pd-deceased-minimise" data-action="minimise-one"${state.busy?' disabled':''}>Minimise stored data</button>`}${p.archived?'<button type="button" class="ncb-btn" data-action="restore">Restore</button>':''}</div></td></tr>`).join('')).join('')||'<tr><td colspan="12" class="empty">No deceased patients match these filters.</td></tr>';
     body.querySelectorAll('[data-group]').forEach(input=>{const sel=selectionState(allGroups.get(input.dataset.group)||[]);input.checked=sel.checked;input.indeterminate=sel.mixed;});
     body.onchange=e=>{if(state.busy)return;const target=e.target;

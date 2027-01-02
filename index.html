@@ -56,7 +56,7 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <script src="assets/account.js?v=2027.01.02-1149"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.12.23-1104"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2027.01.02-1153"></script>
+<script src="assets/manual.js?v=2027.01.02-1154"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.12.23-1109"/>
 <script src="assets/audit-restore.js?v=2026.12.23-1109"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -77,7 +77,7 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <script defer src="assets/email-correspondence.js?v=2026.12.10-1006"></script>
 <script defer src="assets/email-inbox.js?v=2026.12.10-1006"></script>
 <link rel="stylesheet" href="assets/deceased-registry.css?v=2026.10.09-497"/>
-<script src="assets/deceased-registry.js?v=2027.01.02-1150"></script>
+<script src="assets/deceased-registry.js?v=2027.01.02-1154"></script>
 <link rel="stylesheet" href="assets/jason-encounters.css?v=2027.01.02-1149"/>
 <link rel="stylesheet" href="assets/documentation-status.css?v=2026.10.10-507"/>
 <script src="assets/documentation-status.js?v=2026.10.18-579"></script>
@@ -1041,12 +1041,15 @@ html.ws-embed #page-annual-report .annual-refresh{display:none!important;}
 .pd-toolbar input:focus,.pd-toolbar select:focus{border-color:var(--teal);}
 /* Patient Registry: every filter in one row, its name above it; on a small window the
    search takes its own line, and on a phone the filters sit two by two. */
-.pd-one-row{display:grid;grid-template-columns:minmax(150px,1.7fr) repeat(6,minmax(0,1fr)) minmax(0,1.35fr) minmax(0,1fr);gap:8px;align-items:end;}
+.pd-one-row{display:grid;grid-template-columns:minmax(150px,1.7fr) repeat(7,minmax(0,1fr));gap:8px;align-items:end;}
 .pd-one-row input,.pd-one-row select{width:100%;min-width:0;height:38px;box-sizing:border-box;padding:0 8px;text-overflow:ellipsis;}
 .pd-f{min-width:0;}.pd-f label{display:block;margin:0 0 4px 2px;white-space:nowrap;}
 .pd-total-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:4px 0 8px;}.pd-total-row .pd-total{margin:0 2px;}
+.pd-sort-btn{position:relative;padding:7px 14px;border:1px solid #1d4ed8;border-radius:8px;background:#1d4ed8;color:white;font:700 12.5px 'Inter',sans-serif;white-space:nowrap;}
+.pd-sort-btn:hover{background:#1e3a8a;border-color:#1e3a8a;}.pd-sort-btn:focus-within{outline:3px solid #93c5fd;outline-offset:2px;}
+.pd-sort-btn select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:14px;}.pd-sort-btn option{color:#14243d;background:white;}
 #page-patients .pd-qf{padding:8px 13px;}#page-patients .pd-quickfilters{gap:7px;}
-@media(max-width:920px){.pd-one-row{grid-template-columns:repeat(6,minmax(0,1fr)) minmax(0,1.35fr) minmax(0,1fr);}.pd-one-row>.pd-f:first-child{grid-column:1/-1;}}
+@media(max-width:920px){.pd-one-row{grid-template-columns:repeat(7,minmax(0,1fr));}.pd-one-row>.pd-f:first-child{grid-column:1/-1;}}
 @media(max-width:700px){.pd-one-row{grid-template-columns:1fr 1fr;}}
 .pd-count{font-size:11px;font-weight:700;color:var(--muted);margin-left:auto;}
 .pd-actions{display:flex;gap:6px;flex-wrap:wrap;}
@@ -2231,7 +2234,7 @@ html.ws-embed .classic-only{display:none!important;}
 #pd-frozen{position:sticky;top:138px;height:0;z-index:20;}html.ws-embed #pd-frozen{top:0;}
 #pd-frozen>div{position:absolute;left:0;right:0;top:0;background:var(--bg);box-shadow:0 4px 8px rgba(20,36,61,.12);}
 html.ws-embed #pd-frozen>div{background:#F5F7FB;}
-#pd-frozen .pd-total{margin:0;padding:8px 2px;}#pd-frozen .pd-frozen-head{overflow:hidden;}
+#pd-frozen .pd-total-row{margin:0;padding:6px 2px;}#pd-frozen .pd-frozen-head{overflow:hidden;}
 #pd-frozen th{box-sizing:border-box;}#pd-frozen th.pd-sortable{cursor:pointer;user-select:none;white-space:nowrap;}
 #pd-frozen .pd-sort-arrow{font-size:10px;opacity:.45;margin-left:2px;}#pd-frozen .pd-sorted .pd-sort-arrow{opacity:1;color:var(--teal);}
 @media print{#pd-frozen{display:none!important;}}
@@ -3540,14 +3543,13 @@ html:not(.ws-embed) #page-handover.hv-manual #hv-table .hv-wb .hv-inp{font-size:
         <div class="pd-f"><label for="pd-year">Year</label><select id="pd-year" onchange="renderPatientDirectory()" title="The year of the patient’s surgery date"><option value="all">All</option></select></div>
         <div class="pd-f"><label for="pd-sex">Sex</label><select id="pd-sex" onchange="renderPatientDirectory()"><option value="all">All</option><option value="Female">Female</option><option value="Male">Male</option><option value="Not recorded">Not recorded</option></select></div>
         <div class="pd-f"><label for="pd-age">Age</label><select id="pd-age" onchange="renderPatientDirectory()"><option value="all">All</option><option value="0-17">Under 18</option><option value="18-39">18–39</option><option value="40-59">40–59</option><option value="60-79">60–79</option><option value="80-200">80+</option></select></div>
-        <div class="pd-f"><label for="pd-sort">Sort</label><select id="pd-sort" onchange="setPatientSortFromSelect(this.value)"><option value="name:asc">Surname A–Z</option><option value="name:desc">Surname Z–A</option><option value="firstname:asc">First name A–Z</option><option value="firstname:desc">First name Z–A</option></select></div>
         <div class="pd-f"><label for="pd-documentation">Records</label><select id="pd-documentation" onchange="renderPatientDirectory()"><option value="all">All</option><option value="electronic">Electronic notes from surgery</option><option value="earlier_history">Check for earlier paper notes</option><option value="pending">Electronic history incomplete</option><option value="unconfirmed">History not checked / surgery date missing</option></select></div>
       </div>
       <div id="pd-status-note"></div>
       <div id="pd-setup-note"></div>
       <div id="pd-deceased-controls" hidden></div>
-      <div class="pd-total-row"><div class="pd-total" id="pd-total" role="status"></div><span class="pd-count" id="pd-count"></span><button type="button" class="pd-import" onclick="openPatientImportModal()">⬆ Import from file</button></div>
-      <div id="pd-frozen" aria-hidden="true" hidden><div><div class="pd-total"></div><div class="pd-frozen-head"><table class="dt"></table></div></div></div>
+      <div class="pd-total-row"><div class="pd-total" id="pd-total" role="status"></div><span class="pd-sort-btn"><span aria-hidden="true">⇅ Sort: <b id="pd-order-now">Surname A–Z</b></span><select id="pd-order" aria-label="Sort the patients" onchange="setPatientSortFromSelect(this.value)"><option value="name:asc">Surname A–Z</option><option value="name:desc">Surname Z–A</option><option value="firstname:asc">First name A–Z</option><option value="firstname:desc">First name Z–A</option></select></span><span class="pd-count" id="pd-count"></span><button type="button" class="pd-import" onclick="openPatientImportModal()">⬆ Import from file</button></div>
+      <div id="pd-frozen" aria-hidden="true" hidden><div><div class="pd-total-row"><div class="pd-total"></div></div><div class="pd-frozen-head"><table class="dt"></table></div></div></div>
       <div id="pd-scroll" style="overflow-x:auto;"><table class="dt" id="pd-table">
         <thead><tr><th>Patient</th><th>ID Card</th><th>Phone</th><th>Date of Birth</th><th>Age</th><th>Surgery Date</th><th>Stoma Type</th><th>Actions</th></tr></thead>
         <tbody id="pd-tbody"><tr><td colspan="8" class="empty">Loading patients…</td></tr></tbody>
@@ -4425,7 +4427,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2027.01.02-1153';
+const APP_BUILD='2027.01.02-1154';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -15552,8 +15554,6 @@ let pdStatusFilter='all';
 // stoma-level date/type the registry already shows; empties are handled by caller.
 function patientSortValue(p,col,type){
   const surgeryOf=p=>String(p.surgery_date||(typeof registrySurgeryDate==='function'?registrySurgeryDate(p):'')||'').slice(0,10);
-  if(col==='name')return `${p.surname||''} ${p.first_name||''}`.trim().toLowerCase();
-  if(col==='firstname')return `${p.first_name||''} ${p.surname||''}`.trim().toLowerCase();
   if(col==='surgery_date')return surgeryOf(p);
   if(col==='stoma_type')return String(p.stoma_type||(typeof registryStomaType==='function'?registryStomaType(p):'')||'').toLowerCase();
   if(col==='procedure_performed')return registryOperationText(p).toLowerCase();
@@ -15566,27 +15566,51 @@ function patientSortValue(p,col,type){
   if(type==='date')return String(p[col]||'').slice(0,10);
   return String(p[col]||'').toLowerCase();
 }
+// Names sort by surname, then first name, as in a phone book: capitals, accents, Maltese letters, spaces and
+// apostrophes make no difference. Anything missing goes to the bottom, in both directions.
 function comparePatients(a,b){
+  const by=comparePatients.by||(comparePatients.by=new Intl.Collator('en',{sensitivity:'base',ignorePunctuation:true}));
   const dir=pdSort.dir==='desc'?-1:1;
+  const names=(keys,way)=>{
+    for(const k of keys){
+      const x=fixText(a[k]||'').trim(),y=fixText(b[k]||'').trim();
+      if(!x!==!y)return x?-1:1;
+      const c=by.compare(x,y);if(c)return c*way;
+    }
+    return String(a.id).localeCompare(String(b.id));
+  };
+  if(pdSort.col==='name')return names(['surname','first_name'],dir);
+  if(pdSort.col==='firstname')return names(['first_name','surname'],dir);
   const av=patientSortValue(a,pdSort.col,pdSort.type),bv=patientSortValue(b,pdSort.col,pdSort.type);
-  // A blank value (no date, no entry) always sorts to the bottom, both directions.
   if(av===''&&bv!=='')return 1;
   if(bv===''&&av!=='')return -1;
   if(av<bv)return -1*dir;if(av>bv)return 1*dir;
-  // Stable tie-break by name so equal values keep a predictable order.
-  const an=`${a.surname||''} ${a.first_name||''}`.toLowerCase(),bn=`${b.surname||''} ${b.first_name||''}`.toLowerCase();
-  return an<bn?-1:an>bn?1:0;
+  return names(['surname','first_name'],1);
 }
-function setPatientSort(col,type){
+// The name as the Registry lists it: "Surname, First name", so the alphabetical order is easy to follow.
+function registryListName(p){
+  const first=String(p.first_name||'').trim(),surname=String(p.surname||'').trim();
+  if(pdSort.col==='firstname')return `${first} ${surname}`.trim()||'Unnamed patient';
+  return [surname,first].filter(Boolean).join(', ')||'Unnamed patient';
+}
+// The Sort button beside the total says the order in use, also when a title was pressed.
+function showPatientSort(){
+  const sel=document.getElementById('pd-order'),now=document.getElementById('pd-order-now');if(!sel||!now)return;
+  const v=pdSort.col+':'+pdSort.dir;
+  sel.querySelector('[data-title]')?.remove();
+  if(![...sel.options].some(o=>o.value===v)){const o=new Option((pdSort.label||'Title')+(pdSort.dir==='desc'?' ▼':' ▲'),v);o.dataset.title='1';sel.add(o);}
+  sel.value=v;now.textContent=sel.selectedOptions[0].textContent;
+}
+function setPatientSort(col,type,label){
   if(pdSort.col===col)pdSort.dir=pdSort.dir==='asc'?'desc':'asc';
-  else pdSort={col,type:type||'text',dir:'asc'};
+  else pdSort={col,type:type||'text',dir:'asc',label};
   renderPatientDirectory();
 }
 // Build a clickable, sortable header cell (an arrow shows the active direction).
 function pdSortableTh(label,col,type){
   if(!col)return `<th>${label}</th>`;
   const active=pdSort.col===col,arrow=active?(pdSort.dir==='asc'?'▲':'▼'):'⇅';
-  return `<th class="pd-sortable${active?' pd-sorted':''}" onclick="setPatientSort('${col}','${type||'text'}')" title="Sort by ${htmlSafe(String(label).replace(/<[^>]+>/g,''))}">${label} <span class="pd-sort-arrow">${arrow}</span></th>`;
+  return `<th class="pd-sortable${active?' pd-sorted':''}" onclick="setPatientSort('${col}','${type||'text'}','${label}')" title="Sort by ${htmlSafe(String(label).replace(/<[^>]+>/g,''))}">${label} <span class="pd-sort-arrow">${arrow}</span></th>`;
 }
 const PD_PAGE_SIZE=100;
 // Clamp a page index and return that slice of rows.
@@ -15647,7 +15671,7 @@ function configureDeceasedRegistry(){
     db:()=>SB,isDeceased:patientIsDeceased,formatDate:fmtShortDate,
     avatar:(p,nm)=>patientNameAvatarHTML(p,nm,(p.archived?'<span class="pd-arch-tag">Archived</span>':'')+extraStatusChipsHTML(p)+docStatusBadgeHTML(p),'sm'),
     surgeryDate:registrySurgeryDate,stomaType:registryStomaType,operation:registryOperationText,
-    rerender:renderPatientDirectory,refresh:loadPatientDirectory,
+    rerender:renderPatientDirectory,refresh:loadPatientDirectory,compare:comparePatients,listName:registryListName,
     pager:(total,size,page,onMove)=>renderPager('pd-pager',total,size,page,onMove),
     onFilteredCount:total=>{const t=document.getElementById('pd-total');if(t)t.textContent=`Total: ${total} patient${total===1?'':'s'}`;const el=document.getElementById('pd-count');if(el)el.innerHTML=el.innerHTML.replace(/^\d+ of /,total+' of ');},
     openPatient:openPatientRecord,openHistory:openFollowupHistory,restore:restorePatient,
@@ -15676,6 +15700,9 @@ function configureDeceasedRegistry(){
       row.querySelectorAll('th').forEach((th,i)=>{th.style.width=from[i].getBoundingClientRect().width+'px';});
       copy.replaceChildren(row);copy.style.cssText='table-layout:fixed;border-collapse:separate;border-spacing:0;width:'+[...from].reduce((n,th)=>n+th.getBoundingClientRect().width,0)+'px';
       bar.querySelector('.pd-total').textContent=el('pd-total').textContent;stale=false;
+      const sort=document.querySelector('.pd-total-row>.pd-sort-btn').cloneNode(true),pick=sort.querySelector('select');
+      pick.removeAttribute('id');sort.querySelector('b').removeAttribute('id');pick.tabIndex=-1;pick.value=el('pd-order').value;
+      bar.querySelector('.pd-sort-btn')?.remove();bar.querySelector('.pd-total').after(sort);
     }
     bar.hidden=!on;if(!on)return;
     head.scrollLeft=box.scrollLeft;
@@ -15719,9 +15746,7 @@ function renderPatientDirectory(){
   const surgYear=pick('pd-year','all');
   const pdKey=q+'|'+owner+'|'+status+'|'+docs+'|'+locality+'|'+stomaGroup+'|'+surgYear+'|'+sex+'|'+ageBand+'|'+(pdIncompleteOnly?'inc':'')+'|'+pdSort.col+pdSort.dir;
   if(pdKey!==pdLastKey){pdPage=0;pdLastKey=pdKey;}
-  // Keep the Sort dropdown showing the current order when it is a name sort.
-  const sortSel=document.getElementById('pd-sort');
-  if(sortSel){const sv=pdSort.col+':'+pdSort.dir;if([...sortSel.options].some(o=>o.value===sv))sortSel.value=sv;}
+  showPatientSort();
   // The number tiles follow the owner filter (recomputed only when it changes).
   if(pdSummaryOwner!==owner){pdSummaryOwner=owner;renderPatientDirectorySummary(owner);}
   const archivedCount=patientDirectoryRows.filter(p=>p.archived).length;
@@ -15828,7 +15853,7 @@ function renderPatientDirectory(){
     const restoreBtn=p.archived?`<button class="ncb-btn" style="background:#e8f5f4;color:#0d7377;" onclick="restorePatient('${p.id}','${jsSafe(nm)}')">Restore</button>`:'';
     const ripCross=ripDate?`<span class="pd-rip-cross" title="Deceased ${htmlSafe(fmtShortDate(ripDate))} — kept as reversed">✝</span>`:'';
     return `<tr class="pd-click-row ${rowCls}${ripDate?' pd-reversed-rip':''}${incompleteCls}${p.archived?' pd-row-archived':''}" onclick="openPatientRecord('${p.id}')" title="Click to open patient card"${p.archived?' style="opacity:.6;"':''}>
-      <td>${patientNameAvatarHTML(p,nm,(p.archived?'<span class="pd-arch-tag">Archived</span>':'')+ripCross+extraStatusChipsHTML(p)+palliativeTagHTML(p)+docStatusBadgeHTML(p),'sm')}</td>
+      <td>${patientNameAvatarHTML(p,registryListName(p),(p.archived?'<span class="pd-arch-tag">Archived</span>':'')+ripCross+extraStatusChipsHTML(p)+palliativeTagHTML(p)+docStatusBadgeHTML(p),'sm')}</td>
       <td style="font-family:monospace;">${htmlSafe(p.id_card||'—')}${p.id_card?`<br><button type="button" class="pd-id-copy" data-id-number="${htmlSafe(p.id_card)}" onclick="event.stopPropagation();copyPatientId(this)" title="Copy the ID card number, leading zeros included">Copy ID</button>`:''}</td>
       ${middle}
       ${reversedView?'':`<td onclick="event.stopPropagation();"><div class="pd-actions">

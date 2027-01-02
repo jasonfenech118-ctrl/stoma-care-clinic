@@ -27,7 +27,7 @@ function setup(t){
     function ageCellHTML(y){return y==null?'<span class="pd-dash">—</span>':htmlSafe(String(y));}
     function daysCellHTML(d){return d==null?'<span class="pd-dash">—</span>':htmlSafe(String(d));}
     function padNumKey(n){return n==null?'':String(n).padStart(7,'0');}`);
-  w.eval(between('const PD_CLOSED_STATUSES=','function renderPatientDirectorySummary(')+fn('renderPatientDirectorySummary')+'\nvar pdPage=0,pdLastKey="",pdIncompleteOnly=false,pdStatusFilter="all",pdSort={col:"name",type:"text",dir:"asc"};const PD_PAGE_SIZE=100;'+fn('patientSortValue')+fn('comparePatients')+fn('pdSortableTh')+fn('setPatientSort')+fn('pageSlice')+fn('renderPager')+fn('patientPalliativeNow')+fn('palliativeTagHTML')+fn('renderPatientDirectory'));
+  w.eval(between('const PD_CLOSED_STATUSES=','function renderPatientDirectorySummary(')+fn('renderPatientDirectorySummary')+'\nvar pdPage=0,pdLastKey="",pdIncompleteOnly=false,pdStatusFilter="all",pdSort={col:"name",type:"text",dir:"asc"};const PD_PAGE_SIZE=100;'+fn('patientSortValue')+fn('comparePatients')+fn('registryListName')+fn('showPatientSort')+fn('pdSortableTh')+fn('setPatientSort')+fn('pageSlice')+fn('renderPager')+fn('patientPalliativeNow')+fn('palliativeTagHTML')+fn('renderPatientDirectory'));
   w.eval(`var patientDirectoryRows=[
     {id:'1',surname:'A',owner:'Jason',status:'active',types:['End colostomy']},
     {id:'2',surname:'B',owner:'Jason',status:'active',types:['Loop ileostomy','Urostomy (ileal conduit)']},

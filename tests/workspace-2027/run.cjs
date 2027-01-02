@@ -3140,7 +3140,35 @@ function startServer(){
     await f.evaluate(()=>scrollTo(0,0));await f.click('#page-patients .pd-qf[data-qf="all"]');await f.evaluate(()=>scrollTo(0,document.getElementById('pd-table').getBoundingClientRect().top+scrollY+400));
     await until(look,3000,'on top');await f.click('#pd-frozen th:first-child');
     await until(()=>f.evaluate(()=>/Row129/.test(document.querySelector('#pd-tbody tr').textContent)),3000,'sorted Z to A');
+    // So does the Sort button there.
+    await f.evaluate(()=>scrollTo(0,document.getElementById('pd-table').getBoundingClientRect().top+scrollY+400));await until(()=>f.evaluate(()=>document.querySelector('#pd-frozen .pd-sort-btn b')?.textContent==='Surname Z–A'&&document.getElementById('pd-frozen').getClientRects().length>0),3000,'the Sort button on top says the order');
+    if(SHOTS)await page.screenshot({path:path.join(SHOTS,'frozen-sort-'+size.width+'.png')});
+    await f.selectOption('#pd-frozen .pd-sort-btn select','name:asc');await until(()=>f.evaluate(()=>!/Row129/.test(document.querySelector('#pd-tbody tr').textContent)&&document.getElementById('pd-order-now').textContent==='Surname A–Z'),3000,'sorted A to Z from the top');
     await f.evaluate(()=>scrollTo(0,document.body.scrollHeight));eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'page errors');await ctx.close();
+  });
+
+  for(const size of [{width:1440,height:900},{width:390,height:844}])await test('Registry: every list is alphabetical by surname, and the Sort button sits beside the total ('+size.width+' wide)',async()=>{
+    // [first name, surname]: made-up names with capitals, accents, Maltese letters, an apostrophe, spaces, the same surname twice and no surname.
+    const P=[['Zoe','Żeta'],['Ann','zammit'],['Carl','Borg'],['anna','Borg '],['Bea','D\'Amato'],['Dan','Damato'],['Eva','Ħili'],['Finn','Hyzler'],['Gina','Ċini'],['Hugo','Abela'],['Ian',''],['Jo','ABELA']];
+    const AZ=['Abela, Hugo','ABELA, Jo','Borg, anna','Borg, Carl','Ċini, Gina','D\'Amato, Bea','Damato, Dan','Ħili, Eva','Hyzler, Finn','zammit, Ann','Żeta, Zoe','Ian'];
+    const {page,errors,ctx}=await newPage({viewport:size,tweak:db=>{db.patients=P.map(([first_name,surname],i)=>({id:'az'+i,first_name,surname,id_card:'81000'+i+'M',sex:'Female',stoma_type:'End Colostomy',surgery_date:'2026-03-'+String(28-i).padStart(2,'0'),followup_status:'active'}))
+      .concat([['Una','Vella','2026-10-02'],['Max','Abela','2026-10-20'],['Kim','Borg','2026-11-01']].map(([first_name,surname,d],i)=>({id:'dz'+i,first_name,surname,id_card:'81100'+i+'M',stoma_type:'End Colostomy',surgery_date:'2025-03-01',followup_status:'deceased',deceased_date:d})));}});
+    await page.goto(PAGE+'#page=patients');const f=await (await page.waitForSelector('iframe.v2-embed-frame',{timeout:15000})).contentFrame();
+    await until(()=>f.evaluate(()=>patientDirectoryRows.length===15).catch(()=>false),20000,'the registry');
+    const names=()=>f.evaluate(()=>[...document.querySelectorAll('#pd-tbody .patient-name-avatar-copy>strong')].map(x=>x.textContent)),now=()=>f.evaluate(()=>document.getElementById('pd-order-now').textContent);
+    await f.click('#page-patients .pd-qf[data-qf="active"]');eq([await now(),await names()],['Surname A–Z',AZ],'by surname from the start');
+    const at=await f.evaluate(()=>{const r=s=>document.querySelector(s).getBoundingClientRect(),t=r('#pd-total'),b=r('.pd-sort-btn'),s=r('#pd-order');return [Math.abs((t.top+t.bottom)/2-(b.top+b.bottom)/2)<4,b.left>t.right&&b.left-t.right<30,s.width>=b.width-3&&s.height>=b.height-3,document.querySelectorAll('.pd-toolbar #pd-order').length,document.documentElement.scrollWidth<=innerWidth];});
+    eq(at,[true,true,true,0,true],'beside the total, pressed anywhere on it, and not among the filters');
+    if(SHOTS)await page.screenshot({path:path.join(SHOTS,'sort-'+size.width+'.png')});
+    await f.selectOption('#pd-order','name:desc');eq([await now(),await names()],['Surname Z–A',AZ.slice(0,11).reverse().concat('Ian')],'Z to A, no surname still last');
+    await f.selectOption('#pd-order','firstname:asc');eq([await now(),(await names()).slice(0,4)],['First name A–Z',['Ann zammit','anna Borg','Bea D\'Amato','Carl Borg']],'by first name, written first');
+    await f.click('#pd-table th[title="Sort by Surgery Date"]');eq([await now(),(await names())[0]],['Surgery Date ▲','ABELA, Jo'],'a title says itself on the button');
+    await f.click('#pd-table th[title="Sort by Surgery Date"]');eq([await now(),(await names())[0],await f.evaluate(()=>document.querySelectorAll('#pd-order option').length)],['Surgery Date ▼','Żeta, Zoe',5],'and its direction');
+    await f.selectOption('#pd-order','name:asc');eq([await names(),await f.evaluate(()=>document.querySelectorAll('#pd-order option').length)],[AZ,4],'back to surname');
+    await f.click('#page-patients .pd-qf[data-qf="all"]');eq((await names()).slice(0,4),['Abela, Hugo','ABELA, Jo','Abela, Max','Borg, anna'],'All Patients together, in one order');
+    await f.click('#page-patients .pd-qf[data-qf="deceased"]');eq(await names(),['Borg, Kim','Abela, Max','Vella, Una'],'Deceased: inside each month');
+    await f.selectOption('#pd-order','name:desc');eq(await names(),['Borg, Kim','Vella, Una','Abela, Max'],'and Sort works there too');
+    eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'page errors');await ctx.close();
   });
 
   for(const [w,hi] of [[1680,900],[1280,800],[390,844]])await test('every page: title, Back and Refresh data on one line under the search, Back in its own colour ('+w+' wide)',async()=>{
@@ -3184,7 +3212,7 @@ function startServer(){
       return {n:c.length,rows:new Set(r.map(x=>Math.round(x.top))).size,inside:r.every(x=>x.left>=b.left&&x.right<=b.right+1),names:[...bar.querySelectorAll('label')].map(x=>x.textContent),
         cut:[...bar.querySelectorAll('label')].filter(x=>x.scrollWidth>x.clientWidth+1).map(x=>x.textContent)};});
     if(SHOTS)await page.screenshot({path:path.join(SHOTS,'one-row-'+w+'.png')});
-    eq(l,{n:9,rows,inside:true,names:['Search','Owner','Locality','Stoma type','Year','Sex','Age','Sort','Records'],cut:[]},'the filters');await ctx.close();
+    eq(l,{n:8,rows,inside:true,names:['Search','Owner','Locality','Stoma type','Year','Sex','Age','Records'],cut:[]},'the filters');await ctx.close();
   });
 
   await test('Registry: every outcome list shows the operation of the profile, without Findings',async()=>{
