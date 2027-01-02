@@ -3732,6 +3732,19 @@ const KIN='Sample Relative <b>, 22 A Very Long Avenue Name, Second Building Behi
     eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'no page errors');
     await ctx.close();
   });
+  await test('The care-plan email to Comcare writes the latest surgery, the same as the profile',async()=>{
+    const {page,errors,ctx}=await newPage({tweak:db=>{db.patients=[{id:'cm1',first_name:'Test',surname:'Mailed',id_card:'870001M',sex:'Female',date_of_birth:'1950-02-03',surgery_date:'2013-08-24',stoma_type:'End ileostomy',procedure_performed:'Made-up first',reversal_date:'2026-12-11',
+      extra_stomas:[{uid:'n1',type:'Loop Colostomy',formed_date:'2026-12-11',operation:'Made-up latest'}],followup_status:'active',is_inpatient:true,inpatient_ward:'W1',inpatient_bed:'1',community_care:'yes'}];}});
+    await page.goto(PAGE+'#page=patients');const f=await (await page.waitForSelector('iframe.v2-embed-frame',{timeout:15000})).contentFrame();
+    await until(()=>f.evaluate(()=>patientDirectoryRows.length===1).catch(()=>false),20000,'the registry');
+    await f.evaluate(()=>{window.__mail=[];openMailtoLink=h=>window.__mail.push(h);window.alert=()=>{};return openVerifyCarePlan('cm1');});
+    await f.click('#mb button:has-text("Email care plan to Comcare")');
+    const mail=new URL((await until(()=>f.evaluate(()=>window.__mail),4000,'the email'))[0]),body=mail.searchParams.get('body');
+    assert(body.includes('Ms Test Mailed (870001M) underwent Made-up latest on 11 Dec 2026 and was discharged on '),body);
+    assert(!/Made-up first|2013/.test(body),'not the first surgery');assert(/twice daily \(BD\) for the colostomy/.test(body),'the visits are for the stoma the patient has now');
+    eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'page errors');await ctx.close();
+  });
+
   await test('Discharge in 2027: one question at a time, the Comcare letter first when it is needed, then Postop Discharges; Undo; nothing behind the phone’s bottom bar',async()=>{
     const dc=more=>({surname:'Borg-Example',first_name:'Mary',sex:'Female',date_of_birth:'1958-04-11',stoma_type:'Loop Ileostomy',stoma_location:'RIF',surgery_date:'2026-12-21',inpatient_since:'2026-12-20',followup_status:'active',
       is_inpatient:true,inpatient_ward:'SW4',inpatient_bed:'11',consultant:'Mr. Alex Example',procedure_performed:'Test resection with loop ileostomy',schedule_five_permit:'collected',discharge_date:null,extra_stomas:null,...more});

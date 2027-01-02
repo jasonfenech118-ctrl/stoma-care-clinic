@@ -12,7 +12,7 @@
    =========================================================================== */
 /* What changed last. For a change of the 2027 look only, the current version keeps the last change its nurses have:
    updated:document.documentElement.classList.contains('ws-embed')?'…':'…' */
-const MANUAL_META={updated:'2 January 2027 — Patient Registry: every list is in alphabetical order by surname, with a Sort button beside the total, and shows the latest surgery of the patient, the same as the profile. The title of each page, the orange Back button and Refresh data are now on one line at the top.'};
+const MANUAL_META={updated:'2 January 2027 — Patient Registry: every list is in alphabetical order by surname, with a Sort button beside the total, and shows the latest surgery of the patient, the same as the profile. The care-plan email to Comcare now writes the latest surgery too.'};
 
 /* ---- small picture helpers (crisp, printable, in-HTML) ------------------- */
 const MAN_TABS=[
@@ -835,6 +835,7 @@ ${MAN_WARD_REMINDERS}
       <li><b>Send</b> — check the email message (spelling and grammar are underlined as you type; right-click a word to fix it, or <b>✓ Check grammar</b> for the full list), then ${manBtn('📧 Open email to Comcare with PDF attached','#0d5c66','#fff')}. The saved discharge letter is turned into a PDF and an <b>Outlook email draft with the PDF already attached</b> (To Comcare, Cc the stoma clinic) is downloaded — open it from the browser’s downloads and press Send. The wizard then moves straight to the last step. On a phone the share sheet passes the PDF into Outlook; on webmail (OWA) the PDF downloads to attach by hand.</li>
       <li><b>Confirm</b> — answer <b>“Was the email sent to Comcare?”</b> (Yes / Not yet — Not yet takes you back), tick <b>“Are you sure you want to discharge …?”</b>, then <b>Discharge patient</b>. The patient is then <b>removed from the handover</b> (one-time Undo shown at the top).</li>
     </ul>
+    ${manNote('auto','📧','<b>The care-plan email writes the latest surgery</b> — its operation and date, the same as on the patient profile. Check it before you press Send.')}
     ${manNote('auto','📧','Discharge is blocked until a letter is saved and you confirm the plan was emailed; closing early turns the handover row amber with a 📧 Verify care plan sent button. The referral answer, who holds the copy and the sent date are saved — run <code>sql/add-community-care.sql</code> and <code>sql/add-care-plan-copy.sql</code>.')}
   `},
   {id:'postop',title:'Postop Discharges & Archived Handover',keywords:'postop discharges worklist set follow-up remove owner due month admitted booking book follow-up appointment nurse column overtime ot til archived snapshot 4pm print pdf add mistake revert reopen search',html:`
