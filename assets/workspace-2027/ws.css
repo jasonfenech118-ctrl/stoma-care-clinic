@@ -83,15 +83,20 @@ h1,h2,h3{line-height:1.25}
 .v2-search{flex:1 1 280px;display:flex;align-items:center;gap:10px;min-height:var(--touch);border:1px solid var(--line);border-radius:var(--r-control);background:var(--surface);color:var(--muted);padding:8px 14px;cursor:text;text-align:left;
   transition:border-color var(--t-hover) var(--ease),box-shadow var(--t-hover) var(--ease)}
 .v2-search:hover{border-color:var(--accent);box-shadow:0 0 0 4px var(--selection)}
-.v2-search kbd{margin-left:auto;font:12px var(--font);border:1px solid var(--line);border-radius:6px;padding:1px 6px;color:var(--muted)}
+.v2-search kbd{white-space:nowrap;margin-left:auto;font:12px var(--font);border:1px solid var(--line);border-radius:6px;padding:1px 6px;color:var(--muted)}
 .v2-top .ws-btn{position:relative}
 .v2-badge{display:inline-grid;place-items:center;min-width:22px;height:22px;border-radius:11px;padding:0 6px;background:var(--bad);color:#fff;font-size:12px;font-weight:700}
 .v2-top .v2-badge{position:absolute;top:-7px;right:-7px}
-.v2-datanote{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--muted);margin-right:6px;white-space:nowrap}
+.v2-datanote{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--muted);white-space:nowrap}
 #workspace{outline:none}
-.v2-pagehead{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin:14px 0 6px}   /* the title, then Back and Refresh data at the right */
-.v2-page .v2-pagehead>h1{margin:0 auto 0 0}
-.v2-pagehead>.ws-panel-nav{margin:0}
+.v2-pagehead{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin:14px 0 6px}   /* the title and the time the data was read */
+.v2-page .v2-pagehead>h1{margin:0}
+.v2-pagehead>.ws-panel-nav{margin:0 0 0 auto}
+/* Narrower computers: the search words are cut short, then the buttons of the top bar keep only their pictures. */
+@media(min-width:761px){.v2-search>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.v2-search{flex-basis:200px;min-width:0}}
+@media(max-width:1400px){.v2-search kbd{display:none}}
+@media(min-width:761px) and (max-width:1240px){.v2-top .ws-btn:not(.v2-refresh) .v2-btn-label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}}
+@media(min-width:761px) and (max-width:1000px){.v2-search{flex-basis:110px}.v2-top .v2-btn-label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}}
 .ws-btn.v2-back{background:#C2410C;border-color:#C2410C;color:#fff}
 .ws-btn.v2-back:hover{background:#9A3412;border-color:#9A3412;color:#fff}
 .v2-page h1{font-size:30px;margin:4px 0 6px;outline:none;letter-spacing:-.01em}
@@ -291,7 +296,8 @@ dialog.v2-palette[open]{animation:v2-pop var(--t-drawer) var(--ease)}
   .v2-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
   .v2-w-3,.v2-w-4{grid-column:span 1}.v2-w-6,.v2-w-8,.v2-w-12{grid-column:1/-1}
   .v2-page h1{font-size:24px}
-  .v2-pagehead>.ws-panel-nav{flex:1 1 100%;gap:6px}.v2-datanote{margin-right:auto;font-size:12.5px}.v2-datanote .v2-clinic-mark{display:none}
+  .v2-top :is(.v2-back,.v2-refresh){order:6;flex:0 1 calc(50% - 4px);margin-left:auto}   /* under the search, side by side */
+  .v2-datanote{font-size:12.5px}.v2-datanote .v2-clinic-mark{display:none}
   .v2-pagehead .ws-btn{padding:4px 9px;gap:6px;font-size:13px}
   .v2-hero{padding:20px}.v2-hero h2{font-size:23px}
   .ws-dl{grid-template-columns:1fr}
@@ -300,7 +306,7 @@ dialog.v2-palette[open]{animation:v2-pop var(--t-drawer) var(--ease)}
   .v2-node{width:140px}.v2-node[data-w="2"]{width:180px}.v2-node[data-w="3"]{width:220px}
   .v2-island{bottom:88px}
 }
-@media (max-width:420px){.v2-top .v2-btn-label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}.v2-metric strong{font-size:24px}.v2-metric{min-height:96px;padding:14px}}
+@media (max-width:420px){.v2-top .ws-btn:not(.v2-refresh) .v2-btn-label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}.v2-metric strong{font-size:24px}.v2-metric{min-height:96px;padding:14px}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 @media (forced-colors:active){.v2-nav [aria-current="page"],.v2-bottom [aria-current="page"]{outline:3px solid Highlight}.ws-tab[aria-selected="true"]{border:3px solid Highlight}.ws-bar-fill{background:Highlight}.v2-code{border:1px solid CanvasText}}
 @media print{.v2-side,.v2-bottom,.v2-top,.v2-datanote,.ws-panel-nav{display:none}.v2-main{margin:0;padding:0}}

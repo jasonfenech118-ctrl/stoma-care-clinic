@@ -12,7 +12,7 @@
    =========================================================================== */
 /* What changed last. For a change of the 2027 look only, the current version keeps the last change its nurses have:
    updated:document.documentElement.classList.contains('ws-embed')?'…':'…' */
-const MANUAL_META={updated:'2 January 2027 — Encounter: the patient, the ward and the buttons are on one line, the report uses the whole width, and Previous reviews is always whole on the screen. Whole admission has the same tidy top, with the print buttons beside the patient.'};
+const MANUAL_META={updated:'2 January 2027 — The orange Back button and Refresh data are now in the top bar, beside the search box, on every page. The time the data was read is beside the title of the page.'};
 
 /* ---- small picture helpers (crisp, printable, in-HTML) ------------------- */
 const MAN_TABS=[
@@ -186,7 +186,7 @@ const MANUAL_SECTIONS=[
     ${manWhen('From 1 January 2027 the Stoma Roster opens as Stoma Roster 2027 for every nurse. It uses the same patients and data, and everything saves exactly as before.')}
     ${manSteps([
       `Sign in as usual: <b>Stoma Roster 2027</b> opens by itself. The side menu (the bottom bar and its <b>Menu</b> button on a phone) opens every area and page.`,
-      `Pages open <b>inside 2027</b> and work exactly as before: add, edit, book and save as usual. <b>Daily Clinic</b>, <b>Monthly Roster</b>, <b>Weekly MML</b> and <b>Patient Registry</b> are the original pages with all their buttons, in the 2027 style. The orange <b>Back</b> button and <b>Refresh data</b> are at the top right of every page, beside its title, with the time the data was read. Each side-menu area has its own colour; <b>Handover</b>, <b>Postop Discharges</b> and <b>Surgical Rotation</b> are separate pages; complications are on each patient’s profile (see <b>Patient dashboard → Complications</b>). <b>Overtime &amp; Time in Lieu</b> has its own page under <b>Clinic Calendar</b> (administrators add and delete there).`,
+      `Pages open <b>inside 2027</b> and work exactly as before: add, edit, book and save as usual. <b>Daily Clinic</b>, <b>Monthly Roster</b>, <b>Weekly MML</b> and <b>Patient Registry</b> are the original pages with all their buttons, in the 2027 style. The orange <b>Back</b> button and <b>Refresh data</b> are in the top bar of every page, beside the search box; the time the data was read is beside the title. Each side-menu area has its own colour; <b>Handover</b>, <b>Postop Discharges</b> and <b>Surgical Rotation</b> are separate pages; complications are on each patient’s profile (see <b>Patient dashboard → Complications</b>). <b>Overtime &amp; Time in Lieu</b> has its own page under <b>Clinic Calendar</b> (administrators add and delete there).`,
       `The pages use the 2027 purple, navy and line icons in place of emoji. Code colours (each nurse’s caseload colour, the Handover yellow tick columns and ward shades, roster codes, outcome colours) and printouts are as they always were; only the printed Handover has the 2027 look (see <b>Handover (Ward) → The Handover in Stoma Roster 2027</b>).`,
       `<b>Nothing typed is lost.</b> If something you typed is not saved yet, 2027 asks before you leave the page, press <b>Refresh data</b> or sign out. <b>Back</b> first closes an open window or Encounter, then returns to the page you came from.`,
       `<b>Sign out</b> is at the foot of the side menu, under your name. Always use it on a shared computer.`,

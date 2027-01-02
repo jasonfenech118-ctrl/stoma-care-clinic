@@ -581,7 +581,7 @@ function startServer(){
     await page.click('[data-area="handover"]');await page.click('[data-area-page="postop"]');
     await page.waitForSelector('iframe.v2-embed-frame');
     eq(await page.textContent('#v2-h1'),'Postop Discharges','title');
-    eq(await page.$$eval('.v2-page .ws-panel-nav > button',b=>b.map(x=>x.textContent.trim())),['Back','Refresh data'],'Refresh data sits beside Back');
+    eq(await page.$$eval('.v2-top .v2-back,.v2-refresh',b=>b.map(x=>x.textContent.trim())),['Back','Refresh data'],'Refresh data sits beside Back, once');
     assert(!await page.isVisible('.v2-area-location')||await page.$eval('.v2-area-location',e=>e.getBoundingClientRect().height<=1),'no visible Current tab line');
     assert(!/Refresh data/.test(await page.textContent('#ws-data-note')),'no second Refresh button by the data time');
     eq(await page.getAttribute('[data-area-page="postop"]','aria-current'),'page','menu marks the page');
@@ -642,7 +642,7 @@ function startServer(){
     await f.fill('#man-search','to-do');await f.waitForSelector('#man-results button');await f.press('#man-search','Enter');
     eq(await f.textContent('.man-h1'),'Reminders and to-dos','the search finds the page');
     eq(await f.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'nothing sideways');if(SHOTS)await shot(page,'help-page'+(phone?'-phone':''));
-    await page.click('.v2-page .ws-panel-nav > button:has-text("Back")');await until(()=>page.textContent('#v2-h1').then(t=>t==='Reminders'),8000,'Back returns to the page before');
+    await page.click('.v2-top .v2-back');await until(()=>page.textContent('#v2-h1').then(t=>t==='Reminders'),8000,'Back returns to the page before');
     eq(asked.length,1,'nothing else was asked');eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'no page errors');await ctx.close();
   });
   await test('one page kept open: the next page is there at once; Back, Forward, a reload and a link keep the nurse’s place, on a computer and a phone',async()=>{
@@ -3171,19 +3171,24 @@ function startServer(){
     eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'page errors');await ctx.close();
   });
 
-  for(const [w,hi] of [[1680,900],[1280,800],[390,844]])await test('every page: title, Back and Refresh data on one line under the search, Back in its own colour ('+w+' wide)',async()=>{
+  for(const [w,hi] of [[1680,900],[1536,730],[1280,800],[1100,800],[820,1100],[390,844]])await test('every page: Back and Refresh data in the top bar beside the search, Back in its own colour; the title with the time beside it ('+w+' wide)',async()=>{
     const {page,errors,ctx}=await newPage({viewport:{width:w,height:hi}});await openWs(page);
+    eq(await page.isVisible('.v2-back'),false,'the first page has nothing to go back to');eq(await page.isVisible('.v2-refresh'),true,'Refresh data on Today');
     for(const at of ['#page=patients','#page=handover','#page=annual-report','#appointments']){
-      await page.evaluate(h=>{location.hash=h;},at);await until(()=>page.evaluate(()=>!!document.querySelector('.v2-pagehead .v2-back:not([hidden])')),8000,'Back shows '+at);await page.waitForTimeout(500);
-      const l=await page.evaluate(()=>{const r=s=>document.querySelector(s).getBoundingClientRect(),mid=x=>(x.top+x.bottom)/2,h=r('.v2-pagehead h1'),b=r('.v2-back'),f=r('.v2-refresh'),n=r('#ws-data-note'),top=r('.v2-top'),c=getComputedStyle(document.querySelector('.v2-back'));
-        return {row:[b,f].every(x=>Math.abs(mid(x)-mid(n))<8),line:[b,f,n].every(x=>Math.abs(mid(x)-mid(h))<8),right:f.right>=document.querySelector('main').getBoundingClientRect().right-2,near:h.top-top.bottom<32,colour:c.backgroundColor,words:c.color,other:getComputedStyle(document.querySelector('.v2-refresh')).backgroundColor!==c.backgroundColor,
-          note:/^Data loaded \d\d:\d\d$/.test(document.getElementById('ws-data-note').textContent),notes:document.querySelectorAll('.v2-datanote').length,wide:document.documentElement.scrollWidth<=innerWidth,crumb:/Workspace \//.test(document.body.innerText)};});
-      eq([l.near,l.colour,l.words,l.other,l.note,l.notes,l.wide,l.crumb],[true,'rgb(194, 65, 12)','rgb(255, 255, 255)',true,true,1,true,false],at+' '+JSON.stringify(l));
-      if(w<=400)eq(l.row,true,'the time, Back and Refresh data on one line: '+at);
-      if(w>400)eq([l.line,l.right],[true,true],'one line, at the right: '+at);
-      if(w>400&&at==='#page=patients')eq(await page.evaluate(()=>document.documentElement.scrollHeight<=innerHeight+1),true,'the page fits the screen: only the list scrolls');
+      await page.evaluate(h=>{location.hash=h;},at);await until(()=>page.evaluate(()=>!document.getElementById('v2-back').hidden),8000,'Back shows '+at);await page.waitForTimeout(500);
+      const l=await page.evaluate(()=>{const r=s=>document.querySelector(s).getBoundingClientRect(),mid=x=>(x.top+x.bottom)/2,near=(a,b)=>Math.abs(mid(a)-mid(b))<8,h=r('.v2-pagehead h1'),b=r('.v2-back'),f=r('.v2-refresh'),n=r('#ws-data-note'),s=r('#v2-search'),t=r('#v2-theme'),w=r('#v2-new'),top=r('.v2-top'),main=document.querySelector('main').getBoundingClientRect(),c=getComputedStyle(document.querySelector('.v2-back'));
+        return {bar:[s,b,f,t,w].every(x=>near(x,b)),order:s.right<=b.left&&b.right<=f.left&&f.right<=t.left,tall:[b,f].every(x=>Math.round(x.height)===Math.round(t.height)),room:Math.round(s.width),inside:w.right<=innerWidth,
+          phone:near(b,f)&&b.top>=s.bottom&&document.querySelector('.v2-refresh .v2-btn-label').getBoundingClientRect().width>60,title:near(h,n)&&n.left>h.right&&n.left-h.right<=30,near:h.top-top.bottom<32,colour:c.backgroundColor,words:c.color,other:getComputedStyle(document.querySelector('.v2-refresh')).backgroundColor!==c.backgroundColor,
+          said:document.querySelector('.v2-refresh').getAttribute('aria-label'),one:[document.querySelectorAll('.v2-back').length,document.querySelectorAll('.v2-refresh').length,document.querySelectorAll('.v2-datanote').length].join(),
+          note:/^Data loaded \d\d:\d\d$/.test(document.getElementById('ws-data-note').textContent),wide:document.documentElement.scrollWidth<=innerWidth,crumb:/Workspace \//.test(document.body.innerText)};});
+      eq([l.title,l.near,l.colour,l.words,l.other,l.said,l.one,l.note,l.wide,l.crumb],[true,true,'rgb(194, 65, 12)','rgb(255, 255, 255)',true,'Refresh data','1,1,1',true,true,false],at+' '+JSON.stringify(l));
+      if(w<=400)eq(l.phone,true,'Back and Refresh data side by side under the search: '+at);
+      else eq([l.bar,l.order,l.tall,l.inside,l.room>=(w>=1500?480:w>=1100?250:110)],[true,true,true,true,true],'search, Back, Refresh data, then the other buttons, on one line: '+at+' '+JSON.stringify(l));
+      if(w>=1100&&at==='#page=patients')eq(await page.evaluate(()=>document.documentElement.scrollHeight<=innerHeight+1),true,'the page fits the screen: only the list scrolls');
       if(SHOTS)await page.screenshot({path:path.join(SHOTS,'head-'+at.replace(/\W/g,'')+'-'+w+'.png')});
     }
+    // They work from there: Back to the page before, Refresh data reads the page again.
+    await page.click('.v2-back');await titled(page,'Annual Report');await page.click('.v2-refresh');await until(()=>page.evaluate(()=>/Data refreshed/.test(document.body.innerText)),8000,'read again');eq(await page.textContent('#v2-h1'),'Annual Report','the same page');
     eq(errors,[],'page errors');await ctx.close();
   });
 
@@ -3199,8 +3204,8 @@ function startServer(){
         order:['pd-summary','pd-search','pd-status-note','pd-total'].map(i=>document.getElementById(i).getBoundingClientRect().top).every((t,i,a)=>!i||t>a[i-1]),imports:document.querySelectorAll('#page-patients .pd-import').length};});
     if(SHOTS)await page.screenshot({path:path.join(SHOTS,'boxes-'+w+'.png')});
     eq(l,{n:11,lines,top:true,over:[],said:true,numberFirst:true,wide:true,note:true,order:true,imports:1},'the boxes');
-    const head=await page.evaluate(()=>{const a=document.getElementById('v2-h1').getBoundingClientRect(),b=document.querySelector('.v2-refresh').getBoundingClientRect();return Math.abs((a.top+a.bottom)/2-(b.top+b.bottom)/2)<12;});
-    if(w>400)eq(head,true,'the title and Refresh data on one line');
+    const head=await page.evaluate(()=>{const a=document.getElementById('v2-h1').getBoundingClientRect(),b=document.getElementById('ws-data-note').getBoundingClientRect();return Math.abs((a.top+a.bottom)/2-(b.top+b.bottom)/2)<12;});
+    eq(head,true,'the title and the time the data was read on one line');
     await f.click('.pd-import');await until(()=>f.evaluate(()=>/import/i.test(document.getElementById('mb').textContent)),4000,'Import from file opens');await ctx.close();
   });
 

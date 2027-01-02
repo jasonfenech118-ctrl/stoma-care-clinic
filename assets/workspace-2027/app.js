@@ -25,7 +25,7 @@
 (function(){
   'use strict';
   const $=id=>document.getElementById(id);
-  const noteEl=$('ws-data-note');   // when the data was read: sits beside Back and Refresh data of the page shown
+  const noteEl=$('ws-data-note');   // when the data was read: sits beside the title of the page shown
   const RV=window.RosterVersion,V=window.WSViews,V2=window.WSViews2,D=window.WSDesigner,SA=window.StaffAccess,I=n=>WSIcons.svg(n);
   const CONFIG={url:'https://gkixdimdmechujeqzfkl.supabase.co',key:'sb_publishable_o3y-iFcJ80dKRfrHA3mHuw_XI2qqjvS'};
   const NAV=[
@@ -405,9 +405,9 @@
     if(cached){page=cached.el;$('workspace').replaceChildren(page);requestAnimationFrame(()=>window.scrollTo(0,cached.scroll||0));}
     else{page=build(entry);$('workspace').replaceChildren(page);window.scrollTo(0,0);}
     const title=page.querySelector('h1').textContent;
-    page.querySelector('.v2-pagehead>.ws-panel-nav').prepend(noteEl);
+    page.querySelector('.v2-pagehead>h1').after(noteEl);
     document.title=title+' · Stoma Roster 2027';
-    const back=page.querySelector('.v2-back');if(back)back.hidden=!stack.length;
+    $('v2-back').hidden=!stack.length;
     if(entry.id==='page'&&validTab(entry.params.tab))showInner(entry);else restInner();
     markAreas();
     if(!initial){const h1=page.querySelector('h1');h1.focus({preventScroll:true});}
@@ -416,13 +416,12 @@
     let view;
     try{view=routes[entry.id](Object.assign({},entry.params));}catch(e){view={el:h('p',{class:'ws-alert',role:'alert'},'This workspace could not be shown: '+e.message)};}
     const title=entry.id==='page'?(entry.at?entry.at.title:pageLabel(entry.params.tab)):TITLES[entry.id];
-    // The title, then Back and Refresh data, on one line at the top of every page.
-    const head=h('div',{class:'ws-panel-nav'},h('button',{type:'button',class:'ws-btn ws-btn-sm v2-back',onclick:goBack},I('back'),'Back'),
-      h('button',{type:'button',class:'ws-btn ws-btn-sm v2-refresh',onclick:refreshData},I('refresh'),'Refresh data'));
+    // The title and the time the data was read. Back and Refresh data are in the top bar, the same on every page.
+    let head=null;
     if(entry.id==='patient'&&entry.params.pid){
       const on=ctx.isFav(entry.params.pid);
       const fav=h('button',{type:'button',class:'ws-btn ws-btn-sm v2-fav','aria-pressed':String(on),onclick:()=>{const now=ctx.toggleFav(entry.params.pid);fav.setAttribute('aria-pressed',String(now));fav.lastChild.textContent=now?'Favourite':'Add to favourites';toast(now?'Added to favourites (this account).':'Removed from favourites.');}},I('star'),h('span',null,on?'Favourite':'Add to favourites'));
-      head.append(fav);
+      head=h('div',{class:'ws-panel-nav'},fav);
     }
     const page=h('section',{class:'v2-page v2-enter','aria-labelledby':'v2-h1'},
       h('div',{class:'v2-pagehead'},h('h1',{id:'v2-h1',tabindex:'-1'},title),head),
@@ -972,6 +971,8 @@
       if(edge===document.activeElement){e.preventDefault();(e.shiftKey?items.at(-1):items[0])?.focus();}
     });
     $('v2-search').addEventListener('click',()=>openPalette());
+    $('v2-back').replaceChildren(I('back'),'Back');$('v2-back').addEventListener('click',goBack);
+    $('v2-refresh').replaceChildren(I('refresh'),h('span',{class:'v2-btn-label'},'Refresh data'));$('v2-refresh').addEventListener('click',refreshData);
     $('v2-theme').addEventListener('click',()=>{const t=document.documentElement.dataset.theme==='dark'?'light':'dark';localSet('sr2027-theme',t);applyTheme(t);toast(t==='dark'?'Dark theme.':'Light theme.');});
     $('v2-help').addEventListener('click',()=>{closeOverlays();if(current&&current.id==='page'&&current.params.tab==='help'&&!current.at)return;open('page',{tab:'help'});});
     $('v2-alerts').addEventListener('click',toggleAlerts);
