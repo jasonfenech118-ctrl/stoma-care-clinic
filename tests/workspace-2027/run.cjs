@@ -3231,9 +3231,45 @@ function startServer(){
       const seen=await until(()=>f.evaluate(()=>{const th=[...document.querySelectorAll('#pd-table thead th')].map(x=>x.textContent.replace(/[⇅▲▼]/g,'').trim()),at=th.indexOf('Operation Performed'),rows=[...document.querySelectorAll('#pd-tbody tr.pd-click-row')];
         return at>0&&rows.length===5&&{find:th.some(t=>/Findings/.test(t)),cells:rows.every(r=>r.cells.length===th.length),
           ops:Object.fromEntries(rows.map(r=>[r.textContent.match(/Op\d(\d)/)[1],r.cells[at].textContent.trim()])),wide:Math.max(...rows.map(r=>r.cells[at].querySelector('.pd-op')).filter(Boolean).map(e=>e.scrollHeight-e.clientHeight))};}),5000,'the list '+status);
-      eq(seen,{find:false,cells:true,ops:{0:'Made-up top field',1:'Made-up older field',2:LONG,3:'Made-up same day',4:'—'},wide:0},status);
+      eq(seen,{find:false,cells:true,ops:{0:'Made-up top field',1:'Made-up older field',2:LONG,3:'Made-up later stoma',4:'—'},wide:0},status);
       if(SHOTS)await page.screenshot({path:path.join(SHOTS,'operation-'+status+'.png')});
       if(!i){await f.fill('#pd-search','neonatal');await until(()=>f.evaluate(()=>document.querySelectorAll('#pd-tbody tr.pd-click-row').length===1),4000,'found by its operation');await f.fill('#pd-search','');}
+    }
+    eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'page errors');await ctx.close();
+  });
+
+  await test('Registry: the list shows the latest surgery, the same as the top of the patient profile',async()=>{
+    const S=(uid,type,formed_date,operation,o)=>({uid,type,formed_date,operation,...o});
+    const first={surgery_date:'2013-08-24',stoma_type:'End ileostomy',procedure_performed:'Made-up first'};
+    const P=[['la0',{...first}],
+      ['la1',{...first,reversal_date:'2026-06-11',extra_stomas:[S('n1','Loop Colostomy','2026-06-11','Made-up latest')]}],
+      ['la2',{...first,extra_refashionings:[{uid:'r2',type:'End ileostomy',formed_date:'2025-05-05',operation:'Made-up refashioning'}]}],
+      ['la3',{...first,extra_stomas:[S('n3','Loop Colostomy','2018-01-02','Made-up second',{reversal_date:'2019-03-04'})]}],
+      ['la4',{...first,reversal_date:'2014-01-01',extra_stomas:[S('n4','Loop ileostomy','2024-01-10','Made-up again',{reversal_date:'2024-03-10'})],followup_status:'reversed'}],
+      ['la5',{...first,reversal_date:'2014-01-01',extra_stomas:[S('n5','End Colostomy','2026-01-01','Made-up last')],followup_status:'deceased',deceased_date:'2026-01-31'}]];
+    const {page,errors,ctx}=await newPage({viewport:{width:1440,height:900},tweak:db=>{db.patients=P.map(([id,o],i)=>({id,first_name:'Test',surname:id.toUpperCase(),id_card:'86000'+i+'M',sex:'Female',date_of_birth:'1950-02-03',followup_status:'active',...o}));}});
+    await page.goto(PAGE+'#page=patients');const f=await (await page.waitForSelector('iframe.v2-embed-frame',{timeout:15000})).contentFrame();
+    await until(()=>f.evaluate(()=>patientDirectoryRows.length===6).catch(()=>false),20000,'the registry');
+    const list=()=>f.evaluate(()=>{const th=[...document.querySelectorAll('#pd-table thead th')].map(x=>x.textContent.replace(/[⇅▲▼]/g,'').trim());
+      return Object.fromEntries([...document.querySelectorAll('#pd-tbody tr')].filter(r=>/LA\d/.test(r.textContent)).map(r=>[r.textContent.match(/LA\d/)[0],Object.fromEntries(th.map((t,i)=>[t,r.cells[i]?.textContent.trim()]))]));});
+    const all=await list();
+    eq(Object.fromEntries(Object.entries(all).map(([k,v])=>[k,[v['Surgery Date'],v['Stoma Type']]])),{LA0:['24 Aug 2013','End ileostomy'],LA1:['11 Jun 2026','Loop Colostomy'],LA2:['05 May 2025','End ileostomy'],LA3:['24 Aug 2013','End ileostomy'],LA4:['10 Jan 2024','Loop ileostomy'],LA5:['01 Jan 2026','End Colostomy']},'the latest surgery');
+    // Filters and order follow what the list shows.
+    await f.selectOption('#pd-year','2026');eq(Object.keys(await list()),['LA1','LA5'],'Year');eq(await f.evaluate(()=>[...document.querySelectorAll('#pd-year option')].map(o=>o.value)),['all','2026','2025','2024','2013'],'the years of the list');
+    await f.selectOption('#pd-stomagroup','Ileostomy');eq(Object.keys(await list()),[],'Year and Stoma type of the same surgery');await f.selectOption('#pd-year','all');await f.selectOption('#pd-stomagroup','all');
+    await f.click('#pd-table th[title="Sort by Surgery Date"]');await f.click('#pd-table th[title="Sort by Surgery Date"]');eq(Object.keys(await list()).slice(0,4),['LA1','LA5','LA2','LA4'],'newest surgery first');await f.selectOption('#pd-order','name:asc');
+    await f.click('#page-patients .pd-qf[data-qf="reversed"]');const r=(await list()).LA4;
+    eq([r['Surgery Date'],r['Operation Performed'],r['Reversal Date'],r['Age at stoma'],r['Stoma days']],['10 Jan 2024','Made-up again','10 Mar 2024','73','60'],'Reversal: one surgery across the row');
+    await f.click('#page-patients .pd-qf[data-qf="deceased"]');const d=(await list()).LA5;
+    eq([d['Surgery Date'],d['Operation Performed'],d['Stoma Type'],d['Age at stoma'],d['Stoma days']],['01 Jan 2026','Made-up last','End Colostomy','75','30'],'Deceased: one surgery across the row');
+    await f.click('#page-patients .pd-qf[data-qf="all"]');
+    // The profile says the same.
+    for(const [id] of P){
+      await f.evaluate(id=>openPatientRecord(id),id);
+      const top=await until(()=>f.evaluate(id=>{const b=[...document.querySelectorAll('#page-patient-record .pd-identity-clinical .pd-identity-surgery:not(.pd-latest-op)')].filter(x=>!x.closest('.pd-earlier-stomas'))[0];if(!b||String(clrState.patient?.id)!==id)return false;
+        const v=n=>[...b.querySelectorAll('.pd-identity-field')].find(x=>x.querySelector('dt').textContent===n)?.querySelector('dd').textContent.trim();return [v('Surgery date (performed)'),v('Stoma type'),v('Operation performed')];},id).catch(()=>false),15000,'the profile '+id);
+      eq(top.slice(0,2),[all[id.toUpperCase()]['Surgery Date'],all[id.toUpperCase()]['Stoma Type']],'the same as the profile '+id);
+      eq(top[2],await f.evaluate(id=>registryOperationText(patientDirectoryRows.find(p=>p.id===id)),id),'and the operation '+id);
     }
     eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'page errors');await ctx.close();
   });

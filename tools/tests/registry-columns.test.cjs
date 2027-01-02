@@ -1,6 +1,6 @@
-// Patient Registry: the Surgery Date and Stoma Type columns fall back to the
-// patient's stoma history when the top-level fields are blank (e.g. a patient
-// whose only stoma is a later / new stoma recorded in the operation history).
+// Patient Registry: the Surgery Date, Stoma Type, Operation and Reversal columns show the
+// LATEST surgery, as the patient profile does, wherever on the record it is kept.
+// registrySurgeryDate stays the FIRST one (documentation status, checks, exports).
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
@@ -14,7 +14,7 @@ function ctx(){
   const c=vm.createContext({console,Date,Set,Map,Math,Array,Object,String,JSON,
     fmtShortDate:d=>d,stomaShortType:t=>t?'Colo':'',stomaQuadrant:()=>''});
   vm.runInContext(fistulaHelpers,c);
-  for(const name of ['parseStomas','parseRefashionings','parseInitialStomas','stomaOperationHistory','stomaTimeline','registrySurgeryDate','registryStomaType','patientFieldFilled','patientMissingFields','patientIsIncomplete'])vm.runInContext(fn(name),c);
+  for(const name of ['parseStomas','parseRefashionings','parseInitialStomas','stomaOperationHistory','stomaTimeline','initialStomaCode','stomaIdLetter','stomaIdDatePart','stomaIdCode','patientStomaList','patientOperationText','registrySurgeryDate','registryLatest','registryLatestSurgeryDate','registryReversalDate','registryOperationText','registryStomaType','patientFieldFilled','patientMissingFields','patientIsIncomplete'])vm.runInContext(fn(name),c);
   // The required-field list is a const in index.html; mirror it for the test.
   vm.runInContext(`const PATIENT_REQUIRED_FIELDS=[['first_name','First name'],['surname','Surname'],['sex','Sex'],['locality','Locality'],['date_of_birth','Date of birth'],['consultant','Firm (consultant)'],['surgery_date','Date of surgery'],['stoma_type','Stoma type'],['procedure_performed','Operation performed']];`,c);
   return c;
@@ -35,13 +35,23 @@ test('registry columns fall back to a later / new stoma kept in the operation hi
   assert.equal(c.registryStomaType(p),'End colostomy');
 });
 
-test('the earliest stoma date and each distinct type are shown',()=>{
+const row=(c,p)=>[c.registryLatestSurgeryDate(p),c.registryStomaType(p),c.registryOperationText(p),c.registryReversalDate(p)];
+test('the latest surgery is shown, with its own type, operation and reversal',()=>{
   const c=ctx();
-  const p={extra_stomas:JSON.stringify([
-    {uid:'a',type:'Loop ileostomy',formed_date:'2020-05-04'},
-    {uid:'b',type:'End colostomy',formed_date:'2018-02-01'}])};
-  assert.equal(c.registrySurgeryDate(p),'2018-02-01');                 // earliest wins
-  assert.equal(c.registryStomaType(p),'End colostomy, Loop ileostomy'); // both distinct types, oldest first
+  const two=JSON.stringify([
+    {uid:'a',type:'Loop ileostomy',formed_date:'2020-05-04',operation:'Made-up second'},
+    {uid:'b',type:'End colostomy',formed_date:'2018-02-01',operation:'Made-up first'}]);
+  assert.equal(c.registrySurgeryDate({extra_stomas:two}),'2018-02-01');   // the first one, for the checks
+  assert.deepEqual(row(c,{extra_stomas:two}),['2020-05-04','Loop ileostomy','Made-up second','']);
+  // The first operation in the top-level fields, a later stoma since: the later one.
+  const first={surgery_date:'2013-08-24',stoma_type:'End ileostomy',procedure_performed:'Made-up first',reversal_date:'2016-06-11'};
+  assert.deepEqual(row(c,{...first,extra_stomas:[{uid:'n',type:'Loop colostomy',formed_date:'2016-06-11',operation:'Made-up latest'}]}),['2016-06-11','Loop colostomy','Made-up latest','2016-06-11']);
+  // Its own reversal date, not the one of the earlier stoma.
+  assert.deepEqual(row(c,{...first,extra_stomas:[{uid:'n',type:'Loop colostomy',formed_date:'2018-01-02',reversal_date:'2019-03-04'}]}),['2018-01-02','Loop colostomy','','2019-03-04'],'an operation of another day is not written beside it');
+  // The newer stoma was reversed and the older one is still there: the one still there, as on the profile.
+  assert.deepEqual(row(c,{surgery_date:'2013-08-24',stoma_type:'End ileostomy',procedure_performed:'Made-up first',extra_stomas:[{uid:'n',type:'Loop colostomy',formed_date:'2018-01-02',reversal_date:'2019-03-04',operation:'Made-up second'}]}),['2013-08-24','End ileostomy','Made-up first','']);
+  // A refashioning that does not say the type keeps the type of the stoma it remade.
+  assert.deepEqual(row(c,{surgery_date:'2013-08-24',stoma_type:'End ileostomy',extra_refashionings:[{uid:'r',formed_date:'2015-01-01',findings:'Made-up refashioning'}]}),['2015-01-01','End ileostomy','Made-up refashioning','']);
 });
 
 test('registry columns stay blank when there is no stoma on record',()=>{

@@ -18,7 +18,7 @@ function setup(t){
     function patientIsIncomplete(){return false;} function isClosedFollowupStatus(){return false;} function fixText(x){return x;}
     function htmlSafe(x){return String(x??'');} function jsSafe(x){return String(x??'');} function fmtShortDate(x){return x||'';}
     function patientNameAvatarHTML(p,nm,meta){return nm+(meta||'');} function extraStatusChipsHTML(){return '';} function docStatusBadgeHTML(){return '';} function parseExtraStatuses(){return [];}
-    function registrySurgeryDate(p){return p.surgery_date||'';} function registryStomaType(p){return p.stoma_type||'';} function registryOperationText(p){return p.procedure_performed||'';}
+    function registryLatestSurgeryDate(p){return p.surgery_date||'';} function registryReversalDate(p){return p.reversal_date||'';} function registryStomaType(p){return p.stoma_type||'';} function registryOperationText(p){return p.procedure_performed||'';}
     function daStomaGroup(t){t=String(t||'').toLowerCase();return /colo/.test(t)?'Colostomy':/ileo/.test(t)?'Ileostomy':/uro/.test(t)?'Urostomy':(t?'Other':null);}
     function patientLocalityCached(p){return String(p&&p.locality||'').trim();}
     function _d(s){var d=new Date(String(s||'').slice(0,10)+'T00:00:00Z');return isNaN(d.getTime())?null:d;}

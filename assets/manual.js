@@ -12,7 +12,7 @@
    =========================================================================== */
 /* What changed last. For a change of the 2027 look only, the current version keeps the last change its nurses have:
    updated:document.documentElement.classList.contains('ws-embed')?'…':'…' */
-const MANUAL_META={updated:'2 January 2027 — Patient Registry: every list is in alphabetical order by surname, with the surname written first, and the blue Sort button beside the total changes the order. The title of each page, the orange Back button and Refresh data are now on one line at the top.'};
+const MANUAL_META={updated:'2 January 2027 — Patient Registry: every list is in alphabetical order by surname, with a Sort button beside the total, and shows the latest surgery of the patient, the same as the profile. The title of each page, the orange Back button and Refresh data are now on one line at the top.'};
 
 /* ---- small picture helpers (crisp, printable, in-HTML) ------------------- */
 const MAN_TABS=[
@@ -304,6 +304,7 @@ const MANUAL_SECTIONS=[
     ${manNote('tip','👥','<b>Palliative care</b> (Patient Registry, beside Active) lists the <b>active</b> patients in palliative care; the tag beside the name says <b>Referred to palliative care by the doctors</b> or <b>Seen by palliative team</b>. It has no filters; a patient who is no longer active leaves it by itself, and the palliative care tag stays on the patient profile.')}
     ${manNote('tip','👥','<b>Filter buttons (Patient Registry).</b> Each has its own colour, filled in when chosen: green Active, plum Palliative care, violet Reversal, black Deceased, blue Gozo, teal Overseas, amber Incomplete profile. The rows of the list use the same colours for patients no longer active.')}
     ${manNote('tip','⚥','<b>Sex filter (Patient Registry).</b> Choose <b>Female</b>, <b>Male</b> or <b>Not recorded</b>; it works together with the other filters, for example Year 2026 and Female.')}
+    ${manNote('tip','🗓️','<b>Latest surgery (Patient Registry).</b> When a patient had more than one operation the list shows the <b>latest</b>, as the top of the profile does: surgery date, stoma type, operation and reversal date all belong to it. <b>Age at stoma</b>, <b>Stoma days</b> and the Year and Stoma type filters follow it too.')}
     ${manNote('tip','📝','<b>Operation Performed (Patient Registry).</b> The Deceased, Reversal, Gozo and Overseas lists show the same operation as the patient profile, also when it was saved on the stoma itself. Hold the mouse on a long one to read it all.')}
     ${manNote('tip','📌','<b>Total and titles (Patient Registry).</b> The number of patients in the list is in bold above it and follows the filters. It stays on top with the titles of the columns while you scroll.')}
     ${manNote('tip','🔤','<b>Alphabetical order and Sort (Patient Registry).</b> The lists are in order of <b>surname</b>, written first, for example <b>Borg, Maria</b>; Maltese letters, accents and capitals make no difference. Press the blue <b>Sort</b> button beside the total for Surname Z–A or by first name, or press the title of a column; <b>Deceased</b> follows it inside each month or year.')}

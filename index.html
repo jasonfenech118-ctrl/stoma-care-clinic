@@ -56,7 +56,7 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <script src="assets/account.js?v=2027.01.02-1149"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.12.23-1104"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2027.01.02-1154"></script>
+<script src="assets/manual.js?v=2027.01.02-1155"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.12.23-1109"/>
 <script src="assets/audit-restore.js?v=2026.12.23-1109"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -4427,7 +4427,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2027.01.02-1154';
+const APP_BUILD='2027.01.02-1155';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -14940,6 +14940,7 @@ async function loadPatientDirectory(){
     surgery_date:p.surgery_date||null,
     reversal_date:p.reversal_date||null,
     deceased_date:p.deceased_date||null}));
+  patientDirectoryRows.forEach(p=>{p.latest=registryLatest(p);});
 
   const ownerSel=document.getElementById('pd-owner');
   if(ownerSel){
@@ -14974,13 +14975,7 @@ async function loadPatientDirectory(){
   renderPatientDirectory();
 }
 // The year of the date in the registry's Surgery Date column ('' when none).
-// The history fallback is worked out once per loaded row, so typing in the
-// search box stays quick.
-function pdSurgeryYear(p){
-  if(p&&p.surgery_date)return (String(p.surgery_date).match(/^(\d{4})/)||[])[1]||'';
-  if(p&&p._pdYear===undefined)p._pdYear=(String(registrySurgeryDate(p)||'').match(/^(\d{4})/)||[])[1]||'';
-  return p?p._pdYear:'';
-}
+function pdSurgeryYear(p){return (registryLatestSurgeryDate(p).match(/^(\d{4})/)||[])[1]||'';}
 /* ── NEW PATIENTS ────────────────────────────────────────────────────────────
    The annual register book, on screen. The book is written a month at a time
    and read newest-first, so that is how this reads, and it carries the same
@@ -15550,18 +15545,18 @@ let pdPage=0,pdLastKey='',pdIncompleteOnly=false,pdSort={col:'name',type:'text',
 // The status filter now lives on the quick-filter pills (the Status dropdown was
 // removed), so it is held here rather than read from a <select>.
 let pdStatusFilter='all';
-// The value a patient row sorts by for a given column. Dates fall back to the
-// stoma-level date/type the registry already shows; empties are handled by caller.
+// The value a patient row sorts by for a given column: what the row shows; empties are handled by caller.
 function patientSortValue(p,col,type){
-  const surgeryOf=p=>String(p.surgery_date||(typeof registrySurgeryDate==='function'?registrySurgeryDate(p):'')||'').slice(0,10);
+  const surgeryOf=registryLatestSurgeryDate;
   if(col==='surgery_date')return surgeryOf(p);
-  if(col==='stoma_type')return String(p.stoma_type||(typeof registryStomaType==='function'?registryStomaType(p):'')||'').toLowerCase();
+  if(col==='reversal_date')return registryReversalDate(p);
+  if(col==='stoma_type')return registryStomaType(p).toLowerCase();
   if(col==='procedure_performed')return registryOperationText(p).toLowerCase();
   // Computed columns sort numerically via a zero-padded key (blanks → bottom).
   if(col==='age_stoma')return padNumKey(ageYearsBetween(p.date_of_birth,surgeryOf(p)));
-  if(col==='age_reversal')return padNumKey(ageYearsBetween(p.date_of_birth,p.reversal_date));
+  if(col==='age_reversal')return padNumKey(ageYearsBetween(p.date_of_birth,registryReversalDate(p)));
   if(col==='age_death')return padNumKey(ageYearsBetween(p.date_of_birth,p.deceased_date));
-  if(col==='stoma_days_reversed')return padNumKey(daysBetween(surgeryOf(p),p.reversal_date));
+  if(col==='stoma_days_reversed')return padNumKey(daysBetween(surgeryOf(p),registryReversalDate(p)));
   if(col==='stoma_days_deceased')return padNumKey(daysBetween(surgeryOf(p),p.deceased_date));
   if(type==='date')return String(p[col]||'').slice(0,10);
   return String(p[col]||'').toLowerCase();
@@ -15641,23 +15636,27 @@ function registrySurgeryDate(p){
   try{const d=stomaTimeline(p).map(s=>s.formed).filter(Boolean).sort();if(d.length)return d[0];}catch(e){}
   return '';
 }
-// The operation as the patient profile shows it. Many records keep it on the
-// stoma itself, not in the top-level field: take the one of the surgery date
-// shown in the list, else the newest one recorded.
-function registryOperationText(p){
-  const own=patientOperationText(p);if(own)return own;
-  try{
-    const ops=patientStomaList(p).map(s=>({date:String(s.formed_date||'').slice(0,10),text:String(s.operation||s.comments||'').trim()}))
-      .concat(stomaOperationHistory(p).map(e=>({date:String(e?.date||'').slice(0,10),text:String(e?.operation||'').trim()}))).filter(o=>o.text);
-    const day=String(registrySurgeryDate(p)||'').slice(0,10);
-    return (ops.find(o=>day&&o.date===day)||ops.sort((a,b)=>b.date.localeCompare(a.date))[0]||{}).text||'';
-  }catch(e){return '';}
+// The LATEST surgery of a patient, chosen as the patient profile does: the newest stoma still present, else the
+// newest on record. Date, stoma type, operation and reversal all belong to that one surgery, so a row never
+// mixes two. Kept on the rows of the Registry when they are loaded (p.latest), so sorting stays quick.
+function registryLatest(p){
+  if(p?.latest)return p.latest;
+  const text=v=>String(v||'').trim(),day=v=>text(v).slice(0,10);
+  let all=[];try{all=patientStomaList(p).slice().sort((a,b)=>day(b.formed_date).localeCompare(day(a.formed_date)));}catch(e){}
+  const st=all.find(s=>s.present)||all[0]||{},date=day(st.formed_date)||day(registrySurgeryDate(p)),base=all.find(s=>s.uid==='base');
+  const said=s=>s.uid==='base'?patientOperationText(p):text(s.operation||s.comments);
+  // Many records keep the operation on the stoma or in the operation history. One of another day is not this surgery's.
+  const ops=all.map(s=>({date:day(s.formed_date),text:said(s)})).concat(stomaOperationHistory(p).map(e=>({date:day(e?.date),text:text(e?.operation)}))).filter(o=>o.text);
+  const operation=said(st)||(ops.find(o=>o.date===date)||{}).text||(base?'':patientOperationText(p))
+    ||((date?ops.find(o=>!o.date):ops.sort((a,b)=>b.date.localeCompare(a.date))[0])||{}).text||'';
+  let type=text(st.type)||text(st.fromStoma?.type)||text(p?.stoma_type);
+  if(!type)try{type=[...new Set(stomaTimeline(p).map(s=>text(s.type)).filter(Boolean))].join(', ');}catch(e){}
+  return {date,type,operation,reversal:day(st.reversal_date)||day(p?.reversal_date)};
 }
-function registryStomaType(p){
-  if(String(p?.stoma_type||'').trim())return String(p.stoma_type);
-  try{const types=[...new Set(stomaTimeline(p).map(s=>String(s.type||'').trim()).filter(Boolean))];if(types.length)return types.join(', ');}catch(e){}
-  return '';
-}
+function registryLatestSurgeryDate(p){return registryLatest(p).date;}
+function registryReversalDate(p){return registryLatest(p).reversal;}
+function registryOperationText(p){return registryLatest(p).operation;}
+function registryStomaType(p){return registryLatest(p).type;}
 /* A deceased patient is a closed record — there is nothing more to document, so
    the automatic "Patient records" status (electronic-notes coverage, "history
    not checked", etc.) is not shown for them. It would only ever nag about notes
@@ -15670,7 +15669,7 @@ function configureDeceasedRegistry(){
   window.DeceasedRegistry?.configure({
     db:()=>SB,isDeceased:patientIsDeceased,formatDate:fmtShortDate,
     avatar:(p,nm)=>patientNameAvatarHTML(p,nm,(p.archived?'<span class="pd-arch-tag">Archived</span>':'')+extraStatusChipsHTML(p)+docStatusBadgeHTML(p),'sm'),
-    surgeryDate:registrySurgeryDate,stomaType:registryStomaType,operation:registryOperationText,
+    surgeryDate:registryLatestSurgeryDate,stomaType:registryStomaType,operation:registryOperationText,
     rerender:renderPatientDirectory,refresh:loadPatientDirectory,compare:comparePatients,listName:registryListName,
     pager:(total,size,page,onMove)=>renderPager('pd-pager',total,size,page,onMove),
     onFilteredCount:total=>{const t=document.getElementById('pd-total');if(t)t.textContent=`Total: ${total} patient${total===1?'':'s'}`;const el=document.getElementById('pd-count');if(el)el.innerHTML=el.innerHTML.replace(/^\d+ of /,total+' of ');},
@@ -15781,7 +15780,7 @@ function renderPatientDirectory(){
       if(yrs<lo||yrs>hi)return false;
     }
     if(terms.length){
-      const hay=fixText(`${p.first_name||''} ${p.surname||''} ${p.id_card||''} ${p.phone_number||''} ${p.locality||''} ${p.stoma_type||''} ${registryOperationText(p)}`).toLowerCase();
+      const hay=fixText(`${p.first_name||''} ${p.surname||''} ${p.id_card||''} ${p.phone_number||''} ${p.locality||''} ${registryStomaType(p)} ${registryOperationText(p)}`).toLowerCase();
       if(!terms.every(t=>hay.includes(t)))return false;
     }
     return true;
@@ -15837,7 +15836,7 @@ function renderPatientDirectory(){
     // A deceased record is finalised: hide Edit so it is not changed. Correcting a
     // status set in error is done from the record's Outcome tab (Back to follow-up).
     const datesBtn=(patientDatesAvailable&&p.status!=='deceased')?`<button class="ncb-btn" style="background:#eef2f6;color:var(--navy);" onclick="openPatientDatesModal('${p.id}')">Edit</button>`:'';
-    const surgery=registrySurgeryDate(p);
+    const surgery=registryLatestSurgeryDate(p),reversal=registryReversalDate(p);
     // A reversed patient who has since died keeps their reversed status; a dated
     // row shows the deceased date (black name + ✝), and every row has a button to
     // set or edit it.
@@ -15846,7 +15845,7 @@ function renderPatientDirectory(){
       ? `<span class="pd-rip-date">${htmlSafe(fmtShortDate(ripDate))}</span> <button class="ncb-btn pd-rip-edit" onclick="openReversedDeceasedDate('${p.id}')">Edit</button>`
       : `<button class="ncb-btn pd-rip-set" onclick="openReversedDeceasedDate('${p.id}')">＋ Deceased date</button>`}</td>`:'';
     const middle=reversedView
-      ? `<td>${dcell(p.date_of_birth)}</td><td>${ageCellHTML(ageYearsBetween(p.date_of_birth,surgery))}</td><td>${dcell(surgery)}</td><td>${tcell(registryStomaType(p))}</td><td>${opCell(p)}</td><td>${dcell(p.reversal_date)}</td><td>${ageCellHTML(ageYearsBetween(p.date_of_birth,p.reversal_date))}</td><td>${daysCellHTML(daysBetween(surgery,p.reversal_date))}</td>${ripCell}`
+      ? `<td>${dcell(p.date_of_birth)}</td><td>${ageCellHTML(ageYearsBetween(p.date_of_birth,surgery))}</td><td>${dcell(surgery)}</td><td>${tcell(registryStomaType(p))}</td><td>${opCell(p)}</td><td>${dcell(reversal)}</td><td>${ageCellHTML(ageYearsBetween(p.date_of_birth,reversal))}</td><td>${daysCellHTML(daysBetween(surgery,reversal))}</td>${ripCell}`
       : outcomeView
       ? `<td>${dcell(p.date_of_birth)}</td><td>${ageCellHTML(ageYearsBetween(p.date_of_birth,TODAY))}</td><td>${dcell(surgery)}</td><td>${tcell(registryStomaType(p))}</td><td>${opCell(p)}</td>`
       : `<td>${htmlSafe(p.phone_number||'—')}</td><td>${dcell(p.date_of_birth)}</td><td>${ageCellHTML(ageYearsBetween(p.date_of_birth,TODAY))}</td><td>${dcell(surgery)}</td><td>${tcell(registryStomaType(p))}</td>`;
