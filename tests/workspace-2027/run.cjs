@@ -3143,6 +3143,17 @@ function startServer(){
     await f.evaluate(()=>scrollTo(0,document.body.scrollHeight));eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'page errors');await ctx.close();
   });
 
+  for(const [w,rows] of [[1440,1],[1280,1],[1100,2],[390,5]])await test('Registry: the filters are in one neat row ('+w+' wide)',async()=>{
+    const {page,ctx}=await newPage({viewport:{width:w,height:900}});
+    await page.goto(PAGE+'#page=patients');const f=await (await page.waitForSelector('iframe.v2-embed-frame',{timeout:15000})).contentFrame();
+    await until(()=>f.evaluate(()=>/^Total: /.test(document.getElementById('pd-total').textContent)).catch(()=>false),20000,'the registry');
+    const l=await f.evaluate(()=>{const bar=document.querySelector('#page-patients .pd-one-row'),b=bar.getBoundingClientRect(),c=[...bar.querySelectorAll('input,select')],r=c.map(x=>x.getBoundingClientRect());
+      return {n:c.length,rows:new Set(r.map(x=>Math.round(x.top))).size,inside:r.every(x=>x.left>=b.left&&x.right<=b.right+1),names:[...bar.querySelectorAll('label')].map(x=>x.textContent),
+        cut:[...bar.querySelectorAll('label')].filter(x=>x.scrollWidth>x.clientWidth+1).map(x=>x.textContent)};});
+    if(SHOTS)await page.screenshot({path:path.join(SHOTS,'one-row-'+w+'.png')});
+    eq(l,{n:9,rows,inside:true,names:['Owner','Locality','Stoma type','Year','Sex','Age','Sort','Records'],cut:[]},'the filters');await ctx.close();
+  });
+
   await test('Registry: every outcome list shows the operation of the profile, without Findings',async()=>{
     const OUT=[['deceased','deceased_date'],['reversed','reversal_date'],['discharged_gozo','discharged_gozo_date'],['relocated_overseas','relocated_overseas_date']];
     const LONG='Neonatal made-up operation with a long description that must be readable in the list too';

@@ -56,7 +56,7 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <script src="assets/account.js?v=2027.01.02-1149"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.12.23-1104"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2027.01.02-1150"></script>
+<script src="assets/manual.js?v=2027.01.02-1151"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.12.23-1109"/>
 <script src="assets/audit-restore.js?v=2026.12.23-1109"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -1028,6 +1028,14 @@ html.ws-embed #page-annual-report .annual-refresh{display:none!important;}
 .pd-toolbar input,.pd-toolbar select{padding:8px 12px;border:1.5px solid var(--border);border-radius:8px;font-size:12px;font-family:'Inter',sans-serif;outline:none;}
 .pd-toolbar input{flex:1;min-width:220px;}
 .pd-toolbar input:focus,.pd-toolbar select:focus{border-color:var(--teal);}
+/* Patient Registry: every filter in one row, its name above it; on a small window the
+   search takes its own line, and on a phone the filters sit two by two. */
+.pd-one-row{display:grid;grid-template-columns:minmax(150px,1.7fr) repeat(6,minmax(0,1fr)) minmax(0,1.35fr) minmax(0,1fr);gap:8px;align-items:end;}
+.pd-one-row input,.pd-one-row select{width:100%;min-width:0;height:38px;box-sizing:border-box;padding:0 8px;text-overflow:ellipsis;}
+.pd-f{min-width:0;}.pd-f label{display:block;margin:0 0 4px 2px;white-space:nowrap;}
+.pd-total-row{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;}
+@media(max-width:920px){.pd-one-row{grid-template-columns:repeat(6,minmax(0,1fr)) minmax(0,1.35fr) minmax(0,1fr);}.pd-one-row input{grid-column:1/-1;}}
+@media(max-width:700px){.pd-one-row{grid-template-columns:1fr 1fr;}}
 .pd-count{font-size:11px;font-weight:700;color:var(--muted);margin-left:auto;}
 .pd-actions{display:flex;gap:6px;flex-wrap:wrap;}
 .pd-name-link{color:var(--navy);text-decoration:none;cursor:pointer;}.pd-name-link:hover{color:var(--teal);text-decoration:underline;}
@@ -3516,28 +3524,20 @@ html:not(.ws-embed) #page-handover.hv-manual #hv-table .hv-wb .hv-inp{font-size:
         <button class="pd-qf qf-overseas" data-qf="relocated_overseas" onclick="setPatientQuickFilter('relocated_overseas')">Relocated Overseas</button>
         <button class="pd-qf qf-incomplete" data-qf="incomplete" onclick="setPatientIncompleteFilter()" title="Show patients with an incomplete profile, across every status">⚠ Incomplete profile</button>
       </div>
-      <div class="pd-toolbar">
+      <div class="pd-toolbar pd-one-row">
         <input type="text" id="pd-search" placeholder="Search by name, surname, ID card or phone…" oninput="renderPatientDirectory()"/>
-        <label>Owner:</label>
-        <select id="pd-owner" onchange="renderPatientDirectory()"><option value="all">All owners</option></select>
-        <label for="pd-locality">Locality:</label>
-        <select id="pd-locality" onchange="renderPatientDirectory()"><option value="all">All localities</option></select>
-        <label for="pd-stomagroup">Stoma type:</label>
-        <select id="pd-stomagroup" onchange="renderPatientDirectory()"><option value="all">All stoma types</option><option value="Colostomy">Colostomy</option><option value="Ileostomy">Ileostomy</option><option value="Urostomy">Urostomy</option><option value="Other">Other / unspecified</option></select>
-        <label for="pd-year">Year:</label>
-        <select id="pd-year" onchange="renderPatientDirectory()" title="The year of the patient’s surgery date"><option value="all">All years</option></select>
-        <span style="display:inline-flex;align-items:center;gap:10px;"><label for="pd-sex">Sex:</label>
-        <select id="pd-sex" onchange="renderPatientDirectory()"><option value="all">All</option><option value="Female">Female</option><option value="Male">Male</option><option value="Not recorded">Not recorded</option></select></span>
-        <label for="pd-age">Age:</label>
-        <select id="pd-age" onchange="renderPatientDirectory()"><option value="all">All ages</option><option value="0-17">Under 18</option><option value="18-39">18–39</option><option value="40-59">40–59</option><option value="60-79">60–79</option><option value="80-200">80+</option></select>
-        <label for="pd-sort">Sort:</label>
-        <select id="pd-sort" onchange="setPatientSortFromSelect(this.value)"><option value="name:asc">Surname A–Z</option><option value="name:desc">Surname Z–A</option><option value="firstname:asc">First name A–Z</option><option value="firstname:desc">First name Z–A</option></select>
-      <label for="pd-documentation">Patient records:</label><select id="pd-documentation" onchange="renderPatientDirectory()"><option value="all">All patient records</option><option value="electronic">Electronic notes from surgery</option><option value="earlier_history">Check for earlier paper notes</option><option value="pending">Electronic history incomplete</option><option value="unconfirmed">History not checked / surgery date missing</option></select>
-        <span class="pd-count" id="pd-count"></span>
+        <div class="pd-f"><label for="pd-owner">Owner</label><select id="pd-owner" onchange="renderPatientDirectory()"><option value="all">All</option></select></div>
+        <div class="pd-f"><label for="pd-locality">Locality</label><select id="pd-locality" onchange="renderPatientDirectory()"><option value="all">All</option></select></div>
+        <div class="pd-f"><label for="pd-stomagroup">Stoma type</label><select id="pd-stomagroup" onchange="renderPatientDirectory()"><option value="all">All</option><option value="Colostomy">Colostomy</option><option value="Ileostomy">Ileostomy</option><option value="Urostomy">Urostomy</option><option value="Other">Other / unspecified</option></select></div>
+        <div class="pd-f"><label for="pd-year">Year</label><select id="pd-year" onchange="renderPatientDirectory()" title="The year of the patient’s surgery date"><option value="all">All</option></select></div>
+        <div class="pd-f"><label for="pd-sex">Sex</label><select id="pd-sex" onchange="renderPatientDirectory()"><option value="all">All</option><option value="Female">Female</option><option value="Male">Male</option><option value="Not recorded">Not recorded</option></select></div>
+        <div class="pd-f"><label for="pd-age">Age</label><select id="pd-age" onchange="renderPatientDirectory()"><option value="all">All</option><option value="0-17">Under 18</option><option value="18-39">18–39</option><option value="40-59">40–59</option><option value="60-79">60–79</option><option value="80-200">80+</option></select></div>
+        <div class="pd-f"><label for="pd-sort">Sort</label><select id="pd-sort" onchange="setPatientSortFromSelect(this.value)"><option value="name:asc">Surname A–Z</option><option value="name:desc">Surname Z–A</option><option value="firstname:asc">First name A–Z</option><option value="firstname:desc">First name Z–A</option></select></div>
+        <div class="pd-f"><label for="pd-documentation">Records</label><select id="pd-documentation" onchange="renderPatientDirectory()"><option value="all">All</option><option value="electronic">Electronic notes from surgery</option><option value="earlier_history">Check for earlier paper notes</option><option value="pending">Electronic history incomplete</option><option value="unconfirmed">History not checked / surgery date missing</option></select></div>
       </div>
       <div id="pd-setup-note"></div>
       <div id="pd-deceased-controls" hidden></div>
-      <div class="pd-total" id="pd-total" role="status"></div>
+      <div class="pd-total-row"><div class="pd-total" id="pd-total" role="status"></div><span class="pd-count" id="pd-count"></span></div>
       <div id="pd-frozen" aria-hidden="true" hidden><div><div class="pd-total"></div><div class="pd-frozen-head"><table class="dt"></table></div></div></div>
       <div id="pd-scroll" style="overflow-x:auto;"><table class="dt" id="pd-table">
         <thead><tr><th>Patient</th><th>ID Card</th><th>Phone</th><th>Date of Birth</th><th>Age</th><th>Surgery Date</th><th>Stoma Type</th><th>Actions</th></tr></thead>
@@ -4416,7 +4416,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2027.01.02-1150';
+const APP_BUILD='2027.01.02-1151';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -14936,7 +14936,7 @@ async function loadPatientDirectory(){
     const found=[...new Set(patientDirectoryRows.map(p=>p.owner))].filter(o=>!FOLLOWUP_OWNERS.includes(o)).sort();
     const owners=FOLLOWUP_OWNERS.concat(found);
     const cur=ownerSel.value||'all';
-    ownerSel.innerHTML='<option value="all">All owners</option>'+owners.map(o=>`<option value="${htmlSafe(o)}">${htmlSafe(o)}</option>`).join('');
+    ownerSel.innerHTML='<option value="all">All</option>'+owners.map(o=>`<option value="${htmlSafe(o)}">${htmlSafe(o)}</option>`).join('');
     ownerSel.value=[...ownerSel.options].some(o=>o.value===cur)?cur:'all';
   }
   // The Locality dropdown lists the canonical Maltese towns found on the registry
@@ -14945,7 +14945,7 @@ async function loadPatientDirectory(){
   if(locSel){
     const locs=[...new Set(patientDirectoryRows.map(p=>patientLocalityCached(p)).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
     const cur=locSel.value||'all';
-    locSel.innerHTML='<option value="all">All localities</option>'+locs.map(l=>`<option value="${htmlSafe(l)}">${htmlSafe(l)}</option>`).join('');
+    locSel.innerHTML='<option value="all">All</option>'+locs.map(l=>`<option value="${htmlSafe(l)}">${htmlSafe(l)}</option>`).join('');
     locSel.value=[...locSel.options].some(o=>o.value===cur)?cur:'all';
   }
   // The Year dropdown lists every surgery year on the register, newest first,
@@ -14955,7 +14955,7 @@ async function loadPatientDirectory(){
     const ys=patientDirectoryRows.map(pdSurgeryYear);
     const years=[...new Set(ys.filter(Boolean))].sort((a,b)=>b.localeCompare(a));
     const cur=yearSel.value||'all';
-    yearSel.innerHTML='<option value="all">All years</option>'+years.map(y=>`<option value="${y}">${y}</option>`).join('')
+    yearSel.innerHTML='<option value="all">All</option>'+years.map(y=>`<option value="${y}">${y}</option>`).join('')
       +(ys.some(y=>!y)?'<option value="none">No surgery date</option>':'');
     yearSel.value=[...yearSel.options].some(o=>o.value===cur)?cur:'all';
   }
@@ -15693,6 +15693,7 @@ function renderPatientDirectory(){
   // The Palliative care list has no filters: the box is hidden, and nothing chosen in it earlier counts.
   const palliativeView=status==='palliative',bar=document.querySelector('#page-patients .pd-toolbar');
   if(bar)bar.style.display=palliativeView?'none':'';
+  if(countEl)countEl.hidden=palliativeView;
   const pick=(id,none)=>!palliativeView&&document.getElementById(id)?.value||none;
   const q=pick('pd-search','').trim().toLowerCase();
   /* Each word is matched on its own, so the order they are typed in does not
