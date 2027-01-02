@@ -228,7 +228,7 @@ function startServer(){
       await go(page,id);
       eq(await page.evaluate(()=>document.activeElement&&document.activeElement.id),'v2-h1','focus on the workspace heading');
       eq(await page.getAttribute('#v2-nav [aria-current="page"]','data-area-page'),ROUTE_PAGES[id],'current page marked');
-      assert((await page.textContent('#v2-crumbs')).startsWith('Workspace / '),'breadcrumbs');
+      assert(!/Workspace \//.test(await page.evaluate(()=>document.body.innerText)),'no "Workspace / …" wording above the title');
       eq(await page.$$eval('#workspace > .v2-page',x=>x.length),1,'one page on screen');
     }
     eq(errors,[],'page errors');await ctx.close();
@@ -3141,6 +3141,22 @@ function startServer(){
     await until(look,3000,'on top');await f.click('#pd-frozen th:first-child');
     await until(()=>f.evaluate(()=>/Row129/.test(document.querySelector('#pd-tbody tr').textContent)),3000,'sorted Z to A');
     await f.evaluate(()=>scrollTo(0,document.body.scrollHeight));eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'page errors');await ctx.close();
+  });
+
+  for(const [w,hi] of [[1680,900],[1280,800],[390,844]])await test('every page: title, Back and Refresh data on one line under the search, Back in its own colour ('+w+' wide)',async()=>{
+    const {page,errors,ctx}=await newPage({viewport:{width:w,height:hi}});await openWs(page);
+    for(const at of ['#page=patients','#page=handover','#page=annual-report','#appointments']){
+      await page.evaluate(h=>{location.hash=h;},at);await until(()=>page.evaluate(()=>!!document.querySelector('.v2-pagehead .v2-back:not([hidden])')),8000,'Back shows '+at);await page.waitForTimeout(500);
+      const l=await page.evaluate(()=>{const r=s=>document.querySelector(s).getBoundingClientRect(),mid=x=>(x.top+x.bottom)/2,h=r('.v2-pagehead h1'),b=r('.v2-back'),f=r('.v2-refresh'),n=r('#ws-data-note'),top=r('.v2-top'),c=getComputedStyle(document.querySelector('.v2-back'));
+        return {row:[b,f].every(x=>Math.abs(mid(x)-mid(n))<8),line:[b,f,n].every(x=>Math.abs(mid(x)-mid(h))<8),right:f.right>=document.querySelector('main').getBoundingClientRect().right-2,near:h.top-top.bottom<32,colour:c.backgroundColor,words:c.color,other:getComputedStyle(document.querySelector('.v2-refresh')).backgroundColor!==c.backgroundColor,
+          note:/^Data loaded \d\d:\d\d$/.test(document.getElementById('ws-data-note').textContent),notes:document.querySelectorAll('.v2-datanote').length,wide:document.documentElement.scrollWidth<=innerWidth,crumb:/Workspace \//.test(document.body.innerText)};});
+      eq([l.near,l.colour,l.words,l.other,l.note,l.notes,l.wide,l.crumb],[true,'rgb(194, 65, 12)','rgb(255, 255, 255)',true,true,1,true,false],at+' '+JSON.stringify(l));
+      if(w<=400)eq(l.row,true,'the time, Back and Refresh data on one line: '+at);
+      if(w>400)eq([l.line,l.right],[true,true],'one line, at the right: '+at);
+      if(w>400&&at==='#page=patients')eq(await page.evaluate(()=>document.documentElement.scrollHeight<=innerHeight+1),true,'the page fits the screen: only the list scrolls');
+      if(SHOTS)await page.screenshot({path:path.join(SHOTS,'head-'+at.replace(/\W/g,'')+'-'+w+'.png')});
+    }
+    eq(errors,[],'page errors');await ctx.close();
   });
 
   for(const [w,lines] of [[1680,1],[1440,1],[1280,2],[390,4]])await test('Registry: the number boxes come first, in one line on a computer ('+w+' wide)',async()=>{

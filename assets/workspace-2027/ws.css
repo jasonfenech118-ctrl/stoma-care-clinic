@@ -87,14 +87,14 @@ h1,h2,h3{line-height:1.25}
 .v2-top .ws-btn{position:relative}
 .v2-badge{display:inline-grid;place-items:center;min-width:22px;height:22px;border-radius:11px;padding:0 6px;background:var(--bad);color:#fff;font-size:12px;font-weight:700}
 .v2-top .v2-badge{position:absolute;top:-7px;right:-7px}
-.v2-crumbs{margin:18px 0 4px;color:var(--muted);font-size:14px}
-.v2-datanote{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px;color:var(--muted);margin:0 0 6px}
+.v2-datanote{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--muted);margin-right:6px;white-space:nowrap}
 #workspace{outline:none}
+.v2-pagehead{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin:14px 0 6px}   /* the title, then Back and Refresh data at the right */
+.v2-page .v2-pagehead>h1{margin:0 auto 0 0}
+.v2-pagehead>.ws-panel-nav{margin:0}
+.ws-btn.v2-back{background:#C2410C;border-color:#C2410C;color:#fff}
+.ws-btn.v2-back:hover{background:#9A3412;border-color:#9A3412;color:#fff}
 .v2-page h1{font-size:30px;margin:4px 0 6px;outline:none;letter-spacing:-.01em}
-.v2-page[data-tab="patients"]{display:flex;flex-wrap:wrap;align-items:center;gap:0 16px}   /* Registry: the title and its buttons on one line */
-.v2-page[data-tab="patients"]>h1{order:-1;margin-right:auto}
-.v2-page[data-tab="patients"]>.ws-panel-nav{margin:0}
-.v2-page[data-tab="patients"]>:not(h1,.ws-panel-nav){flex:1 0 100%;min-width:0}
 .v2-page>.v2-lede{color:var(--muted);margin:0 0 18px}
 .ws-status{min-height:1.2em;font-size:13px;color:var(--muted)}
 .v2-new .ws-icon{transition:transform var(--t-panel) var(--ease)}
@@ -291,6 +291,8 @@ dialog.v2-palette[open]{animation:v2-pop var(--t-drawer) var(--ease)}
   .v2-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
   .v2-w-3,.v2-w-4{grid-column:span 1}.v2-w-6,.v2-w-8,.v2-w-12{grid-column:1/-1}
   .v2-page h1{font-size:24px}
+  .v2-pagehead>.ws-panel-nav{flex:1 1 100%;gap:6px}.v2-datanote{margin-right:auto;font-size:12.5px}.v2-datanote .v2-clinic-mark{display:none}
+  .v2-pagehead .ws-btn{padding:4px 9px;gap:6px;font-size:13px}
   .v2-hero{padding:20px}.v2-hero h2{font-size:23px}
   .ws-dl{grid-template-columns:1fr}
   .ws-bar{grid-template-columns:1fr auto}.ws-bar .ws-bar-track{grid-column:1/-1;order:3}
@@ -417,7 +419,7 @@ dialog.v2-palette[open]{animation:v2-pop var(--t-drawer) var(--ease)}
 }
 /* A page of the current version running inside 2027 (same data, same saving). */
 .v2-embed{margin-top:var(--s2);overflow:hidden}
-.v2-embed-frame{display:block;width:100%;height:calc(100vh - 190px);min-height:560px;border:0;background:#F5F7FB;scroll-margin:8px 0}
+.v2-embed-frame{display:block;width:100%;height:calc(100vh - 176px);min-height:560px;border:0;background:#F5F7FB;scroll-margin:8px 0}
 @media(max-width:760px){.v2-embed-frame{height:calc(100vh - 230px);scroll-margin-bottom:76px}} /* clear of the bottom bar */
 /* The pages of the current version: one frame beside the workspace, kept open. Out of sight it
    keeps its size, so a page is as it was left when the nurse comes back to it. */

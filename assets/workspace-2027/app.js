@@ -14,7 +14,7 @@
    More menu on a phone; search (Ctrl+K or /) over pages, patients,
    appointments, staff and product codes; theme; alerts; "New" quick actions
    (they open the matching page of the current version, where changes are
-   made); breadcrumbs; browser Back / Forward move between workspaces and
+   made); browser Back / Forward move between workspaces and
    each workspace keeps its filters and scroll position.
 
    The pages of the current version run in one frame that stays open beside
@@ -25,6 +25,7 @@
 (function(){
   'use strict';
   const $=id=>document.getElementById(id);
+  const noteEl=$('ws-data-note');   // when the data was read: sits beside Back and Refresh data of the page shown
   const RV=window.RosterVersion,V=window.WSViews,V2=window.WSViews2,D=window.WSDesigner,SA=window.StaffAccess,I=n=>WSIcons.svg(n);
   const CONFIG={url:'https://gkixdimdmechujeqzfkl.supabase.co',key:'sb_publishable_o3y-iFcJ80dKRfrHA3mHuw_XI2qqjvS'};
   const NAV=[
@@ -160,7 +161,7 @@
     pageCache.clear();stack.length=0;current=null;user=null;palIndex=null;stopLive();dropInner();
     closeOverlays();try{if($('v2-palette').open)$('v2-palette').close();if($('v2-confirm').open)$('v2-confirm').close();}catch(e){}
     reminders=null;orderDue=false;$('v2-newer').hidden=true;
-    areaOpen=null;lastActiveArea=null;$('v2-nav').replaceChildren();$('workspace').replaceChildren();status('');$('ws-data-note').replaceChildren();$('v2-crumbs').textContent='';$('v2-results').replaceChildren();
+    areaOpen=null;lastActiveArea=null;$('v2-nav').replaceChildren();$('workspace').replaceChildren();status('');noteEl.replaceChildren();$('v2-results').replaceChildren();
     $('ws-user').hidden=true;$('ws-user').textContent='';$('v2-side-user').textContent='';$('v2-alert-count').hidden=true;
     if(reason==='not-authorised'){
       document.title='Stoma Roster';
@@ -317,7 +318,7 @@
     isFav:pid=>ctx.favourites().includes(String(pid)),
     toggleFav:pid=>{if(!user)return false;const k='sr2027-fav:'+user.id,l=listGet(k),on=!l.includes(String(pid));localSet(k,JSON.stringify(on?[String(pid)].concat(l).slice(0,20):l.filter(x=>x!==String(pid))));pageCache.delete(keyOf('overview',{}));return on;},
     clearRecent:()=>{if(!user)return;try{localStorage.removeItem('sr2027-recent:'+user.id);localStorage.removeItem('sr2027-fav:'+user.id);}catch(e){}pageCache.delete(keyOf('overview',{}));},
-    setTitle:t=>{const el=$('workspace').querySelector('h1');if(el&&t){el.textContent=t;document.title=t+' · Stoma Roster 2027';$('v2-crumbs').textContent='Workspace / '+(current&&current.id==='patient'?'Patients / ':'')+t;}},
+    setTitle:t=>{const el=$('workspace').querySelector('h1');if(el&&t){el.textContent=t;document.title=t+' · Stoma Roster 2027';}},
     layout:()=>D.resolve(designOf().published||D.DEFAULT),
     toast,confirm:confirmBox,returnToClassic:returnToCurrent,refreshData,signOut,
     get isOwner(){return !!user&&RV.isOwner(user);}
@@ -404,7 +405,7 @@
     if(cached){page=cached.el;$('workspace').replaceChildren(page);requestAnimationFrame(()=>window.scrollTo(0,cached.scroll||0));}
     else{page=build(entry);$('workspace').replaceChildren(page);window.scrollTo(0,0);}
     const title=page.querySelector('h1').textContent;
-    $('v2-crumbs').textContent='Workspace / '+(entry.id==='patient'?'Patients / ':'')+title;
+    page.querySelector('.v2-pagehead>.ws-panel-nav').prepend(noteEl);
     document.title=title+' · Stoma Roster 2027';
     const back=page.querySelector('.v2-back');if(back)back.hidden=!stack.length;
     if(entry.id==='page'&&validTab(entry.params.tab))showInner(entry);else restInner();
@@ -415,7 +416,7 @@
     let view;
     try{view=routes[entry.id](Object.assign({},entry.params));}catch(e){view={el:h('p',{class:'ws-alert',role:'alert'},'This workspace could not be shown: '+e.message)};}
     const title=entry.id==='page'?(entry.at?entry.at.title:pageLabel(entry.params.tab)):TITLES[entry.id];
-    // Refresh data sits beside Back on every page.
+    // The title, then Back and Refresh data, on one line at the top of every page.
     const head=h('div',{class:'ws-panel-nav'},h('button',{type:'button',class:'ws-btn ws-btn-sm v2-back',onclick:goBack},I('back'),'Back'),
       h('button',{type:'button',class:'ws-btn ws-btn-sm v2-refresh',onclick:refreshData},I('refresh'),'Refresh data'));
     if(entry.id==='patient'&&entry.params.pid){
@@ -423,11 +424,10 @@
       const fav=h('button',{type:'button',class:'ws-btn ws-btn-sm v2-fav','aria-pressed':String(on),onclick:()=>{const now=ctx.toggleFav(entry.params.pid);fav.setAttribute('aria-pressed',String(now));fav.lastChild.textContent=now?'Favourite':'Add to favourites';toast(now?'Added to favourites (this account).':'Removed from favourites.');}},I('star'),h('span',null,on?'Favourite':'Add to favourites'));
       head.append(fav);
     }
-    const page=h('section',{class:'v2-page v2-enter','aria-labelledby':'v2-h1'},head,
-      h('h1',{id:'v2-h1',tabindex:'-1'},title),
+    const page=h('section',{class:'v2-page v2-enter','aria-labelledby':'v2-h1'},
+      h('div',{class:'v2-pagehead'},h('h1',{id:'v2-h1',tabindex:'-1'},title),head),
       (view.lede||LEDE[entry.id])?h('p',{class:'v2-lede'},view.lede||LEDE[entry.id]):null,
       view.el);
-    if(entry.id==='page')page.dataset.tab=String(entry.params.tab);
     if(typeof view.dispose==='function')page._disposeView=view.dispose;
     return page;
   }
@@ -576,7 +576,6 @@
     if(current!==entry||!el)return;
     if(el.textContent!==at.title)el.textContent=at.title;
     document.title=at.title+' · Stoma Roster 2027';
-    $('v2-crumbs').textContent='Workspace / '+(/^record:/.test(at.tab)?'Patients / ':'')+at.title;
     history.replaceState(stateOf(entry),'',hashOf(entry));
   }
   function innerMoved(m){
@@ -906,7 +905,7 @@
   function dataNote(){
     loadedAt=Date.now();changed=savedHere=false;
     const t=new Date().toLocaleTimeString('en-MT',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Malta'});
-    $('ws-data-note').replaceChildren(WSIcons.svg('stomaPouch','v2-clinic-mark'),(RV.launched()?'Data loaded ':'Preview · data loaded ')+t);
+    noteEl.replaceChildren(WSIcons.svg('stomaPouch','v2-clinic-mark'),(RV.launched()?'Data loaded ':'Preview · data loaded ')+t);
   }
   /* ---------- Today keeps itself up to date ---------- */
   // While Today is on screen it is read again a few minutes after a change is
