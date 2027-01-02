@@ -427,6 +427,7 @@
       h('h1',{id:'v2-h1',tabindex:'-1'},title),
       (view.lede||LEDE[entry.id])?h('p',{class:'v2-lede'},view.lede||LEDE[entry.id]):null,
       view.el);
+    if(entry.id==='page')page.dataset.tab=String(entry.params.tab);
     if(typeof view.dispose==='function')page._disposeView=view.dispose;
     return page;
   }

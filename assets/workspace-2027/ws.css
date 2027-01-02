@@ -91,6 +91,10 @@ h1,h2,h3{line-height:1.25}
 .v2-datanote{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px;color:var(--muted);margin:0 0 6px}
 #workspace{outline:none}
 .v2-page h1{font-size:30px;margin:4px 0 6px;outline:none;letter-spacing:-.01em}
+.v2-page[data-tab="patients"]{display:flex;flex-wrap:wrap;align-items:center;gap:0 16px}   /* Registry: the title and its buttons on one line */
+.v2-page[data-tab="patients"]>h1{order:-1;margin-right:auto}
+.v2-page[data-tab="patients"]>.ws-panel-nav{margin:0}
+.v2-page[data-tab="patients"]>:not(h1,.ws-panel-nav){flex:1 0 100%;min-width:0}
 .v2-page>.v2-lede{color:var(--muted);margin:0 0 18px}
 .ws-status{min-height:1.2em;font-size:13px;color:var(--muted)}
 .v2-new .ws-icon{transition:transform var(--t-panel) var(--ease)}

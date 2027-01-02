@@ -56,7 +56,7 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <script src="assets/account.js?v=2027.01.02-1149"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.12.23-1104"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2027.01.02-1151"></script>
+<script src="assets/manual.js?v=2027.01.02-1152"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.12.23-1109"/>
 <script src="assets/audit-restore.js?v=2026.12.23-1109"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -1021,7 +1021,18 @@ html.ws-embed #page-annual-report .annual-refresh{display:none!important;}
 .annual-foot{font-size:10.5px;color:var(--muted);margin-top:12px;line-height:1.5;}
 
 /* PATIENT DIRECTORY */
-.pd-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-bottom:14px;}
+/* The number boxes: all in one line at the top, the number above its name; what each one
+   counts is said when the mouse rests on it. Two lines on a small window, three boxes across on a phone. */
+.pd-summary{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px;margin-bottom:12px;}
+.pd-summary .annual-kpi{display:flex;flex-direction:column;min-width:0;padding:8px 10px;background:white;border-top:3px solid var(--navy);}
+.pd-summary .ak-value{order:-1;font-size:22px;margin:0 0 2px;}
+.pd-summary .ak-label{letter-spacing:.2px;line-height:1.25;color:#475569;}
+.pd-summary .ak-sub{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);}
+@media(max-width:1100px){.pd-summary{grid-auto-flow:row;grid-template-columns:repeat(6,minmax(0,1fr));}}
+@media(max-width:700px){.pd-summary{grid-template-columns:repeat(3,minmax(0,1fr));}}
+.pd-import{align-self:center;padding:7px 12px;border:1px solid var(--border);border-radius:8px;background:white;color:var(--navy);font:700 12px 'Inter',sans-serif;cursor:pointer;}
+.pd-import:hover{background:#f1f5f9;}
+#pd-status-note .report-note{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;color:#3f3f46;background:#f4f4f5;border:1px solid #d4d4d8;border-radius:8px;padding:9px 12px;}
 .pd-toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;background:white;border:1px solid var(--border);border-radius:10px;padding:12px 14px;}
 .pd-toolbar[hidden]{display:none;}
 .pd-toolbar label{font-size:12px;font-weight:700;color:var(--navy);}
@@ -1033,8 +1044,9 @@ html.ws-embed #page-annual-report .annual-refresh{display:none!important;}
 .pd-one-row{display:grid;grid-template-columns:minmax(150px,1.7fr) repeat(6,minmax(0,1fr)) minmax(0,1.35fr) minmax(0,1fr);gap:8px;align-items:end;}
 .pd-one-row input,.pd-one-row select{width:100%;min-width:0;height:38px;box-sizing:border-box;padding:0 8px;text-overflow:ellipsis;}
 .pd-f{min-width:0;}.pd-f label{display:block;margin:0 0 4px 2px;white-space:nowrap;}
-.pd-total-row{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;}
-@media(max-width:920px){.pd-one-row{grid-template-columns:repeat(6,minmax(0,1fr)) minmax(0,1.35fr) minmax(0,1fr);}.pd-one-row input{grid-column:1/-1;}}
+.pd-total-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:4px 0 8px;}.pd-total-row .pd-total{margin:0 2px;}
+#page-patients .pd-qf{padding:8px 13px;}#page-patients .pd-quickfilters{gap:7px;}
+@media(max-width:920px){.pd-one-row{grid-template-columns:repeat(6,minmax(0,1fr)) minmax(0,1.35fr) minmax(0,1fr);}.pd-one-row>.pd-f:first-child{grid-column:1/-1;}}
 @media(max-width:700px){.pd-one-row{grid-template-columns:1fr 1fr;}}
 .pd-count{font-size:11px;font-weight:700;color:var(--muted);margin-left:auto;}
 .pd-actions{display:flex;gap:6px;flex-wrap:wrap;}
@@ -3508,10 +3520,6 @@ html:not(.ws-embed) #page-handover.hv-manual #hv-table .hv-wb .hv-inp{font-size:
     <div class="page" id="page-patients">
       <div class="phdr">
         <div><h2><span class="page-heading-icon" aria-hidden="true">👥</span><span>Patient Registry</span></h2><p>Every registered patient — search, review history, and manage clinical dates</p></div>
-        <div class="page-actions" style="display:flex;gap:8px;align-items:center;">
-          <button class="btn-add" onclick="openPatientImportModal()" style="background:#0369a1;">⬆ Import from file</button>
-          <button class="btn-add" onclick="loadPatientDirectory()">Refresh</button>
-        </div>
       </div>
       <div class="pd-summary" id="pd-summary"></div>
       <div class="pd-quickfilters">
@@ -3525,7 +3533,7 @@ html:not(.ws-embed) #page-handover.hv-manual #hv-table .hv-wb .hv-inp{font-size:
         <button class="pd-qf qf-incomplete" data-qf="incomplete" onclick="setPatientIncompleteFilter()" title="Show patients with an incomplete profile, across every status">⚠ Incomplete profile</button>
       </div>
       <div class="pd-toolbar pd-one-row">
-        <input type="text" id="pd-search" placeholder="Search by name, surname, ID card or phone…" oninput="renderPatientDirectory()"/>
+        <div class="pd-f"><label for="pd-search">Search</label><input type="text" id="pd-search" placeholder="Name, ID card, phone…" oninput="renderPatientDirectory()"/></div>
         <div class="pd-f"><label for="pd-owner">Owner</label><select id="pd-owner" onchange="renderPatientDirectory()"><option value="all">All</option></select></div>
         <div class="pd-f"><label for="pd-locality">Locality</label><select id="pd-locality" onchange="renderPatientDirectory()"><option value="all">All</option></select></div>
         <div class="pd-f"><label for="pd-stomagroup">Stoma type</label><select id="pd-stomagroup" onchange="renderPatientDirectory()"><option value="all">All</option><option value="Colostomy">Colostomy</option><option value="Ileostomy">Ileostomy</option><option value="Urostomy">Urostomy</option><option value="Other">Other / unspecified</option></select></div>
@@ -3535,9 +3543,10 @@ html:not(.ws-embed) #page-handover.hv-manual #hv-table .hv-wb .hv-inp{font-size:
         <div class="pd-f"><label for="pd-sort">Sort</label><select id="pd-sort" onchange="setPatientSortFromSelect(this.value)"><option value="name:asc">Surname A–Z</option><option value="name:desc">Surname Z–A</option><option value="firstname:asc">First name A–Z</option><option value="firstname:desc">First name Z–A</option></select></div>
         <div class="pd-f"><label for="pd-documentation">Records</label><select id="pd-documentation" onchange="renderPatientDirectory()"><option value="all">All</option><option value="electronic">Electronic notes from surgery</option><option value="earlier_history">Check for earlier paper notes</option><option value="pending">Electronic history incomplete</option><option value="unconfirmed">History not checked / surgery date missing</option></select></div>
       </div>
+      <div id="pd-status-note"></div>
       <div id="pd-setup-note"></div>
       <div id="pd-deceased-controls" hidden></div>
-      <div class="pd-total-row"><div class="pd-total" id="pd-total" role="status"></div><span class="pd-count" id="pd-count"></span></div>
+      <div class="pd-total-row"><div class="pd-total" id="pd-total" role="status"></div><span class="pd-count" id="pd-count"></span><button type="button" class="pd-import" onclick="openPatientImportModal()">⬆ Import from file</button></div>
       <div id="pd-frozen" aria-hidden="true" hidden><div><div class="pd-total"></div><div class="pd-frozen-head"><table class="dt"></table></div></div></div>
       <div id="pd-scroll" style="overflow-x:auto;"><table class="dt" id="pd-table">
         <thead><tr><th>Patient</th><th>ID Card</th><th>Phone</th><th>Date of Birth</th><th>Age</th><th>Surgery Date</th><th>Stoma Type</th><th>Actions</th></tr></thead>
@@ -4416,7 +4425,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2027.01.02-1151';
+const APP_BUILD='2027.01.02-1152';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -14665,7 +14674,7 @@ function annualKpi(label,value,sub,accent,metricKey){
   const year=Number(annualReportData?.year)||new Date().getFullYear();
   const call=`openMetricCompare('${metricKey}',${year},'')`;
   const clk=metricKey?` annual-kpi-click" role="button" tabindex="0" title="Click to compare ${htmlSafe(label)} across years" onclick="${call}" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();${call};}`:'';
-  return `<div class="annual-kpi${clk}"${accent?` style="border-top:3px solid ${accent};--acc:${accent};"`:''}>
+  return `<div class="annual-kpi${clk}"${metricKey||!sub?'':` title="${htmlSafe(sub)}"`}${accent?` style="border-top:3px solid ${accent};--acc:${accent};"`:''}>
     <div class="ak-label">${htmlSafe(label)}</div><div class="ak-value">${htmlSafe(String(value))}</div>
     <div class="ak-sub">${htmlSafe(sub||'')}</div></div>`;
 }
@@ -15484,6 +15493,8 @@ let pdSummaryOwner=null;
 function renderPatientDirectorySummary(owner='all'){
   const el=document.getElementById('pd-summary');
   if(!el)return;
+  const statusNote=document.getElementById('pd-status-note');
+  statusNote?.replaceChildren();
   if(owner!=='all'){
     // The owner's numbers: their caseload only, with its stoma mix.
     const mine=pdOwnerCaseload(patientDirectoryRows,owner);
@@ -15528,10 +15539,9 @@ function renderPatientDirectorySummary(owner='all'){
   if(wrong){
     const b=document.createElement('div');
     b.className='report-note';
-    b.style.cssText='grid-column:1 / -1;display:flex;align-items:center;gap:10px;flex-wrap:wrap;color:#3f3f46;background:#f4f4f5;border:1px solid #d4d4d8;border-radius:8px;padding:9px 12px;';
     b.innerHTML=`<span><strong>${wrong}</strong> patient${wrong===1?'':'s'} recorded as having died ${wrong===1?'is':'are'} stored as reversed, discharged to Gozo or relocated overseas — they read as deceased, but their stored status still says otherwise.</span>
       <button class="clr-mini" onclick="correctDeceasedStatus()">Review &amp; correct</button>`;
-    el.appendChild(b);
+    statusNote?.appendChild(b);
   }
 }
 let pdPage=0,pdLastKey='',pdIncompleteOnly=false,pdSort={col:'name',type:'text',dir:'asc'};

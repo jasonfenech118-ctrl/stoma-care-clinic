@@ -3143,6 +3143,23 @@ function startServer(){
     await f.evaluate(()=>scrollTo(0,document.body.scrollHeight));eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'page errors');await ctx.close();
   });
 
+  for(const [w,lines] of [[1680,1],[1440,1],[1280,2],[390,4]])await test('Registry: the number boxes come first, in one line on a computer ('+w+' wide)',async()=>{
+    const {page,ctx}=await newPage({viewport:{width:w,height:900},tweak:db=>{db.patients.forEach((p,i)=>{if(i===3)p.followup_status='paused';if(i===4)Object.assign(p,{followup_status:'discharged_gozo',deceased_date:'2026-11-02'});});}});
+    await page.goto(PAGE+'#page=patients');const f=await (await page.waitForSelector('iframe.v2-embed-frame',{timeout:15000})).contentFrame();
+    await until(()=>f.evaluate(()=>/^Total: /.test(document.getElementById('pd-total').textContent)).catch(()=>false),20000,'the registry');
+    const l=await f.evaluate(()=>{const s=document.getElementById('pd-summary'),k=[...s.querySelectorAll('.annual-kpi')],r=k.map(x=>x.getBoundingClientRect());
+      return {n:k.length,lines:new Set(r.map(x=>Math.round(x.top))).size,top:Math.round(r[0].top)<=24,
+        over:k.filter(x=>x.scrollWidth>x.clientWidth+1||[...x.querySelectorAll('.ak-label,.ak-value')].some(y=>y.scrollWidth>y.clientWidth+1)).map(x=>x.textContent.trim()),
+        said:k.every(x=>x.title&&x.title===x.querySelector('.ak-sub').textContent),numberFirst:k.every(x=>x.querySelector('.ak-value').getBoundingClientRect().top<x.querySelector('.ak-label').getBoundingClientRect().top),
+        wide:document.documentElement.scrollWidth<=innerWidth,note:/recorded as having died/.test(document.getElementById('pd-status-note').textContent),
+        order:['pd-summary','pd-search','pd-status-note','pd-total'].map(i=>document.getElementById(i).getBoundingClientRect().top).every((t,i,a)=>!i||t>a[i-1]),imports:document.querySelectorAll('#page-patients .pd-import').length};});
+    if(SHOTS)await page.screenshot({path:path.join(SHOTS,'boxes-'+w+'.png')});
+    eq(l,{n:11,lines,top:true,over:[],said:true,numberFirst:true,wide:true,note:true,order:true,imports:1},'the boxes');
+    const head=await page.evaluate(()=>{const a=document.getElementById('v2-h1').getBoundingClientRect(),b=document.querySelector('.v2-refresh').getBoundingClientRect();return Math.abs((a.top+a.bottom)/2-(b.top+b.bottom)/2)<12;});
+    if(w>400)eq(head,true,'the title and Refresh data on one line');
+    await f.click('.pd-import');await until(()=>f.evaluate(()=>/import/i.test(document.getElementById('mb').textContent)),4000,'Import from file opens');await ctx.close();
+  });
+
   for(const [w,rows] of [[1440,1],[1280,1],[1100,2],[390,5]])await test('Registry: the filters are in one neat row ('+w+' wide)',async()=>{
     const {page,ctx}=await newPage({viewport:{width:w,height:900}});
     await page.goto(PAGE+'#page=patients');const f=await (await page.waitForSelector('iframe.v2-embed-frame',{timeout:15000})).contentFrame();
@@ -3151,7 +3168,7 @@ function startServer(){
       return {n:c.length,rows:new Set(r.map(x=>Math.round(x.top))).size,inside:r.every(x=>x.left>=b.left&&x.right<=b.right+1),names:[...bar.querySelectorAll('label')].map(x=>x.textContent),
         cut:[...bar.querySelectorAll('label')].filter(x=>x.scrollWidth>x.clientWidth+1).map(x=>x.textContent)};});
     if(SHOTS)await page.screenshot({path:path.join(SHOTS,'one-row-'+w+'.png')});
-    eq(l,{n:9,rows,inside:true,names:['Owner','Locality','Stoma type','Year','Sex','Age','Sort','Records'],cut:[]},'the filters');await ctx.close();
+    eq(l,{n:9,rows,inside:true,names:['Search','Owner','Locality','Stoma type','Year','Sex','Age','Sort','Records'],cut:[]},'the filters');await ctx.close();
   });
 
   await test('Registry: every outcome list shows the operation of the profile, without Findings',async()=>{
