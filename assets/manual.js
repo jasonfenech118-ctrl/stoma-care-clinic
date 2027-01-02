@@ -12,7 +12,7 @@
    =========================================================================== */
 /* What changed last. For a change of the 2027 look only, the current version keeps the last change its nurses have:
    updated:document.documentElement.classList.contains('ws-embed')?'…':'…' */
-const MANUAL_META={updated:'2 January 2027 — The orange Back button and Refresh data are now in the top bar, beside the search box, on every page. The time the data was read is beside the title of the page.'};
+const MANUAL_META={updated:'2 January 2027 — Add Patient starts with the ID card, and the Search button beside Copy ID says whether the patient is already in the Patient Registry. The date of discharge is no longer asked there: the Postop discharge on the Handover fills it in.'};
 
 /* ---- small picture helpers (crisp, printable, in-HTML) ------------------- */
 const MAN_TABS=[
@@ -281,9 +281,9 @@ const MANUAL_SECTIONS=[
     ${manWhen('A patient is new to the stoma service and is not yet on the system.')}
     ${manSteps([
       `Open ${manBtn('👥 Registry','#e0f2f5','#0b6b7a')} → ${manBtn('➕ Add Patient','#e7f7ef','#1c8f5f')}.`,
-      `Complete the <b>Patient</b> page — name, ID card, sex, date of birth, locality, phone and consultant/firm. The <b>date of birth</b> must be a real date (day 1–31 that exists in that month, month 1–12, year from 1900, not in the future); otherwise it turns red with a message and the patient cannot be saved until it is corrected. A locality saved with a different spelling (e.g. <i>Ghajnsielem.</i>) picks the proper town in the list (<b>Għajnsielem</b>) and is saved that way next time. As you type the <b>ID card</b>, a patient already on the registry is flagged straight away (the field turns amber with <b>“Already in the registry as …”</b> and an <b>Open that patient</b> button) so nobody is entered twice.`,
-      `Press <b>Next</b> for the first stoma’s page. Enter its type, location, surgery date, date of discharge, and operation and findings. If they do not say why the stoma was formed, choose the <b>Reason for stoma formation</b>; the patient cannot be added without it.`,
-      `Press <b>Save</b>. The patient now appears in the Registry and a stoma code (<span class="man-kbd">STO-…</span>) is created for them automatically.`
+      `Type the <b>ID card</b> and press <b>Search</b> (beside <b>Copy ID</b>): it says whether the patient is already in the Patient Registry or can be added. Then complete the <b>Patient</b> page — name, sex, date of birth, phone, locality, address and consultant/firm. The <b>date of birth</b> must be a real date (day 1–31 that exists in that month, month 1–12, year from 1900, not in the future); otherwise it turns red with a message and the patient cannot be saved until it is corrected. A locality saved with a different spelling (e.g. <i>Ghajnsielem.</i>) picks the proper town in the list (<b>Għajnsielem</b>) and is saved that way next time. A patient already on the registry is also flagged while you type the ID card (the field turns amber with <b>“Already in the registry as …”</b> and an <b>Open that patient</b> button) so nobody is entered twice.`,
+      `Press <b>Next</b> for the first stoma’s page. Enter its type, surgery date, location, and operation and findings. The <b>date of discharge</b> is not asked: the <b>Postop discharge</b> on the Handover fills it in. If they do not say why the stoma was formed, choose the <b>Reason for stoma formation</b>; the patient cannot be added without it.`,
+      `Press <b>Add Patient</b>. The patient now appears in the Registry and a stoma code (<span class="man-kbd">STO-…</span>) is created for them automatically.`
     ])}
     ${manNote('auto','⚙️','You do not type a stoma code — the app generates <b>STO-…</b> for each stoma and <b>EP-…</b> for each admission automatically.')}
   `},

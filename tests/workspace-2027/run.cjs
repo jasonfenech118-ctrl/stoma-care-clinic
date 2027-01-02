@@ -2057,6 +2057,7 @@ function startServer(){
     await page.selectOption('#ap-reason','Volvulus');eq(await page.$eval('#ap-reason',e=>e.classList.contains('pf-miss')),false,'the mark goes once it is chosen');
     await page.click('#ap-savebtn');await until(async()=>!!await made(1),8000,'saved');
     eq((await made(1)).stoma_care_links.formation_reasons.base.reason,'Volvulus');
+    eq([(await made(1)).discharge_date,await page.evaluate(p=>pickPostopDischargePatch(p,'2025-06-18'),await made(1))],[null,{discharge_date:'2025-06-18'}],'not asked when added: the Postop discharge on the Handover fills it in');
     // Not asked: the operation says it, or the stoma was formed outside MDH.
     await page.waitForFunction(()=>!document.getElementById('ap-surname').value);
     await fill('ap',who(2));await page.click('#ap-next');await fill('ap',{stoma:true,surgery:'2025-06-11',procedure:'Hartmanns due to perforated diverticulitis'});await page.click('#ap-savebtn');
@@ -3727,6 +3728,47 @@ const KIN='Sample Relative <b>, 22 A Very Long Avenue Name, Second Building Behi
     const who=await box('.care-episode-page .psm-head h2'),pr=await box('.care-episode-print');if(!phone)assert(pr.t<who.b&&pr.b>who.t&&pr.l>who.r&&pr.b-pr.t<=50,'the patient and the print buttons on one line: '+JSON.stringify([who,pr]));
     await page.click('.v2-back');await titled(page,'Patient record');
     eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'page errors');await ctx.close();
+  });
+
+  for(const [w,hi] of [[1680,940],[1536,730],[1280,720],[820,1100],[390,844]])await test('Add Patient: Search beside Copy ID, and the page layout ('+w+' wide)',async()=>{
+    const {page,ctx,errors}=await newPage({viewport:{width:w,height:hi}});
+    await page.goto(PAGE+'#page=add-patient');const f=await (await page.waitForSelector('iframe.v2-embed-frame',{timeout:15000})).contentFrame();
+    await f.waitForSelector('#ap-idcard',{timeout:20000});await page.waitForTimeout(700);
+    eq(await f.evaluate(()=>document.scrollingElement.scrollTop),0,'the page opens at its top');
+    const box=sel=>f.evaluate(sel=>{const r=document.querySelector(sel).getBoundingClientRect();return{x:Math.round(r.left),y:Math.round(r.top),r:Math.round(r.right),b:Math.round(r.bottom),w:Math.round(r.width),h:Math.round(r.height)};},sel);
+    const SEARCH='#ap-idsearch',COPY='.ap-idrow .btn-cancel',said=()=>f.evaluate(()=>{const n=document.getElementById('ap-dup-note');return n.hidden||!n.offsetParent?'':n.textContent.replace(/\s+/g,' ').trim();});
+    await shot(page,'add-1-'+w);
+    // Layout: the ID card first, Search and Copy ID beside it, the tick beside its words, one row of buttons.
+    const id=await box('#ap-idcard'),se=await box(SEARCH),co=await box(COPY),first=await box('#ap-first'),sur=await box('#ap-surname'),card=await box('#page-add-patient .ap-card');
+    assert(se.r<=co.x&&Math.abs(se.y-co.y)<=1&&se.h===co.h,'Search is beside Copy ID');
+    const fw=await f.evaluate(()=>document.documentElement.clientWidth);
+    assert(fw>=520?se.y===id.y&&se.x>=id.r:se.y>=id.b,'and beside the ID card box (under it on a phone)');assert(id.w>=100,'room for an ID card number: '+id.w);
+    if(fw>=960)assert(id.r<first.x&&first.r<sur.x&&Math.abs(id.y-first.y)<=2&&Math.abs(first.y-sur.y)<=2,'three to a row');else{assert(first.y>se.b,'the ID card on its own row');eq(Math.abs(first.y-sur.y)<=2&&first.r<sur.x,fw>=520,'then two to a row, one on a phone');}
+    assert(card.w>fw-60,'the card uses the width: '+card.w+' of '+fw);
+    eq(await f.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth),0,'nothing is cut off at the side');
+    const tick=await box('#ap-abroad'),words=await box('.pf-where-abroad span');assert(tick.r<=words.x&&tick.w<=20&&tick.y-words.y<8,'the tick is beside its words');
+    const clear=await box('.pf-nav>.btn-cancel'),next=await box('#ap-next');assert(Math.abs(clear.y+clear.h/2-next.y-next.h/2)<=4&&clear.r<next.x&&clear.w<160,'Clear form and Next on one row');
+    if(w>=1536)assert(next.b<await f.evaluate(()=>innerHeight),'the whole first page fits without scrolling');
+    // Search always answers.
+    await f.evaluate(()=>{const real=findRegistryPatientsByIdCard;window.__off=false;findRegistryPatientsByIdCard=async(k,o)=>window.__off?{matches:[],error:{message:'offline'}}:real(k,o);});
+    await f.click(SEARCH);eq(await said(),'Type the ID card first, then press Search.');eq(await f.evaluate(()=>document.activeElement.id),'ap-idcard');
+    await f.fill('#ap-idcard','0098 7601m');await f.click(SEARCH);await until(async()=>/not in the/.test(await said()),8000,'answered');
+    eq([await said(),await f.inputValue('#ap-idcard')],['987601M is not in the Patient Registry. You can add this patient.','987601M']);await shot(page,'add-new-'+w);
+    await f.type('#ap-idcard','X');eq(await said(),'','the answer goes when the number is changed');
+    await f.fill('#ap-idcard','987601');await f.press('#ap-idcard','Enter');await until(async()=>/letter at the end is missing/.test(await said()),8000,'a number without its letter');
+    await f.evaluate(()=>{window.__off=true;});await f.fill('#ap-idcard','987601M');await f.click(SEARCH);await until(async()=>/could not be searched/.test(await said()),8000,'no connection is not "not in the Registry"');
+    await f.evaluate(()=>{window.__off=false;});
+    const on=await f.evaluate(async()=>{const r=await SB.from('patients').select('id,first_name,surname,id_card');return r.data.find(p=>/^\d+[A-Z]$/.test(p.id_card||'')&&p.first_name&&p.surname);});
+    await f.fill('#ap-idcard','00'+on.id_card.toLowerCase());await f.click(SEARCH);await until(async()=>/Already in the registry/.test(await said()),8000,'on file');
+    assert((await said()).includes('Already in the registry as '+on.first_name+' '+on.surname)&&/Open that patient/.test(await said()),await said());
+    eq(await f.evaluate(()=>document.getElementById('ap-idcard').classList.contains('pf-dup-idcard')),true);await shot(page,'add-found-'+w);
+    await f.click('#ap-dup-note .ncb-btn');await f.waitForSelector('#mb #pcd-idcard, #mb [id$="-idcard"]',{timeout:8000});await f.evaluate(()=>closeModal());
+    // Page 2.
+    await f.evaluate(()=>{pfShowStep('ap',2);});await page.waitForTimeout(400);eq((await f.textContent('#ap-pane-2 .pf-head')).trim(),'Stoma 1');
+    eq(await f.$$eval('#ap-pane-2 .fg label',x=>x.filter(y=>y.offsetParent).map(y=>y.firstChild.textContent.trim())),['Stoma type *','Date of surgery *','Stoma location','Operation performed and findings *','Reason for stoma formation *'],'no date of discharge');await shot(page,'add-2-'+w);
+    const c2=await box('.pf-nav>.btn-cancel'),back=await box('#ap-back'),save=await box('#ap-savebtn');assert(c2.r<=back.x&&back.r<save.x&&Math.abs(back.y-save.y)<=3,'Clear form, Back and Add Patient on one row');
+    await f.click('.pf-nav>.btn-cancel');eq(await f.evaluate(()=>[document.getElementById('ap-wiz').dataset.step,document.getElementById('ap-idcard').value]),['1',''],'Clear form starts again');
+    eq(errors.filter(e=>!/favicon|ERR_/.test(String(e))),[],'no page errors');await ctx.close();
   });
 
   await test('Encounter notes in 2027: Not seen today and Undo, a day without a record, Add reason, and an addendum on a saved review',async()=>{

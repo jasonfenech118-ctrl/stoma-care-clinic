@@ -54,6 +54,10 @@
     color:#fff!important;border-color:#7864C5!important;}
   html.ws-embed #app .phdr :is(.page-actions,div:last-child) > .btn-add:first-of-type:hover{background:#6a56b8!important;}
 
+  /* Add Patient: the lists are set-up, so none of them is the purple main action (Search and Next are). */
+  html.ws-embed #app #page-add-patient .phdr .page-actions > .btn-add{background:#fff!important;color:#17263D!important;border-color:#E1E6EF!important;}
+  html.ws-embed #app #page-add-patient .phdr .page-actions > .btn-add:hover{background:#F0F3F8!important;}
+
   /* Form fields */
   html.ws-embed :is(#app,.mb) :is(input:not([type=checkbox]):not([type=radio]):not([type=color]):not([type=range]),select,textarea){
     border-color:#D5DCE7;border-radius:10px;}

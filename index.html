@@ -56,7 +56,7 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <script src="assets/account.js?v=2027.01.02-1149"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.12.23-1104"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2027.01.02-1158"></script>
+<script src="assets/manual.js?v=2027.01.02-1159"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.12.23-1109"/>
 <script src="assets/audit-restore.js?v=2026.12.23-1109"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -993,6 +993,32 @@ body.qli-standalone #ql-install-btn{display:none;}
 .pf-unlock-btn:hover{background:#e8f5f4;}
 .pf-lockedfld{background:#f4f6f8!important;color:#526074!important;cursor:not-allowed;}
 .pf-outcome{padding-top:6px;}
+/* Add Patient: the whole width, three fields to a row on a computer, the ID card first with Search and Copy ID. */
+#page-add-patient .ap-card{max-width:none;scroll-margin-top:8px;}
+#page-add-patient .pf-steps{margin-bottom:14px;}
+#page-add-patient .pf-step{flex:0 1 230px;padding:7px 12px;}
+#page-add-patient .edit-seen-grid{align-items:start;gap:12px 16px;grid-auto-flow:row dense;}
+#page-add-patient .ap-idrow{display:flex;gap:8px;align-items:stretch;}
+#page-add-patient .ap-idrow input{flex:1 1 110px;min-width:0;}
+#page-add-patient .ap-idrow button{flex:none;min-height:0;padding:0 14px;white-space:nowrap;}
+#page-add-patient #ap-dup-note{grid-column:1 / -1;margin:0;font-size:13px;}
+#page-add-patient .pf-nav .btn-cancel{flex:none;padding:10px 16px;}
+#page-add-patient .pf-nav-where{display:none;}
+#page-add-patient #ap-pane-2 .stoma-row{border:0;background:none;padding:0;margin:0;box-shadow:none;}
+#ap-error:not(:empty){margin-top:12px;}#ap-error .registry-lookup-note{margin:0;font-size:13px;}
+@media(min-width:520px) and (max-width:959px){#page-add-patient .edit-seen-grid{grid-template-columns:1fr 1fr;}
+  #page-add-patient .fg:is(.ap-f-id,:has(>#ap-stoma)){grid-column:1 / -1;}}
+@media(min-width:520px) and (max-width:759px){#page-add-patient .fg:has(>#ap-consultant){grid-column:1 / -1;}}
+@media(min-width:760px) and (max-width:959px){#page-add-patient .fg:has(>#ap-address){grid-column:auto!important;}}
+@media(min-width:960px){#page-add-patient .edit-seen-grid{grid-template-columns:1.25fr 1fr 1fr;}
+  #page-add-patient .fg:is(:has(>#ap-address),:has(>#ap-procedure),.pf-f-where){grid-column:span 2!important;}
+  #page-add-patient .fg:has(#ap-reason){grid-column:auto!important;}
+  #page-add-patient .pf-f-where{padding-top:20px;}}
+@media(max-width:959px){#page-add-patient .pf-step{flex:1 1 0;min-width:0;}}
+@media(max-width:519px){#page-add-patient .ap-idrow{flex-wrap:wrap;}#page-add-patient .ap-idrow input{flex:1 1 100%;}
+  #page-add-patient .ap-idrow button{flex:1 1 0;min-height:44px;}
+  #page-add-patient .pf-nav{gap:6px;}#page-add-patient .pf-nav-btns{gap:6px;}
+  #page-add-patient .pf-nav button{padding:10px 11px;min-height:44px;}}
 .ap-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:14px;}
 .ap-actions button{padding:9px 20px;border:none;border-radius:8px;font-size:13px;font-weight:700;cursor:pointer;font-family:'Inter',sans-serif;}
 #page-data-analysis .report-card.wide{grid-column:1 / -1;}
@@ -1591,7 +1617,9 @@ table.np tr.np-abroad-row td.np-id{border-left:3px solid #c084fc;}
    It reads as a selectable card that turns green when ticked. */
 .pf-where-opt{display:flex;align-items:flex-start;gap:9px;margin-top:4px;padding:10px 12px;border:1.5px solid var(--border);
   border-radius:10px;background:#fff;cursor:pointer;font-size:13px;font-weight:600;color:var(--navy);line-height:1.4;}
-.pf-where-opt input{margin-top:2px;flex:none;}
+.fg label.pf-where-opt{display:flex;margin:0;}
+.fg .pf-where-opt input{width:18px;height:18px;margin:1px 0 0;padding:0;flex:none;}
+.pf-where-opt small{display:block;margin-top:1px;font-size:12px;font-weight:500;color:var(--muted);}
 .pf-where-abroad:has(input:checked){border-color:#16a34a;background:#f0fdf4;color:#14532d;}
 .pf-outside-extra{display:grid;grid-template-columns:1fr 1fr;gap:12px;grid-column:1 / -1;margin-top:8px;}
 .pf-outside-extra[hidden]{display:none;}
@@ -2739,6 +2767,7 @@ body.jenc-open #nav-back{display:inline-flex!important;}
 /* Live "already in the registry" flag on the Add Patient ID card field. */
 .pf-dup-idcard{border-color:#e0a800!important;background:#fff8e1!important;box-shadow:0 0 0 3px rgba(224,168,0,.18);}
 .pf-dup-note{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+.pf-dup-note[hidden]{display:none;}
 .pf-dup-note .ncb-btn{margin-left:auto;}
 /* Fistula patients: one purple tag wherever they appear, and a purple stripe on the handover. */
 .audit-table td{vertical-align:top;font-size:13px;}
@@ -2947,7 +2976,7 @@ html:not(.ws-embed) #page-handover.hv-manual #hv-table .hv-wb .hv-inp{font-size:
 <script defer src="assets/annual-powerbi.js?v=2026.12.28-1136"></script>
 <script defer src="assets/stoma-reasons.js?v=2026.12.28-1132"></script>
 <script defer src="assets/annual-report.js?v=2026.12.28-1136"></script>
-<link rel="stylesheet" href="assets/ws-embed.css?v=2027.01.02-1157" media="screen">
+<link rel="stylesheet" href="assets/ws-embed.css?v=2027.01.02-1159" media="screen">
 <script src="assets/pages-2027.js?v=2027.01.02-1149" defer></script>
 <script src="assets/ws-embed.js?v=2026.12.28-1127" defer></script>
 </head>
@@ -4427,7 +4456,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2027.01.02-1158';
+const APP_BUILD='2027.01.02-1159';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -17134,36 +17163,40 @@ function patientFormHTML(p,prefix){
   const lksel=field=>isLocked(field)?' disabled data-locked="1" class="pf-lockedfld"':'';     // selects
   const anyLocked=Object.keys(DEMO_KEYS).some(isLocked);
   const demoLockBar=anyLocked?`<div class="pf-lockbar" id="${prefix}-lockbar">🔒 Demographics are locked so they are not changed by accident. <button type="button" class="pf-unlock-btn" onclick="unlockDemographics('${prefix}')">Unlock to correct</button></div>`:'';
+  // The same fields for every form; Add Patient has its own order (ID card first).
+  const fPhone=`<div class="fg"><label>Phone</label><input type="text" id="${prefix}-phone" value="${v('phone_number')}" placeholder="e.g. 79001122"${lk('phone')}/></div>`,
+    fSex=`<div class="fg"><label>Sex *</label><select id="${prefix}-sex" class="sex-select${p?.sex==='Female'?' is-female':p?.sex==='Male'?' is-male':''}" onchange="sexSelectTint(this)"${lksel('sex')}>
+      <option value="">— not recorded —</option>
+      <option value="Female" ${p?.sex==='Female'?'selected':''}>Female</option>
+      <option value="Male" ${p?.sex==='Male'?'selected':''}>Male</option></select></div>`,
+    fLocality=`<div class="fg"><label>Locality *</label><select id="${prefix}-locality" onchange="localityAdd(this)"${lksel('locality')}>${localityOptions(p?.locality)}</select></div>`,
+    fAddress=`<div class="fg" style="grid-column:1 / -1;"><label>Full address <span style="font-weight:400;color:var(--muted);">(as the register book writes it)</span></label>
+      ${patientIsDeceased(p)?'<div class="ap-hint">Optional for deceased patients. Locality and sex are still required.</div>':''}
+      <input type="text" id="${prefix}-address" value="${v('address')}" placeholder="e.g. 62, St. Anthony Flt No.1, Triq Giacint Tua, Gżira GŻR 06"${lk('address')}/></div>`,
+    fDob=`<div class="fg"><label>Date of birth *</label><input type="date" id="${prefix}-dob" value="${v('date_of_birth')}" min="1900-01-01" max="${TODAY}" onblur="checkDobField(this)" onchange="checkDobField(this)"${lk('dob')}/><div class="dob-error" id="${prefix}-dob-error" hidden></div></div>`,
+    fFirm=`<div class="fg"><label>Firm * <span style="font-weight:400;color:var(--muted);">(consultant / team)</span></label><select id="${prefix}-consultant" onchange="firmAdd(this)"${lksel('consultant')}>${firmOptions(p?.consultant)}</select></div>`;
   return `
   <div class="pf-wiz" id="${prefix}-wiz" data-step="1" data-pid="${htmlSafe(p?.id||'')}">
   ${pfStepperHTML(prefix)}
 
   <div class="pf-pane" id="${prefix}-pane-1" data-step="1">
-  <h3 class="pf-head">Patient</h3>
+  ${prefix==='ap'?'':'<h3 class="pf-head">Patient</h3>'}
   ${demoLockBar}
   <div class="edit-seen-grid">
     ${prefix==='ap'?`
-    <div class="fg"><label>First name *</label><input type="text" id="${prefix}-first" value="${v('first_name')}" placeholder="Given name"${lk('first')}/></div>
-    <div class="fg"><label>Surname *</label><input type="text" id="${prefix}-surname" value="${v('surname')}" placeholder="Family name"${lk('surname')}/></div>
-    <div class="fg"><label>ID card *</label><div style="display:flex;align-items:center;gap:8px;"><input style="flex:1;min-width:0;" type="text" id="${prefix}-idcard" value="${v('id_card')}" placeholder="e.g. 404261M"${lk('idcard')}/><button type="button" class="btn-cancel" style="white-space:nowrap;" data-id-input="${prefix}-idcard" onclick="copyPatientId(this)">Copy ID</button></div></div>
+    <div class="fg ap-f-id"><label for="ap-idcard">ID card *</label><div class="ap-idrow"><input type="text" id="ap-idcard" value="${v('id_card')}" placeholder="e.g. 404261M" autocomplete="off" onkeydown="if(event.key==='Enter'&&!event.isComposing){event.preventDefault();searchNewPatientId();}"/><button type="button" class="btn-save" id="ap-idsearch" onclick="searchNewPatientId()">🔍 Search</button><button type="button" class="btn-cancel" data-id-input="ap-idcard" onclick="copyPatientId(this)">Copy ID</button></div></div>
+    <div class="registry-lookup-note" id="ap-dup-note" role="status" hidden></div>
+    <div class="fg"><label>First name *</label><input type="text" id="ap-first" value="${v('first_name')}" placeholder="Given name"/></div>
+    <div class="fg"><label>Surname *</label><input type="text" id="ap-surname" value="${v('surname')}" placeholder="Family name"/></div>
+    ${fSex}${fDob}${fPhone}${fLocality}${fAddress}${fFirm}
     `:`
     <div class="fg" style="grid-column:1 / -1;"><label>ID card *</label><div style="display:flex;align-items:center;gap:8px;"><input style="flex:1;min-width:0;" type="text" id="${prefix}-idcard" oninput="if(!event.isComposing)formatPatientIdentityInput(this,'id')" onblur="formatPatientIdentityInput(this,'id')" value="${v('id_card')}" placeholder="e.g. 404261M"${lk('idcard')}/><button type="button" class="btn-cancel" style="white-space:nowrap;" data-id-input="${prefix}-idcard" onclick="copyPatientId(this)">Copy ID</button></div></div>
     <div class="fg"><label>First name *</label><input type="text" id="${prefix}-first" oninput="if(!event.isComposing)formatPatientIdentityInput(this,'name')" onblur="formatPatientIdentityInput(this,'name')" value="${v('first_name')}" placeholder="Given name"${lk('first')}/></div>
     <div class="fg"><label>Surname *</label><input type="text" id="${prefix}-surname" oninput="if(!event.isComposing)formatPatientIdentityInput(this,'name')" onblur="formatPatientIdentityInput(this,'name')" value="${v('surname')}" placeholder="Family name"${lk('surname')}/></div>
+    ${fPhone}${fSex}${fLocality}${fAddress}${fDob}${fFirm}
     `}
-    <div class="fg"><label>Phone</label><input type="text" id="${prefix}-phone" value="${v('phone_number')}" placeholder="e.g. 79001122"${lk('phone')}/></div>
-    <div class="fg"><label>Sex *</label><select id="${prefix}-sex" class="sex-select${p?.sex==='Female'?' is-female':p?.sex==='Male'?' is-male':''}" onchange="sexSelectTint(this)"${lksel('sex')}>
-      <option value="">— not recorded —</option>
-      <option value="Female" ${p?.sex==='Female'?'selected':''}>Female</option>
-      <option value="Male" ${p?.sex==='Male'?'selected':''}>Male</option></select></div>
-    <div class="fg"><label>Locality *</label><select id="${prefix}-locality" onchange="localityAdd(this)"${lksel('locality')}>${localityOptions(p?.locality)}</select></div>
-    <div class="fg" style="grid-column:1 / -1;"><label>Full address <span style="font-weight:400;color:var(--muted);">(as the register book writes it)</span></label>
-      ${patientIsDeceased(p)?'<div class="ap-hint">Optional for deceased patients. Locality and sex are still required.</div>':''}
-      <input type="text" id="${prefix}-address" value="${v('address')}" placeholder="e.g. 62, St. Anthony Flt No.1, Triq Giacint Tua, Gżira GŻR 06"${lk('address')}/></div>
-    <div class="fg"><label>Date of birth *</label><input type="date" id="${prefix}-dob" value="${v('date_of_birth')}" min="1900-01-01" max="${TODAY}" onblur="checkDobField(this)" onchange="checkDobField(this)"${lk('dob')}/><div class="dob-error" id="${prefix}-dob-error" hidden></div></div>
-    <div class="fg"><label>Firm * <span style="font-weight:400;color:var(--muted);">(consultant / team)</span></label><select id="${prefix}-consultant" onchange="firmAdd(this)"${lksel('consultant')}>${firmOptions(p?.consultant)}</select></div>
-    ${(prefix==='ap'||prefix==='pcd')?`<div class="fg" style="grid-column:1 / -1;">
-      <label class="pf-where-opt pf-where-abroad"><input type="checkbox" id="${prefix}-abroad"${p?.operated_abroad?' checked':''} onchange="toggleOutsideExtra('${prefix}')"/> <span>🌍 Operated Outside MDH — stoma formed at another hospital, not Mater Dei (abroad or elsewhere). Leave it unticked for an operation done at Mater Dei (MDH). Ticking it moves the patient to the “Operated Outside MDH” list (and off the MDH register).</span></label>
+    ${(prefix==='ap'||prefix==='pcd')?`<div class="fg pf-f-where" style="grid-column:1 / -1;">
+      <label class="pf-where-opt pf-where-abroad"><input type="checkbox" id="${prefix}-abroad"${p?.operated_abroad?' checked':''} onchange="toggleOutsideExtra('${prefix}')"/> <span>🌍 Operated Outside MDH <small>Tick only if the stoma was formed at another hospital, here or abroad. The patient is then in the “Operated Outside MDH” list, not in the Mater Dei register.</small></span></label>
       <div class="pf-outside-extra" id="${prefix}-outside-extra"${p?.operated_abroad?'':' hidden'}>
         <div class="fg"><label>Hospital <span style="font-weight:400;color:var(--muted);">(optional)</span></label><input type="text" id="${prefix}-outside-hospital" value="${v('operated_abroad_hospital')}" placeholder="where the operation was performed"/></div>
         <div class="fg"><label>Country <span style="font-weight:400;color:var(--muted);">(optional)</span></label><input type="text" id="${prefix}-outside-country" value="${v('operated_abroad_country')}" placeholder="e.g. Italy"/></div>
@@ -17182,7 +17215,8 @@ function patientFormHTML(p,prefix){
         <input type="text" id="${prefix}-stomaother" placeholder="the stoma type as the book writes it"/></div>
       <div class="fg"><label>Date of surgery *</label><input type="date" id="${prefix}-surgery" value="${v('surgery_date')}" onchange="renumberStomaRows('${prefix}')"/></div>
       <div class="fg"><label>Stoma location</label><select id="${prefix}-stomaloc" onchange="stomaLocAdd(this)">${stomaLocOptions(p?.stoma_location)}</select></div>
-      <div class="fg"><label>Date of discharge</label><input type="date" id="${prefix}-discharge" value="${v('discharge_date')}"/></div>
+      ${/* A new patient has none yet: the Postop discharge on the Handover writes it (stampPostopDischargeDate). */
+        ['ap','sop'].includes(prefix)?'':`<div class="fg"><label>Date of discharge</label><input type="date" id="${prefix}-discharge" value="${v('discharge_date')}"/></div>`}
       <div class="fg" style="grid-column:1 / -1;"><label>Operation performed and findings * <span style="font-weight:400;color:var(--muted);">(as the register / CPAS records it)</span></label><input type="text" id="${prefix}-procedure" value="${htmlSafe(patientOperationText(p))}" placeholder="e.g. Formation of transverse loop colostomy — CA rectum"/></div>
       ${['ap','sop'].includes(prefix)&&window.AnnualReport?`<div class="fg" style="grid-column:1 / -1;">${AnnualReport.reasonField(prefix+'-reason',prefix+'-procedure')}</div>`:''}
       <div class="fg pf-afterop" id="${prefix}-reversalwrap"><label>Date this stoma was reversed <span style="font-weight:400;color:var(--muted);">(leave blank if still present)</span></label>
@@ -17475,7 +17509,7 @@ function pfReasonMissing(prefix){
   sel.classList.add('pf-miss');sel.focus();
   return['Reason for stoma formation'];
 }
-function pfShowStep(prefix,n){
+function pfShowStep(prefix,n,stay){
   const wiz=pfWiz(prefix); if(!wiz)return;
   n=Math.min(PF_STEPS.length,Math.max(1,n));
   wiz.dataset.step=String(n);
@@ -17504,7 +17538,7 @@ function pfShowStep(prefix,n){
   if(n===PF_STEPS.length){onPatientFormOutcome(prefix);pfRenderReview(prefix);}
   // Bring the top of the form back into view — on a long stoma step the nav
   // buttons sit far below the fields the next step opens with.
-  (pfWiz(prefix)?.closest('.mb')||pfWiz(prefix))?.scrollIntoView?.({block:'start',behavior:'smooth'});
+  if(!stay)(wiz.closest('.mb')||wiz.closest('#page-add-patient .ap-card')||wiz).scrollIntoView?.({block:'start',behavior:'smooth'});
 }
 function pfStep(prefix,dir){
   const cur=pfCurrentStep(prefix);
@@ -24718,10 +24752,16 @@ function renderAddPatientForm(){
       ${patientFormHTML(null,'ap')}
       <div id="ap-error"></div>
       <div class="ap-actions">
-        <button class="btn-cancel" onclick="renderAddPatientForm()">Clear form</button>
+        <button class="btn-cancel" onclick="renderAddPatientForm();pfShowStep('ap',1)">Clear form</button>
         <button class="btn-save" id="ap-savebtn" onclick="saveNewPatient()" hidden>Add Patient</button>
       </div>
     </div>`;
+  // One row of buttons under the form: Clear form on the left, away from Back, Next and Add Patient.
+  const nav=body.querySelector('.pf-nav'),acts=body.querySelector('.ap-actions');
+  nav.before(document.getElementById('ap-error'));
+  nav.prepend(acts.querySelector('.btn-cancel'));
+  nav.querySelector('.pf-nav-btns').append(document.getElementById('ap-savebtn'));
+  acts.remove();
   // Initial registration has one patient page and one first-stoma page. Later
   // stomas and refashionings get their own modal after this record is created.
   const pane=document.getElementById('ap-pane-2');
@@ -24735,39 +24775,52 @@ function renderAddPatientForm(){
   pane?.querySelector('#ap-superseded')?.closest('.fg')?.remove();
   const title=pane?.querySelector('.pf-head');
   const type=document.getElementById('ap-stoma');
-  const updateTitle=()=>{if(title)title.textContent=(type?.value&&type.value!=='Other'?prettyStomaType(type.value):'Stoma 1')+' · Stoma 1';};
+  const updateTitle=()=>{if(title)title.textContent=(type?.value&&type.value!=='Other'?prettyStomaType(type.value)+' · ':'')+'Stoma 1';};
   type?.addEventListener('change',updateTitle);
   updateTitle();
   renumberStomaRows('ap');
   onPatientFormOutcome('ap');
   // Live duplicate check: as the ID card is typed, flag a patient already on the
-  // registry so the same person is not entered twice.
-  const idEl=document.getElementById('ap-idcard');
-  if(idEl){
-    const note=document.createElement('div');
-    note.id='ap-dup-note';note.className='registry-lookup-note';note.hidden=true;
-    idEl.closest('.fg')?.appendChild(note);
-    idEl.addEventListener('input',scheduleNewPatientIdCheck);
-  }
-  pfShowStep('ap',1);
+  // registry so the same person is not entered twice. Search says it either way.
+  document.getElementById('ap-idcard')?.addEventListener('input',scheduleNewPatientIdCheck);
+  pfShowStep('ap',1,true);
 }
 let apDupTimer=null,apDupSeq=0;
 function scheduleNewPatientIdCheck(){
   clearTimeout(apDupTimer);
+  const note=document.getElementById('ap-dup-note');   // what Search said was about the number before this change
+  if(note&&!note.classList.contains('pf-dup-note'))note.hidden=true;
   apDupTimer=setTimeout(checkNewPatientIdDuplicate,350);
+}
+/* The Search button (or Enter) beside the ID card: the same look-up as the one
+   while typing, but it always answers — on file, not on file, or not searched. */
+async function searchNewPatientId(){
+  const idEl=document.getElementById('ap-idcard');
+  const note=document.getElementById('ap-dup-note');
+  if(!idEl||!note)return;
+  clearTimeout(apDupTimer);
+  const say=(kind,html)=>{note.hidden=false;note.className='registry-lookup-note '+kind;note.innerHTML=html;};
+  const key=normaliseIdCard(idEl.value);
+  idEl.value=key;idEl.classList.remove('pf-dup-idcard');
+  if(!key){say('error','Type the ID card first, then press Search.');idEl.focus();return;}
+  say('','Searching the Patient Registry…');
+  const answer=await checkNewPatientIdDuplicate();
+  if(answer==='error')say('error','The Patient Registry could not be searched. Check the connection and press Search again.');
+  else if(answer==='none')say('found',`✓ <strong>${htmlSafe(key)}</strong> is not in the Patient Registry.${/^\d+$/.test(key)?' The letter at the end is missing: add it and press Search again.':' You can add this patient.'}`);
 }
 async function checkNewPatientIdDuplicate(){
   const idEl=document.getElementById('ap-idcard');
   const note=document.getElementById('ap-dup-note');
   if(!idEl||!note)return;
   const key=normaliseIdCard(idEl.value);
-  if(!key){idEl.classList.remove('pf-dup-idcard');note.hidden=true;note.innerHTML='';return;}
   const seq=++apDupSeq;
-  let matches=[];
-  try{const r=await findRegistryPatientsByIdCard(key);matches=r.matches||[];}catch(e){return;}
-  if(seq!==apDupSeq)return;                 // a newer keystroke already ran
-  if(normaliseIdCard(idEl.value)!==key)return;
-  if(!matches.length){idEl.classList.remove('pf-dup-idcard');note.hidden=true;note.innerHTML='';note.className='registry-lookup-note';return;}
+  const clear=()=>{idEl.classList.remove('pf-dup-idcard');note.hidden=true;note.innerHTML='';note.className='registry-lookup-note';};
+  if(!key){clear();return '';}
+  let matches=[],failed=false;
+  try{const r=await findRegistryPatientsByIdCard(key);matches=r.matches||[];failed=!!r.error;}catch(e){failed=true;}
+  if(seq!==apDupSeq)return '';              // a newer keystroke already ran
+  if(normaliseIdCard(idEl.value)!==key)return '';
+  if(!matches.length){clear();return failed?'error':'none';}
   const p=matches[0];
   const nm=`${p.first_name||''} ${p.surname||''}`.trim()||'a patient';
   const extra=matches.length>1?` <strong>${matches.length} records already use this ID card.</strong>`:'';
@@ -24775,6 +24828,7 @@ async function checkNewPatientIdDuplicate(){
   note.hidden=false;note.className='registry-lookup-note new pf-dup-note';
   note.innerHTML=`⚠️ <span>Already in the registry as <strong>${htmlSafe(nm)}</strong>.${extra}</span>
     <button type="button" class="ncb-btn" style="background:#0369a1;color:white;" onclick="openPatientDatesModal('${jsSafe(p.id)}')">Open that patient</button>`;
+  return 'found';
 }
 async function saveNewPatient(){
   const err=document.getElementById('ap-error');
