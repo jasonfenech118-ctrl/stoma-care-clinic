@@ -3076,8 +3076,19 @@ function startServer(){
     await until(()=>f.evaluate(()=>patientDirectoryRows.length>0&&!!window.JasonEncounters?.palliative).catch(()=>false),20000,'the registry');
     const listed=()=>f.evaluate(()=>[...document.querySelectorAll('#pd-tbody tr')].map(r=>(r.textContent.match(/Pal\d+/)||[''])[0]).filter(Boolean));
     eq(await f.evaluate(()=>[...document.querySelectorAll('#page-patients .pd-qf')].slice(0,4).map(b=>b.textContent.trim())),['All Patients','Active','Palliative care','Reversal'],'the button is beside Active');
+    // One look for every filter button: outline and words in its own colour, filled when chosen.
+    eq(await f.evaluate(()=>{const b=[...document.querySelectorAll('#page-patients .pd-qf')];b.forEach(x=>x.style.transition='none');const c=b.map(x=>{const s=getComputedStyle(x);return [s.borderTopColor,x.classList.contains('active')?s.backgroundColor:s.color];});return [b.length,c.every(x=>x[0]===x[1]),new Set(c.map(x=>x[0])).size];}),[8,true,8],'eight buttons, eight colours, one look');
+    if(SHOTS)await page.screenshot({path:path.join(SHOTS,'filters'+(in2027?'-2027':'')+'.png')});
+    // Filters set before do not count in the Palliative care list, where the whole box is gone; they come back after.
+    await f.fill('#pd-search','Pal81007');await f.selectOption('#pd-owner','Lorraine');await f.selectOption('#pd-age','0-17');
     await f.click('.pd-qf[data-qf="palliative"]');eq(await listed(),['Pal81002'],'only the active patient');
     eq(await f.evaluate(()=>[document.querySelector('#pd-tbody .pd-pal-tag').textContent,/Set due/.test(document.getElementById('pd-tbody').textContent)]),['Seen by palliative team',false],'referred or seen: no date and no due month');
+    eq(await f.isVisible('#page-patients .pd-toolbar'),false,'no filters');
+    await f.click('#page-patients .pd-qf[data-qf="all"]');eq([await f.isVisible('#page-patients .pd-toolbar'),await f.inputValue('#pd-search')],[true,'Pal81007'],'the filters are back');
+    await f.fill('#pd-search','');await f.selectOption('#pd-owner','all');await f.selectOption('#pd-age','all');
+    // Each patient who left the list keeps the tag on the profile.
+    for(const id of ['Pal81003','Pal81004','Pal81005','Pal81006','Pal81008']){await f.evaluate(id=>openPatientRecord(id),id);
+      await until(()=>f.evaluate(id=>!patientRecordLoading&&clrState.patient?.id===id&&/Seen by palliative team/.test(document.querySelector('.pd-referral-chip.is-palliative')?.textContent||''),id).catch(()=>false),15000,id+' keeps the tag');}
     // On the profile: one window for all referrals.
     const ready=()=>until(()=>f.evaluate(()=>!patientRecordLoading&&!!document.querySelector('.pd-referral-open')).catch(()=>false),20000,'the profile');
     await f.evaluate(()=>openPatientRecord('Pal81001'));await ready();
@@ -3271,6 +3282,8 @@ function startServer(){
 
   for(const in2027 of [true,false])await test('an ID card ending in A has the Return of Foreign Patients form on the profile: the patient’s details filled in and the rest blank, printed like the paper, not saved ('+(in2027?'2027':'current version')+')',async()=>{
     const {page,ctx,errors}=await newPage({user:in2027?JASON:OTHER,tweak:db=>{
+      // On a Saturday the current version opens the weekly order at launch until it is sent.
+      db.clinic_orders=[{week_ending:TODAY,status:'sent'}];
       const P=(id,surname,id_card,more)=>db.patients.push({id,first_name:'Test',surname,id_card,stoma_type:'Loop Ileostomy',surgery_date:addDay(TODAY,-4),procedure_performed:'Laparotomy and loop ileostomy',followup_status:'active',...more});
       P('fp1','Traveller','7000101A',{date_of_birth:'1960-01-01',address:'1 Test Street',locality:'Msida',is_inpatient:true,inpatient_ward:'SW4',inpatient_bed:'9',inpatient_since:addDay(TODAY,-5)});
       P('fp2','Local','7000102M');P('fp3','Lowercase','7000103 a',{surgery_date:'2020-01-01'});P('fp4','Middle','A700010L');

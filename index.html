@@ -56,7 +56,7 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <script src="assets/account.js?v=2026.12.24-1123"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2026.11.26-863"><script src="assets/surgical-rotation.js?v=2026.11.17-814"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2026.11.19-829"><script src="assets/ordering.js?v=2026.12.23-1104"></script><script src="assets/esrf.js?v=2026.11.19-829"></script><script src="assets/printing-press.js?v=2026.11.19-829"></script>
-<script src="assets/manual.js?v=2027.01.01-1147"></script>
+<script src="assets/manual.js?v=2027.01.02-1148"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.12.23-1109"/>
 <script src="assets/audit-restore.js?v=2026.12.23-1109"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -78,15 +78,15 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <script defer src="assets/email-inbox.js?v=2026.12.10-1006"></script>
 <link rel="stylesheet" href="assets/deceased-registry.css?v=2026.10.09-497"/>
 <script src="assets/deceased-registry.js?v=2026.12.22-1098"></script>
-<link rel="stylesheet" href="assets/jason-encounters.css?v=2027.01.01-1147"/>
+<link rel="stylesheet" href="assets/jason-encounters.css?v=2027.01.02-1148"/>
 <link rel="stylesheet" href="assets/documentation-status.css?v=2026.10.10-507"/>
 <script src="assets/documentation-status.js?v=2026.10.18-579"></script>
 <script defer src="assets/encounter-notes.js?v=2026.12.24-1124"></script>
-<script defer src="assets/jason-encounters.js?v=2027.01.01-1147"></script>
+<script defer src="assets/jason-encounters.js?v=2027.01.02-1148"></script>
 <script defer src="assets/proofread.js?v=2026.12.02-966"></script>
 <link rel="stylesheet" href="assets/complication-flow.css?v=2026.12.24-1124"/>
 <script src="assets/complication-flow.js?v=2026.12.24-1124"></script>
-<script defer src="assets/visit-stoma-review.js?v=2027.01.01-1147"></script>
+<script defer src="assets/visit-stoma-review.js?v=2027.01.02-1148"></script>
 <style>
 /* The Help panel stays hidden even if assets/manual.css fails to load. */
 .manual-dock{display:none}body.manual-docked .manual-dock{display:flex}
@@ -1789,18 +1789,13 @@ table.np tr.np-abroad-row td.np-id{border-left:3px solid #c084fc;}
 .imp-tag{display:inline-block;padding:1px 7px;border-radius:20px;font-size:10px;font-weight:800;color:white;}
 .imp-tag.upd{background:#2563eb;} .imp-tag.add{background:#1baf7a;}
 .pd-quickfilters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;}
-.pd-qf{padding:8px 16px;border:1.5px solid var(--border);border-radius:20px;background:white;color:var(--muted);font-size:12.5px;font-weight:700;cursor:pointer;font-family:'Inter',sans-serif;transition:all .15s;}
-.pd-qf:hover{border-color:var(--teal);color:var(--navy);}
-.pd-qf.active{background:var(--navy);color:white;border-color:var(--navy);}
-.pd-qf.qf-reversed.active{background:#7c3aed;border-color:#7c3aed;}
-.pd-qf.qf-palliative{border-color:#a21caf;color:#86198f;}
-.pd-qf.qf-palliative.active{background:#a21caf;border-color:#a21caf;color:white;}
+/* One look for every filter button: its own colour (--qf) for the outline and the words, filled when chosen. */
+.pd-qf{--qf:var(--navy);padding:8px 16px;border:1.5px solid var(--qf);border-radius:20px;background:white;color:var(--qf);font-size:12.5px;font-weight:700;cursor:pointer;font-family:'Inter',sans-serif;transition:all .15s;}
+.pd-qf:hover{background:#f1f5f9;}
+.pd-qf.active{background:var(--qf);color:white;}
+.pd-qf.qf-active{--qf:#15803d;}.pd-qf.qf-palliative{--qf:#a21caf;}.pd-qf.qf-reversed{--qf:#7c3aed;}.pd-qf.qf-deceased{--qf:#1a1a1a;}
+.pd-qf.qf-gozo{--qf:#1d4ed8;}.pd-qf.qf-overseas{--qf:#0f766e;}.pd-qf.qf-incomplete{--qf:#b45309;}
 .pd-pal-tag{display:inline-block;margin-left:6px;padding:2px 9px;border-radius:999px;background:#fae8ff;color:#86198f;border:1px solid #e3a6ea;font-size:11.5px;font-weight:700;vertical-align:middle;}
-.pd-qf.qf-deceased.active{background:#1a1a1a;border-color:#1a1a1a;}
-.pd-qf.qf-gozo.active{background:#1e3a8a;border-color:#1e3a8a;}
-.pd-qf.qf-overseas.active{background:#a16207;border-color:#a16207;}
-.pd-qf.qf-incomplete{border-color:#f59e0b;color:#b45309;}
-.pd-qf.qf-incomplete.active{background:#b45309;border-color:#b45309;color:white;}
 .pd-dash{color:var(--muted);}
 .pd-arch-tag{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;background:#e5e7eb;color:#4b5563;font-size:9.5px;font-weight:800;vertical-align:middle;}
 .pd-text{display:inline-block;max-width:230px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom;}
@@ -3503,7 +3498,7 @@ html:not(.ws-embed) #page-handover.hv-manual #hv-table .hv-wb .hv-inp{font-size:
       <div class="pd-summary" id="pd-summary"></div>
       <div class="pd-quickfilters">
         <button class="pd-qf active" data-qf="all" onclick="setPatientQuickFilter('all')">All Patients</button>
-        <button class="pd-qf" data-qf="active" onclick="setPatientQuickFilter('active')">Active</button>
+        <button class="pd-qf qf-active" data-qf="active" onclick="setPatientQuickFilter('active')">Active</button>
         <button class="pd-qf qf-palliative" data-qf="palliative" onclick="setPatientQuickFilter('palliative')" title="Active patients referred by the doctors to palliative care, or seen by the palliative team">Palliative care</button>
         <button class="pd-qf qf-reversed" data-qf="reversed" onclick="setPatientQuickFilter('reversed')">Reversal</button>
         <button class="pd-qf qf-deceased" data-qf="deceased" onclick="setPatientQuickFilter('deceased')">Deceased</button>
@@ -4406,7 +4401,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2027.01.01-1147';
+const APP_BUILD='2027.01.02-1148';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -15503,7 +15498,7 @@ function renderPatientDirectorySummary(owner='all'){
     ${annualKpi('Reversed',n('reversed'),'living patients, stoma reversed','#7c3aed')}
     ${annualKpi('Deceased',n('deceased'),'end of the record','#1a1a1a')}
     ${annualKpi('Discharged to Gozo',n('discharged_gozo'),'followed up in Gozo','#1e3a8a')}
-    ${annualKpi('Relocated Overseas',n('relocated_overseas'),'left Malta','#a16207')}
+    ${annualKpi('Relocated Overseas',n('relocated_overseas'),'left Malta','#0f766e')}
     ${held?annualKpi('Paused / awaiting',held,'on file, out of recall','#64748b'):''}
     ${unaccounted?annualKpi('Unaccounted',unaccounted,'not in any status above','#b91c1c'):''}
     ${annualKpi('Ever reversed',everRev,
@@ -15637,18 +15632,22 @@ function renderPatientDirectory(){
   const tbody=document.getElementById('pd-tbody');
   const countEl=document.getElementById('pd-count');
   if(!tbody)return;
-  const q=(document.getElementById('pd-search')?.value||'').trim().toLowerCase();
+  const status=pdStatusFilter;
+  // The Palliative care list has no filters: the box is hidden, and nothing chosen in it earlier counts.
+  const palliativeView=status==='palliative',bar=document.querySelector('#page-patients .pd-toolbar');
+  if(bar)bar.style.display=palliativeView?'none':'';
+  const pick=(id,none)=>!palliativeView&&document.getElementById(id)?.value||none;
+  const q=pick('pd-search','').trim().toLowerCase();
   /* Each word is matched on its own, so the order they are typed in does not
      matter: "abela anthony" finds Anthony Abela just as "anthony abela" does,
      and a surname with an ID card or a locality works too. */
   const terms=q.split(/\s+/).filter(Boolean);
-  const owner=document.getElementById('pd-owner')?.value||'all';
-  const status=pdStatusFilter;
-  const docs=document.getElementById('pd-documentation')?.value||'all';
-  const locality=document.getElementById('pd-locality')?.value||'all';
-  const stomaGroup=document.getElementById('pd-stomagroup')?.value||'all';
-  const ageBand=document.getElementById('pd-age')?.value||'all';
-  const surgYear=document.getElementById('pd-year')?.value||'all';
+  const owner=pick('pd-owner','all');
+  const docs=pick('pd-documentation','all');
+  const locality=pick('pd-locality','all');
+  const stomaGroup=pick('pd-stomagroup','all');
+  const ageBand=pick('pd-age','all');
+  const surgYear=pick('pd-year','all');
   const pdKey=q+'|'+owner+'|'+status+'|'+docs+'|'+locality+'|'+stomaGroup+'|'+surgYear+'|'+ageBand+'|'+(pdIncompleteOnly?'inc':'')+'|'+pdSort.col+pdSort.dir;
   if(pdKey!==pdLastKey){pdPage=0;pdLastKey=pdKey;}
   // Keep the Sort dropdown showing the current order when it is a name sort.
@@ -15660,7 +15659,7 @@ function renderPatientDirectory(){
   let rows=patientDirectoryRows.filter(p=>{
     // Archived patients are kept out of the registry unless they are being shown
     // on purpose, so an accidental clutter never reappears in the active list.
-    if(!pdShowArchived&&p.archived)return false;
+    if((!pdShowArchived||palliativeView)&&p.archived)return false;
     // The incomplete-profile filter cuts across every status: keep only patients
     // missing a required field, and let the status filter below pass (it is 'all').
     if(pdIncompleteOnly&&!patientIsIncomplete(p))return false;
@@ -15701,7 +15700,7 @@ function renderPatientDirectory(){
   const note=document.getElementById('pd-setup-note');
   if(note)note.innerHTML=!patientDatesAvailable
     ? '<div class="report-note" style="color:#9a3412;background:#fff7ed;border:1px solid #fed7aa;border-radius:8px;padding:9px 12px;">The clinical date, stoma type and sex columns are not in the database yet. Run <strong>sql/add-registry-columns.sql</strong> once in Supabase to enable them — the rest of the directory works without it.</div>'
-    : incompleteCount?'<div class="report-note" style="color:#92400e;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:9px 12px;">Rows with an <strong>amber left stripe</strong> are missing one or more clinical fields (including the new post-op discharge date). Open a patient to see exactly what is still to fill in.</div>':'';
+    : incompleteCount&&!palliativeView?'<div class="report-note" style="color:#92400e;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:9px 12px;">Rows with an <strong>amber left stripe</strong> are missing one or more clinical fields (including the new post-op discharge date). Open a patient to see exactly what is still to fill in.</div>':'';
   if(window.DeceasedRegistry){
     if(status==='deceased'){configureDeceasedRegistry();window.DeceasedRegistry.render(rows,pdKey);return;}
     window.DeceasedRegistry.hide();
@@ -15721,7 +15720,7 @@ function renderPatientDirectory(){
     ? pdSortableTh('Patient','name')+pdSortableTh('ID Card','id_card')+pdSortableTh('Date of Birth','date_of_birth','date')+'<th>Age</th>'+pdSortableTh('Surgery Date','surgery_date','date')+pdSortableTh('Stoma Type','stoma_type')+pdSortableTh('Operation Performed','procedure_performed')+pdSortableTh('Findings','findings')+'<th>Actions</th>'
     : pdSortableTh('Patient','name')+pdSortableTh('ID Card','id_card')+pdSortableTh('Phone','phone_number')+pdSortableTh('Date of Birth','date_of_birth','date')+'<th>Age</th>'+pdSortableTh('Surgery Date','surgery_date','date')+pdSortableTh('Stoma Type','stoma_type')+'<th>Actions</th>';
   const cols=reversedView?10:outcomeView?9:8;
-  if(!rows.length){tbody.innerHTML=`<tr><td colspan="${cols}" class="empty">No patients match these filters.</td></tr>`;renderPager('pd-pager',0,0,pdPage,()=>{});return;}
+  if(!rows.length){tbody.innerHTML=`<tr><td colspan="${cols}" class="empty">${palliativeView?'No active patient is under palliative care.':'No patients match these filters.'}</td></tr>`;renderPager('pd-pager',0,0,pdPage,()=>{});return;}
   const dcell=v=>v?htmlSafe(fmtShortDate(v)):'<span class="pd-dash">—</span>';
   const tcell=(v,n=28)=>{const t=String(v||'').trim();return t?`<span class="pd-text" title="${htmlSafe(t)}">${htmlSafe(t.length>n?t.slice(0,n-2)+'…':t)}</span>`:'<span class="pd-dash">—</span>';};
   // Page the filtered list so every patient is reachable without a giant table.
@@ -15856,7 +15855,7 @@ async function saveReversedDeceasedDate(patientId,forceVal){
    stay in sync: clicking a pill sets the dropdown, and changing the dropdown
    updates the pills. "All Patients" clears the status filter. */
 function highlightPatientQuickFilter(value){
-  document.querySelectorAll('.pd-qf').forEach(b=>b.classList.toggle('active',b.dataset.qf===value));
+  document.querySelectorAll('.pd-qf[data-qf]').forEach(b=>b.classList.toggle('active',b.dataset.qf===value));
 }
 function setPatientQuickFilter(value){
   pdIncompleteOnly=false;
