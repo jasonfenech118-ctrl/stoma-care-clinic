@@ -99,14 +99,19 @@
   const addButton=(o,text='＋ Addendum',cls='psm-btn')=>'<button type="button" class="'+cls+' enote-add-btn jenc-no-print" data-enote="addendum"'+data(o,['pid','ep','enc','name','label','min'])+' title="Add something learnt after it was saved. The saved record is not changed.">'+esc(text)+'</button>';
   const explainButton=o=>'<button type="button" class="enote-link jenc-no-print" data-enote="explain"'+data(o,['pid','ep','name','from','to','min','max'])+'>Add reason</button>';
 
-  // ── The Handover's button: "Not seen today", or the reason once it is given ──
-  const noVisitToday=()=>{try{return window.JasonEncounters&&JasonEncounters.noVisitReason?JasonEncounters.noVisitReason(today()):'';}catch(_){return '';}};
+  /* ── Beside the Encounter button of the Handover: "Not seen today", or the reason once it is
+     given. On a Sunday or a public holiday nobody presses anything: every inpatient reads
+     "Not seen", with the day or the feast. A patient reviewed today (done) has none of them. ── */
+  function dayOff(){
+    let why='';try{why=window.JasonEncounters&&JasonEncounters.noVisitReason?JasonEncounters.noVisitReason(today()):'';}catch(_){}
+    return !why||why==='Sunday'?why:why+' ('+new Date(today()+'T12:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'long',timeZone:'UTC'})+')';
+  }
   function slotHTML(pid,name,done){
-    if(ready!==true||done||!enabled())return '';
+    if(done||!enabled())return '';
+    const off=dayOff();if(ready!==true&&!off)return '';
     const n=todays(pid).pop(),attrs=' data-enote="not-seen" data-pid="'+esc(pid)+'" data-name="'+esc(name)+'"';
     if(n)return '<button type="button" class="ncb-btn hv-notseen is-set"'+attrs+' title="'+esc(reasonText(n)+' · '+writtenBy(n,today()))+' — tap to correct it or add another">🚫 Not seen: '+esc(shortReason(n))+' · '+esc(localStamp(n.created_at).slice(11))+'</button>';
-    // On Sundays and public holidays there is no ward visit to explain.
-    return noVisitToday()?'':'<button type="button" class="ncb-btn hv-notseen"'+attrs+' title="Say why this patient was not reviewed today">Not seen today</button>';
+    return off?'<span class="hv-notseen is-set is-off">🚫 Not seen: '+esc(off)+'</span>':'<button type="button" class="ncb-btn hv-notseen"'+attrs+' title="Say why this patient was not reviewed today">Not seen today</button>';
   }
   const handoverHTML=(pid,name,done)=>'<span class="hv-notseen-slot" data-pid="'+esc(pid)+'" data-name="'+esc(name)+'"'+(done?' data-done="1"':'')+'>'+slotHTML(pid,name,done)+'</span>';
   function refreshHandover(pid){document.querySelectorAll('.hv-notseen-slot').forEach(el=>{if(el.dataset.pid===String(pid))el.innerHTML=slotHTML(el.dataset.pid,el.dataset.name||'',!!el.dataset.done);});}

@@ -627,7 +627,7 @@ function startServer(){
     eq(await f.evaluate(()=>['pending-reminder-input','dated-reminder-input'].map(id=>document.getElementById(id).value)),['Call the test ward','Half written'],'kept');
     await f.click('#pending-reminder-add');await until(()=>f.evaluate(()=>window.__DB.clinic_pending_tasks.length===2),5000,'added');
     await until(()=>f.evaluate(()=>document.getElementById('pending-reminder-input').value===''&&document.getElementById('dated-reminder-input').value==='Half written'),5000,'its box is empty again, the other one is kept');
-    eq(await f.isEnabled('#pending-reminder-add'),true,'ready for the next one');
+    await until(()=>f.isEnabled('#pending-reminder-add'),5000,'ready for the next one');
     await page.click('#v2-help');await page.waitForTimeout(300);eq(asked.length,1,'asked before leaving');eq(await page.textContent('#v2-h1'),'Reminders','still there');
     await f.fill('#dated-reminder-input','');
     // A tick saves and lowers the number.
@@ -2622,7 +2622,9 @@ function startServer(){
     eq(lines('Admissions','Patient','Admitted on','Discharged on','Days in hospital','Still on the ward','Ward','Reviews on the ward'),['PB1 | 2025-02-09 | 2025-02-17 | 8 | No | SW2 | 1','PB2 | 2025-06-01 |  |  | Yes | SW2 | 1']);
     eq(lines('Stoma reviews','Patient','Review date','Where','Days after the operation','Colour','Output','Skin','Rod','Infection','Skills to learn','Skills done alone'),['PB1 | 2025-02-12 | Ward | 2 | Dusky | Bilious effluent, Flatus present | Healthy | In place | MRSA · Infection | 8 | 1',
       'PB1 | 2025-05-06 | Clinic visit | 85 | Healthy pink | Liquid stools | Irritation |  |  |  | ','PB2 | 2025-06-03 | Ward | 2 |  |  |  |  |  |  | '],'the last wording of a review; the days since the latest operation');
-    eq([lines('Stoma reviews','Patient','Review date','Next review on')[0],lines('Not seen on the ward','Patient','Not seen on','Until','Days','Reason','Nurse')],['PB1 | 2025-02-12 | 2025-02-13',['PB1 | 2025-02-15 | 2025-02-16 | 2 | In theatre | Test Nurse Two']],'a day entered in error, an addendum and a bagging patient are not in it');
+    const unseen=lines('Not seen on the ward','Patient','Not seen on','Until','Days','Reason','Nurse');eq([lines('Stoma reviews','Patient','Review date','Next review on')[0],unseen.slice(0,4)],['PB1 | 2025-02-12 | 2025-02-13',['PB1 | 2025-02-15 | 2025-02-16 | 2 | In theatre | Test Nurse Two','PB2 | 2025-06-07 | 2025-06-07 | 1 | Sette Giugno | ','PB2 | 2025-06-08 | 2025-06-08 | 1 | Sunday | ','PB2 | 2025-06-15 | 2025-06-15 | 1 | Sunday | ']],
+      'the reason of a nurse, then the feasts and Sundays of each admission by themselves; not a day entered in error, an addendum, a bagging patient or a day before the first review');
+    assert(unseen.includes('PB2 | 2025-12-25 | 2025-12-25 | 1 | Christmas Day | ')&&unseen.slice(1).every(l=>/^PB2 \| .* \| $/.test(l)),'nobody is named as the nurse of a Sunday or a feast');
     eq(lines('Complications','Patient','Complication','Noted on','Noted in','Status','Resolved on','Days until resolved','Stoma'),['PB1 | Mucocutaneous separation | 2025-02-14 | Ward | Resolved | 2025-03-06 | 20 | Stoma 1','PB1 | Parastomal hernia | 2025-05-06 | Clinic visit | Open |  |  | Stoma 1']);
     eq([lines('Treatment','Patient','Treatment','Recorded on'),lines('Referrals','Patient','Referred to','Referred on','Seen','Seen on')],[['PB1 | Insulin | 2025-05-06'],['PB1 | Dietitian | 2025-02-13 | Yes | 2025-02-15','PB1 | Psychologist | 2025-05-06 | No | ']]);
     eq(lines('Correspondence','Patient','Contact date','With','Method','Contact','Status','Follow-up on','Closed on'),['PB1 | 2025-04-01 | Patient or relative | Telephone | First contact | Open |  | ','PB2 | 2025-08-01 | Community | Email | First contact | Closed | 2025-08-08 | 2025-08-04','PB2 | 2025-08-02 | Community | Telephone | Later contact |  |  | ']);
@@ -2664,7 +2666,7 @@ function startServer(){
     await page.evaluate(()=>{window.__DELAY=400;});await page.click('#ar-bi-go');await page.waitForSelector('#ar-bi-wait:not([hidden])');eq(await page.isEnabled('#ar-bi-go'),false,'not twice');
     await page.evaluate(()=>closeModal());await page.waitForTimeout(1600);eq([files,await lines()],[0,0]);await page.evaluate(()=>{window.__DELAY=0;});
     eq((await arBi(page)).sheets.Patients.rows.length,5,'the next time it works');eq([files,await lines()],[1,1]);assert(/The Power BI file is in Downloads\.$/.test(await text('#annual-status')),await text('#annual-status'));
-    await page.evaluate(()=>{window.__MISSING={encounter_notes:true};});const older=(await arBi(page)).sheets;eq([older['Not seen on the ward'].rows.length,older.Sitings.rows.length],[0,4],'a database without the not-seen days still gives the file');await page.evaluate(()=>{window.__MISSING={};});
+    await page.evaluate(()=>{window.__MISSING={encounter_notes:true};});const older=(await arBi(page)).sheets;eq([older['Not seen on the ward'].rows.filter(r=>r.Nurse).length,older['Not seen on the ward'].rows.some(r=>r.Reason==='Christmas Day'),older.Sitings.rows.length],[0,true,4],'a database without the reasons of the nurses still gives the file, with the Sundays and feasts');await page.evaluate(()=>{window.__MISSING={};});
     // One record that cannot be read does not stop the file, and it is said.
     await page.evaluate(()=>{window.__DB.patients.find(p=>p.id==='b7').extra_stomas='[null]';});const odd=(await arBi(page)).sheets;eq([odd.Patients.rows.find(r=>r.Patient==='PB7')['Planned operation on'],odd.Appliances.rows.length],['2027-01-20',12]);
     assert(/in Downloads\. The records of 1 patient could not be read in full\.$/.test(await text('#annual-status')),await text('#annual-status'));
@@ -3825,9 +3827,63 @@ const KIN='Sample Relative <b>, 22 A Very Long Avenue Name, Second Building Behi
     // The admission page tells the whole story.
     await f.evaluate(()=>openCareEpisode('nte1','nt1'));await until(()=>f.evaluate(()=>/CT: no leak\./.test(document.querySelector('#page-care-episode')?.textContent||'')),15000,'admission page');
     const adm=await f.evaluate(()=>document.querySelector('#page-care-episode').textContent.replace(/\s+/g,' '));
-    for(const want of ['No visit — public holiday (Christmas Day)','Not seen — Declined','No visit — Sunday','Not seen — Off the ward','CT: no leak.'])assert(adm.includes(want),'the admission page shows: '+want);
+    for(const want of ['Not seen — Christmas Day','Not seen — Declined','Not seen — Sunday','Not seen — Off the ward','CT: no leak.'])assert(adm.includes(want),'the admission page shows: '+want);
     eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'no page errors');
     await ctx.close();
+  });
+  // Two patients in hospital since 24 December: one never reviewed, one reviewed once. Every Sunday and feast says by itself that nobody visited.
+  const offDays=db=>{
+    const snap={stomas:[{uid:'base',number:'S1',type:'Loop Ileostomy',colour:'Healthy pink',output:['Flatus present'],skin:{status:'Healthy',problems:[]},appliances:['Test Bag 57mm'],accessories:[],complications:[],notes:''}],scope:['base'],notes:'Made-up review.',referrals:[]},at='2026-12-28T09:05:00Z';
+    [['of1','Unseen','7000041M'],['of2','Seenonce','7000042M']].forEach(([id,surname,card],i)=>{
+      db.patients.push({id,first_name:'Test',surname,id_card:card,sex:'Female',date_of_birth:'1958-04-11',stoma_type:'Loop Ileostomy',surgery_date:'2026-12-24',followup_status:'active',is_inpatient:true,inpatient_ward:'SW4',inpatient_bed:String(11+i),inpatient_since:'2026-12-24'});
+      db.clinical_records.push({id:'ofe'+(i+1),patient_id:id,kind:'episode',record_date:'2026-12-24',is_current:true,discharge_date:null,title:'Inpatient visit',detail:'Ward SW4, Bed '+(11+i),episode_ref:'EP0'+(i+1)});});
+    db.encounters=[{id:'ofv',patient_id:'of2',episode_id:'ofe2',encounter_date:'2026-12-28',created_at:at,created_by_name:'Test Nurse Two',created_by_email:'two@example.test',nursing_report:'Made-up review.',assessment:{schema:2,current_version:1,snapshot:snap,versions:[{version:1,saved_at:at,author_name:'Test Nurse Two',author_email:'two@example.test',snapshot:snap,report:'Made-up review.'}]}}];
+    db.encounter_notes=[];db.handover_temporary_patients=[{id:'tmp1',first_name:'Test',surname:'Shortstay',id_card:'7000043M',ward:'SW4',bed:'14',created_at:'2026-12-24T09:00:00Z'}];
+  };
+  for(const [day,label,size] of [['2027-01-03','Sunday',{viewport:{width:1536,height:730}}],['2027-01-01','New Year\u2019s Day (1 January)',{viewport:{width:1536,height:730}}],['2027-01-03','Sunday',{viewport:{width:390,height:844},touch:true,mobile:true}]])
+  await test('Not seen on '+day+(size.mobile?' on a phone':'')+': every patient on the Handover says so by itself, an Encounter takes its place, and the days stay with the admission',async()=>{
+    const {page,ctx,errors}=await newPage({...size,at:day+'T08:30:00Z',tweak:offDays});page.on('dialog',d=>d.accept());
+    await ctx.addInitScript(()=>{window.__RPC=Object.assign(window.__RPC||{},{save_jason_encounter:a=>{const at=new Date().toISOString(),by={author_name:'Test Nurse',author_email:'nurse.test@example.test'},snapshot=JSON.parse(JSON.stringify(a.p_snapshot));
+      const row={id:'ofn',patient_id:a.p_patient_id,episode_id:a.p_episode_id,encounter_date:new Date().toLocaleDateString('en-CA'),created_at:at,created_by_name:by.author_name,created_by_email:by.author_email,nursing_report:a.p_report,assessment:{schema:2,current_version:1,snapshot,versions:[{version:1,saved_at:at,...by,snapshot,report:a.p_report}]}};
+      window.__DB.encounters.push(row);return {data:JSON.parse(JSON.stringify(row)),error:null};}});});
+    await page.goto(PAGE);await page.waitForSelector('#v2-h1');await page.goto(PAGE+'#page=handover');await page.reload();await page.waitForSelector('iframe.v2-embed-frame[data-page="handover"]');
+    const f=await (await page.$('iframe.v2-embed-frame')).contentFrame(),slot=id=>'.hv-notseen-slot[data-pid="'+id+'"]',says=async id=>(await f.textContent(slot(id))).replace(/'/g,'\u2019').replace(/\s+/g,' ').trim();
+    await f.waitForSelector(slot('of2')+' .hv-notseen',{timeout:20000});
+    for(const id of ['of1','of2']){assert((await says(id)).endsWith('Not seen: '+label),id+': '+await says(id));eq(await f.$$eval(slot(id)+' button',x=>x.length),0,'nothing to press');}
+    const box=await f.$eval(slot('of1')+' .hv-notseen',e=>{const r=e.getBoundingClientRect(),c=e.closest('td').getBoundingClientRect();return [r.left>=c.left&&r.right<=c.right+1,r.width>60];});eq(box,[true,true],'inside its column');
+    if(SHOTS)await shot(page,'off-handover-'+day+(size.mobile?'-phone':''));
+    // Seen after all: the review takes its place on the Handover and in the admission.
+    await f.evaluate(()=>openEncounter('of1'));await f.waitForSelector('#jenc-notes',{timeout:15000});
+    eq([await f.$$eval('#page-jason-encounters [data-step]',x=>x.map(e=>e.dataset.step)),await f.$$eval('#page-jason-encounters [data-kind="referral"],#page-jason-encounters [data-action="add-referral"]',x=>x.length)],[['review','appliances','report','infection'],0],'no referral part');
+    const pane=await f.evaluate(()=>document.querySelector('.jenc-prev-scroll').textContent.replace(/\s+/g,' '));assert(/Fri 25 Dec.*Not seen — Christmas Day.*Sun 27 Dec.*Not seen — Sunday/.test(pane),'the days before are read beside the form: '+pane);
+    if(SHOTS)await shot(page,'off-encounter-'+day+(size.mobile?'-phone':''));
+    await f.fill('#jenc-notes','Made-up visit on a day off.');await f.click('#jenc-save');await until(()=>f.evaluate(()=>/saved · V1/.test(document.getElementById('jenc-message')?.textContent||'')),15000,'saved');
+    await f.evaluate(()=>switchTab('handover'));await until(()=>f.evaluate(s=>{const e=document.querySelector(s);return !!e&&e.dataset.done==='1'&&!e.textContent;},slot('of1')),15000,'the patient was seen');assert((await says('of2')).endsWith('Not seen: '+label),'the other patient still says it');
+    const adm=async(ep,id)=>{await f.evaluate(([ep,id])=>openCareEpisode(ep,id),[ep,id]);await until(()=>f.evaluate(()=>/Christmas Day/.test(document.querySelector('#page-care-episode.active .jenc-adm-tl')?.textContent||'')),15000,'the admission');return f.evaluate(()=>[...document.querySelectorAll('#page-care-episode .jenc-tl-novisit')].map(x=>x.textContent.replace(/\s+/g,' ').replace(/'/g,'\u2019').replace(/POD \d+/,'').replace(/\s+/g,' ').trim()));};
+    const all=['Fri 25 Dec|Christmas Day','Sun 27 Dec|Sunday','Fri 1 Jan|New Year\u2019s Day'].concat(day.endsWith('03')?['Sun 3 Jan|Sunday']:[]),have=l=>l.map(x=>x.replace(/^(\w+ \d+ \w+)(?: \d{4})? ?\D*?Not seen — /,'$1|'));
+    eq(have(await adm('ofe2','of2')),all,'each day off of the admission, the first review included');eq(have(await adm('ofe1','of1')),all.slice(0,-1),'without the day the patient was seen');
+    if(SHOTS)await shot(page,'off-admission-'+day+(size.mobile?'-phone':''));
+    // The patient's profile keeps them with that admission, in one row that opens it.
+    await f.evaluate(()=>openPatientRecord('of2'));const row='#page-patient-record .pd-notseen';await f.waitForSelector(row,{state:'attached',timeout:20000});
+    const line=await f.$eval(row,e=>{const tr=e.closest('tr,.pd-row,article,li')||e.parentElement;return [e.textContent.replace(/\s+/g,' ').replace(/'/g,'\u2019').trim(),/Open admission/.test(tr.textContent)];});
+    assert(all.every(d=>{const [when,why]=d.split('|');return new RegExp(when+'(?: \\d{4})? — '+why.replace(/[()]/g,'.')).test(line[0]);}),'the days and why: '+line[0]);eq([line[1],await f.$$eval(row,x=>x.length)],[true,1],'one row for the admission');
+    if(SHOTS){await f.evaluate(()=>{const e=document.querySelector('.pd-notseen');for(let d=e.closest('details');d;d=d.parentElement.closest('details'))d.open=true;e.scrollIntoView({block:'center'});});await page.waitForTimeout(300);await shot(page,'off-profile-'+day+(size.mobile?'-phone':''));}
+    eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'no page errors');await ctx.close();
+  });
+  await test('A Handover left open at midnight from Saturday to Sunday reads Not seen: Sunday by itself, every feast has its name, and a note being typed is not touched',async()=>{
+    const {page,ctx,errors}=await newPage({viewport:{width:1366,height:768},at:'2027-01-02T22:58:00Z',tweak:offDays});
+    await page.goto(PAGE);await page.waitForSelector('#v2-h1');await page.goto(PAGE+'#page=handover');await page.reload();await page.waitForSelector('iframe.v2-embed-frame[data-page="handover"]');
+    const f=await (await page.$('iframe.v2-embed-frame')).contentFrame(),slot='.hv-notseen-slot[data-pid="of2"]',note='#hv-table tr[data-pid="of1"] .hv-note';
+    await f.waitForSelector(slot+' button',{timeout:20000});eq(await f.textContent(slot),'Not seen today','on the Saturday a nurse says why');
+    eq(await f.evaluate(()=>['2026-12-25','2027-01-01','2027-02-10','2027-03-19','2027-03-26','2027-03-31','2027-05-01','2027-08-15','2027-12-13','2027-01-04'].map(d=>holidays[d]||'-')),
+      ['Christmas Day',"New Year's Day","Feast of St Paul's Shipwreck",'Feast of St Joseph','Good Friday','Freedom Day',"Worker's Day",'Feast of the Assumption','Republic Day','-'],'the names of the feasts');
+    await f.evaluate(()=>{const s=window.setInterval;window.setInterval=(fn,ms,...a)=>s(fn,ms===60000?150:ms,...a);startDateRolloverWatch();window.setInterval=s;});   // the watch looks once a minute
+    await f.focus(note);await page.keyboard.type('Made-up half');await ctx.clock.setFixedTime(new Date('2027-01-02T23:01:00Z'));await page.waitForTimeout(1200);
+    eq(await f.$eval(note,e=>[e.value,document.activeElement===e]),['Made-up half',true],'the note being typed stays');
+    await page.keyboard.type(' note');await f.evaluate(()=>document.activeElement.blur());
+    await until(async()=>/Not seen: Sunday/.test(await f.textContent(slot).catch(()=>'')),15000,'the new day is read by itself');eq(await f.$$eval(slot+' button',x=>x.length),0,'nothing to press');
+    eq(await f.$eval(note,e=>e.value),'Made-up half note','and the note is saved');
+    eq(errors.filter(e=>!/supabase|realtime|channel/i.test(e)),[],'no page errors');await ctx.close();
   });
   await test('The care-plan email to Comcare writes the latest surgery, the same as the profile',async()=>{
     const {page,errors,ctx}=await newPage({tweak:db=>{db.patients=[{id:'cm1',first_name:'Test',surname:'Mailed',id_card:'870001M',sex:'Female',date_of_birth:'1950-02-03',surgery_date:'2013-08-24',stoma_type:'End ileostomy',procedure_performed:'Made-up first',reversal_date:'2026-12-11',
@@ -6229,7 +6285,12 @@ const KIN='Sample Relative <b>, 22 A Very Long Avenue Name, Second Building Behi
           const mids=inHead.map(b=>{const r=b.getBoundingClientRect();return Math.round((r.top+r.bottom)/2);});
           const off=[...p.querySelectorAll('button,input,select,textarea')].filter(on).filter(e=>{const r=e.getBoundingClientRect();if(r.left>=-1&&r.right<=innerWidth+1)return false;
             for(let x=e.parentElement;x&&x!==p;x=x.parentElement){const o=getComputedStyle(x).overflowX;if((o==='auto'||o==='scroll')&&x.scrollWidth>x.clientWidth+1)return false;}return true;}).map(e=>(e.textContent||e.id||e.type||'').trim().slice(0,24));
-          return {side:d.scrollWidth-d.clientWidth,page:p.id,blank,off,head:head&&on(head)?Math.round(head.getBoundingClientRect().height):0,
+          // One size for the boxes of a page, no button with its words cut, and none behind the edge of a part that moves sideways (only the wide grids may do that).
+          const words=e=>(e.textContent||e.id||e.type||'').replace(/\s+/g,' ').trim().slice(0,24);
+          const sizes=innerWidth<480?[]:[...p.querySelectorAll('input:not([type=checkbox],[type=radio],[type=file],[type=hidden]),select')].filter(on).filter(e=>!e.closest('tbody')&&e.id!=='pd-order'&&Math.abs(e.getBoundingClientRect().height-38)>1).map(e=>(e.id||words(e))+' '+Math.round(e.getBoundingClientRect().height));
+          const cut=buttons.filter(b=>b.scrollWidth>b.clientWidth+1).map(words);
+          const behind=/page-(patients|roster|appointments|siting-book|annual-report)$/.test(p.id)?[]:buttons.filter(b=>{const r=b.getBoundingClientRect();for(let x=b.parentElement;x&&x!==p;x=x.parentElement){if(/auto|scroll|hidden/.test(getComputedStyle(x).overflowX)&&r.right>x.getBoundingClientRect().right+1)return true;}return false;}).map(words);
+          return {side:d.scrollWidth-d.clientWidth,page:p.id,blank,off,sizes,cut,behind,head:head&&on(head)?Math.round(head.getBoundingClientRect().height):0,
             refresh:buttons.filter(b=>/^(↻|⟳)?\s*Refresh( data)?$/i.test(b.textContent.trim())).length,twice:names.filter((x,i)=>names.indexOf(x)!==i),lines:new Set(mids.map(m=>Math.round(m/12))).size};}).catch(e=>({error:String(e).slice(0,120)}));
         const wrong=[];
         if(inner.error)wrong.push(inner.error);
@@ -6240,6 +6301,9 @@ const KIN='Sample Relative <b>, 22 A Very Long Avenue Name, Second Building Behi
         if(w>=1536&&inner.lines>1)wrong.push('the buttons of the title line are on '+inner.lines+' lines');
         if((inner.blank||[]).length)wrong.push('words that cannot be read: '+inner.blank);
         if((inner.off||[]).length)wrong.push('off the screen: '+inner.off.slice(0,4));
+        if((inner.sizes||[]).length)wrong.push('a box of another size: '+inner.sizes.slice(0,4));
+        if((inner.cut||[]).length)wrong.push('words cut: '+inner.cut.slice(0,4));
+        if((inner.behind||[]).length)wrong.push('behind the edge: '+inner.behind.slice(0,4));
         if(inner.refresh)wrong.push('a second Refresh');
         if((inner.twice||[]).length)wrong.push('twice: '+inner.twice);
         if(errors.length>before)wrong.push('error '+errors.slice(before));

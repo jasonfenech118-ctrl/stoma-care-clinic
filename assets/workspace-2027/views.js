@@ -295,9 +295,13 @@ window.WSViews=(()=>{
       const filter=h('select',{'aria-label':'Show in the timeline'},h('option',{value:''},'Everything'),kinds.map(k=>h('option',{value:k,selected:st.filter===k},k)));
       const drawTl=()=>{st.filter=filter.value;const rows2=tl.filter(x=>!st.filter||x[1]===st.filter);tlBox.replaceChildren(...rows2.slice(0,200).map(x=>h('li',null,h('strong',null,x[0]?U().fmt(x[0]):'No date'),' · ',chip(x[1]),' ',x[2])));if(!rows2.length)tlBox.replaceChildren(h('li',{class:'ws-empty'},'Nothing recorded.'));};
       filter.addEventListener('change',drawTl);
+      // Beside the name, on the title line: where the patient stands, and the way to the full record.
+      const line=body.closest('.v2-page')?.querySelector('.v2-pagehead .ws-panel-nav');
+      if(line){line.querySelectorAll('.ws-chip,.v2-open-full').forEach(e=>e.remove());
+        line.prepend(chip(p._status,p._status==='Active follow-up'?'good':''),...(p._kind?[chip(p._kind,'warn')]:[]));
+        line.append(h('a',{class:'ws-btn ws-btn-sm ws-btn-primary v2-open-full',href:ctx.currentUrl('patient='+encodeURIComponent(p.id))},'Open the full record'));}
       body.replaceChildren(
         d.unread.length?h('p',{class:'ws-alert',role:'alert'},'Not shown, because it could not be read: '+d.unread.join(', ')+'. Open the full record, or press Refresh data.'):'',
-        h('div',{class:'ws-panel-nav'},h('a',{class:'ws-btn ws-btn-primary',href:ctx.currentUrl('patient='+encodeURIComponent(p.id))},'Open the full record'),chip(p._status,p._status==='Active follow-up'?'good':''),p._kind?chip(p._kind,'warn'):''),
         section('Patient',dl([['Name',p._name],['ID card',p.id_card||''],['Date of birth',p.date_of_birth?U().fmt(p.date_of_birth)+(p._age!=null?' ('+p._age+' years)':''):''],['Sex',p.sex||''],['Locality',p.locality||''],['Address',p.address||''],['Telephone',p.phone_number||''],['Consultant',p.consultant||'']])),
         complications(ctx,p),
         section('Stomas and operations ('+p._stomas.length+')',p._stomas.length?p._stomas.map(s=>h('div',{class:'ws-stoma'+(s.present?'':' is-closed')},

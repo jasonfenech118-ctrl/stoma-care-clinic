@@ -214,8 +214,8 @@ function sheets(d,names){
 
   const reviews=d.encounters.filter(e=>ours(e)&&!safe(patient(e),()=>JasonEncounters.autoEntry(e))),reviewsOf=new Map();
   reviews.forEach(e=>{const i=String(e.episode_id||'');reviewsOf.set(i,(reviewsOf.get(i)||0)+1);});
-  const open=e=>e.is_current===true&&!e.discharge_date;
-  sheet('Admissions',d.records.filter(r=>r.kind==='episode'&&day(r.record_date)&&ours(r)),[
+  const open=e=>e.is_current===true&&!e.discharge_date,episodes=d.records.filter(r=>r.kind==='episode'&&day(r.record_date)&&ours(r));
+  sheet('Admissions',episodes,[
     ...about(patient,e=>e.record_date),
     ['Admitted on','d',e=>day(e.record_date)],
     ['Discharged on','d',e=>day(e.discharge_date)],
@@ -254,14 +254,18 @@ function sheets(d,names){
     ['Next review on','d',r=>r.s.next_review?day(r.s.next_review.due):'']
   ]);
 
-  // The days a nurse wrote why there was no review on the ward. One marked "entered in error" is left out.
-  sheet('Not seen on the ward',EncounterNotes.resolve(d.unseen).filter(n=>n.kind==='not_seen'&&!n.mark&&ours(n)),[
-    ...about(patient,n=>n.note_date),
-    ['Not seen on','d',n=>day(n.note_date)],
-    ['Until','d',n=>day(EncounterNotes.lastDay(n))],
-    ['Days','n',n=>{const d=days(n.note_date,EncounterNotes.lastDay(n));return d===''?'':d+1;}],
-    ['Reason','',n=>n.category||NOT],
-    ['Nurse','',n=>n.created_by_name]
+  /* The days of each admission without a review on the ward, as the admission itself lists them:
+     the Sundays and public holidays (nobody writes those), and the reasons the nurses gave.
+     A review of that day takes its place; a reason marked "entered in error" is left out.  */
+  const samePatient=(rows,p)=>rows.filter(r=>{const x=patient(r);return x&&own(x)===own(p);});
+  const unseen=episodes.flatMap(e=>{const p=patient(e);return safe(p,()=>JasonEncounters.notSeenDays(own(p),e,samePatient(d.encounters,p),samePatient(d.unseen,p)),[]).map(x=>({p,...x}));});
+  sheet('Not seen on the ward',unseen,[
+    ...about(r=>r.p,r=>r.date),
+    ['Not seen on','d',r=>day(r.date)],
+    ['Until','d',r=>day(r.to)],
+    ['Days','n',r=>{const n=days(r.date,r.to);return n===''?'':n+1;}],
+    ['Reason','',r=>r.off?r.why:r.note.category||NOT],
+    ['Nurse','',r=>r.off?'':r.note.created_by_name]
   ]);
 
   const place={enc:'Ward',visit:'Clinic visit',comm:'Correspondence',cc:'CommCare',rec:'Patient record'};

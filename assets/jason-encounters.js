@@ -54,10 +54,10 @@
   const PALLIATIVE='Palliative care',isPalliative=r=>/palliat/i.test(String(r?.profession||''));
   // Palliative care is not ours to refer to: the doctors do. Nurses only record it, on the patient profile.
   const PROFESSIONS=['Dietitian','Psychiatrist','Psychologist','Doctor / surgeon','Social worker'];
-  // Support referrals belong to the PATIENT, not one episode: who they were
-  // referred to (when, by whom) and, later, ticked Seen (with the date). They
-  // carry over to every later encounter and clinic visit. Older encounters kept
-  // a status per episode; those still read (Seen/Completed = seen, Declined = gone).
+  // Support referrals belong to the PATIENT: who they were referred to (when, by
+  // whom) and, later, ticked Seen (with the date). They are written on the patient's
+  // profile (openReferrals) and only shown here. Encounters saved before 2 January
+  // 2027 carried them too; those still read (Seen/Completed = seen, Declined = gone).
   function normReferral(r){
     if(!r||!String(r.profession||'').trim()||r.status==='Declined')return null;
     // No id on an older entry: derive a stable one so it is matched, not duplicated.
@@ -141,8 +141,9 @@
     try{if(typeof generatedHolidaysForYear==='function'){const g=generatedHolidaysForYear(x.slice(0,4))||{};if(g[x])return String(g[x]);}}catch(_){}
     return '';
   }
-  // The stoma nurses do not visit the wards on Sundays or public holidays (the nurse-led clinic runs then).
-  function noVisitReason(d){const x=isoDay(d);if(!x)return '';const h=holidayName(x);if(h)return 'public holiday ('+h+')';return new Date(x+'T12:00:00Z').getUTCDay()===0?'Sunday':'';}
+  // The stoma nurses do not visit the wards on Sundays or public holidays (the nurse-led clinic runs then):
+  // the name of the feast, else "Sunday", else nothing.
+  function noVisitReason(d){const x=isoDay(d);return x?holidayName(x)||(new Date(x+'T12:00:00Z').getUTCDay()===0?'Sunday':''):'';}
   const nextVisitDay=d=>{let x=isoDay(d);for(let i=0;i<21&&x&&noVisitReason(x);i++)x=addDays(x,1);return x;};
   // When the patient is to be seen again. Long stays are often reviewed weekly, or
   // only when the ward asks; the days in between then read "Not due", not missed.
@@ -177,26 +178,36 @@
   const sitingBy=ss=>String(sitingChecklist(ss)?.signed_name||ss?.created_by||'').trim();
   // The notes beside the encounters (assets/encounter-notes.js): addenda and "not seen" reasons.
   const EN=()=>window.EncounterNotes||null;
-  // Consecutive days with no review and the same reason read as one line. A day a
-  // nurse has explained (opts.explained) has its own line; opts.claim says which
-  // of the others may be called "No record".
+  /* The days of an admission (from … to) with no review. Every Sunday and public holiday
+     is listed by itself as "Not seen", with the name of the feast: nobody writes it, and a
+     review saved for that day takes its place (opts.seen: the days with one). The other
+     days count only after the first review and up to opts.until, the day before the
+     discharge; opts.claim says which of them may be called "No record". A day a nurse has
+     explained (opts.explained) has its own line. Days in a row with the same words are one. */
   function quietRuns(from,to,reviews,opts={}){
     const out=[];if(!isoDay(from)||!isoDay(to)||from>to)return out;
-    const explained=opts.explained||(()=>false),claim=opts.claim||(()=>false);
+    const no=()=>false,explained=opts.explained||no,claim=opts.claim||no,seen=opts.seen||no,known=opts.known||no,until=opts.until||to;
     const days=new Set(reviews.map(r=>r.date));let i=0,last=null,run=null;
-    for(let d=from,n=0;d<=to&&n<400;d=addDays(d,1),n++){
+    for(let d=from,n=0;d<=to&&n<4000;d=addDays(d,1),n++){
       while(i<reviews.length&&reviews[i].date<d){last=reviews[i];i++;}
-      if(days.has(d)||explained(d)){run=null;continue;}
-      const plan=last?.ver?.snapshot?.next_review||null,why=noVisitReason(d);
-      const due=plan?.plan==='when asked'?'Not due — review only when asked':plan?.due&&d<plan.due?'Not due — next review planned for '+dayLabel(plan.due):'';
-      const text=why?'No visit — '+why:due||(claim(d)?'No record — no review or reason saved':'');
+      if(days.has(d)||seen(d)||explained(d)){run=null;continue;}
+      const plan=last?.ver?.snapshot?.next_review||null,why=last||known(d)?noVisitReason(d):'',open=!!last&&d<=until;
+      const due=!open?'':plan?.plan==='when asked'?'Not due — review only when asked':plan?.due&&d<plan.due?'Not due — next review planned for '+dayLabel(plan.due):'';
+      const text=why?'Not seen — '+why:due||(open&&claim(d)?'No record — no review or reason saved':'');
       if(!text){run=null;continue;}
       if(run&&run.text===text&&run.to===addDays(d,-1)){run.to=d;continue;}
       run={kind:'quiet',date:d,to:d,text,tone:why?'novisit':due?'notdue':'norecord'};
+      if(why)run.reason=why;
       // It can be explained later, for any of the days between the two reviews.
-      if(run.tone==='norecord'){const next=reviews[i],end=next?addDays(next.date,-1):to;run.min=last?addDays(last.date,1):from;run.max=end<TODAY?end:addDays(TODAY,-1);}
+      if(run.tone==='norecord'){const next=reviews[i],end=next?addDays(next.date,-1):until;run.min=addDays(last.date,1);run.max=end<TODAY?end:addDays(TODAY,-1);}
       out.push(run);
     }
+    return out;
+  }
+  // The stretches of a "not seen" reason without the days the patient was seen after all.
+  function notSeenRuns(from,to,seen){
+    const out=[];let run=null;
+    for(let d=from,n=0;d&&d<=to&&n<4000;d=addDays(d,1),n++){if(seen.has(d)){run=null;continue;}if(run)run.to=d;else out.push(run={date:d,to:d});}
     return out;
   }
   /* Everything on record about the patient's care, oldest first: the
@@ -205,7 +216,8 @@
      recorded on or after that day (the encounter being written); current is the
      record open now; episodeId keeps one admission only. notes are the patient's
      addenda and "not seen" reasons: only when they are known (an array) is a past
-     day with neither a review nor a reason called "No record". */
+     day with neither a review nor a reason called "No record". A day is either seen
+     or not seen: on a day with a review nothing is listed as not seen. */
   function journey(o){
     const p=o.patient||{},ops=operationsOf(p),cut=isoDay(o.cutoff),current=o.current||null;
     const eps=list(o.episodes).filter(e=>!o.episodeId||String(e.id)===String(o.episodeId));
@@ -219,7 +231,8 @@
     const items=reviews.concat(events),end=cut?addDays(cut,-1):'',active=String(o.activeEpisodeId||o.episodeId||'');
     const api=EN(),notes=api&&Array.isArray(o.notes)?api.resolve(o.notes).filter(n=>!o.episodeId||String(n.episode_id)===String(o.episodeId)):null;
     const unseen=list(notes).filter(n=>n.kind==='not_seen'),opened=new Map(reviews.map(r=>[String(r.row.id),r])),saved=new Set(list(o.rows).map(r=>String(r.id)));
-    unseen.forEach(n=>{const d=isoDay(n.note_date);if(d&&before(d,n.created_at))items.push({kind:'notseen',date:d,to:api.lastDay(n),at:String(n.created_at||''),note:n});});
+    const seen=new Set(list(o.rows).filter(r=>!autoEntry(r)).map(recordDay));
+    unseen.forEach(n=>notSeenRuns(isoDay(n.note_date),api.lastDay(n),seen).forEach(r=>{if(before(r.date,n.created_at))items.push({kind:'notseen',...r,at:String(n.created_at||''),note:n});}));
     list(notes).filter(n=>n.kind==='addendum').forEach(n=>{
       const review=n.encounter_id&&opened.get(String(n.encounter_id)),d=isoDay(n.note_date);
       if(review){
@@ -231,13 +244,17 @@
       if(n.encounter_id&&saved.has(String(n.encounter_id)))return;   // its review is the one open now, or a later one
       if(d&&before(d,n.created_at))items.push({kind:'note',date:d,at:String(n.created_at||''),note:n});
     });
-    const quiet={explained:d=>unseen.some(n=>!n.mark&&api.covers(n,d)),claim:d=>!!notes&&d<TODAY&&d>=api.since};
+    // Before the first review (or with none) only from the day the nurses write the reviews here: older ones may be on paper.
+    const since=api?api.since:'';
+    const quiet={seen:d=>seen.has(d),explained:d=>unseen.some(n=>!n.mark&&api.covers(n,d)),claim:d=>!!notes&&d<TODAY&&d>=since,known:d=>!!since&&d>=since};
     eps.forEach(e=>{
       const s=isoDay(e.record_date),dch=isoDay(e.discharge_date);
       if(s&&(!cut||s<=cut))items.push({kind:'admission',date:s,ep:e});
       if(dch&&(!cut||dch<cut))items.push({kind:'discharge',date:dch,ep:e});
-      const own=reviews.filter(r=>String(r.row.episode_id)===String(e.id));
-      if(own.length){let to=dch?addDays(dch,-1):(String(e.id)===active&&end)||own[own.length-1].date;if(end&&to>end)to=end;quietRuns(addDays(own[0].date,1),to,own,quiet).forEach(q=>items.push({...q,episodeId:String(e.id)}));}
+      // To the discharge; for the admission that is open, to the last day of this list; else to its last review.
+      const own=reviews.filter(r=>String(r.row.episode_id)===String(e.id)),from=[s,own[0]&&own[0].date].filter(Boolean).sort()[0]||'',stay=String(e.id)===active&&e.is_current!==false&&end;
+      const upTo=x=>x&&end&&x>end?end:x,to=upTo(dch||stay||(own.length?own[own.length-1].date:'')),until=upTo(dch?addDays(dch,-1):to);
+      quietRuns(from,to,own,{...quiet,until}).forEach(q=>items.push({...q,episodeId:String(e.id)}));
     });
     // One admission: its own operations (allowing for a record opened just after
     // surgery); withLastOperation adds the operation a readmission follows.
@@ -255,6 +272,10 @@
     items.forEach(i=>{i.pod=i.kind==='siting'?null:podOn(i.date,ops);});
     return items;
   }
+  /* The days of one admission the patient was not seen, oldest first: the Sundays and public
+     holidays (off: true), and the reasons the nurses gave. [{date,to,why,off,note}] */
+  const notSeenDays=(p,ep,rows,notes)=>journey({patient:p,episodes:[ep],episodeId:ep.id,rows,notes,cutoff:addDays(TODAY,1)})
+    .filter(i=>i.kind==='notseen'?!i.note.mark:i.tone==='novisit').map(i=>({date:i.date,to:i.to,why:i.note?EN().reasonText(i.note):i.reason,off:!i.note,note:i.note||null}));
   const authorsOf=r=>versions(r).map(v=>lower(v.author_email)).concat(lower(r?.created_by_email)).filter(Boolean);
   const skillName=k=>{const s=String(k||'').replace(/\s*\(.*?\)\s*/g,' ').replace(/\s+/g,' ').trim();return /^patient has seen/i.test(s)?'Seen the stoma and first change':s.replace(/^able to\s+/i,'').replace(/^./,c=>c.toUpperCase());};
   // What one review recorded, compact: the findings of each stoma, what changed
@@ -316,7 +337,7 @@
       else if(i.kind==='admission'){const where=[i.ep?.ward||'',String(i.ep?.detail||'').split(' · ')[0]].map(x=>String(x||'').trim()).filter(Boolean)[0]||'';
         html='<div class="jenc-tl-sep"><span>Admitted '+esc(dayLabel(i.date))+(where?' · '+esc(where):'')+' · '+esc(episodeCodeOf(i.ep))+'</span></div>';}
       else if(i.kind==='discharge')html='<div class="jenc-tl-sep"><span>Discharged '+esc(dayLabel(i.date))+'</span></div>';
-      else if(i.kind==='quiet')html='<div class="jenc-tl-quiet jenc-tl-'+i.tone+'"><span class="jenc-tl-day">'+esc(dayLabel(i.date))+(i.to!==i.date?' – '+esc(dayLabel(i.to)):'')+'</span>'+(i.to===i.date?podChip(i.pod):'')+'<span>'+esc(i.text)+'</span>'+(i.tone==='norecord'&&nb?.explain?api.explainButton({pid:nb.pid,ep:i.episodeId,name:nb.name,from:i.date,to:i.to,min:i.min,max:i.max}):'')+'</div>';
+      else if(i.kind==='quiet')html='<div class="jenc-tl-quiet jenc-tl-'+i.tone+'"><span class="jenc-tl-day">'+esc(dayLabel(i.date))+(i.to!==i.date?' – '+esc(dayLabel(i.to)):'')+'</span>'+(i.to===i.date?podChip(i.pod):'')+'<span>'+(i.tone==='novisit'?'🚫 ':'')+esc(i.text)+'</span>'+(i.tone==='norecord'&&nb?.explain?api.explainButton({pid:nb.pid,ep:i.episodeId,name:nb.name,from:i.date,to:i.to,min:i.min,max:i.max}):'')+'</div>';
       else if(i.kind==='notseen')html='<div class="jenc-tl-quiet jenc-tl-notseen'+(i.note.mark?' is-error':'')+'" data-note-id="'+esc(i.note.id)+'"><span class="jenc-tl-day">'+esc(dayLabel(i.date))+(i.to!==i.date?' – '+esc(dayLabel(i.to)):'')+'</span>'+(i.to===i.date?podChip(i.pod):'')+'<span class="enote-text">🚫 Not seen — '+esc(api.reasonText(i.note))+'</span><span class="jenc-meta">'+esc(api.writtenBy(i.note,i.to,'written later: '))+'</span>'+api.markHTML(i.note)+(nb?.error?api.errorButton(i.note):'')+'</div>';
       else if(i.kind==='pointer')html='<div class="jenc-tl-quiet jenc-tl-event"><span class="jenc-tl-day">'+esc(dayLabel(i.date))+'</span>'+podChip(i.pod)+'<span>📎 Addendum to the review of '+esc(dayLabel(i.to))+' — '+esc([api.sourceText(i.note),i.note.body.length>90?i.note.body.slice(0,80).trim()+'…':i.note.body].filter(Boolean).join(': '))+'</span><span class="jenc-meta">'+esc(api.writtenBy(i.note,i.date))+'</span></div>';
       else if(i.kind==='note')html='<article class="jenc-tl-item jenc-tl-note">'+head('')+addendum(i.note,i.date)+'</article>';
@@ -608,13 +629,9 @@
     // another stoma) keeps the rod its last encounter saw. With no rod tied on the
     // patient, the patient's own fields are newer than any snapshot ("No rod").
     stomas.forEach(s=>{const prior=saved?.stomas?.find(v=>v.uid===s.uid);if(prior?.rod&&p.rod_stoma_uid&&p.rod_stoma_uid!==s.uid)s.rod=copy(prior.rod);s.rod_asked=firstAssessmentOf(s.uid)||s.rod?.status==='In place';});
-    // Referrals come from the patient record; an older episode's own list fills in only where the patient has
-    // no list yet, so one removed on the profile does not come back.
-    const fromPatient=patientReferrals(p);
-    const legacy=p.support_referrals!=null?[]:list(saved?.referrals).map(normReferral).filter(r=>r&&!fromPatient.some(x=>x.id===r.id||(!x.seen&&x.profession===r.profession)));
     // The plan for the next review carries on from the last review of this admission (Tomorrow at first).
     const plan=nextReviewLabel(saved?.next_review?.plan)?saved.next_review.plan:'tomorrow';
-    return {stomas,scope:stomas.map(s=>s.uid),notes:'',infection:infectionSeed(p),referrals:fromPatient.concat(legacy),
+    return {stomas,scope:stomas.map(s=>s.uid),notes:'',infection:infectionSeed(p),referrals:[],
       teaching_plan:saved&&saved.teaching_plan?normalizeTeaching(copy(saved.teaching_plan)):null,discharge_plan:saved&&saved.discharge_plan?copy(saved.discharge_plan):null,
       next_review:{plan,due:nextReviewDue(date,plan)}};
   }
@@ -771,10 +788,7 @@
     list(ctx.draft.stomas).forEach(x=>{if(!x.skin)x.skin={status:'',problems:[]};});
     if(ctx.draft.teaching_plan)normalizeTeaching(ctx.draft.teaching_plan);
     ctx.draft.referrals=list(ctx.draft.referrals).map(normReferral).filter(Boolean);
-    // Correcting today's encounter starts from the patient's current referrals,
-    // so one ticked Seen elsewhere since is not quietly undone on save.
-    if(edit&&ctx.patient.support_referrals!=null)ctx.draft.referrals=patientReferrals(ctx.patient);
-    // So does its rod: one marked as removed, or corrected, on the profile since is shown that way (the rule of seed).
+    // Correcting today's encounter starts from the patient's current rod: one marked as removed, or corrected, on the profile since is shown that way (the rule of seed).
     if(edit){const now=stomaSeed(ctx.patient,ep,recordDay(rec)),tied=ctx.patient.rod_stoma_uid;
       list(ctx.draft.stomas).forEach(x=>{const n=now.find(v=>v.uid===x.uid);if(n&&(!tied||tied===x.uid))x.rod={...x.rod,...n.rod};});}
     // 2027: so do its complications — one resolved or removed on the profile since stays that way.
@@ -1100,7 +1114,10 @@
     const rodHTML=rodIn||rodOut?'<ul class="jenc-adm-list">'+(rodIn?'<li>In place'+(rodIn.name?' ('+esc(rodIn.name)+')':'')+(rodIn.due?' · planned removal '+esc(dayLabel(rodIn.due)):'')+'</li>':'')+
       (rodOut?'<li>Removed '+esc(dayLabel(rodOut.date))+(rodPod!=null?' (POD '+rodPod+')':'')+'</li>':ep.discharge_date?'':'<li>Not yet removed</li>')+'</ul>':'';
     const lastSnap=snaps[snaps.length-1]||null;
-    const refs=list(lastSnap?.referrals).map(normReferral).filter(Boolean).filter(r=>{const a=isoDay(r.referred_on),b=isoDay(r.seen_on);return isPalliative(r)||(a&&a>=start&&a<=end)||(r.seen&&b&&b>=start&&b<=end);});
+    // Who the patient was referred to, or seen by, during the admission: the patient's own list, or what the encounters
+    // carried where there is none. Palliative care has no dates: it is said while the patient is in, or if an encounter said it.
+    const carried=list([...snaps].reverse().find(x=>list(x.referrals).length)?.referrals).map(normReferral).filter(Boolean),inStay=d=>{d=isoDay(d);return !!d&&d>=start&&d<=end;};
+    const refs=(p.support_referrals!=null?patientReferrals(p):carried).filter(r=>isPalliative(r)?!ep.discharge_date||carried.some(isPalliative):inStay(r.referred_on)||(r.seen&&inStay(r.seen_on)));
     const tp=latestWith('teaching_plan')?.teaching_plan||null,dp=latestWith('discharge_plan')?.discharge_plan||null;
     return {items,reviews,facts,compHTML,rodHTML,refs,tp,dp,ops,lastSnap,
       applianceHTML:episodeApplianceHistoryHTML(ep,list(lastSnap?.stomas))};
@@ -1155,7 +1172,7 @@
     // Back is the top-left Back button of the app (see navBack), not a button here.
     // The episode is left out where the line under it already names it (a saved encounter, the summary).
     const named=ctx.mode==='summary'||(ctx.mode==='form'&&!!rec);
-    const top='<div class="jenc-head"><div class="jenc-who"><h2 class="jenc-page-title">Encounters</h2><div class="jenc-identity">'+esc((p.first_name||'')+' '+(p.surname||''))+' <span class="jenc-id">ID: '+esc(p.id_card||'—')+'</span></div><div class="jenc-meta jenc-header-meta"><span>'+esc([typeof wardName==='function'?wardName(p.inpatient_ward):p.inpatient_ward,p.inpatient_bed].filter(Boolean).join(' · '))+'</span>'+(named?'':'<span class="jenc-episode">'+esc(episodeLabel)+'</span>')+podChip(podOn(rec?recordDay(rec):TODAY,operationsOf(p)))+'</div>'+referralChipsHTML(ctx.mode==='form'&&ctx.editable?ctx.draft?.referrals:patientReferrals(p))+'</div><div class="jenc-toolbar jenc-toolbar-right"><button class="jenc-btn '+(ctx.mode==='summary'?'primary':'')+'" data-action="summary">Encounter summary</button>'+(ctx.episode&&typeof openCareEpisode==='function'?'<button class="jenc-btn" data-action="admission" title="This admission day by day, from the siting and the operation, with Print summary / Print full record">🗂 Whole admission</button>':'')+(CF()?'':'<button class="jenc-btn" data-action="complications" title="Record a complication outcome — Improving / Unchanged / Worsening / Resolved — saved against this encounter">⚠️ Complications</button>')+topPlanBtns+'</div></div><div id="jenc-message">'+(ctx.message?'<div class="jenc-success" role="status">'+esc(ctx.message)+'</div>':'')+'</div>';
+    const top='<div class="jenc-head"><div class="jenc-who"><h2 class="jenc-page-title">Encounters</h2><div class="jenc-identity">'+esc((p.first_name||'')+' '+(p.surname||''))+' <span class="jenc-id">ID: '+esc(p.id_card||'—')+'</span></div><div class="jenc-meta jenc-header-meta"><span>'+esc([typeof wardName==='function'?wardName(p.inpatient_ward):p.inpatient_ward,p.inpatient_bed].filter(Boolean).join(' · '))+'</span>'+(named?'':'<span class="jenc-episode">'+esc(episodeLabel)+'</span>')+podChip(podOn(rec?recordDay(rec):TODAY,operationsOf(p)))+'</div>'+referralChipsHTML(patientReferrals(p))+'</div><div class="jenc-toolbar jenc-toolbar-right"><button class="jenc-btn '+(ctx.mode==='summary'?'primary':'')+'" data-action="summary">Encounter summary</button>'+(ctx.episode&&typeof openCareEpisode==='function'?'<button class="jenc-btn" data-action="admission" title="This admission day by day, from the siting and the operation, with Print summary / Print full record">🗂 Whole admission</button>':'')+(CF()?'':'<button class="jenc-btn" data-action="complications" title="Record a complication outcome — Improving / Unchanged / Worsening / Resolved — saved against this encounter">⚠️ Complications</button>')+topPlanBtns+'</div></div><div id="jenc-message">'+(ctx.message?'<div class="jenc-success" role="status">'+esc(ctx.message)+'</div>':'')+'</div>';
     if(planPage){
       const teaching=ctx.mode==='teaching',title=teaching?'Teaching plan':'Discharge preparation';
       const content=teaching?teachingPlanSectionHTML(ctx.draft.teaching_plan):dischargePlanSectionHTML(ctx.draft.discharge_plan);
@@ -1204,18 +1221,6 @@
     const infectionText=x=>[x?.organism,x?.status].filter(Boolean).join(' · ')||'Not recorded';
     const infectionSummary=ctx.compare&&ctx.comparison?diffHTML(infectionText(ctx.comparison.infection),infectionText(inf),true):esc(infectionText(inf));
     const infBody='<div class="jenc-fields">'+select('Status',inf.status,INFECTION_STATUS,'infection','status','',ctx.comparison?.infection?.status)+select('Organism',inf.organism,ORGANISMS,'infection','organism','',ctx.comparison?.infection?.organism)+'</div>';
-    const previousRefs=list(ctx.comparison?.referrals).map(normReferral).filter(Boolean);
-    const referrals=list(d.referrals).map((r,i)=>{
-      const old=previousRefs.find(v=>v.id===r.id),isNew=!list(ctx.baseline?.referrals).some(v=>v.id===r.id),lock=ctx.editable?'':' disabled';
-      const changed=ctx.compare&&ctx.comparison&&(!old||old.seen!==r.seen||old.seen_on!==r.seen_on||old.profession!==r.profession);
-      const open=PROFESSIONS.filter(x=>x===r.profession||!list(d.referrals).some(y=>y!==r&&y.profession===x&&!y.seen));
-      const who=r.profession&&!isNew?'<div class="jenc-ref-name">'+esc(r.profession)+'</div>':select('Refer to',r.profession,open,'referral','profession','data-index="'+i+'"',old?.profession);
-      const pal=isPalliative(r),meta='<div class="jenc-meta">Referred '+(pal?'by the doctors':esc(showDay(r.referred_on||TODAY)))+(r.referred_by?' by '+esc(r.referred_by):'')+'</div>';
-      let seen='<label class="jenc-check"><input type="checkbox" data-kind="referral" data-field="seen" data-index="'+i+'"'+(r.seen?' checked':'')+lock+'> Seen'+(pal?' by palliative team':r.profession?' by '+esc(r.profession):'')+'</label>';
-      if(r.seen&&!pal)seen+='<div class="jenc-field"><label>Seen on</label><input type="date" data-kind="referral" data-field="seen_on" data-index="'+i+'" value="'+esc(r.seen_on||TODAY)+'" max="'+esc(TODAY)+'"'+lock+'></div>'+(r.seen_by?'<div class="jenc-meta">Recorded by '+esc(r.seen_by)+'</div>':'');
-      const remove=ctx.editable&&isNew?'<button class="jenc-remove" data-action="remove-referral" data-index="'+i+'" aria-label="Remove this referral">×</button>':'';
-      return '<div class="jenc-referral-row'+(changed?' jenc-changed':'')+'"><div>'+who+meta+'</div><div class="jenc-ref-seen">'+seen+'</div>'+remove+'</div>';
-    }).join('')||'<div class="jenc-meta">No referrals on record for this patient.</div>';
     // One column per stoma, side by side, so nothing is hidden behind a tab.
     const panels=d.stomas.map(v=>({stoma:v,name:stomaName(v,d.stomas),...stomaHTML(v)}));
     const grid=cols=>'<div class="jenc-stoma-grid" style="--jenc-cols:'+Math.min(Math.max(panels.length,1),3)+'">'+cols+'</div>';
@@ -1237,8 +1242,7 @@
       '<span class="jenc-next-due">'+esc(nr.plan==='when asked'?'Until the ward asks, the days read “Not due”':nr.due?'→ '+dayLabel(nr.due)+' · Sundays and public holidays are skipped':'')+'</span></div>';
     const writtenReport='<section class="jenc-card jenc-step" data-step="report" aria-labelledby="jenc-report-heading"><div class="jenc-form-content">'+heading(3,'Written report','jenc-report-heading',esc(episodeLabel))+notesHTML+nextHTML+'<div class="jenc-meta">One report covers every stoma; it is saved with this episode.</div></div><div class="jenc-preview"><h4>Report'+(ctx.editable?' preview':'')+'</h4><div id="jenc-report" class="jenc-report"></div><div class="jenc-signature">'+(ctx.editable?'Signature will be recorded automatically: ':'Signed by: ')+esc(ctx.editable?ctx.who.name:(ver.author_name||ver.author_email||''))+(ctx.editable?'':' · '+esc(stamp(ver.saved_at)))+'</div></div></section>';
     const infection='<section class="jenc-card jenc-step" data-step="infection" aria-labelledby="jenc-infection-heading">'+heading(4,'Infection status','jenc-infection-heading','Patient')+accordion('infection','Recorded status',infectionSummary,infBody)+'</section>';
-    const support='<section class="jenc-card jenc-step" data-step="support" aria-labelledby="jenc-support-heading">'+heading(5,'Support / referrals','jenc-support-heading','Patient · every episode')+referrals+(ctx.editable?'<button class="jenc-btn" data-action="add-referral">+ Add referral</button>':'')+'</section>';
-    page.innerHTML=top+versionBar+splitHTML(addendaSlot(rec,false)+'<div class="jenc-form-content">'+review+appliances+'</div>'+writtenReport+'<div class="jenc-form-content">'+infection+support+'</div><div class="jenc-actions jenc-no-print">'+(ctx.editable?'<button class="jenc-btn primary" id="jenc-save" data-action="save">'+(rec?'Save as V'+(n+1):'Save encounter')+'</button><button class="jenc-btn muted" data-action="cancel">Cancel'+(rec?' edit':'')+'</button>':(!editableToday(rec)?'<span class="jenc-locked">🔒 Recorded '+esc(recordDay(rec))+' — an encounter can be edited only on the day it was recorded.</span>':'')+'<button class="jenc-btn" data-action="print">Print / PDF</button>')+'<button class="jenc-btn muted" data-action="history">Version / encounter history</button></div>');
+    page.innerHTML=top+versionBar+splitHTML(addendaSlot(rec,false)+'<div class="jenc-form-content">'+review+appliances+'</div>'+writtenReport+'<div class="jenc-form-content">'+infection+'</div><div class="jenc-actions jenc-no-print">'+(ctx.editable?'<button class="jenc-btn primary" id="jenc-save" data-action="save">'+(rec?'Save as V'+(n+1):'Save encounter')+'</button><button class="jenc-btn muted" data-action="cancel">Cancel'+(rec?' edit':'')+'</button>':(!editableToday(rec)?'<span class="jenc-locked">🔒 Recorded '+esc(recordDay(rec))+' — an encounter can be edited only on the day it was recorded.</span>':'')+'<button class="jenc-btn" data-action="print">Print / PDF</button>')+'<button class="jenc-btn muted" data-action="history">Version / encounter history</button></div>');
     page.querySelectorAll('details[data-section]').forEach(el=>el.addEventListener('toggle',()=>{if(el.open)ctx?.openSections.add(el.dataset.section);else ctx?.openSections.delete(el.dataset.section);}));
     page.querySelectorAll('textarea[data-note]').forEach(ta=>ta.addEventListener('scroll',()=>{const mirror=ta.parentNode.querySelector('.jenc-note-mirror');if(mirror){mirror.scrollTop=ta.scrollTop;mirror.scrollLeft=ta.scrollLeft;}}));refreshReport();drawComplications();restorePreviousReviews();
     if(ctx.saving){const saveButton=page.querySelector('#jenc-save');if(saveButton)saveButton.textContent=ctx.savePhase||'Saving…';page.querySelectorAll('select,input,textarea,button').forEach(el=>el.disabled=true);}
@@ -1344,8 +1348,6 @@
     let obj;
     if(kind==='global')obj=ctx.draft;
     if(kind==='infection')obj=ctx.draft.infection;
-    if(kind==='referral')obj=ctx.draft.referrals[Number(el.dataset.index)];
-    if(kind==='referral'&&field==='seen'&&obj){obj.seen=el.checked;obj.seen_on=el.checked&&!isPalliative(obj)?(obj.seen_on||TODAY):'';obj.seen_by=el.checked?ctx.who.name:'';render();return;}
     const st=ctx.draft.stomas.find(s=>s.uid===el.dataset.uid);
     if(kind==='rod'&&['present','out'].includes(field)&&st){
       // A rod that was on record before this encounter is in place or removed: taking one box off ticks the other, so a
@@ -1405,8 +1407,6 @@
     if(action==='modify-appliance'&&st){modifyAppliance(st);return;}
     if(action==='add-comp'&&st){st.complications.push({id:crypto.randomUUID(),text:'',status:'open'});ctx.openSections.add('complications:'+st.uid);render();}
     if(action==='remove-comp'&&st){st.complications.splice(Number(btn.dataset.index),1);render();}
-    if(action==='add-referral'){ctx.draft.referrals.push({id:crypto.randomUUID(),profession:'',referred_on:TODAY,referred_by:ctx.who.name,seen:false,seen_on:'',seen_by:''});render();}
-    if(action==='remove-referral'){ctx.draft.referrals.splice(Number(btn.dataset.index),1);render();}
     if(action==='save')await save();
   }
   // "+ Add other…": the new wording joins the list for good and is chosen here.
@@ -1453,12 +1453,11 @@
   async function save(){
     if(!ctx?.editable||ctx.saving||!enabled())return;
     if(ctx.record&&!editableToday(ctx.record))return error('This encounter was recorded on '+recordDay(ctx.record)+' and can no longer be edited.');
-    if(!dirty())return error(ctx.record?'There are no changes to save.':'Record a finding, care change, referral or clinical note before saving.');
+    if(!dirty())return error(ctx.record?'There are no changes to save.':'Record a finding, a care change or a clinical note before saving.');
     if(!ctx.draft.scope.length||ctx.draft.scope.some(uid=>!ctx.draft.stomas.some(s=>s.uid===uid)))return error('Record the patient’s stoma in the patient record before saving an encounter.');
     const noSkin=ctx.draft.stomas.filter(s=>s.skin?.status==='Not healthy'&&!list(s.skin.problems).length);
     if(noSkin.length)return error('Choose the peristomal skin problem for '+noSkin.map(s=>stomaName(s,ctx.draft.stomas)).join(', ')+'.');
     if(ctx.draft.stomas.some(s=>s.complications.some(c=>!c.text)))return error('Choose a complication or remove the empty row.');
-    if(ctx.draft.referrals.some(r=>!r.profession))return error('Choose who the patient is referred to, or remove the empty referral.');
     let updates;try{updates=impact();}catch(e){return error(e.message);}
     const empty=ctx.draft.stomas.filter(s=>updates.appliances.some(a=>a.stoma_uid===s.uid&&!list(a.appliances).length));
     if(empty.length)return error('Choose the appliance for '+empty.map(s=>stomaName(s,ctx.draft.stomas)).join(', ')+' — press Modify appliance, or Keep same appliance.');
@@ -1510,25 +1509,17 @@
         (currentVersion(data).published_current_care===false&&ctx.episode?.is_current&&!ctx.episode.discharge_date&&(updates.appliances.length||Object.keys(updates.patient_patch).length)?' ⚠️ A later entry exists in this admission, so the patient’s current appliance and alerts were not changed — check them on the Handover.':'');
       ctx.message=success+(hasLaterChanges?' Your later changes remain unsaved below. Press Save as V'+(ctx.expectedVersion+1)+' to record them.':'');render();
       hvEncounteredToday.add(String(ctx.patient.id));latestByPatient.set(String(ctx.patient.id),data);
-      // Show the confirmed save immediately. Optional refreshes and the patient
-      // referral sync must never hold the Save button or disguise a committed write.
+      // Show the confirmed save immediately. Optional refreshes must never hold
+      // the Save button or disguise a committed write.
       const savedVersion=ctx.expectedVersion;
       // 2027: the answers to "Is this a complication?" go to the patient's profile.
       if(pending.complications)await keepComplicationAnswers('The encounter',savedCtx.patient.id,pending.complications.change,{date:isoDay(data.encounter_date)||TODAY,source:'Encounter',ref:{kind:'encounter',id:data.id}});
-      // Referrals live on the patient so they carry to later episodes and visits.
-      let refNote='';
-      if(typeof updatePatientTolerant==='function'){
-        try{const r=await keepReferrals(savedCtx.patient,pending.baseline.referrals,pending.draft.referrals);
-          if(r.error)refNote=' Referrals could not be saved to the patient: '+(r.error.message||r.error)+'.';
-          else if(r.missing)refNote=' Referrals were kept in this encounter only — run sql/add-support-referrals.sql once in Supabase so they carry over to later episodes and visits.';
-        }catch(e){refNote=' Referrals could not be saved to the patient.';}
-      }
       if(ctx!==savedCtx||ctx.expectedVersion!==savedVersion||ctx.saveOwner!==owner)return;
       const results=await Promise.allSettled([boundedRequest(()=>fetchPatientById(ctx.patient.id)),boundedRequest(signal=>cancellable(SB.from('clinical_records').select('*').eq('patient_id',ctx.patient.id).eq('kind','episode').order('record_date',{ascending:false}),signal))]);
       if(ctx!==savedCtx||ctx.expectedVersion!==savedVersion||ctx.saveOwner!==owner)return;
       if(results[0].status==='fulfilled'&&results[0].value.data)ctx.patient=results[0].value.data;
       if(results[1].status==='fulfilled'&&results[1].value.data)ctx.episodes=results[1].value.data;
-      if(refNote)ctx.message+=refNote;render();
+      render();
       if(typeof refreshReminders==='function')Promise.resolve(refreshReminders()).catch(()=>{});
     }catch(e){if(ctx===savedCtx&&ctx.saveOwner===owner){ctx.saving=false;render();const retry=ctx.pendingSave?' The save has not been confirmed. Press Save again to check or retry the same encounter.':'';error((e.message||'Could not reach the clinic server.')+retry+' Your changes remain on this screen.');}}
     finally{if(ctx===savedCtx&&ctx.saveOwner===owner){ctx.saving=false;ctx.saveOwner=null;}}
@@ -1548,7 +1539,7 @@
       '<div class="jenc-handover-summary">'+(comp?'<div><strong>Complication:</strong> <span class="hv-cmp-line">'+esc(comp)+'</span></div>':'')+(rod?'<div><strong>Rod:</strong> '+esc(rod)+'</div>':'')+(text?'<div>'+esc(text)+'</div>':'')+'</div><input type="hidden" class="hv-note hv-nnote" value="'+esc(text)+'">'+
       '<button type="button" class="ncb-btn hv-enc-btn'+(hvEncounteredToday.has(String(p.id))?' is-done':'')+'" onclick="openEncounter(\''+String(p.id).replace(/[^a-z0-9-]/gi,'')+'\')">📝 Encounter'+(hvEncounteredToday.has(String(p.id))?' ✓':'')+'</button>';
   }
-  /* Patient profile › Palliative care & referrals: the same list as step 5 of an encounter, without opening one. */
+  /* Patient profile › Palliative care & referrals: the one place where they are written. */
   async function openReferrals(patientId){
     const res=await fetchPatientById(patientId),p=res?.data,mb=document.getElementById('mb');
     if(!p||!mb){alert('The patient could not be loaded. Try again.');return;}
@@ -1606,7 +1597,7 @@
   }
   window.JasonEncounters={autoEntry,open,save,back,topBack,dismiss,saving:()=>!!ctx?.saving,attach,handoverCell,isJason,signedIn,versions,report,diffHTML,applianceHistoryHTML:episodeApplianceHistoryHTML,nilExclusive,changedAppliances,code:encounterCode,stomaName,patientReferrals,referralChipsHTML,normReferral,mergedReferrals,palliative:p=>patientReferrals(p).filter(isPalliative).pop()||null,isPalliative,referralText,openReferrals,setupFields,isFistulaCol,professions:PROFESSIONS,
     get state(){return ctx;},colours:COLOURS,outputs:OUTPUTS,skinProblems:SKIN,healthySkin:HEALTHY_SKIN,rodCapable,options,addOption,loadOptions,isSkinProblem,skinName,
-    admission:admissionHTML,admissionPrintHTML,journey,operationsOf,podOn,noVisitReason,nextReviewDue,dayLabel,teachingItems,teachingProgress,progressText,teachLevel};
+    admission:admissionHTML,admissionPrintHTML,journey,notSeenDays,operationsOf,podOn,noVisitReason,nextReviewDue,dayLabel,teachingItems,teachingProgress,progressText,teachLevel};
   window.openEncounter=open;
   const priorSwitch=window.switchTab;
   if(priorSwitch)window.switchTab=function(name){if(name!=='manual'&&document.body.classList.contains('jenc-open')&&!dismiss())return;return priorSwitch.apply(this,arguments);};

@@ -755,6 +755,13 @@
     });
   }
 
+  // "Sat, 2 Jan 2027", as on the other lists of the Clinic Calendar
+  function recordDay(value) {
+    const date = new Date(value + 'T12:00:00');
+    return Number.isNaN(date.getTime()) ? String(value || '') :
+      date.toLocaleDateString('en-MT', {weekday: 'short', day: 'numeric', month: 'short', year: 'numeric'});
+  }
+
   function renderRecords(groups) {
     if (!groups.length) {
       return '<div class="da-message" role="status">No saved attendance sheets match this date.</div>';
@@ -763,7 +770,7 @@
       '<thead><tr><th>Date</th><th>Staff</th><th>Present</th>' +
       '<th>Sick</th><th>Absent (previous records)</th><th>Off / leave</th><th>Not recorded</th><th>Last saved</th><th></th></tr></thead>' +
       '<tbody>' + groups.map(group =>
-        '<tr><td data-label="Date"><strong>' + escape(group.date) + '</strong></td>' +
+        '<tr><td data-label="Date"><strong>' + escape(recordDay(group.date)) + '</strong></td>' +
         '<td data-label="Staff">' + group.rows + '</td>' +
         '<td data-label="Present">' + group.present + '</td>' +
         '<td data-label="Sick">' + (group.sick || 0) + '</td>' +

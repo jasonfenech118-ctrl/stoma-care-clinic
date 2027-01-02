@@ -48,7 +48,7 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <link rel="stylesheet" href="assets/holistic-summary.css?v=2026.12.02-966"/>
 <link rel="stylesheet" href="assets/research-workspace.css?v=2026.12.02-966"/>
 <script src="assets/leave-hours.js?v=2026.10.29-661"></script>
-<script src="assets/daily-attendance.js?v=2026.11.26-857"></script>
+<script src="assets/daily-attendance.js?v=2027.01.02-1161"></script>
 <link rel="stylesheet" href="assets/manual.css?v=2026.12.11-1022"/>
 <link rel="stylesheet" href="assets/account.css?v=2026.12.24-1118">
 <script src="assets/app-access.js?v=2026.10.18-579"></script>
@@ -58,7 +58,7 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <script src="assets/account.js?v=2027.01.02-1149"></script>
 <link rel="stylesheet" href="assets/surgical-rotation.css?v=2027.01.02-1160"><script src="assets/surgical-rotation.js?v=2027.01.02-1160"></script>
 <link rel="stylesheet" href="assets/ordering.css?v=2027.01.02-1160"><script src="assets/ordering.js?v=2027.01.02-1160"></script><script src="assets/esrf.js?v=2027.01.02-1160"></script><script src="assets/printing-press.js?v=2027.01.02-1160"></script>
-<script src="assets/manual.js?v=2027.01.02-1160"></script>
+<script src="assets/manual.js?v=2027.01.02-1161"></script>
 <link rel="stylesheet" href="assets/audit-restore.css?v=2026.12.23-1109"/>
 <script src="assets/audit-restore.js?v=2026.12.23-1109"></script>
 <link rel="stylesheet" href="assets/patient-communications.css?v=2026.12.05-980"/>
@@ -80,11 +80,11 @@ html.ws-deep-pending .main::before{content:'Loading…';display:block;padding:24
 <script defer src="assets/email-inbox.js?v=2026.12.10-1006"></script>
 <link rel="stylesheet" href="assets/deceased-registry.css?v=2026.10.09-497"/>
 <script src="assets/deceased-registry.js?v=2027.01.02-1154"></script>
-<link rel="stylesheet" href="assets/jason-encounters.css?v=2027.01.02-1157"/>
+<link rel="stylesheet" href="assets/jason-encounters.css?v=2027.01.02-1161"/>
 <link rel="stylesheet" href="assets/documentation-status.css?v=2026.10.10-507"/>
 <script src="assets/documentation-status.js?v=2026.10.18-579"></script>
-<script defer src="assets/encounter-notes.js?v=2026.12.24-1124"></script>
-<script defer src="assets/jason-encounters.js?v=2027.01.02-1157"></script>
+<script defer src="assets/encounter-notes.js?v=2027.01.02-1161"></script>
+<script defer src="assets/jason-encounters.js?v=2027.01.02-1161"></script>
 <script defer src="assets/proofread.js?v=2026.12.02-966"></script>
 <link rel="stylesheet" href="assets/complication-flow.css?v=2026.12.24-1124"/>
 <script src="assets/complication-flow.js?v=2026.12.24-1124"></script>
@@ -2019,6 +2019,7 @@ td.hv-appl-cell.hv-encountered .hv-appl{background:#f0fdf4;border-color:#bbf7d0;
 .hv-notseen{padding:5px 10px;font-size:11px;font-weight:600;background:#ffffff80;color:#33475b;border:1px dashed #7d8fa1;text-align:left;}
 .hv-notseen:hover{background:#fff;color:#15293d;}
 .hv-notseen.is-set{background:#fff7e6;color:#7a4b06;border:1px solid #f0d3a1;font-weight:700;}
+.hv-notseen.is-off,.hv-notseen.is-off:hover{display:inline-block;border-radius:8px;line-height:1.35;background:#fff7e6;color:#7a4b06;cursor:default;}  /* a Sunday or a public holiday: words, not a button */
 @media(max-width:640px),(pointer:coarse){.hv-enc-acts{gap:8px;}.hv-enc-acts .ncb-btn{min-height:40px;padding:8px 13px;font-size:12.5px;}}
 .hv-id-copy{display:inline-flex;align-items:center;gap:4px;margin-top:5px;padding:2px 8px;font-size:10px;font-weight:700;font-family:inherit;border:1px solid var(--border);border-radius:6px;background:#fff;color:var(--navy);cursor:pointer;line-height:1.5;transition:background .12s,border-color .12s,color .12s;}
 .hv-id-copy:hover{background:#eef2f6;border-color:#9fb4c8;}
@@ -2974,11 +2975,11 @@ html:not(.ws-embed) #page-handover.hv-manual #hv-table .hv-wb .hv-inp{font-size:
 <link rel="stylesheet" href="assets/annual-report.css?v=2026.12.28-1135"/>
 <script defer src="assets/annual-charts.js?v=2026.12.28-1130"></script>
 <script defer src="assets/annual-word.js?v=2026.12.28-1135"></script>
-<script defer src="assets/annual-powerbi.js?v=2026.12.28-1136"></script>
+<script defer src="assets/annual-powerbi.js?v=2027.01.02-1161"></script>
 <script defer src="assets/stoma-reasons.js?v=2026.12.28-1132"></script>
 <script defer src="assets/annual-report.js?v=2026.12.28-1136"></script>
 <link rel="stylesheet" href="assets/ws-embed.css?v=2027.01.02-1160" media="screen">
-<link rel="stylesheet" href="assets/pages-2027.css?v=2027.01.02-1160" media="screen">
+<link rel="stylesheet" href="assets/pages-2027.css?v=2027.01.02-1161" media="screen">
 <script src="assets/pages-2027.js?v=2027.01.02-1149" defer></script>
 <script src="assets/ws-embed.js?v=2027.01.02-1160" defer></script>
 </head>
@@ -3135,7 +3136,7 @@ html:not(.ws-embed) #page-handover.hv-manual #hv-table .hv-wb .hv-inp{font-size:
         <div class="ot-field"><label>Nurse Name</label><input type="text" id="ot-name" placeholder="Full name" style="width:180px;"/></div>
         <div class="ot-field"><label>Date</label><input type="date" id="ot-date" style="width:150px;"/></div>
         <div class="ot-field"><label>Start (fixed)</label><input type="time" id="ot-start" value="07:00" readonly title="Overtime always starts at 07:00" style="width:110px;background:#f8fafc;"/></div>
-        <div class="ot-field"><label>Working Until</label><input type="time" id="ot-end" style="width:110px;"/></div>
+        <div class="ot-field"><label>Until</label><input type="time" id="ot-end" style="width:110px;"/></div>
         <button class="btn-ot" onclick="addOT()">+ Add OT Nurse</button>
         <div class="info-note" id="roster-ot-note">ℹ️ Enter any nurse name — new names added automatically</div>
       </div>
@@ -3154,7 +3155,7 @@ html:not(.ws-embed) #page-handover.hv-manual #hv-table .hv-wb .hv-inp{font-size:
       <div class="ot-list-wrap" id="roster-ot-list">
         <div class="ot-list-hdr">⏰ Overtime Nurses — <span id="ot-list-label" style="font-weight:400;opacity:.85;font-size:12px;margin-left:4px;"></span></div>
         <table class="ot-table">
-          <thead><tr><th>Nurse Name</th><th>Date</th><th>Start</th><th>Working Until</th><th>Hours</th><th></th></tr></thead>
+          <thead><tr><th>Nurse Name</th><th>Date</th><th>Start</th><th>Until</th><th>Hours</th><th></th></tr></thead>
           <tbody id="ot-tbody"><tr><td colspan="6" class="empty">No overtime nurses</td></tr></tbody>
         </table>
       </div>
@@ -4432,7 +4433,7 @@ document.getElementById('tb-date').textContent=' — '+new Date().toLocaleDateSt
 /* Build stamp — bumped on each deploy. It lets anyone tell at a glance whether
    the browser is showing the latest version or a cached copy: if the number
    here does not match the latest release, pull down to refresh. */
-const APP_BUILD='2027.01.02-1160';
+const APP_BUILD='2027.01.02-1161';
 /* A newer build on the server: a bar offers to reload. The live number is in
    build.json (set to APP_BUILD at every deploy), a tiny file fetched past every
    cache, so a page the browser kept from before an update is noticed within
@@ -4604,6 +4605,7 @@ function startDateRolloverWatch(){
     if(dateEl)dateEl.textContent=' — '+new Date().toLocaleDateString('en-MT',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
     invalidateAvailabilityCaches();
     refreshScheduleFiveWardDates();
+    queueHandoverRefresh();   // a new day on an open Handover: nobody is seen yet, and a Sunday or public holiday says so by itself
     // Never over the page a nurse has open inside Stoma Roster 2027.
     refreshReminders().then(()=>{if(!document.documentElement.classList.contains('ws-embed'))openDailyReminderModal(false);});
   },60000);
@@ -5669,7 +5671,7 @@ function renderOTList(bd,markDate){
     const hol=isHol(b.work_date);
     const isCore=b.source==='core_leave'||b.source==='core_bank';
     const name=isCore?(b.display_name||b.staff?.full_name||'Core Staff'):(b.bank_staff?.full_name||'Unknown');
-    const typeBadge=isCore?'<span style="margin-left:6px;padding:2px 7px;border-radius:10px;background:#e8f5f4;color:#0d7377;font-size:10px;font-weight:800;">Core staff OT</span>':'<span style="margin-left:6px;padding:2px 7px;border-radius:10px;background:#fff8e1;color:#856404;font-size:10px;font-weight:800;">Extra OT</span>';
+    const typeBadge=isCore?'<span style="display:inline-block;white-space:nowrap;margin-left:6px;padding:2px 7px;border-radius:10px;background:#e8f5f4;color:#0d7377;font-size:10px;font-weight:800;">Core staff OT</span>':'<span style="display:inline-block;white-space:nowrap;margin-left:6px;padding:2px 7px;border-radius:10px;background:#fff8e1;color:#856404;font-size:10px;font-weight:800;">Extra OT</span>';
     const delAction=b.source==='core_leave'?`delCoreOT('${b.id}')`:`delOT('${b.id}')`;
     return`<tr class="${markDate&&b.work_date===markDate?'ot-row-sel':''}"><td><strong>${htmlSafe(name)}</strong>${typeBadge}</td><td>${dayLabel}${hol?' 🇲🇹':''}</td><td>${start}</td><td>${end}</td><td><span class="ot-badge">${hrs}</span></td><td>${canManageRosterOTTIL()?`<button title="Delete" onclick="${delAction}" style="padding:4px 8px;border-radius:6px;font-size:10px;font-weight:700;cursor:pointer;border:none;background:#f8d7da;color:#721c24;">🗑</button>`:''}</td></tr>`;
   }).join('');
@@ -13642,7 +13644,7 @@ function renderDntuPolicy(){
     <td style="font-family:monospace;font-size:12px;">${htmlSafe(r.idCard)}</td>
     <td>${htmlSafe(r.phone||'—')}</td>
     <td><span class="dntu-streak ${r.streak>=3?'paused':''}">${r.streak>=3?'3+':r.streak}</span></td>
-    <td>${htmlSafe(r.lastDntuDate||'—')}</td>
+    <td style="white-space:nowrap;">${r.lastDntuDate?fmtShortDate(r.lastDntuDate):'—'}</td>
     <td>${dntuActionHTML(r)}</td>
   </tr>`).join('');
 }
@@ -21494,6 +21496,16 @@ function patientDashboardHistoryHTML(){
     rows.push({key:'addendum:'+n.id,kind:'Inpatient',date:n.note_date,stamp:n.created_at||'',time:n.note_time||'',text:addendumPlain(n),html:addendumHTML(n),
       action:`<button type="button" class="clr-mini" onclick="openCareEpisode('${jsSafe(String(n.episode_id))}')">Open admission</button>`,uids:[...new Set(own.flatMap(r=>r.uids||[]))],follows:true});
   });
+  // The days of each admission the patient was not seen on the ward, one row an admission: the
+  // Sundays and public holidays by themselves, and the reasons the nurses gave. A review takes its place.
+  if(window.JasonEncounters?.notSeenDays&&!encounters.unread)episodes.forEach(ep=>{
+    let days=[];try{days=JasonEncounters.notSeenDays(p,ep,encounters,clrState.encounterNotes);}catch(err){console.warn('Not seen',err);}
+    if(!days.length)return;
+    const own=rows.filter(r=>r.key==='episode:'+ep.id||r.episodeId===String(ep.id)),line=d=>[JasonEncounters.dayLabel(d.date)+(d.to!==d.date?' – '+JasonEncounters.dayLabel(d.to):''),d.why];
+    rows.push({key:'notseen:'+ep.id,kind:'Inpatient',date:days[days.length-1].to,stamp:'',text:'Not seen on the ward\n'+days.map(d=>line(d).join(' — ')).join('\n'),
+      html:`<div class="pd-rep-sec pd-notseen"><div class="pd-rep-h">🚫 Not seen on the ward</div><div class="pd-rep-b">${days.map(d=>{const[when,why]=line(d);return `<div><strong>${esc(when)}</strong> — ${esc(why)}</div>`;}).join('')}</div></div>`,
+      action:`<button type="button" class="clr-mini" onclick="openCareEpisode('${jsSafe(String(ep.id))}')">Open admission</button>`,uids:[...new Set(own.flatMap(r=>r.uids||[]))],follows:true});
+  });
   // The appliance kept or changed from a correspondence (recorded on its issue),
   // shown the same way as a ward change: Before / No longer needed / Now using.
   let corrHist=new Map();try{corrHist=stomaApplianceHistory(p,clrState.rows,clrState.appts);}catch(_){}
@@ -23040,12 +23052,13 @@ function clrMetaHTML(r){
    can stand on its own Episodes tab. */
 /* Jason's encounters for this patient, listed under the episode they belong to. */
 async function fetchPatientEncounters(patientId){
-  if(!isEncounterUser())return [];
+  const unread=()=>Object.assign([],{unread:true});   // not the same as "none": nothing may be said about the days without one
+  if(!isEncounterUser())return unread();
   try{
     const{data,error}=await SB.from('encounters').select('id,patient_id,episode_id,episode_ref,encounter_date,created_at,created_by_name,assessment,nursing_report')
       .eq('patient_id',String(patientId)).order('created_at',{ascending:false});
-    return error?[]:(data||[]);
-  }catch(e){return [];}
+    return error?unread():(data||[]);
+  }catch(e){return unread();}
 }
 /* The patient's addenda and "not seen" reasons (assets/encounter-notes.js), or
    null when they are not known. The profile shows the addenda. */

@@ -1,5 +1,5 @@
 // Continuity of care in the Encounter and on the admission page: post-op day,
-// Previous reviews (oldest at the top, opened at the latest), days with no visit,
+// Previous reviews (oldest at the top, opened at the latest), days not seen,
 // "Last review" hints, Next review, teaching levels, and the printed admission.
 // Synthetic patients, dates and nurses only.
 const {test}=require('node:test');
@@ -49,11 +49,12 @@ const order=(text,parts)=>parts.map(p=>{const i=text.indexOf(p);assert.ok(i>=0,'
 test('days with no ward visit: Sundays and public holidays; the next review skips them',t=>{
   const w=setup(t),J=w.JasonEncounters;
   assert.equal(J.noVisitReason('2026-10-04'),'Sunday');assert.equal(J.noVisitReason('2026-10-05'),'');
-  w.holidays={'2026-10-07':'Synthetic Holiday'};assert.equal(J.noVisitReason('2026-10-07'),'public holiday (Synthetic Holiday)');
+  w.holidays={'2026-10-07':'Synthetic Holiday'};assert.equal(J.noVisitReason('2026-10-07'),'Synthetic Holiday');
   assert.equal(J.nextReviewDue('2026-10-03','tomorrow'),'2026-10-05','Saturday → Monday, not Sunday');
   assert.equal(J.nextReviewDue('2026-10-05','2-3 days'),'2026-10-08','the holiday is skipped');
   assert.equal(J.nextReviewDue('2026-10-05','next week'),'2026-10-12');assert.equal(J.nextReviewDue('2026-10-05','when asked'),'');
-  w.generatedHolidaysForYear=()=>({'2026-12-25':'Christmas Day'});w.holidays={};assert.equal(J.noVisitReason('2026-12-25'),'public holiday (Christmas Day)');
+  w.generatedHolidaysForYear=()=>({'2026-12-25':'Christmas Day'});w.holidays={};assert.equal(J.noVisitReason('2026-12-25'),'Christmas Day');
+  w.holidays={'2026-10-04':'Synthetic Feast'};assert.equal(J.noVisitReason('2026-10-04'),'Synthetic Feast','a feast on a Sunday is named');w.holidays={};
   assert.equal(J.dayLabel('2026-10-05'),'Mon 5 Oct');assert.equal(J.dayLabel('2025-12-31'),'Wed 31 Dec 2025');
 });
 
@@ -73,7 +74,7 @@ test('Previous reviews: oldest at the top from the siting and the operation, ope
   assert.match(sub,/Last review Sat 3 Oct · POD 3 · Staff Nurse Example/);assert.match(sub,/2 by colleagues since you last saw this patient \(Thu 1 Oct\)/);
   const scroll=box.querySelector('.jenc-prev-scroll');assert.equal(scroll.getAttribute('tabindex'),'0');assert.match(scroll.getAttribute('aria-label'),/oldest at the top/);
   const text=scroll.textContent;
-  const [siting,op,admitted,first,marker,second,third,sunday]=order(text,['Pre-operative siting','Operation','Admitted Thu 1 Oct','Thu 1 Oct','Since you last saw this patient','Fri 2 Oct','Sat 3 Oct','No visit — Sunday']);
+  const [siting,op,admitted,first,marker,second,third,sunday]=order(text,['Pre-operative siting','Operation','Admitted Thu 1 Oct','Thu 1 Oct','Since you last saw this patient','Fri 2 Oct','Sat 3 Oct','Not seen — Sunday']);
   assert.ok(siting<op&&op<admitted&&admitted<marker&&first<marker&&marker<second&&second<third&&third<sunday,'chronological, latest at the bottom');
   assert.match(text,/Firm Example/);assert.match(text,/Siting Nurse Example/);assert.match(text,/Synthetic operation/);
   assert.match(text,/TAIL-OF-THE-REPORT/,'the written report is shown in full');
@@ -132,7 +133,7 @@ test('Not due: a review planned for later, or only when asked, explains the quie
   const w=setup(t),J=w.JasonEncounters,ep=w.fixture.episode;
   const later=enc('e1','2026-10-01','11:05','Jason Fenech',ME,snap('Healthy pink','Settled.',{next_review:{plan:'next week',due:'2026-10-08'}}));
   const quiet=J.journey({patient:w.fixture.patient,episodes:[ep],rows:[later],cutoff:'2026-10-09',episodeId:ep.id}).filter(i=>i.kind==='quiet').map(i=>[i.date,i.to,i.text]);
-  assert.deepEqual(quiet,[['2026-10-02','2026-10-03','Not due — next review planned for Thu 8 Oct'],['2026-10-04','2026-10-04','No visit — Sunday'],['2026-10-05','2026-10-07','Not due — next review planned for Thu 8 Oct']]);
+  assert.deepEqual(quiet,[['2026-10-02','2026-10-03','Not due — next review planned for Thu 8 Oct'],['2026-10-04','2026-10-04','Not seen — Sunday'],['2026-10-05','2026-10-07','Not due — next review planned for Thu 8 Oct']]);
   const asked=enc('e1','2026-10-01','11:05','Jason Fenech',ME,snap('Healthy pink','Long stay.',{next_review:{plan:'when asked',due:''}}));
   const q2=J.journey({patient:w.fixture.patient,episodes:[ep],rows:[asked],cutoff:'2026-10-04',episodeId:ep.id}).filter(i=>i.kind==='quiet').map(i=>i.text);
   assert.deepEqual(q2,['Not due — review only when asked']);
@@ -170,7 +171,7 @@ test('a Schedule 5 step shows as an event on its day, not as a review, in Previo
   const p=w.fixture.patient,ep=w.fixture.episode,linked=recs.map(r=>({...r,episode_id:ep.id})),out=w.JasonEncounters.admission(p,ep,linked,{siting:SITING,ward:'SW1 - 12'});
   assert.equal(out.count,3,'three reviews');order(new w.DOMParser().parseFromString(out.timeline,'text/html').body.textContent,['Schedule 5 permit — Left in ward','Colour dusky, ward informed.','Schedule 5 permit — Signed']);
   for(const mode of ['summary','full'])assert.match(w.JasonEncounters.admissionPrintHTML(p,ep,linked,{siting:SITING,ward:'SW1 - 12'},mode,'Printer Example'),/Schedule 5 permit — Signed/);
-  // A day whose only entry is a permit step is still a day without a visit.
+  // A day whose only entry is a permit step is still a day the patient was not seen.
   const J=w.JasonEncounters,sunday=J.journey({patient:p,episodes:[ep],rows:history().concat(permitStep('s5c','2026-10-04','10:00','Collected from pharmacy')),cutoff:'2026-10-05',episodeId:ep.id});
   assert.ok(sunday.some(i=>i.kind==='quiet'&&i.date==='2026-10-04'&&/Sunday/.test(i.text)));
 });
@@ -232,7 +233,7 @@ test('the admission page reads day by day with the sections the admission led to
   const facts=new w.DOMParser().parseFromString(out.facts,'text/html').body.textContent;
   assert.match(facts,/Admitted\s*Thu 1 Oct 2026/);assert.match(facts,/Still in hospital/);assert.match(facts,/4 days so far/);assert.match(facts,/Wed 30 Sep 2026/);assert.match(facts,/Sun 20 Sep 2026 · Firm Example/);
   const tl=new w.DOMParser().parseFromString(out.timeline,'text/html').body;
-  const text=tl.textContent;order(text,['Pre-operative siting','Operation','Thu 1 Oct','Fri 2 Oct','Sat 3 Oct','No visit — Sunday']);
+  const text=tl.textContent;order(text,['Pre-operative siting','Operation','Thu 1 Oct','Fri 2 Oct','Sat 3 Oct','Not seen — Sunday']);
   assert.equal(tl.querySelectorAll('.jenc-tl-open').length,3);assert.match(tl.querySelector('.jenc-tl-open').getAttribute('onclick'),/^openEncounter\('11111111-1111-4111-8111-111111111111','e1'\)$/);
   const sec=new w.DOMParser().parseFromString(out.sections,'text/html').body.textContent;
   assert.match(sec,/Mucocutaneous separation · Loop Ileostomy · noted Fri 2 Oct \(POD 2\) · active/);assert.doesNotMatch(sec,/Old resolved problem/);

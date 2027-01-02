@@ -54,8 +54,50 @@ test('Handover: "Not seen today" appears only when it can be used, and never bes
   w.fixture.notes=[];assert.equal(text(await handover(w)),'','not asked for again at once');
   w.moveClock(6*60*1000);assert.equal(text(await handover(w)),'Not seen today');
   assert.equal(text(await handover(w,true)),'','a review is saved today');
-  w.TODAY='2026-10-04';assert.equal(text(await handover(w)),'','no ward visit on a Sunday');
   w.TODAY='2026-10-05';w.fixture.enabled=false;assert.equal(text(await handover(w)),'');
+});
+
+test('Handover on a Sunday or a public holiday: every inpatient reads "Not seen" with the day or the feast, nothing to press, and a review takes its place',async t=>{
+  const w=setup(t);w.generatedHolidaysForYear=y=>({[y+'-01-01']:"New Year's Day",[y+'-12-13']:'Republic Day',[y+'-12-25']:'Christmas Day'});
+  const reads=async(day,done)=>{w.TODAY=day;return text(await handover(w,done));};
+  assert.equal(await reads('2026-10-04'),'🚫 Not seen: Sunday');assert.equal($(w,'.hv-notseen').tagName,'SPAN','words, not a button');assert.equal($$(w,'#hv-row [data-enote]').length,0);
+  assert.equal(await reads('2026-12-25'),'🚫 Not seen: Christmas Day (25 December)');assert.equal(await reads('2027-01-01'),"🚫 Not seen: New Year's Day (1 January)");
+  assert.equal(await reads('2026-12-13'),'🚫 Not seen: Republic Day (13 December)','a feast on a Sunday is named');
+  assert.equal(await reads('2026-10-04',true),'','seen that Sunday after all');assert.equal(await reads('2026-10-05'),'Not seen today','a working day as before');
+  assert.equal(w.fixture.noteWrites.length,0,'nobody wrote anything');
+  // A reason a nurse gave that day is said instead.
+  w.TODAY='2026-10-04';w.fixture.notes.push(note('not_seen',{note_date:'2026-10-04',category:'In theatre',created_at:'2026-10-04T08:30:00Z'}));assert.equal(text(await handover(w)),'🚫 Not seen: in theatre · 10:30');
+  // Also where the table of the reasons is not in the database, and never for somebody who may not write Encounters.
+  const w2=setup(t);w2.fixture.notes=undefined;w2.TODAY='2026-10-04';assert.equal(text(await handover(w2)),'🚫 Not seen: Sunday');w2.fixture.enabled=false;assert.equal(text(await handover(w2)),'');
+});
+
+test('an admission: each Sunday and public holiday is listed by itself from the first day to the last, and a review of that day takes its place',t=>{
+  const w=setup(t),J=w.JasonEncounters,ep={...w.fixture.episode,record_date:'2026-12-24',discharge_date:null,is_current:true};
+  w.generatedHolidaysForYear=y=>({[y+'-01-01']:"New Year's Day",[y+'-12-25']:'Christmas Day'});w.TODAY='2027-01-03';   // a Sunday
+  const E=(id,date,more)=>enc(id,date,'09:00','Test Nurse',ME,snap('Healthy pink','Seen.'),more),days=(o={},rows=[],notes=[])=>plain(J.notSeenDays(w.fixture.patient,{...ep,...o},rows,notes).map(x=>[x.date,x.to,x.why]));
+  const all=[['2026-12-25','2026-12-25','Christmas Day'],['2026-12-27','2026-12-27','Sunday'],['2027-01-01','2027-01-01',"New Year's Day"],['2027-01-03','2027-01-03','Sunday']];
+  assert.deepEqual(days(),all,'a patient with no review yet, today included');
+  assert.deepEqual(days({},[E('e1','2026-12-27'),E('e2','2026-12-28')]),[all[0],all[2],all[3]],'seen on that Sunday: nothing says "not seen" any more');
+  assert.deepEqual(days({},[enc('p1','2026-12-27','09:00','Test Nurse',ME,null,{nursing_report:'Schedule 5 permit — Signed',assessment:null})]),all,'a permit step is not a review');
+  // They stay with that admission after the discharge, and stop on the day the patient went home.
+  assert.deepEqual(days({discharge_date:'2026-12-27',is_current:false},[E('e1','2026-12-24')]),all.slice(0,2));assert.deepEqual(days({discharge_date:'2026-12-26',is_current:false}),all.slice(0,1));
+  assert.deepEqual(days({is_current:false},[E('e1','2026-12-28')]),all.slice(0,2),'closed without a discharge date: up to its last review');
+  // Days before the nurses wrote the reviews here are not called "not seen", except between two reviews.
+  w.EncounterNotes.since='2026-12-26';assert.deepEqual(days(),all.slice(1));assert.deepEqual(days({},[E('e1','2026-12-24')]),all);w.EncounterNotes.since='2026-10-01';
+  // A reason over several days: the day the patient was seen after all is left out, and its Sunday is not listed twice.
+  const away=note('not_seen',{note_date:'2026-12-26',note_to:'2026-12-30',category:'In theatre'});
+  assert.deepEqual(days({},[E('e1','2026-12-28')],[away]),[all[0],['2026-12-26','2026-12-27','In theatre'],['2026-12-29','2026-12-30','In theatre'],all[2],all[3]]);
+  assert.deepEqual(days({},[],[away,markOf(away,'Wrong patient')]),all,'entered in error: the days read as if it was never given');
+});
+
+test('a reason given in the morning and a review in the afternoon: the review takes its place on the Handover, in the admission and on paper',async t=>{
+  const given=note('not_seen',{note_date:'2026-10-05',category:'In theatre',created_at:'2026-10-05T07:30:00Z'}),w=setup(t,{records:history(),notes:[given]}),J=w.JasonEncounters,p=w.fixture.patient,ep=w.fixture.episode;
+  assert.equal(text(await handover(w)),'🚫 Not seen: in theatre · 09:30');const list=rows=>dayBox(w,J.admission(p,ep,rows,{notes:w.fixture.notes})).textContent;assert.match(list(history()),/Not seen — In theatre/);
+  await J.open(PID);await tick();fill(w,'jenc-notes','Back from theatre, stoma seen.');await J.save();await tick();
+  assert.equal(text(await handover(w,true)),'');const rows=plain(w.fixture.records);assert.equal(rows.length,3);
+  assert.doesNotMatch(list(rows),/In theatre/);assert.match(list(rows),/Back from theatre, stoma seen\./);
+  for(const mode of ['summary','full'])assert.doesNotMatch(J.admissionPrintHTML(p,ep,rows,{notes:w.fixture.notes},mode,'Test Nurse'),/In theatre/);
+  assert.equal(w.fixture.notes.length,1,'what the nurse wrote is not deleted');
 });
 
 test('Handover drawn before this file arrived (a slow connection): the places it left are filled, and the button works',async t=>{
@@ -147,7 +189,7 @@ test('Previous reviews: a reason is added to a past day from the pane while writ
   const w=setup(t,{records:[enc('e1','2026-10-01','11:05','Test Nurse',ME,snap('Healthy pink','First review.'))]});
   await w.JasonEncounters.open(PID);await tick();
   const pane=()=>$(w,'.jenc-prev-scroll'),notes=$(w,'#jenc-notes');fill(w,'jenc-notes','Half-written review of today');
-  assert.match(text(pane()),/Fri 2 Oct – Sat 3 Oct No record — no review or reason saved Add reason Sun 4 Oct POD 4 No visit — Sunday/);
+  assert.match(text(pane()),/Fri 2 Oct – Sat 3 Oct No record — no review or reason saved Add reason Sun 4 Oct POD 4 🚫 Not seen — Sunday/);
   press(w,pane().querySelector('[data-enote="explain"]'));assert.match(text($(w,'#mb')),/^Why was there no review\?.?Alex Sample/);
   assert.equal($(w,'#enote-from').min,'2026-10-02');assert.equal($(w,'#enote-to').max,'2026-10-04','up to yesterday');
   assert.ok(!$$(w,'#mb [data-enote="reason"]').some(b=>b.dataset.reason==='Discharged before review'));

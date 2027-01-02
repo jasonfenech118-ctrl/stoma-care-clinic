@@ -83,7 +83,7 @@ test('a two-piece pick carries its flange date; Keep same appliance puts the rec
 test('a stoma with no appliance on record offers Set appliance only, with no Keep same',async t=>{const w=setup(t);w.fixture.episode.appliances=w.fixture.episode.appliances.filter(r=>r.stoma_uid!=='stoma-two');await w.JasonEncounters.open(w.fixture.patient.id);
   assert.equal(w.document.querySelector('[data-action="keep-appliance"][data-uid="stoma-two"]'),null);assert.match(w.document.querySelector('[data-action="modify-appliance"][data-uid="stoma-two"]').textContent,/Set appliance/);assert.match(w.document.querySelectorAll('[data-step="appliances"] .jenc-setup')[1].textContent,/No appliance recorded.*No appliance set yet/);});
 
-test('patient infection, episode support and per-stoma complications all enter the saved report',async t=>{const w=setup(t);await w.JasonEncounters.open(w.fixture.patient.id);change(w,'[data-kind="infection"][data-field="status"]','Infection');change(w,'[data-kind="infection"][data-field="organism"]','CRE');click(w,'add-referral');change(w,'[data-kind="referral"][data-field="profession"]','Psychologist');click(w,'add-comp');change(w,'[data-kind="comp"][data-field="text"]','Retraction');await w.JasonEncounters.save();const a=w.fixture.calls[0].args;assert.match(a.p_report,/CRE · Infection/);assert.match(a.p_report,/Referred to Psychologist on 2026-10-05\./);assert.match(a.p_report,/Retraction: active/);const comps=JSON.parse(a.p_impact.patient_patch.complications);assert.equal(comps[0].stoma_uid,'stoma-one');assert.equal(a.p_snapshot.stomas[1].complications.length,0);});
+test('patient infection and per-stoma complications all enter the saved report',async t=>{const w=setup(t);await w.JasonEncounters.open(w.fixture.patient.id);change(w,'[data-kind="infection"][data-field="status"]','Infection');change(w,'[data-kind="infection"][data-field="organism"]','CRE');click(w,'add-comp');change(w,'[data-kind="comp"][data-field="text"]','Retraction');await w.JasonEncounters.save();const a=w.fixture.calls[0].args;assert.match(a.p_report,/CRE · Infection/);assert.match(a.p_report,/Retraction: active/);const comps=JSON.parse(a.p_impact.patient_patch.complications);assert.equal(comps[0].stoma_uid,'stoma-one');assert.equal(a.p_snapshot.stomas[1].complications.length,0);});
 
 test('unchanged edits create no extra version and read-only history still allows filtering',async t=>{const w=setup(t);await w.JasonEncounters.open(w.fixture.patient.id);notes(w,'Assessment complete.');await w.JasonEncounters.save();click(w,'edit');await w.JasonEncounters.save();assert.equal(w.fixture.calls.length,1);assert.match(w.document.querySelector('[role="alert"]').textContent,/no changes/);click(w,'cancel');click(w,'history');const filter=w.document.querySelector('[data-kind="history"]');assert.equal(filter.disabled,false);change(w,'[data-kind="history"]','all');assert.equal(w.document.querySelectorAll('[data-action="view"]').length,1);});
 
@@ -361,25 +361,16 @@ test('an encounter can be edited only on the day it was recorded; later it is re
   assert.equal(page.querySelector('[data-action="edit"]'),null);assert.match(page.querySelector('.jenc-locked').textContent,/Recorded 2026-10-04 — an encounter can be edited only on the day it was recorded/);
   assert.equal(w.JasonEncounters.state.editable,false);assert.match(page.querySelector('.jenc-signature').textContent,/Signed by: Jason Fenech/);});
 
-test('referrals belong to the patient: referred with date and signer, ticked Seen later, shown at the top and carried to the next encounter',async t=>{const w=setup(t);
-  const patches=[];w.updatePatientTolerant=async(id,patch)=>{patches.push(JSON.parse(JSON.stringify(patch)));Object.assign(w.fixture.patient,patch);return {error:null,dropped:[]};};
+test('referrals are written on the patient’s profile only: the encounter shows them under the name, has no step for them and saves none',async t=>{const w=setup(t);
+  const patches=[];w.updatePatientTolerant=async(id,patch)=>{patches.push(JSON.parse(JSON.stringify(patch)));return {error:null,dropped:[]};};
+  w.fixture.patient.support_referrals=[{id:'r1',profession:'Dietitian',referred_on:'2026-10-01',referred_by:'Test Nurse',seen:false},{id:'r2',profession:'Psychologist',referred_on:'2026-10-01',seen:true,seen_on:'2026-10-03'}];
   await w.JasonEncounters.open(w.fixture.patient.id);const q=x=>w.document.querySelector(x);
-  assert.equal(q('[data-kind="referral"][data-field="status"]'),null,'no status dropdown');
-  click(w,'add-referral');change(w,'[data-kind="referral"][data-field="profession"]','Dietitian');
-  assert.match(q('.jenc-head .jenc-ref-chips').textContent,/Referred to Dietitian/);
-  await w.JasonEncounters.save();
-  assert.equal(patches.length,1);const saved=patches[0].support_referrals;assert.equal(saved.length,1);
-  assert.deepEqual({p:saved[0].profession,on:saved[0].referred_on,by:saved[0].referred_by,seen:saved[0].seen},{p:'Dietitian',on:'2026-10-05',by:'Jason Fenech',seen:false});
-  assert.match(w.fixture.calls[0].args.p_report,/Referred to Dietitian on 2026-10-05\./);
-  // Next day: a new encounter (another episode would behave the same) starts from the patient's list.
-  w.TODAY='2026-10-08';await w.JasonEncounters.open(w.fixture.patient.id);
-  assert.equal(w.JasonEncounters.state.record,null);assert.equal(w.JasonEncounters.state.draft.referrals[0].profession,'Dietitian');
-  assert.ok(q('.jenc-ref-name'),'an existing referral shows by name, not as a dropdown');assert.equal(q('[data-action="remove-referral"]'),null,'an earlier referral is not removed here');
-  change(w,'[data-kind="referral"][data-field="seen"]',true);assert.equal(q('[data-kind="referral"][data-field="seen_on"]').value,'2026-10-08');
-  assert.match(q('.jenc-head .jenc-ref-chips').textContent,/Seen by Dietitian/);
-  await w.JasonEncounters.save();const last=patches[patches.length-1].support_referrals;assert.equal(last.length,1);
-  assert.deepEqual({seen:last[0].seen,on:last[0].seen_on,by:last[0].seen_by,id:last[0].id},{seen:true,on:'2026-10-08',by:'Jason Fenech',id:saved[0].id});
-  assert.match(w.fixture.calls[1].args.p_report,/Seen by Dietitian on 2026-10-08\./);});
+  assert.deepEqual([...w.document.querySelectorAll('.jenc-step-number')].map(x=>x.textContent),['1','2','3','4']);assert.equal(q('[data-step="support"]'),null);assert.equal(q('[data-kind="referral"]'),null);assert.equal(q('[data-action="add-referral"]'),null);
+  assert.match(q('.jenc-head .jenc-ref-chips').textContent,/Referred to Dietitian.*Seen by Psychologist/);
+  notes(w,'Assessment complete.');assert.doesNotMatch(q('#jenc-report').textContent,/Dietitian|Psychologist|referrals/i);
+  await w.JasonEncounters.save();const a=w.fixture.calls[0].args;
+  assert.doesNotMatch(a.p_report,/Referred to|Seen by/);assert.deepEqual([...a.p_snapshot.referrals],[]);assert.equal(patches.filter(x=>'support_referrals' in x).length,0);
+  assert.match(q('.jenc-head .jenc-ref-chips').textContent,/Referred to Dietitian/,'still there once it is saved');});
 
 test('older encounters with a referral status still read: Seen/Completed count as seen, Declined is dropped',t=>{const w=setup(t);
   const n=w.JasonEncounters.normReferral;assert.equal(n({profession:'Psychologist',status:'Completed'}).seen,true);assert.equal(n({profession:'Dietitian',status:'Needed'}).seen,false);assert.equal(n({profession:'Social worker',status:'Declined'}),null);
@@ -408,18 +399,25 @@ test('a referral saved without an id keeps one stable id, so it is matched rathe
   assert.deepEqual(w.JasonEncounters.mergedReferrals([n(r)],[r],[{...r,seen:true,seen_on:'2026-10-05'}]).map(x=>[x.id,x.seen]),[['ref-dietitian-2026-10-01',true]]);
 });
 
-test('correcting today’s encounter keeps a referral ticked Seen elsewhere since',async t=>{const w=setup(t);
-  const patches=[];w.updatePatientTolerant=async(id,patch)=>{patches.push(JSON.parse(JSON.stringify(patch)));Object.assign(w.fixture.patient,patch);return {error:null,dropped:[]};};
-  await w.JasonEncounters.open(w.fixture.patient.id);click(w,'add-referral');change(w,'[data-kind="referral"][data-field="profession"]','Psychologist');await w.JasonEncounters.save();
-  const id=patches[0].support_referrals[0].id;
-  // Later the same day, the Psychologist referral is ticked Seen somewhere else.
-  w.fixture.patient.support_referrals=[{...patches[0].support_referrals[0],seen:true,seen_on:'2026-10-05',seen_by:'Lorraine Marie Stivala'}];
-  await w.JasonEncounters.open(w.fixture.patient.id);assert.equal(w.JasonEncounters.state.editable,false);click(w,'edit');assert.equal(w.JasonEncounters.state.editable,true);
-  assert.equal(w.JasonEncounters.state.draft.referrals[0].seen,true,'the correction starts from the patient’s current list');
+test('an encounter saved with a referral before keeps it as it was written when it is corrected, and the patient’s list is not touched',async t=>{const w=setup(t);
+  const patches=[];w.updatePatientTolerant=async(id,patch)=>{patches.push(JSON.parse(JSON.stringify(patch)));return {error:null,dropped:[]};};
+  await w.JasonEncounters.open(w.fixture.patient.id);notes(w,'Morning review.');await w.JasonEncounters.save();
+  // As an earlier build wrote it this morning; meanwhile it was ticked Seen on the profile.
+  const was={id:'r1',profession:'Psychologist',referred_on:'2026-10-05',referred_by:'Test Nurse',seen:false,seen_on:'',seen_by:''},rec=w.fixture.records[0];rec.assessment.versions[0].snapshot.referrals=[was];rec.assessment.snapshot=rec.assessment.versions[0].snapshot;
+  w.fixture.patient.support_referrals=[{...was,seen:true,seen_on:'2026-10-05',seen_by:'Lorraine Marie Stivala'}];
+  await w.JasonEncounters.open(w.fixture.patient.id);assert.match(w.document.getElementById('jenc-report').textContent,/Referred to Psychologist/);click(w,'edit');
   notes(w,'Afternoon review.');await w.JasonEncounters.save();
-  assert.equal(patches.length,1,'nothing changed in the referrals, so the patient list is not rewritten');
-  const last=w.fixture.patient.support_referrals;
-  assert.equal(last.find(r=>r.id===id).seen,true);assert.equal(last.find(r=>r.id===id).seen_by,'Lorraine Marie Stivala');
+  const a=w.fixture.calls[1].args;assert.deepEqual(JSON.parse(JSON.stringify(a.p_snapshot.referrals)),[was]);assert.match(a.p_report,/Referred to Psychologist on 2026-10-05\./);assert.equal(patches.filter(x=>'support_referrals' in x).length,0);
+});
+
+test('the admission lists who the patient was referred to or seen by in those days, from the patient’s own list',t=>{const w=setup(t),p=w.fixture.patient,ep=w.fixture.episode;
+  const of=(episode,rows=[])=>{const s=new w.DOMParser().parseFromString(w.JasonEncounters.admission(p,episode,rows,{}).sections,'text/html').querySelector('[data-adm="referrals"]');return s?[...s.querySelectorAll('.jenc-ref-chip')].map(x=>x.textContent):[];};
+  const gone={...ep,record_date:'2026-09-20',discharge_date:'2026-09-28',is_current:false};
+  p.support_referrals=[{id:'a',profession:'Dietitian',referred_on:'2026-10-02'},{id:'b',profession:'Psychologist',referred_on:'2026-08-01',seen:true,seen_on:'2026-09-25'},{id:'c',profession:'Palliative care',seen:true},{id:'d',profession:'Social worker',referred_on:'2026-01-01'}];
+  assert.deepEqual(of(ep).map(x=>x.replace(/ · .*/,'')),['↗ Referred to Dietitian','✅ Seen by palliative team']);assert.deepEqual(of(gone).map(x=>x.replace(/ · .*/,'')),['✅ Seen by Psychologist'],'palliative care has no dates: not put on an admission that is over');
+  // One removed on the profile does not come back from an older encounter; where the patient has no list, the encounter's is read.
+  const old={id:'x',patient_id:p.id,episode_id:ep.id,encounter_date:'2026-10-02',created_at:'2026-10-02T09:00:00Z',assessment:{versions:[{version:1,snapshot:{stomas:[{uid:'stoma-one',type:'Loop ileostomy'}],referrals:[{profession:'Doctor / surgeon',referred_on:'2026-10-02'}]}}]}};
+  assert.deepEqual(of(ep,[old]).length,2);p.support_referrals=null;assert.deepEqual(of(ep,[old]).map(x=>x.replace(/ · .*/,'')),['↗ Referred to Doctor / surgeon']);assert.deepEqual(of(ep),[]);
 });
 
 test('a handover patient with no admission record yet gets one opened, so the encounter works',async t=>{const w=setup(t);
@@ -525,9 +523,5 @@ test('palliative care is recorded on the profile, not referred from an encounter
   await w.JasonEncounters.open(w.fixture.patient.id);const q=x=>w.document.querySelector(x);
   assert.equal(w.JasonEncounters.professions.includes('Palliative care'),false);
   assert.match(q('.jenc-head .jenc-ref-chips').textContent,/Referred to palliative care by the doctors$/);
-  assert.match(q('.jenc-referral-row').textContent,/Referred by the doctors/);assert.doesNotMatch(q('.jenc-referral-row').textContent,/Test Nurse/);
-  change(w,'[data-kind="referral"][data-field="seen"]',true);
-  assert.equal(q('[data-kind="referral"][data-field="seen_on"]'),null);assert.match(q('.jenc-referral-row').textContent,/Seen by palliative team/);assert.doesNotMatch(q('.jenc-referral-row').textContent,/20\d\d/);
-  await w.JasonEncounters.save();const r=patches[0].support_referrals[0];
-  assert.deepEqual([r.profession,r.seen,r.referred_on,r.seen_on],['Palliative care',true,'','']);
-  assert.match(w.fixture.calls[0].args.p_report,/Seen by palliative team\./);});
+  w.fixture.patient.support_referrals=[{id:'p1',profession:'Palliative care',seen:true,referred_on:'2026-10-01',seen_on:'2026-10-02'}];await w.JasonEncounters.open(w.fixture.patient.id);
+  assert.match(q('.jenc-head .jenc-ref-chips').textContent,/Seen by palliative team$/);assert.equal(patches.length,0);});
